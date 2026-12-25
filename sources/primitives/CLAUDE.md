@@ -7,7 +7,7 @@ Ray-casting geometric primitives with SIMD-accelerated intersection tests. Stati
 | Type                     | Purpose                                                                         |
 |--------------------------|---------------------------------------------------------------------------------|
 | `Ray`                    | Origin + direction + precomputed reciprocal direction                           |
-| `RayCast`                | Ray + culling mask + origin IDs (self-occlusion) + max distance                 |
+| `RayCast`                | Ray + culling mask + origin IDs (self-occlusion) + max distance (+ a width)     |
 | `AxisAlignedBoundingBox` | Min/max AABB with ray-box slab test (Geimer & Mueller), box-box overlap         |
 | `BoundingSphere`         | Center (XYZ) + radius (W) with geometric ray-sphere test                        |
 | `Facet`                  | 3-vertex triangle; Havel et al. ray-triangle test via precomputed plane normals |
@@ -41,7 +41,8 @@ box's x > y where the line misses it; a sphere's are negative infinity where the
 `RayCast` provides culling helpers (`backfaceCulled`, `frontfaceCulled`, `notCulled`, `cullingOrientation`) and
 self-occlusion detection via `originIds`: a ray that starts on a shape (the shape's id is the second of them) doesn't
 meet it there, by the shape and not by an epsilon. It never meets a plane again, a box or sphere only where it leaves it
-on the far side.
+on the far side. A ray may have a `width` that grows by its `spread` (`hasWidth`, `widthAt`; 0 by default): no test
+here takes it, raytracing's cutouts do (how much of the ray a leaf's card covers).
 
 The slab tests take each slab's near and far plane by the sign of the direction and order the operands of `min` and
 `max` so that a NaN is dropped: a ray in the plane of a box's face (0 * infinity) meets the box. Keep the order;

@@ -78,6 +78,12 @@ namespace raytracer {
     [[nodiscard]] SurfaceDifferentials
     differentialsAt(const RayCast &rayCast, const FacetIntersection &hit) const noexcept override;
 
+    // Whether any of its file's materials has a cutout or a normal map
+    [[nodiscard]] bool hasImageMaps() const noexcept override;
+
+    [[nodiscard]] Float4
+    filteredNormal(const FacetIntersection &hit, const Float4 &footprint) const noexcept override;
+
     [[nodiscard]] Float getIndividualIntersectionCosts() const noexcept override {
       return static_cast<Float>(9.377283);
     }
@@ -116,18 +122,25 @@ namespace raytracer {
     // a bound of its spans names none: CSG forms number their operands' materials.
     [[nodiscard]] const std::vector<MeshMaterial> &getMaterials() const noexcept;
 
+    // The least share of a ray's width that a cutout must cover to be hit, and must leave free to let a part of the ray
+    // through: a byte's steps leave less uncertain
+    static constexpr auto MinCoverage = static_cast<Float>(0.02);
+
     // The cutouts of one of its file's materials (from 1, as the hits name them): where the mask doesn't cover a
     // facet of that material, no ray hits it, neither a nearest nor an any hit (shadows, reflections, the rays of a
     // light: the surface isn't there). By the facets' own texture coordinates, whatever an object's texture transform
-    // is and whatever material replaces the file's: cutouts are the mesh's shape. nullptr: none. The spans of a closed
-    // mesh (a CSG operand) and the facets a form light takes know no cutouts. Not while rays are traced.
+    // is and whatever material replaces the file's: cutouts are the mesh's shape. A ray with a width
+    // (hasWidth(RayCast)) hits a facet where the mask covers at least MinCoverage of it, and the hit tells how much
+    // (FacetIntersection::coverage). nullptr: none. The spans of a closed mesh (a CSG operand) and the facets a form
+    // light takes know no cutouts. Not while rays are traced.
     void setCutout(ASizeT material, std::shared_ptr<const CutoutMask> mask);
     [[nodiscard]] const CutoutMask *getCutout(ASizeT material) const noexcept;
 
     // The normal map of one of its file's materials (from 1): the hits on that material's facets have their smooth
     // normal bent by it (NormalMap::bend, with the facet's tangents), by the facets' own texture coordinates, as the
-    // cutouts; a nearest hit's only: an any hit (a shadow ray's occluder) keeps the facet's smooth normal. nullptr:
-    // none. Not while rays are traced.
+    // cutouts; a nearest hit's only: an any hit (a shadow ray's occluder) keeps the facet's smooth normal. By the map
+    // at the hit's point; filteredNormal has its mean over a ray's footprint. nullptr: none. Not while rays are
+    // traced.
     void setNormalMap(ASizeT material, std::shared_ptr<const NormalMap> map);
     [[nodiscard]] const NormalMap *getNormalMap(ASizeT material) const noexcept;
 
@@ -294,9 +307,13 @@ namespace raytracer {
         FacetIntersection &intersectionOut, bool bent = true
     ) const noexcept;
 
-    // Whether the facet is there at { u, v } of its corners (a hit's barycentric coordinates): not cut out by its
-    // material's mask
-    [[nodiscard]] bool coveredAt(ASizeT facet, const Float4 &uvAndDistance) const noexcept;
+    // How much of the ray the facet covers at { u, v, distance } (a hit's barycentric coordinates and distance), by
+    // its material's mask: 1 or 0 of a ray without a width, by whether it is cut out at the point
+    [[nodiscard]] Float coverageAt(ASizeT facet, const Float4 &uvAndDistance, const RayCast &rayCast) const noexcept;
+
+    // The smooth normal on the facet bent by a normal map's normal there (NormalMap::bendBy), with the facet's tangents
+    [[nodiscard]] Float4
+    bentNormal(ASizeT facet, const Float4 &mapped, const Float4 &normal, const Float4 &flatNormal) const noexcept;
 
     // Bends the hit's smooth normal by its material's normal map, where that has one
     void bendNormal(ASizeT facet, FacetIntersection &intersectionOut) const noexcept;

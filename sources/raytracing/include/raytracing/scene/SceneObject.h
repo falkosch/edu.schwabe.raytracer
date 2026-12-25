@@ -46,6 +46,10 @@ namespace raytracer {
         const RayCast &rayCast, const FacetIntersection *originIntersection, const FacetIntersection &hit
     ) const noexcept override;
 
+    [[nodiscard]] bool hasImageMaps() const noexcept override;
+
+    [[nodiscard]] bool filterNormal(FacetIntersection &hit) const noexcept override;
+
     [[nodiscard]] Float getIndividualIntersectionCosts() const noexcept override {
       return form ? form->getIndividualIntersectionCosts() : One<Float>();
     }

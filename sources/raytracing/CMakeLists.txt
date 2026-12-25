@@ -21,6 +21,7 @@ set(SOURCES
         src/raytracing/SubSampleSpread.cpp
         src/raytracing/pixel_context.cpp
         src/raytracing/common/Bitmap.cpp
+        src/raytracing/common/FootprintLookups.cpp
         src/raytracing/common/HDRImage.cpp
         src/raytracing/common/PassIndexMap.cpp
         src/raytracing/common/RGBS.cpp
@@ -99,6 +100,7 @@ set(SOURCES
         src/raytracing/geometry/forms/meshes/take_word.cpp
         src/raytracing/geometry/forms/meshes/textureCoordinates.cpp
         src/raytracing/geometry/forms/meshes/vertices.cpp
+        src/raytracing/geometry/forms/meshes/TexelLevel.cpp
         src/raytracing/geometry/partitioning/DynamicKDTree.cpp
         src/raytracing/geometry/partitioning/GeometryNode.cpp
         src/raytracing/geometry/partitioning/KDTreeBalancer.cpp
@@ -228,6 +230,7 @@ set(HEADERS
         include/raytracing/common/interval_of.h
         include/raytracing/shading/weigh_facets_by_image.h
         include/raytracing/common/LaneBlocks.h
+        include/raytracing/common/FootprintLookups.h
         include/raytracing/common/HDRImage.h
         include/raytracing/common/ImageChannel.h
         include/raytracing/common/Image.h
@@ -317,6 +320,7 @@ set(HEADERS
         include/raytracing/geometry/forms/meshes/take_word.h
         include/raytracing/geometry/forms/meshes/textureCoordinates.h
         include/raytracing/geometry/forms/meshes/vertices.h
+        include/raytracing/geometry/forms/meshes/TexelLevel.h
         include/raytracing/geometry/partitioning/DynamicKDTree.h
         include/raytracing/geometry/partitioning/GeometryNode.h
         include/raytracing/geometry/partitioning/GeometryNodesTraverser.h

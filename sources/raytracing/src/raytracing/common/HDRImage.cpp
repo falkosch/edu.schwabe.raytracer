@@ -1,6 +1,7 @@
 #include "raytracing/common/HDRImage.h"
 #include "../../stdafx.h"
 
+#include "raytracing/common/FootprintLookups.h"
 #include "raytracing/common/load_exr.h"
 #include "raytracing/common/load_radiance_hdr.h"
 #include "raytracing/common/save_exr.h"
@@ -392,68 +393,28 @@ namespace raytracer
     Float4
     HDRImage::sampleFiltered(const Float4& texCoords, const Float4& footprint, const TextureWrap wrap) const noexcept
     {
-        // Both diameters in texels, (u1, v1, u2, v2). Farther than FarthestReach images a footprint is the whole
-        // image's mean anyway: the bound keeps the squares finite.
-        constexpr auto FarthestReach = static_cast<Float>(1e4);
-        const auto diameters =
-            clamp(footprint, Float4(-FarthestReach), Float4(FarthestReach)) * baseLevel.resolutionf;
-
-        // The ellipse's own axes: with the diameters as the columns of J, the squares of their lengths are the
-        // eigenvalues of J J^T = ((uu, uv), (uv, vv)), the mean of uu and vv plus and minus root
-        const auto squares = diameters * diameters;
-        const auto diagonal = squares + zwxy(squares);
-        const auto products = diameters * yxwz(diameters);
-        const auto uv = x(products) + z(products);
-        const auto mean = Half<Float>() * (x(diagonal) + y(diagonal));
-        const auto skew = Half<Float>() * (x(diagonal) - y(diagonal));
-        const auto root = vectorization::sqrt(skew * skew + uv * uv);
-        const auto longerSquared = mean + root;
-        // a branch, not a select: magnified and as it is, no level below the image counts (nor for no number)
-        if (mipLevels.empty() || !(longerSquared > One<Float>()))
+        const FootprintLookups lookups(texCoords, footprint, baseLevel.resolutionf, mipLevels.size());
+        if (!lookups.minified)
         {
             return baseLevel.sampleBilinear(texCoords, wrap);
         }
-        const auto longer = vectorization::sqrt(longerSquared);
-        const auto shorter = vectorization::sqrt(max(mean - root, Zero<Float>()));
-
-        // the width that one lookup covers, at least a texel, and how many of them fill the longer axis (one more only
-        // from a share of a lookup on, so that round footprints take one)
-        constexpr auto Share = static_cast<Float>(0.05);
-        const auto width = max(max(shorter, longer / MaxAnisotropy), One<Float>());
-        const auto lookups = max(vectorization::ceil(longer / width - Share), One<Float>());
-
-        // the step from one to the next along the longer axis, the eigenvector of the larger eigenvalue (the longer of
-        // its two forms, the other may be 0)
-        auto step = Zero<Float4>();
-        if (lookups > One<Float>())
-        {
-            const auto direction = skew >= Zero<Float>()
-                                       ? Float4(root + skew, uv, Zero<Float>(), Zero<Float>())
-                                       : Float4(uv, root - skew, Zero<Float>(), Zero<Float>());
-            step = direction * Float4(longer / (lookups * length3(direction))) / baseLevel.resolutionf;
-        }
-        auto coordinates = texCoords - step * Float4(Half<Float>() * (lookups - One<Float>()));
-
-        // the two levels around it: level k's texels are 2^k wide
-        const auto level = min(std::log2(width), static_cast<Float>(mipLevels.size()));
-        const auto finer = static_cast<ASizeT>(level);
-        const auto share = level - static_cast<Float>(finer);
+        const auto finer = lookups.finer;
         const auto& fine = finer == Zero<ASizeT>() ? baseLevel : mipLevels[finer - One<ASizeT>()];
-        const auto* const coarse = share > Zero<Float>() ? &mipLevels[finer] : nullptr;
+        const auto* const coarse = lookups.coarserShare > Zero<Float>() ? &mipLevels[finer] : nullptr;
+        auto coordinates = lookups.first;
         auto fineSum = Zero<Float4>();
         auto coarseSum = Zero<Float4>();
-        const auto count = static_cast<ASizeT>(lookups);
-        for (auto i = Zero<ASizeT>(); i < count; ++i)
+        for (auto i = Zero<ASizeT>(); i < lookups.count; ++i)
         {
             fineSum += fine.sampleBilinear(coordinates, wrap);
             if (coarse)
             {
                 coarseSum += coarse->sampleBilinear(coordinates, wrap);
             }
-            coordinates += step;
+            coordinates += lookups.step;
         }
-        const auto sum = coarse ? mix(fineSum, coarseSum, Float4(share)) : fineSum;
-        return sum / Float4(lookups);
+        const auto sum = coarse ? mix(fineSum, coarseSum, Float4(lookups.coarserShare)) : fineSum;
+        return sum / Float4(static_cast<Float>(lookups.count));
     }
 
     bool HDRImage::saveAsPFM(const std::string& filename) const

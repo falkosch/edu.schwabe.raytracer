@@ -7,4 +7,11 @@ namespace raytracer
         : object()
     {
     }
+
+    void SceneIntersection::reflectAlong(const Float4& direction) noexcept
+    {
+        const Float4 NdotI = dotv(smoothedNormal, direction);
+        smoothedNdotI = NdotI;
+        reflectedDirection = reflect(direction, smoothedNormal, NdotI);
+    }
 }

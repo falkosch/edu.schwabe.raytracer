@@ -1,5 +1,6 @@
 #include "raytracing_tests.h"
 
+#include <cmath>
 #include <limits>
 #include <utility>
 #include <vector>
@@ -166,6 +167,111 @@ namespace raytracer::test
                     .cutsAnything(),
                 L"both above 0.2", LINE_INFO()
             );
+        }
+
+        TEST_METHOD(coverageWithinATexelFollowsTheEdgesDistance)
+        {
+            // the opacity grows by 1 per texel (half of u) from u = 0.25 to 0.75: the edge lies at u = 0.5
+            const auto mask = leftCutOut();
+            // the mask is 2 by 1 texels: a texel is 1 / sqrt(2) of the width that coverage takes
+            const auto width = static_cast<Float>(0.4 / std::sqrt(2.0));
+            const auto assertCoverage = [&](const double expected, const double u, const wchar_t* const what)
+            {
+                Assert::AreEqual(
+                    static_cast<Float>(expected), mask.coverage(at(u), width), static_cast<Float>(1e-4), what,
+                    LINE_INFO()
+                );
+            };
+            assertCoverage(0.5, 0.5, L"half of a ray on the edge");
+            assertCoverage(0.75, 0.55, L"0.1 texels beyond it, a quarter of 0.4");
+            assertCoverage(0.25, 0.45, L"as far on the other side");
+            assertCoverage(1, 0.65, L"whole where the ray misses the edge");
+            assertCoverage(0, 0.35, L"nothing on the other side");
+            // where the opacity stays the same there is no edge
+            assertCoverage(1, 0.75, L"the right texel's center");
+            assertCoverage(0, 0.25, L"the left texel's center");
+        }
+
+        TEST_METHOD(coverageWithinATexelFollowsEdgesInAnyDirection)
+        {
+            // the lower left texel is there, the others are cut out; along the diagonal through the texels' middle the
+            // edge is crossed at a right angle
+            const CutoutMask corner(2, 2, {UInt_8{255}, UInt_8{0}, UInt_8{0}, UInt_8{0}});
+            const auto width = static_cast<Float>(0.05);
+            auto last = One<Float>();
+            auto partly = 0;
+            for (auto step = 0; step <= 100; ++step)
+            {
+                const auto place = 0.25 + 0.5 * step / 100;
+                const auto covered = corner.coverage(at(place, place), width);
+                Assert::IsTrue(covered <= last, L"falls away from the texel", LINE_INFO());
+                Assert::AreEqual(
+                    corner.covers(at(place, place)), covered >= Half<Float>(), L"half where the edge lies", LINE_INFO()
+                );
+                partly += covered > Zero<Float>() && covered < One<Float>() ? 1 : 0;
+                last = covered;
+            }
+            // 0.05 of the width along the edge's normal, 0.035 along either axis: 7 steps of 0.005
+            Assert::IsTrue(partly >= 6 && partly <= 8, L"over the ray's width", LINE_INFO());
+        }
+
+        TEST_METHOD(coverageOfManyTexelsIsTheirShare)
+        {
+            // a quarter of the texels is there
+            std::vector<UInt_8> opacities(64 * 64, UInt_8{0});
+            for (auto row = 0; row < 64; row += 2)
+            {
+                for (auto column = 0; column < 64; column += 2)
+                {
+                    opacities[static_cast<size_t>(64 * row + column)] = UInt_8{255};
+                }
+            }
+            const CutoutMask mask(64, 64, opacities);
+            const auto quarter = static_cast<Float>(0.25);
+            const auto tolerance = static_cast<Float>(1.0 / 255);
+            for (const auto texels : {2.0, 3.0, 8.0, 64.0, 1000.0})
+            {
+                const auto width = static_cast<Float>(texels / 64);
+                Assert::AreEqual(quarter, mask.coverage(at(0.37, 0.61), width), tolerance, L"a quarter", LINE_INFO());
+            }
+            // from one texel to two it goes from the texel's own to the share
+            const auto there = at(0.5 / 64, 0.5 / 64);
+            Assert::AreEqual(
+                One<Float>(), mask.coverage(there, static_cast<Float>(1.0001 / 64)), tolerance, L"the texel",
+                LINE_INFO()
+            );
+            Assert::AreEqual(
+                static_cast<Float>(0.625), mask.coverage(there, static_cast<Float>(std::sqrt(2.0) / 64)), tolerance,
+                L"halfway", LINE_INFO()
+            );
+        }
+
+        // The threshold decides each texel before they are averaged: faint texels count as cut out, not as a part
+        TEST_METHOD(coverageCountsTheTexelsAboveTheThreshold)
+        {
+            const std::vector<UInt_8> opacities{UInt_8{100}, UInt_8{100}, UInt_8{100}, UInt_8{200}};
+            const CutoutMask half(2, 2, opacities);
+            Assert::AreEqual(
+                static_cast<Float>(0.25), half.coverage(at(0.3), Two<Float>()), static_cast<Float>(1.0 / 255),
+                L"one of four", LINE_INFO()
+            );
+            const CutoutMask low(2, 2, opacities, static_cast<Float>(0.3));
+            Assert::AreEqual(One<Float>(), low.coverage(at(0.3), Two<Float>()), L"all of them", LINE_INFO());
+            Assert::IsFalse(low.cutsAnything(), L"whose levels cut nothing either", LINE_INFO());
+        }
+
+        TEST_METHOD(coverageOfNoNumbersIsWhole)
+        {
+            const auto nan = std::numeric_limits<Float>::quiet_NaN();
+            const CutoutMask nothing(4, 4, std::vector<UInt_8>(16, UInt_8{0}));
+            for (const auto width : {static_cast<Float>(0.01), One<Float>(), static_cast<Float>(100)})
+            {
+                Assert::AreEqual(One<Float>(), nothing.coverage(Float4(nan), width), L"no number: there", LINE_INFO());
+                Assert::AreEqual(Zero<Float>(), nothing.coverage(at(0.3), width), L"cut out", LINE_INFO());
+            }
+            const auto infinity = std::numeric_limits<Float>::infinity();
+            Assert::AreEqual(Zero<Float>(), nothing.coverage(at(0.3), infinity), L"any width", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), nothing.coverage(at(0.3), nan), L"or none", LINE_INFO());
         }
     };
 }

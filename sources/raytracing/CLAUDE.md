@@ -435,7 +435,7 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
     its operand's, all through the object's and the texture's transforms) is `FacetIntersection::textureFootprint`,
     which the image shaders take. Cones rather than ray differentials (Igehy 1999): one curvature per hit instead of the
     normals' derivatives, the same in all directions around the ray (what a cylinder mirrors is filtered by the mean of
-    its two curvatures). Not filtered: cutouts, normal maps, procedural noise, a transmittance where a shadow ray passes
+    its two curvatures). Not filtered: procedural noise, a transmittance where a shadow ray passes
     it, the images on lights and gobos, and the background where a ray shares it with an environment light's shadow rays
     (`Raytrace::lightShare`: its weight is for the light in its direction alone). A scene without any image
     (`SceneShader::samplesImages`, asked once per render) traces without cones, and a lobe's share is worked out only
@@ -444,7 +444,27 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
     to 6.3, Materials 11.7 to 8.5, Shading 12.9 to 5.5, its floor at the horizon 28.2 to 5.5; full renders 1.6 to 1.5,
     3.1 to 3.1 and 2.0 to 1.6. Paired runs: Showcase 1.5 %, Forms 2.1 %, Shading 3.4 % more CPU time in previews (a
     floor of grey instead of black squares takes diffuse rays everywhere: 9 % more rays), full renders the same within
-    their noise
+    their noise.
+    A mesh's normal maps are filtered as its textures are, but over half the footprint (`NormalMap::sampleFiltered`,
+    mip levels of the mean normals as bytes; `ObjectGeometry::filterNormal` bends the hit's smooth normal by the mean in
+    place of the map's normal at its point, `SceneIntersection::reflectAlong` turns the reflection along), not at the
+    hits of diffuse rays: the means of the levels' texels reach over more than a footprint, and by all of it full
+    renders lost detail. The variance of the normals that a mean leaves out isn't counted as roughness (Toksvig 2005,
+    LEAN mapping 2010): it made no surface better and lacquered ones worse.
+    A mesh's cutouts, leaves smaller than a pixel, let a part of a ray through: a ray with a width
+    (`RayCast::width`, `takeWidth`: the primary rays and what smooth mirrors and glass send on of them; the samples of
+    a lobe are many and take the mask at their point, as shadow rays do) hits a facet where its mask covers at least
+    `Mesh::MinCoverage` = 2 % of the ray, the hit tells the share (`FacetIntersection::coverage`,
+    `CutoutMask::coverage`: mip levels of the shares above the threshold, within a texel by the edge's distance), and
+    `Raytracer::traceThroughCutouts` adds the hit's light by that share and goes on behind it with the rest, hit by hit
+    in a loop, until a hit covers the ray whole or the rest doesn't count in the image (the last hit takes it then).
+    Each ray behind a leaf is a secondary ray, the denoiser's guides are mixed by the same shares, the pass index is
+    that of the hit where half of the ray is covered.
+    The error of the pixels that the maps change, against 8 x 8 sub-samples (furniture with normal maps at 5 to 40 m,
+    potted plants at 2 to 28 m): normal maps 5.2 to 4.2 in previews and 1.7 as before in full renders (2.0 and 1.4
+    without the maps), cutouts 11.7 to 6.8 and 2.3 to 2.1 (2.2 and 1.5); the whole images 10.8 to 10.7 and 14.2 to
+    11.9, the rest are the edges of the geometry. Paired runs: these scenes and the Interior scene take 1 to 3 % more
+    time in previews and full renders, scenes without such maps are byte-identical and the same within their noise
 
 ## Subsystems
 
@@ -661,7 +681,7 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
   are the mesh's shape, whatever material an object gives the facets and whatever its texture transform is:
   a material's cutouts (`setCutout`, a `CutoutMask`: a byte of opacity per texel, a point of a facet cut out where
   the opacity between its texels is below a half, glTF's alpha cutoff: leaves and needles as cards; the leaf loops
-  ask it of each hit nearer than the nearest so far, `coveredAt`, nearest and any hits alike, so a cut-out part
+  ask it of each hit nearer than the nearest so far, `coverageAt`, nearest and any hits alike, so a cut-out part
   casts no shadow and shows what lies behind it; a mesh without cutouts takes one branch per leaf; the spans of a
   closed mesh and a form light's facets know none) and its normal map (`setNormalMap`, a `NormalMap`: tangent-space
   normals as glTF and Blender have them, four bytes per texel; `bendNormal` bends a nearest hit's smooth normal by it (not an any hit's, a shadow ray's occluder: with the bend
@@ -670,7 +690,9 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
   texture coordinates' differences, made perpendicular to the smooth normal, not a baker's averaged ones; the
   normal stays where the texture coordinates tell no direction or the bent one would point to the facet's other
   side; a mesh without one takes one branch per hit). Both sample between four texels as `HDRImage::sampleBilinear`
-  does (`BilinearTexels`, repeated). `Resources::getMesh` loads them for an OBJ file (`loadCodedImage` with its
+  does (`BilinearTexels`, repeated) and have mip levels (`TexelLevel`, after the image's texels, a third more memory)
+  for the rays with an extent (Texture filtering above). `Resources::getMesh` loads them for an OBJ file
+  (`loadCodedImage` with its
   alpha: PNG or JPEG files of `textures/`; an opacity of `-imfchan` all is the image's alpha where that isn't 1
   everywhere, else its luminance; one that cuts nothing out sets no mask). The parsers share
   `nextLine`, `takeNumber`, `takeWord` and `restOfLine`. The fir of the Interior scene (157402 facets, 18 MB) loads
@@ -1302,7 +1324,8 @@ Traversers (template on intersection type):
   (an odd size's three texels by the share each covers, so that every level keeps the image's mean), and
   `sampleFiltered` takes the mean over a footprint, two conjugate diameters of an ellipse in texture coordinates: its
   axes by the eigenvalues of J J^T, trilinear lookups as wide as the shorter axis side by side along the longer one,
-  at most `MaxAnisotropy` = 16 (a longer footprint takes wider ones). A footprint within a texel, or an image without
+  at most `MaxAnisotropy` = 16 (a longer footprint takes wider ones): `FootprintLookups`, which the normal maps take
+  too. A footprint within a texel, or an image without
   levels, is `sampleBilinear`, bit for bit
 - `HDRImage::saveAsPFM()`, `loadPFM()` -- Portable Float Map file I/O (PF/Pf, either byte order on load)
 - `HDRImage::saveAsHDR()`, `loadHDR()` -- Radiance RGBE files (`save_radiance_hdr.h`, `load_radiance_hdr.h`, no

@@ -29,6 +29,7 @@
 #include "raytracing/shading/shaders/EnvironmentLight.h"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cassert>
 #include <chrono>
@@ -69,6 +70,9 @@ namespace raytracer
 
         // The hash of an irradiance record's pixel that picks its spectral context
         constexpr UInt_32 RecordContextSeed = 0x5000u;
+
+        // what a ray finds behind a cutout that covers it in part (traceThroughCutouts)
+        constexpr UInt_32 CutoutSeed = 0xc400u;
 
         // The irradiance records one thread takes at a time, each chunk with a fresh shadow cache
         constexpr int RecordsChunk = 16;
@@ -462,6 +466,15 @@ namespace raytracer
                              vectorization::abs(dot3(refractedDirection, brdf.intersection.smoothedNormal))
                          )
                        : RayCone();
+        }
+
+        // Gives a ray its cone as its width (RayCast::width), for the cutouts on its way. The rays that show a surface
+        // straight have one: the primary ones and those that smooth mirrors and glass send on. The samples of a lobe
+        // are many, and the point where each lies in or out of a cutout is as good
+        void takeWidth(Raytrace& raytrace) noexcept
+        {
+            raytrace.rayCast.width = raytrace.cone.width;
+            raytrace.rayCast.spread = raytrace.cone.angle();
         }
 
         // The objects of the hit's scattering medium besides its own, or nullptr
@@ -1466,6 +1479,7 @@ namespace raytracer
                     raytrace.strataSeed = strataSeed;
                     raytrace.stratum = static_cast<UInt_32>(s);
                     raytrace.cone = rays.coneOf(rayCast.ray);
+                    takeWidth(raytrace);
 
                     auto features = PixelFeatures();
                     if (frame.denoising)
@@ -1616,6 +1630,7 @@ namespace raytracer
                 raytrace.strataSeed = strataSeed;
                 raytrace.stratum = static_cast<UInt_32>(subSample);
                 raytrace.cone = rays.coneOf(rayCast.ray);
+                takeWidth(raytrace);
 
                 const auto hit = trace(raytrace, cache);
                 cache.statistics.primaryRays += One<ASizeT>();
@@ -1673,8 +1688,84 @@ namespace raytracer
         denoisingLoad.finish();
     }
 
-    // checks intersections, applies lighting and texturing and shoots secondary rays
+    // The light along a ray and how far it goes: that of the surface it hits, or of the background
     IlluminatedIntersection Raytracer::trace(const Raytrace& raytrace, RaytracerCache& cache)
+    {
+        // a branch: most rays have no width and end at their nearest hit
+        return hasWidth(raytrace.rayCast) ? traceThroughCutouts(raytrace, cache)
+                                          : traceSurface(raytrace, cache, nullptr);
+    }
+
+    // A ray with a width, whose hits on cutouts (Mesh::setCutout) may cover a part of it only: each adds its light by
+    // the share it covers, and the ray goes on behind it with the rest, as far as that counts in the image. The
+    // coverages multiply, as if the holes of one leaf lay over those of the next at random. The denoiser's guides are
+    // mixed the same way; the distance and the guides' depth are the nearest hit's, the pass index that of the hit
+    // where half of the width is covered
+    IlluminatedIntersection Raytracer::traceThroughCutouts(const Raytrace& raytrace, RaytracerCache& cache)
+    {
+        // the hit the ray goes on from, and the next one
+        std::array<SceneIntersection, 2> hits;
+        const auto nearest = traceSurface(raytrace, cache, hits.data());
+        auto rest = One<Float>() - hits[0].coverage;
+        // a branch: nearly every hit covers the ray whole, or as much of it as counts in the image
+        if (!(rest > Zero<Float>())
+            || belowCutoff(raytrace.importance * rest, cache.configuration.visibilityCutoff))
+        {
+            return nearest;
+        }
+
+        auto color = nearest.color * spectral::SpectralVector(hits[0].coverage);
+        if (raytrace.features)
+        {
+            raytrace.features->normal *= Float4(hits[0].coverage);
+            raytrace.features->albedo *= Float4(hits[0].coverage);
+        }
+        auto behind = raytrace;
+        auto distance = x(nearest.depth);
+        for (auto layer = Zero<ASizeT>(); rest > Zero<Float>(); ++layer)
+        {
+            const auto& origin = hits[layer % hits.size()];
+            auto& next = hits[(layer + One<ASizeT>()) % hits.size()];
+            next.coverage = One<Float>();
+
+            behind.rayCast = RayCast(
+                Ray(origin.vertex, raytrace.rayCast.ray.direction), raytrace.rayCast.cullingMask,
+                Size2(reinterpret_cast<ASizeT>(origin.object), reinterpret_cast<ASizeT>(origin.node)),
+                behind.rayCast.maxDistance - distance
+            );
+            behind.cone = behind.cone.after(distance);
+            takeWidth(behind);
+            behind.originIntersection = &origin;
+            behind.visibilityIndex = raytrace.visibilityIndex * rest;
+            behind.importance = raytrace.importance * rest;
+            behind.seed = deriveSeed(behind.seed, CutoutSeed);
+            behind.passIndex = rest > Half<Float>() ? raytrace.passIndex : nullptr;
+            auto features = PixelFeatures();
+            behind.features = raytrace.features ? &features : nullptr;
+
+            const auto hit = traceSurface(behind, cache, &next);
+            distance = x(hit.depth);
+            cache.statistics.secondaryRays += One<ASizeT>();
+            cache.statistics.missedSecondaryRays += static_cast<ASizeT>(outOfReach(behind.rayCast, distance));
+
+            // what lies behind this one takes no ray where it doesn't count: it takes the rest then
+            const auto left = rest * (One<Float>() - next.coverage);
+            const auto last = belowCutoff(raytrace.importance * left, cache.configuration.visibilityCutoff);
+            const auto share = last ? rest : rest - left;
+            color += hit.color * spectral::SpectralVector(share);
+            if (raytrace.features)
+            {
+                raytrace.features->normal += features.normal * Float4(share);
+                raytrace.features->albedo += features.albedo * Float4(share);
+            }
+            rest = last ? Zero<Float>() : left;
+        }
+        return {nearest.depth, color};
+    }
+
+    // checks intersections, applies lighting and texturing and shoots secondary rays
+    IlluminatedIntersection
+    Raytracer::traceSurface(const Raytrace& raytrace, RaytracerCache& cache, SceneIntersection* const partialHit)
     {
         BRDFParameters brdf;
 
@@ -1721,12 +1812,23 @@ namespace raytracer
             *raytrace.passIndex = objectShader.getPassIndex();
         }
 
-        // the ray's footprint in the textures, where the hit's material samples any
-        if (raytrace.cone.hasExtent() && objectShader.samplesImagesAt(brdf.intersection))
+        // The ray's footprint in the textures, where the hit's material samples any or a normal map may bend its normal
+        // (a facet's of one of its file's materials, which count from 1). A diffuse ray's hit keeps the map's normal at
+        // its point: there are many of them, and their light is averaged anyway
+        if (raytrace.cone.hasExtent())
         {
-            brdf.intersection.textureFootprint = coneAtHit(raytrace, brdf).footprint(
-                raytrace.rayCast.ray.direction, brdf.intersection.surfaceNormal, differentialsOf(raytrace, brdf)
-            );
+            const auto mapsNormals = brdf.intersection.material != Zero<UInt_32>() && !raytrace.diffuseBounce
+                && objectShader.hasImageMaps();
+            if (mapsNormals || objectShader.samplesImagesAt(brdf.intersection))
+            {
+                brdf.intersection.textureFootprint = coneAtHit(raytrace, brdf).footprint(
+                    raytrace.rayCast.ray.direction, brdf.intersection.surfaceNormal, differentialsOf(raytrace, brdf)
+                );
+            }
+            if (mapsNormals && objectShader.filterNormal(brdf.intersection))
+            {
+                brdf.intersection.reflectAlong(raytrace.rayCast.ray.direction);
+            }
         }
 
         // a glossy reflection gets an area light by its highlight: the light's emissive object would add it twice,
@@ -1942,6 +2044,12 @@ namespace raytracer
             transmittedFeatures, cache, brdf
         );
 
+        // a branch: few hits are a cutout's edge
+        if (brdf.intersection.coverage < One<Float>())
+        {
+            assert(partialHit);
+            *partialHit = brdf.intersection;
+        }
         return {brdf.viewDistance, brdf::applyBRDF(brdf)};
     }
 
@@ -1998,6 +2106,10 @@ namespace raytracer
         reflectedRaytrace.features = features;
         reflectedRaytrace.lanes = incidentRaytrace.lanes;
         reflectedRaytrace.cone = reflectedCone(incidentRaytrace, brdf);
+        if (hasWidth(incidentRaytrace.rayCast))
+        {
+            takeWidth(reflectedRaytrace);
+        }
         const auto reflectedHit = trace(reflectedRaytrace, cache);
 
         brdf.lighting.reflected = reflectedHit.color * brdf.reflectanceCoefficient;
@@ -3136,6 +3248,10 @@ namespace raytracer
         const auto& etas = brdf.surface.refractionEta;
         refractedRaytrace.cone =
             refractedCone(incidentRaytrace, leavingMaterial ? y(etas) : x(etas), transmittedDirection, brdf);
+        if (hasWidth(incidentRaytrace.rayCast))
+        {
+            takeWidth(refractedRaytrace);
+        }
 
         const auto refractedHit = trace(refractedRaytrace, cache);
         brdf.lighting.transmitted = refractedHit.color * smoothTransmission;
@@ -3267,6 +3383,10 @@ namespace raytracer
             refractedRaytrace.lanes = laneBits(groupFirst, groupLast);
             refractedRaytrace.lightShare = incidentRaytrace.lightShare;
             refractedRaytrace.cone = refractedCone(incidentRaytrace, groupEta, groupDirection, brdf);
+            if (hasWidth(incidentRaytrace.rayCast))
+            {
+                takeWidth(refractedRaytrace);
+            }
             const auto refractedHit = trace(refractedRaytrace, cache);
 
             transmitted = select(groupLanes, refractedHit.color.data * smoothTransmission, transmitted);

@@ -1,5 +1,7 @@
 #include "raytracing_tests.h"
 
+#include "common/TempFile.h"
+
 #include <raytracing/common/float_array.h>
 #include <raytracing/RaytraceConfiguration.h>
 #include <raytracing/RaytraceObserver.h>
@@ -11,6 +13,8 @@
 #include <raytracing/geometry/forms/Plane.h>
 #include <raytracing/geometry/forms/TriangularPrism.h>
 #include <raytracing/geometry/forms/csg/CSGNode.h>
+#include <raytracing/geometry/forms/meshes/CutoutMask.h>
+#include <raytracing/geometry/forms/meshes/Mesh.h>
 #include <raytracing/scene/Camera.h>
 #include <raytracing/scene/Resources.h>
 #include <raytracing/scene/Scene.h>
@@ -32,6 +36,7 @@
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
+#include <fstream>
 #include <functional>
 #include <limits>
 #include <memory>
@@ -2738,6 +2743,104 @@ namespace raytracer::test {
       const auto mean = render(true, even);
       Assert::IsTrue(even < static_cast<Float>(0.02), L"filtered", LINE_INFO());
       Assert::AreEqual(Half<Float>(), x(mean), static_cast<Float>(0.01), L"the squares' mean", LINE_INFO());
+    }
+
+    // Two leaves one behind the other in the wall's place, both facing the camera: a square of half size 1 each, whose
+    // cutouts repeat 6931 times along u and 7127 along v: 3 times per sub-sample in renderPanelMean's view.
+    // The object is a thousandth as deep as wide (a millimetre between the leaves), which mustn't change what the rays
+    // cover of them. Glowing, nothing else
+    static std::unique_ptr<SceneObject> glowingLeaves(const std::shared_ptr<const CutoutMask> &mask,
+                                                      const Float4 &emittance) {
+      TempFile file{".obj"};
+      std::ofstream{file.path} << "v -1 -1 1\nv 1 -1 1\nv 1 1 1\nv -1 1 1\n"
+                                  "v -1 -1 -1\nv 1 -1 -1\nv 1 1 -1\nv -1 1 -1\n"
+                                  "vt 0 0\nvt 6931 0\nvt 6931 7127\nvt 0 7127\nvn 0 0 1\nusemtl leaf\n"
+                                  "f 1/1/1 2/2/1 3/3/1 4/4/1\nf 5/1/1 6/2/1 7/3/1 8/4/1\n";
+      auto mesh = Mesh::loadFromObjFile(file.str(), nullptr, nullptr);
+      mesh->setCutout(1, mask);
+      auto object = wall();
+      object->setDiffusionShader(std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>()));
+      object->setEmittanceShader(std::make_unique<Resources::ConstMaterialShader>(emittance));
+      object->setForm(std::move(mesh));
+      // the facets' shared edge off the view's middle
+      object->translate(Float3(static_cast<Float>(0.3), Zero<Float>(), Zero<Float>()));
+      return object;
+    }
+
+    // A checker of 2 x 2 texels: half of a leaf is there
+    static std::shared_ptr<const CutoutMask> halfThere() {
+      return std::make_shared<const CutoutMask>(
+          2, 2, std::vector<UInt_8>{UInt_8{255}, UInt_8{0}, UInt_8{0}, UInt_8{255}}
+      );
+    }
+
+    // Leaves smaller than a pixel: filtered, each pixel shows them by the share they cover, and what lies behind them
+    // by the rest; at the rays' points, a leaf or what lies behind it
+    TEST_METHOD(cutoutsAreFilteredOverThePixels) {
+      const auto render = [](const Float4 &emittance, const RGBS &background, const bool filtered, Float &spread) {
+        Scene scene{};
+        setUpEmpty(scene, background);
+        scene.getSceneObjects().push_back(glowingLeaves(halfThere(), emittance));
+        Assert::IsTrue(scene.samplesImages(), L"the leaves' cutouts are images", LINE_INFO());
+        RaytraceParameters parameters{};
+        parameters.textureFiltering = filtered;
+        return renderPanelMean(scene, parameters, 16, 1, false, spread);
+      };
+      const auto white = zeroW(One<Float4>());
+      Float spread{};
+      (void)render(white, Zero<RGBS>(), false, spread);
+      Assert::IsTrue(spread > static_cast<Float>(0.2), L"at the rays' points", LINE_INFO());
+
+      // a half of the first leaf, a half of the second one through the rest, both of the same mesh
+      const auto glowing = render(white, Zero<RGBS>(), true, spread);
+      Assert::IsTrue(spread < static_cast<Float>(0.02), L"filtered", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(0.75), x(glowing), static_cast<Float>(0.01), L"the leaves", LINE_INFO());
+      // a quarter of the ray gets through both
+      const auto behind = render(Zero<Float4>(), One<RGBS>(), true, spread);
+      Assert::AreEqual(static_cast<Float>(0.25), x(behind), static_cast<Float>(0.01), L"what is behind", LINE_INFO());
+      // the shares add up to the whole (white is within 0.2 % of 1 at the pixel's four hero wavelengths)
+      const auto even = render(white, One<RGBS>(), true, spread);
+      Assert::AreEqual(One<Float>(), x(even), static_cast<Float>(3e-3), L"as bright as what is behind", LINE_INFO());
+      Assert::IsTrue(spread < static_cast<Float>(1e-3), L"everywhere", LINE_INFO());
+    }
+
+    // Each surface that a ray finds behind a leaf that covers it in part counts as a secondary ray, and an object is
+    // picked where it covers half of the ray
+    TEST_METHOD(raysGoOnBehindCutouts) {
+      const auto render = [](const int texelsThere, ImageObserver &observer) {
+        std::vector<UInt_8> opacities(4, UInt_8{0});
+        std::fill_n(opacities.begin(), texelsThere, UInt_8{255});
+        Scene scene{};
+        setUpEmpty(scene);
+        auto leaves = glowingLeaves(std::make_shared<const CutoutMask>(2, 2, opacities), zeroW(One<Float4>()));
+        leaves->setPassIndex(5);
+        // in front of the wall, one leaf behind the other
+        leaves->translate(Float3(Zero<Float>(), Zero<Float>(), One<Float>()));
+        scene.getSceneObjects().push_back(std::move(leaves));
+        auto back = wall();
+        back->setPassIndex(7);
+        scene.getSceneObjects().push_back(std::move(back));
+        RaytraceParameters parameters{};
+        parameters.textureFiltering = true;
+        renderView(scene, parameters, 8, 0, observer);
+      };
+      ImageObserver whole{};
+      render(4, whole);
+      Assert::AreEqual(Zero<ASizeT>(), whole.secondaryRays, L"nothing cut out", LINE_INFO());
+      Assert::AreEqual(UInt_32{5}, whole.passIndexMap->at(ASizeT{4}, ASizeT{4}), L"the leaves", LINE_INFO());
+      ImageObserver open{};
+      render(0, open);
+      Assert::AreEqual(Zero<ASizeT>(), open.secondaryRays, L"everything cut out", LINE_INFO());
+      Assert::AreEqual(UInt_32{7}, open.passIndexMap->at(ASizeT{4}, ASizeT{4}), L"the wall", LINE_INFO());
+      // the second leaf and the wall, by one ray each
+      ImageObserver most{};
+      render(3, most);
+      Assert::AreEqual(Two<ASizeT>() * most.primaryRays, most.secondaryRays, L"3 of 4 texels", LINE_INFO());
+      Assert::AreEqual(UInt_32{5}, most.passIndexMap->at(ASizeT{4}, ASizeT{4}), L"the leaves", LINE_INFO());
+      ImageObserver few{};
+      render(1, few);
+      Assert::AreEqual(Two<ASizeT>() * few.primaryRays, few.secondaryRays, L"1 of 4 texels", LINE_INFO());
+      Assert::AreEqual(UInt_32{7}, few.passIndexMap->at(ASizeT{4}, ASizeT{4}), L"the wall behind", LINE_INFO());
     }
 
     TEST_METHOD(onlyScenesWithImagesAreFiltered) {

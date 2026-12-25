@@ -1,5 +1,7 @@
 #include "raytracing_tests.h"
 
+#include "../common/TempFile.h"
+
 #include "raytracing/geometry/forms/Box.h"
 #include "raytracing/geometry/forms/Plane.h"
 #include "raytracing/geometry/forms/Sphere.h"
@@ -12,6 +14,8 @@
 #include "raytracing/scene/SceneObject.h"
 
 #include <array>
+#include <cmath>
+#include <fstream>
 #include <initializer_list>
 #include <memory>
 #include <utility>
@@ -398,6 +402,76 @@ namespace raytracer::test
                                                    One<Float>())),
                                nullptr, hit) < Unlimited, L"the sphere", LINE_INFO());
             Assert::AreEqual(Zero<UInt_32>(), hit.material, L"the sphere's own", LINE_INFO());
+        }
+
+        // The hit's footprint is in the texture's coordinates, the mesh's maps in its own: the texture's transform must
+        // not change how they are filtered
+        TEST_METHOD(filtersTheNormalByTheFormsOwnTextureCoordinates)
+        {
+            TempFile file{".obj"};
+            std::ofstream{file.path} << "v -1 -1 0\nv 1 -1 0\nv 1 1 0\nv -1 1 0\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\n"
+                                        "vn 0 0 1\nusemtl paint\nf 1/1/1 2/2/1 3/3/1 4/4/1\n";
+            // two texels: tilted along u and along v
+            auto mesh = Mesh::loadFromObjFile(file.str(), nullptr, nullptr);
+            mesh->setNormalMap(1, std::make_shared<const NormalMap>(
+                2, 1, std::vector<unsigned char>{255, 128, 255, 255, 255, 255, 128, 255}, One<Float>()
+            ));
+            SceneObject object("painted");
+            Assert::IsFalse(object.hasImageMaps(), L"no form", LINE_INFO());
+            object.setForm(std::make_unique<Sphere>());
+            Assert::IsFalse(object.hasImageMaps(), L"a sphere", LINE_INFO());
+            object.setForm(std::move(mesh));
+            Assert::IsTrue(object.hasImageMaps(), L"the mesh's map", LINE_INFO());
+
+            const auto none = Zero<Float>();
+            const auto hitOf = [&object, none]
+            {
+                auto hit = SceneIntersection();
+                const RayCast rayCast{
+                    Ray{Float4(static_cast<Float>(-0.25), static_cast<Float>(0.2), static_cast<Float>(5), One<Float>()),
+                        -OneZ<Float4>()},
+                    cullingOrientationToMask(-1), Size2(0, 0), Unlimited
+                };
+                Assert::IsTrue(
+                    object.findNearestIntersection(rayCast, nullptr, hit) < Unlimited, L"a hit", LINE_INFO()
+                );
+                Assert::AreEqual(One<Float>(), hit.coverage, L"whole", LINE_INFO());
+                return hit;
+            };
+            const auto assertMean = [](const SceneIntersection& hit)
+            {
+                const auto expected = Float4(std::sqrt(static_cast<Float>(1.0 / 6)))
+                    * Float4(One<Float>(), One<Float>(), Two<Float>(), Zero<Float>());
+                const auto off = vectorization::abs(zeroW(hit.smoothedNormal) - expected);
+                Assert::IsTrue(allTrue(off < Float4(static_cast<Float>(0.005))), L"the map's mean", LINE_INFO());
+            };
+
+            auto hit = hitOf();
+            const auto own = hit.smoothedNormal;
+            hit.textureFootprint = Float4(Two<Float>(), none, none, none);
+            Assert::IsTrue(object.filterNormal(hit), L"four texels wide, half of them taken", LINE_INFO());
+            assertMean(hit);
+
+            // the texture eight times along u, four times along v and turned: the same footprint is a part of a texel
+            object.rotateTexture(static_cast<Float>(30));
+            object.scaleTexture(Float2(static_cast<Float>(8), static_cast<Float>(4)));
+            hit = hitOf();
+            hit.textureFootprint = Float4(Two<Float>(), none, none, none);
+            Assert::IsFalse(object.filterNormal(hit), L"within a texel of the mesh's map", LINE_INFO());
+            Assert::IsTrue(allTrue(hit.smoothedNormal == own), L"the normal stays", LINE_INFO());
+            hit.textureFootprint = Float4(static_cast<Float>(32), none, none, static_cast<Float>(32));
+            Assert::IsTrue(object.filterNormal(hit), L"many texels", LINE_INFO());
+            assertMean(hit);
+
+            // the object turned by a quarter around the ray: the normal in the world turns along
+            object.rotate(Float3(none, none, static_cast<Float>(90)));
+            hit = hitOf();
+            hit.textureFootprint = Float4(static_cast<Float>(32), none, none, static_cast<Float>(32));
+            Assert::IsTrue(object.filterNormal(hit), L"many texels", LINE_INFO());
+            const auto turned = hit.smoothedNormal * Float4(std::sqrt(static_cast<Float>(6)));
+            Assert::AreEqual(NegativeOne<Float>(), x(turned) * y(turned), static_cast<Float>(0.02), L"x or y turned",
+                             LINE_INFO());
+            Assert::AreEqual(Two<Float>(), z(turned), static_cast<Float>(0.02), L"z as it was", LINE_INFO());
         }
 
         TEST_METHOD(testingOrderDoesNotChangeTheHit)

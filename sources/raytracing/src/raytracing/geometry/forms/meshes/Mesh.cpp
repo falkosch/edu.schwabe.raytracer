@@ -376,9 +376,10 @@ namespace raytracer
                       )
                     : nearestHitInBlocks(
                           leafPlaneNormalBlocks, offset, offset + geometryNodes.size(), originEntry, rayCast,
-                          nearestEntry, [this](const ASizeT entry, const auto& test, const int lane)
+                          nearestEntry, [this, &rayCast](const ASizeT entry, const auto& test, const int lane)
                           {
-                              return coveredAt(facetOfEntry(entry), texCoordsAndDistance(test, lane));
+                              return coverageAt(facetOfEntry(entry), texCoordsAndDistance(test, lane), rayCast)
+                                  >= MinCoverage;
                           }
                       );
             return nearestEntry != NoEntry
@@ -391,7 +392,10 @@ namespace raytracer
                 ? nearestHitInNodes(geometryNodes, rayCast, originIntersection, planeNormals, nearestIndex, EveryHit{})
                 : nearestHitInNodes(
                       geometryNodes, rayCast, originIntersection, planeNormals, nearestIndex,
-                      [this](const ASizeT facet, const Float4& hit) { return coveredAt(facet, hit); }
+                      [this, &rayCast](const ASizeT facet, const Float4& hit)
+                      {
+                          return coverageAt(facet, hit, rayCast) >= MinCoverage;
+                      }
                   );
         return nearestIndex != NoEntry
                    ? hitOnFacet(nearestIndex, nearestTexCoordsAndDistance, rayCast, intersectionOut)
@@ -421,9 +425,10 @@ namespace raytracer
                       )
                     : anyHitInBlocks(
                           leafPlaneNormalBlocks, offset, offset + geometryNodes.size(), originEntry, rayCast,
-                          hitEntry, [this](const ASizeT entry, const auto& test, const int lane)
+                          hitEntry, [this, &rayCast](const ASizeT entry, const auto& test, const int lane)
                           {
-                              return coveredAt(facetOfEntry(entry), texCoordsAndDistance(test, lane));
+                              return coverageAt(facetOfEntry(entry), texCoordsAndDistance(test, lane), rayCast)
+                                  >= MinCoverage;
                           }
                       );
             return hitEntry != NoEntry
@@ -436,7 +441,10 @@ namespace raytracer
                 ? anyHitInNodes(geometryNodes, rayCast, originIntersection, planeNormals, hitIndex, EveryHit{})
                 : anyHitInNodes(
                       geometryNodes, rayCast, originIntersection, planeNormals, hitIndex,
-                      [this](const ASizeT facet, const Float4& hit) { return coveredAt(facet, hit); }
+                      [this, &rayCast](const ASizeT facet, const Float4& hit)
+                      {
+                          return coverageAt(facet, hit, rayCast) >= MinCoverage;
+                      }
                   );
         return hitIndex != NoEntry
                    ? hitOnFacet(hitIndex, hitTexCoordsAndDistance, rayCast, intersectionOut, false)
@@ -479,6 +487,19 @@ namespace raytracer
         return z(uvAndDistance);
     }
 
+    namespace
+    {
+        // The texture coordinates at { u, v } of a facet's corners, as facetIntersectionAt takes them: u in the w of
+        // the normals' lanes
+        [[nodiscard]] Float4 texCoordsAt(const FacetSurface& surface, const Float4& u, const Float4& v) noexcept
+        {
+            const auto normalAndU = multiplyAdd(v, surface.toThird, multiplyAdd(u, surface.toSecond, surface.first));
+            const auto& vs = surface.vAndNormalLength;
+            const auto vAt = multiplyAdd(v, zzzz(vs), multiplyAdd(u, yyyy(vs), xxxx(vs)));
+            return blend<true, false, false, false>(vAt, wwww(normalAndU));
+        }
+    }
+
     void Mesh::intersectionAt(
         const ASizeT facet, const Float4& planeNormal, const Float4& uvAndDistance, const RayCast& rayCast,
         FacetIntersection& intersectionOut, const bool bent
@@ -490,6 +511,11 @@ namespace raytracer
         if (!facetMaterials.empty())
         {
             intersectionOut.material = facetMaterials[facet];
+            // a branch: few meshes have cutouts, and few rays a width
+            if (!cutouts.empty() && hasWidth(rayCast))
+            {
+                intersectionOut.coverage = coverageAt(facet, uvAndDistance, rayCast);
+            }
             // a branch: few meshes have normal maps. Not for an any hit: a shadow ray's occluder is asked for no
             // normal, or as glass for its facet's smooth one (the Interior scene took 3.9 % more CPU time with the
             // bend at every hit, paired runs)
@@ -500,21 +526,38 @@ namespace raytracer
         }
     }
 
-    bool Mesh::coveredAt(const ASizeT facet, const Float4& uvAndDistance) const noexcept
+    Float Mesh::coverageAt(
+        const ASizeT facet, const Float4& uvAndDistance, const RayCast& rayCast
+    ) const noexcept
     {
         const auto* const mask = cutouts[facetMaterials[facet]].get();
         if (!mask)
         {
-            return true;
+            return One<Float>();
         }
-        // the texture coordinates as facetIntersectionAt takes them: u in the w of the normals' lanes
         const auto& surface = surfaces[facet];
-        const auto u = xxxx(uvAndDistance);
-        const auto v = yyyy(uvAndDistance);
-        const auto normalAndU = multiplyAdd(v, surface.toThird, multiplyAdd(u, surface.toSecond, surface.first));
+        const auto texCoords = texCoordsAt(surface, xxxx(uvAndDistance), yyyy(uvAndDistance));
+        if (!hasWidth(rayCast))
+        {
+            return mask->covers(texCoords) ? One<Float>() : Zero<Float>();
+        }
+        // The width of the ray's footprint in texture coordinates, the geometric mean of the ellipse's two: its area
+        // on the facet grows by the cosine, and the facet's area there per its own is the determinant of its corners'
+        // differences per the length of its plane's normal. Half of that width, as the normal maps take: the levels'
+        // texels reach over more than a square, beyond the card's border too, where no facet is, and by all of it far
+        // leaves got too light (a full render's error at 28 m 4.5 of 255 for 3.8 without, by half of it 3.6)
+        constexpr auto LeastCosine = static_cast<Float>(0.05);
+        const auto normal = multiplyAdd(
+            yyyy(uvAndDistance), surface.toThird, multiplyAdd(xxxx(uvAndDistance), surface.toSecond, surface.first)
+        );
+        const auto cosine = max(vectorization::abs(dot3(normal, rayCast.ray.direction)), LeastCosine);
         const auto& vs = surface.vAndNormalLength;
-        const auto vAt = multiplyAdd(v, zzzz(vs), multiplyAdd(u, yyyy(vs), xxxx(vs)));
-        return mask->covers(blend<true, false, false, false>(vAt, wwww(normalAndU)));
+        const auto determinant = w(surface.toSecond) * z(vs) - w(surface.toThird) * y(vs);
+        const auto perLength = vectorization::sqrt(vectorization::abs(determinant) / (w(vs) * cosine));
+        const auto covered = mask->coverage(texCoords, Half<Float>() * widthAt(rayCast, z(uvAndDistance)) * perLength);
+        // what is left of a ray counts as little as what is covered: a mask that is there all around the ray is so
+        // within rounding
+        return covered > One<Float>() - MinCoverage ? One<Float>() : covered;
     }
 
     void Mesh::bendNormal(const ASizeT facet, FacetIntersection& intersectionOut) const noexcept
@@ -524,6 +567,18 @@ namespace raytracer
         {
             return;
         }
+        const auto bent = bentNormal(
+            facet, map->sample(intersectionOut.texCoords), intersectionOut.smoothedNormal,
+            intersectionOut.surfaceNormal
+        );
+        // the smooth normal's w as it was
+        intersectionOut.smoothedNormal = blend<false, false, false, true>(bent, intersectionOut.smoothedNormal);
+    }
+
+    Float4 Mesh::bentNormal(
+        const ASizeT facet, const Float4& mapped, const Float4& normal, const Float4& flatNormal
+    ) const noexcept
+    {
         // The directions on the facet in which u and v grow: from its edges and the texture coordinates' differences
         // along them, which the surface keeps (u in the normals' w, v's in y and z), each lane the same
         const auto& surface = surfaces[facet];
@@ -538,12 +593,47 @@ namespace raytracer
         const auto mirrored = u1 * v2 - u2 * v1 < Zero<Float4>();
         const auto alongU = edge1 * v2 - edge2 * v1;
         const auto alongV = edge2 * u1 - edge1 * u2;
-        const auto bent = map->bend(
-            intersectionOut.smoothedNormal, intersectionOut.surfaceNormal, select(mirrored, -alongU, alongU),
-            select(mirrored, -alongV, alongV), intersectionOut.texCoords
+        return NormalMap::bendBy(
+            mapped, normal, flatNormal, select(mirrored, -alongU, alongU), select(mirrored, -alongV, alongV)
         );
-        // the smooth normal's w as it was
-        intersectionOut.smoothedNormal = blend<false, false, false, true>(bent, intersectionOut.smoothedNormal);
+    }
+
+    bool Mesh::hasImageMaps() const noexcept
+    {
+        return !cutouts.empty() || !normalMaps.empty();
+    }
+
+    Float4 Mesh::filteredNormal(const FacetIntersection& hit, const Float4& footprint) const noexcept
+    {
+        const auto* const map = getNormalMap(hit.material);
+        if (!map || !hit.node)
+        {
+            return Zero<Float4>();
+        }
+        // The hit's { u, v } on its facet from its point, for the texture coordinates and the smooth normal there: the
+        // hit keeps the bent normal, and the coordinates by the object's texture transform
+        const auto facet = static_cast<const MeshGeometryNode*>(hit.node)->index();
+        const auto& surface = surfaces[facet];
+        const auto facetCorners = corners(facet);
+        const auto edge1 = facetCorners.v1 - facetCorners.v0;
+        const auto edge2 = facetCorners.v2 - facetCorners.v0;
+        const auto toHit = hit.msVertex - facetCorners.v0;
+        const auto planeNormal = cross3(edge1, edge2);
+        const auto squaredLength = max(dot3v(planeNormal, planeNormal), Float4(std::numeric_limits<Float>::min()));
+        const auto u = dot3v(cross3(toHit, edge2), planeNormal) / squaredLength;
+        const auto v = dot3v(cross3(edge1, toHit), planeNormal) / squaredLength;
+
+        const auto mapped = map->sampleFiltered(texCoordsAt(surface, u, v), footprint);
+        // a branch: near surfaces' footprints are few texels
+        if (!(w(mapped) > Zero<Float>()))
+        {
+            return Zero<Float4>();
+        }
+        const auto normal =
+            normalize3(multiplyAdd(v, surface.toThird, multiplyAdd(u, surface.toSecond, surface.first)));
+        return blend<false, false, false, true>(
+            bentNormal(facet, mapped, normal, hit.msSurfaceNormal), One<Float4>()
+        );
     }
 
     SurfaceDifferentials Mesh::differentialsAt(const RayCast&, const FacetIntersection& hit) const noexcept

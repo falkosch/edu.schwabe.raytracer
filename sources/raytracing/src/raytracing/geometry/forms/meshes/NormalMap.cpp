@@ -1,6 +1,8 @@
 #include "raytracing/geometry/forms/meshes/NormalMap.h"
 #include "../../../../stdafx.h"
 
+#include "raytracing/common/FootprintLookups.h"
+#include "raytracing/common/HDRImage.h"
 #include "raytracing/geometry/forms/meshes/BilinearTexels.h"
 
 #include <cassert>
@@ -12,25 +14,81 @@ namespace raytracer
     )
         : texels(std::move(bgra))
     {
-        using Lane = Int4::ValueType;
         assert(width > 0 && height > 0 && texels.size() == 4 * width * height);
-        const auto w = static_cast<Lane>(width);
-        const auto h = static_cast<Lane>(height);
-        resolutioni = Int4(w, h, w, h);
-        resolutionf = convert<Float4>(resolutioni);
         const auto strengths = Float4(strength, strength, One<Float>(), Zero<Float>());
         scale = strengths * Float4(Two<Float>() / static_cast<Float>(255));
         offset = -strengths;
+
+        // the levels' means, by an image's of the bytes
+        HDRImage values(Size2(width, height));
+        for (auto i = Zero<ASizeT>(); i < width * height; ++i)
+        {
+            const auto* const bytes = &texels[4 * i];
+            values[i] = convert<Float4>(
+                Int4(static_cast<Int4::ValueType>(bytes[0]), static_cast<Int4::ValueType>(bytes[1]),
+                     static_cast<Int4::ValueType>(bytes[2]), static_cast<Int4::ValueType>(bytes[3]))
+            );
+        }
+        values.buildMipLevels();
+        levels = TexelLevel::chainOf(values);
+        for (auto level = One<ASizeT>(); level < levels.size(); ++level)
+        {
+            const auto size = values.getMipResolution(level);
+            const auto* const means = values.getMipData(level);
+            for (auto i = Zero<ASizeT>(); i < x(size) * y(size); ++i)
+            {
+                const auto rounded = convert<Int4>(floor(means[i] + Half<Float4>()));
+                texels.push_back(static_cast<unsigned char>(x(rounded)));
+                texels.push_back(static_cast<unsigned char>(y(rounded)));
+                texels.push_back(static_cast<unsigned char>(z(rounded)));
+                texels.push_back(static_cast<unsigned char>(w(rounded)));
+            }
+        }
+        texels.shrink_to_fit();
     }
 
     Float4 NormalMap::sample(const Float4& texCoords) const noexcept
     {
-        using Lane = Int4::ValueType;
-        const BilinearTexels around(texCoords, resolutionf, resolutioni);
-        // a texel's red, green and blue: bytes of a table, there is no gather for them
-        const auto texel = [this](const Lane index)
+        return sampleLevel(levels.front(), texCoords);
+    }
+
+    Float4 NormalMap::sampleFiltered(const Float4& texCoords, const Float4& footprint) const noexcept
+    {
+        const FootprintLookups lookups(
+            texCoords, Half<Float4>() * footprint, levels.front().resolutionf, levels.size() - One<ASizeT>()
+        );
+        if (!lookups.minified)
         {
-            const auto* const values = &texels[4 * static_cast<ASizeT>(index)];
+            return Zero<Float4>();
+        }
+        const auto& fine = levels[lookups.finer];
+        const auto* const coarse =
+            lookups.coarserShare > Zero<Float>() ? &levels[lookups.finer + One<ASizeT>()] : nullptr;
+        auto coordinates = lookups.first;
+        auto fineSum = Zero<Float4>();
+        auto coarseSum = Zero<Float4>();
+        for (auto i = Zero<ASizeT>(); i < lookups.count; ++i)
+        {
+            fineSum += sampleLevel(fine, coordinates);
+            if (coarse)
+            {
+                coarseSum += sampleLevel(*coarse, coordinates);
+            }
+            coordinates += lookups.step;
+        }
+        const auto sum = coarse ? mix(fineSum, coarseSum, Float4(lookups.coarserShare)) : fineSum;
+        return blend<false, false, false, true>(sum / Float4(static_cast<Float>(lookups.count)), One<Float4>());
+    }
+
+    Float4 NormalMap::sampleLevel(const TexelLevel& level, const Float4& texCoords) const noexcept
+    {
+        using Lane = Int4::ValueType;
+        const BilinearTexels around(texCoords, level.resolutionf, level.resolutioni);
+        const auto* const first = &texels[4 * level.firstTexel];
+        // a texel's red, green and blue: bytes of a table, there is no gather for them
+        const auto texel = [first](const Lane index)
+        {
+            const auto* const values = first + 4 * static_cast<ASizeT>(index);
             return convert<Float4>(
                 Int4(static_cast<Lane>(values[2]), static_cast<Lane>(values[1]), static_cast<Lane>(values[0]),
                      Zero<Lane>())
@@ -48,6 +106,14 @@ namespace raytracer
         const Float4& texCoords
     ) const noexcept
     {
+        return bendBy(sample(texCoords), normal, flatNormal, alongU, alongV);
+    }
+
+    Float4 NormalMap::bendBy(
+        const Float4& mapped, const Float4& normal, const Float4& flatNormal, const Float4& alongU,
+        const Float4& alongV
+    ) noexcept
+    {
         // the tangent along u, perpendicular to the smooth normal (the lanes of the products are the same)
         const auto offAxis = alongU - normal * dot3v(normal, alongU);
         const auto squared = dot3v(offAxis, offAxis);
@@ -61,7 +127,6 @@ namespace raytracer
         const auto across = cross3(normal, tangent);
         const auto bitangent = select(dot3v(across, alongV) < Zero<Float4>(), -across, across);
 
-        const auto mapped = sample(texCoords);
         const auto bent =
             normalize3(tangent * xxxx(mapped) + bitangent * yyyy(mapped) + normal * zzzz(mapped));
         // on the facet's side the smooth normal is on (not for a bent one that is no number either)

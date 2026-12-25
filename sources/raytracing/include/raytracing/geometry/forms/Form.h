@@ -60,6 +60,17 @@ namespace raytracer {
     [[nodiscard]] virtual SurfaceDifferentials
     differentialsAt(const RayCast &rayCast, const FacetIntersection &hit) const noexcept;
 
+    // Whether it has images of its own that the hits of a ray with an extent (RayCone) are filtered by: the cutouts
+    // and normal maps of a mesh
+    [[nodiscard]] virtual bool hasImageMaps() const noexcept;
+
+    // The smooth normal of a hit on it (its msVertex, msSurfaceNormal, node and material), in the form's space, bent
+    // by the mean of its normal map over a ray's footprint in the form's own texture coordinates (as RayCone::footprint
+    // gives it), w 1. 0 where the hit's normal is as good: no map, or a footprint of few texels
+    // (NormalMap::sampleFiltered)
+    [[nodiscard]] virtual Float4
+    filteredNormal(const FacetIntersection &hit, const Float4 &footprint) const noexcept;
+
     // The same at a bound of its spans, with the unit normal there as spanIntersection gives it
     [[nodiscard]] virtual SurfaceDifferentials
     spanDifferentials(const RayCast &rayCast, const SpanBound &bound, Float4 &normalOut) const noexcept;

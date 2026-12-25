@@ -25,6 +25,16 @@ namespace raytracer
         return {};
     }
 
+    bool ObjectGeometry::hasImageMaps() const noexcept
+    {
+        return false;
+    }
+
+    bool ObjectGeometry::filterNormal(FacetIntersection&) const noexcept
+    {
+        return false;
+    }
+
     UInt_32 ObjectGeometry::getPassIndex() const noexcept
     {
         return passIndex;

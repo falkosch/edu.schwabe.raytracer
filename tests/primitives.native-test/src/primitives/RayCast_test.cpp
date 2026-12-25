@@ -113,5 +113,71 @@ namespace primitives::test {
       const Float4 actual = farPoint(rayCast);
       Assert::IsTrue(allTrue(actual == expected), L"farPoint should be origin + direction * maxDistance", LINE_INFO());
     }
+
+    TEST_METHOD(hasNoWidthByDefault) {
+      const RayCast none{};
+      Assert::IsFalse(hasWidth(none), L"a default ray", LINE_INFO());
+      const RayCast rayCast{Ray{}, Zero<Float4::VectorBoolType>(), Zero<Size2>(), static_cast<Float>(10)};
+      Assert::IsFalse(hasWidth(rayCast), L"a ray", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), widthAt(rayCast, static_cast<Float>(5)), L"nowhere", LINE_INFO());
+    }
+
+    TEST_METHOD(widthGrowsAlongTheRay) {
+      RayCast rayCast{Ray{}, Zero<Float4::VectorBoolType>(), Zero<Size2>(), static_cast<Float>(10)};
+      rayCast.width = Half<Float>();
+      rayCast.spread = static_cast<Float>(0.25);
+      Assert::IsTrue(hasWidth(rayCast), L"by its width", LINE_INFO());
+      Assert::AreEqual(Half<Float>(), widthAt(rayCast, Zero<Float>()), L"at its origin", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(1.5), widthAt(rayCast, static_cast<Float>(4)), L"further on", LINE_INFO());
+
+      // a primary ray starts as a point
+      rayCast.width = Zero<Float>();
+      Assert::IsTrue(hasWidth(rayCast), L"by its spread alone", LINE_INFO());
+      // one that narrows is wide again behind the point where it meets
+      rayCast.width = One<Float>();
+      rayCast.spread = NegativeOne<Float>();
+      Assert::AreEqual(Two<Float>(), widthAt(rayCast, static_cast<Float>(3)), L"behind its focus", LINE_INFO());
+    }
+
+    // An object scaled by a half has twice the ray's width and distances in its space: the share of what the ray covers
+    // of it is the same
+    TEST_METHOD(widthFollowsTheObjectsScale) {
+      RayCast rayCast{
+          Ray{OneW<Float4>(), OneZ<Float4>()}, Zero<Float4::VectorBoolType>(), Zero<Size2>(), static_cast<Float>(10)
+      };
+      rayCast.width = Half<Float>();
+      rayCast.spread = static_cast<Float>(0.25);
+      const auto two = Two<Float>();
+      const MFloat4x4 twice{
+          Float4(two, Zero<Float>(), Zero<Float>(), Zero<Float>()),
+          Float4(Zero<Float>(), two, Zero<Float>(), Zero<Float>()),
+          Float4(Zero<Float>(), Zero<Float>(), two, Zero<Float>()), OneW<Float4>()
+      };
+      const auto inObject = toObjectSpace(rayCast, twice);
+      const auto t = static_cast<Float>(4);
+      Assert::AreEqual(two * rayCast.maxDistance, inObject.maxDistance, static_cast<Float>(1e-4), L"far", LINE_INFO());
+      Assert::AreEqual(
+          two * widthAt(rayCast, t), widthAt(inObject, two * t), static_cast<Float>(1e-5), L"scaled", LINE_INFO()
+      );
+
+      // eight times as long along the ray alone: as wide as before, at eight times the distance
+      const auto eight = static_cast<Float>(8);
+      const MFloat4x4 stretched{
+          OneX<Float4>(), OneY<Float4>(), Float4(Zero<Float>(), Zero<Float>(), eight, Zero<Float>()), OneW<Float4>()
+      };
+      Assert::AreEqual(
+          widthAt(rayCast, t), widthAt(toObjectSpace(rayCast, stretched), eight * t), static_cast<Float>(1e-5),
+          L"stretched along the ray", LINE_INFO()
+      );
+      // four times as wide in one direction across it: the area of a circle twice as wide
+      const MFloat4x4 widened{
+          Float4(static_cast<Float>(4), Zero<Float>(), Zero<Float>(), Zero<Float>()), OneY<Float4>(), OneZ<Float4>(),
+          OneW<Float4>()
+      };
+      Assert::AreEqual(
+          two * widthAt(rayCast, t), widthAt(toObjectSpace(rayCast, widened), t), static_cast<Float>(1e-5),
+          L"stretched across the ray", LINE_INFO()
+      );
+    }
   };
 }

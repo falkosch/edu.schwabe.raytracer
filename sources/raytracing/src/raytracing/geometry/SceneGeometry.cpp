@@ -64,9 +64,7 @@ namespace raytracer {
     void transformIntersection(
         const RayCast &rayCast, const ObjectGeometry *const objectGeometry, SceneIntersection &intersectionOut
     ) noexcept {
-      const Float4 NdotI = dotv(intersectionOut.smoothedNormal, rayCast.ray.direction);
-      intersectionOut.smoothedNdotI = NdotI;
-      intersectionOut.reflectedDirection = reflect(rayCast.ray.direction, intersectionOut.smoothedNormal, NdotI);
+      intersectionOut.reflectAlong(rayCast.ray.direction);
       intersectionOut.object = objectGeometry;
     }
   }

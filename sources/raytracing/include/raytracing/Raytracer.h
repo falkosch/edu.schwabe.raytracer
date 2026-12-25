@@ -135,6 +135,14 @@ namespace raytracer
 
         [[nodiscard]] static IlluminatedIntersection trace(const Raytrace& raytrace, RaytracerCache& cache);
 
+        [[nodiscard]] static IlluminatedIntersection
+        traceThroughCutouts(const Raytrace& raytrace, RaytracerCache& cache);
+
+        // partialHit: where a hit goes that covers only a part of the ray's width (FacetIntersection::coverage below
+        // 1), for a ray that has one; left as it is by the others
+        [[nodiscard]] static IlluminatedIntersection
+        traceSurface(const Raytrace& raytrace, RaytracerCache& cache, SceneIntersection* partialHit);
+
         // microfacetEta: the refraction indices of a rough dielectric interface (incident side first), whose lobes
         // weigh each microfacet by its own Fresnel reflectance; nullptr for the smooth surface's
         static void traceGlossyReflection(

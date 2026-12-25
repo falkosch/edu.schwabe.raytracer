@@ -52,6 +52,13 @@ namespace raytracer
         const RayCast& rayCast, const FacetIntersection* originIntersection, const FacetIntersection& hit
     ) const noexcept;
 
+    // Whether its form has images of its own (Form::hasImageMaps); false unless an override knows better
+    [[nodiscard]] virtual bool hasImageMaps() const noexcept;
+
+    // Bends the hit's smoothed normal by the mean of its normal map over the hit's texture footprint, in place of the
+    // map's normal at its point (Form::filteredNormal). Whether it did: not where the hit's normal is as good
+    [[nodiscard]] virtual bool filterNormal(FacetIntersection& hit) const noexcept;
+
   protected:
     MFloat4x4 modelMatrix, transposeInverseModelMatrix;
 

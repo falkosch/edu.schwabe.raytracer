@@ -2,6 +2,7 @@
 
 #include "Bitmap.h"
 #include "EXRPixelType.h"
+#include "FootprintLookups.h"
 #include "TextureWrap.h"
 
 #include <memory>
@@ -87,7 +88,7 @@ namespace raytracer
         sampleBilinear(const Float4& texCoords, TextureWrap wrap = TextureWrap::Repeat) const noexcept;
 
         // The most lookups along a footprint's longer axis (sampleFiltered)
-        static constexpr auto MaxAnisotropy = static_cast<Float>(16);
+        static constexpr auto MaxAnisotropy = FootprintLookups::MaxAnisotropy;
 
         // Builds the mip chain that sampleFiltered takes, down to one texel: each level half as wide and as high as
         // the one before (odd sizes rounded down), each texel the mean of the part of the level before that it covers

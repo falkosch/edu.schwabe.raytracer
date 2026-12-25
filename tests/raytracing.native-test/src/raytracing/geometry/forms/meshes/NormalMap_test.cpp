@@ -220,5 +220,77 @@ namespace raytracer::test
             );
             assertDirection(behind, Diagonal, 0, -Diagonal, L"bent on the side it is on", 0.005);
         }
+
+        // Texels tilted along u and against it in turn: the mean over many of them is flat
+        TEST_METHOD(sampleFilteredTakesTheMeanOfItsNormals)
+        {
+            std::vector<unsigned char> texels;
+            for (auto i = 0; i < 16 * 16; ++i)
+            {
+                const auto towardsU = static_cast<unsigned char>((i + i / 16) % 2 == 0 ? 255 : 0);
+                texels.insert(texels.end(), {255, 255, towardsU, 255});
+            }
+            const NormalMap map(16, 16, texels, Half<Float>());
+            const auto footprintOf = [](const double texelsWide)
+            {
+                const auto width = static_cast<Float>(texelsWide / 16);
+                return Float4(width, Zero<Float>(), Zero<Float>(), width);
+            };
+            const auto place = Float4(static_cast<Float>(0.5 / 16), static_cast<Float>(0.5 / 16), Zero<Float>(),
+                                      Zero<Float>());
+            assertDirection(map.sample(place), 0.5, 0.5, 1, L"the texel: x and y times the strength");
+
+            // half the footprint counts: up to two texels it is the point's normal, which the hit has already
+            for (const auto texelsWide : {0.0, 1.0, 1.99})
+            {
+                Assert::IsTrue(
+                    allTrue(map.sampleFiltered(place, footprintOf(texelsWide)) == Zero<Float4>()), L"within a texel",
+                    LINE_INFO()
+                );
+            }
+            for (const auto texelsWide : {4.0, 16.0, 1000.0})
+            {
+                const auto mean = map.sampleFiltered(place, footprintOf(texelsWide));
+                // the bytes' mean, 127.5, rounds to 128: a 255th above 0, times the strength
+                assertDirection(mean, 0, 0.5, 1, L"x cancels out, y stays", 1.01 * 0.5 / 255);
+                Assert::AreEqual(One<Float>(), w(mean), L"w 1: a mean", LINE_INFO());
+            }
+            // halfway between the image and its first level
+            assertDirection(
+                map.sampleFiltered(place, footprintOf(2 * std::sqrt(2.0))), 0.25, 0.5, 1, L"between two levels", 0.005
+            );
+        }
+
+        TEST_METHOD(sampleFilteredKeepsTheDetailAcrossALongFootprint)
+        {
+            // columns tilted along u and against it, four texels each
+            std::vector<unsigned char> texels;
+            for (auto i = 0; i < 64 * 64; ++i)
+            {
+                texels.insert(
+                    texels.end(), {255, 255, static_cast<unsigned char>(i % 64 / 4 % 2 == 0 ? 255 : 0), 255}
+                );
+            }
+            const NormalMap map(64, 64, texels, One<Float>());
+            const auto place = Float4(static_cast<Float>(2.0 / 64), static_cast<Float>(0.4), Zero<Float>(),
+                                      Zero<Float>());
+            const auto narrow = static_cast<Float>(1.0 / 64);
+            const auto wide = static_cast<Float>(32.0 / 64);
+            const auto along = map.sampleFiltered(place, Float4(narrow, Zero<Float>(), Zero<Float>(), wide));
+            assertDirection(along, 1, 1, 1, L"along the columns");
+            const auto across = map.sampleFiltered(place, Float4(wide, Zero<Float>(), Zero<Float>(), narrow));
+            assertDirection(across, 0, 1, 1, L"across them", 0.05);
+        }
+
+        TEST_METHOD(bendByBendsAsBendDoesAtThePoint)
+        {
+            const auto map = ofTexel(200, 90, 240);
+            const auto normal = normalize3(direction(0.1, 0.2, 1));
+            const auto alongU = direction(2, 0.5, 0);
+            const auto alongV = direction(0, -3, 0.1);
+            const auto bent = map.bend(normal, OneZ<Float4>(), alongU, alongV, Zero<Float4>());
+            const auto by = NormalMap::bendBy(map.sample(Zero<Float4>()), normal, OneZ<Float4>(), alongU, alongV);
+            Assert::IsTrue(allTrue(bent == by), L"the same", LINE_INFO());
+        }
     };
 }

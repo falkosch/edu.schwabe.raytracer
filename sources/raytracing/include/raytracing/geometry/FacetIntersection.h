@@ -41,6 +41,11 @@ namespace raytracer {
     // one); SceneObject sets 0 before its form looks
     UInt_32 material;
 
+    // How much of the ray's width the surface covers there (hasWidth(RayCast)): below 1 only at a cutout
+    // (Mesh::setCutout) hit by a ray with a width, which goes on behind it with the rest; SceneObject sets 1 before
+    // its form looks
+    Float coverage;
+
     FacetIntersection() noexcept;
   };
 }

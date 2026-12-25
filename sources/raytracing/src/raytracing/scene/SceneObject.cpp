@@ -145,6 +145,7 @@ namespace raytracer
     intersectionOut.texCoords = textureMatrix * facetIntersection.texCoords;
     intersectionOut.node = facetIntersection.node;
     intersectionOut.material = facetIntersection.material;
+    intersectionOut.coverage = facetIntersection.coverage;
     // std::cout << "hit on " << intersectionOut.msVertex << std::endl;
     return x(wsDistance);
   }
@@ -198,6 +199,7 @@ namespace raytracer
     const RayCast osr = transformRayCastToObjectSpace(r, ownOrigin, transposeInverseModelMatrix);
     FacetIntersection osIntersectionOut = intersectionOut;
     osIntersectionOut.material = Zero<UInt_32>();
+    osIntersectionOut.coverage = One<Float>();
 
     if (outOfReach(osr, form->findNearestIntersection(osr, ownOrigin, osIntersectionOut)))
     {
@@ -225,6 +227,7 @@ namespace raytracer
     const RayCast osr = transformRayCastToObjectSpace(r, ownOrigin, transposeInverseModelMatrix);
     FacetIntersection osIntersectionOut = intersectionOut;
     osIntersectionOut.material = Zero<UInt_32>();
+    osIntersectionOut.coverage = One<Float>();
 
     if (outOfReach(osr, form->findAnyIntersection(osr, ownOrigin, osIntersectionOut)))
     {
@@ -249,6 +252,31 @@ namespace raytracer
       multiplyAdd(yyyy(uRow), onForm.vGradient, xxxx(uRow) * onForm.uGradient),
       multiplyAdd(yyyy(vRow), onForm.vGradient, xxxx(vRow) * onForm.uGradient), onForm.curvature
     };
+  }
+
+  bool SceneObject::hasImageMaps() const noexcept
+  {
+    return form && form->hasImageMaps();
+  }
+
+  bool SceneObject::filterNormal(FacetIntersection& hit) const noexcept
+  {
+    // the footprint (u1, v1, u2, v2) back from the texture's coordinates to the form's, where its maps lie: by the
+    // inverse of the transform's first two rows and columns ((a, b), (c, d)), ((d, -b), (-c, a)) per the determinant
+    const auto& uRow = textureMatrix.row0;
+    const auto& vRow = textureMatrix.row1;
+    const auto diagonal = blend<true, false, true, false>(xxxx(uRow), yyyy(vRow));
+    const auto offDiagonal = blend<true, false, true, false>(xxxx(vRow), yyyy(uRow));
+    const auto determinant = xxxx(uRow) * yyyy(vRow) - yyyy(uRow) * xxxx(vRow);
+    const auto& footprint = hit.textureFootprint;
+    const auto filtered =
+      form->filteredNormal(hit, (footprint * diagonal - yxwz(footprint) * offDiagonal) / determinant);
+    if (!(w(filtered) > Zero<Float>()))
+    {
+      return false;
+    }
+    hit.smoothedNormal = normalize3(transposeInverseModelMatrix * zeroW(filtered));
+    return true;
   }
 
   Float SceneObject::findMaterialCrossing(
@@ -309,6 +337,7 @@ namespace raytracer
 
     FacetIntersection osIntersectionOut = intersectionOut;
     osIntersectionOut.material = Zero<UInt_32>();
+    osIntersectionOut.coverage = One<Float>();
     form->spanIntersection(osr, *crossing, osIntersectionOut);
     if (crossing->flipped)
     {

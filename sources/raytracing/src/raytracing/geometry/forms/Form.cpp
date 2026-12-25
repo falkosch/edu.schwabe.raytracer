@@ -59,6 +59,14 @@ namespace raytracer {
     return {};
   }
 
+  bool Form::hasImageMaps() const noexcept {
+    return false;
+  }
+
+  Float4 Form::filteredNormal(const FacetIntersection &, const Float4 &) const noexcept {
+    return Zero<Float4>();
+  }
+
   SurfaceDifferentials Form::spanDifferentials(
       const RayCast &rayCast, const SpanBound &bound, Float4 &normalOut
   ) const noexcept {

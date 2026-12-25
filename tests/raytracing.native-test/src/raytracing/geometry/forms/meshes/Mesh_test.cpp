@@ -1920,6 +1920,65 @@ namespace raytracer::test {
       Assert::AreEqual(64 * 3, open, L"half are cut out", LINE_INFO());
     }
 
+    // A ray with a width hits a cutout where it covers a part of the ray, and tells how much; one without a width hits
+    // it or not, at its point
+    TEST_METHOD(raysWithAWidthTellHowMuchACutoutCovers) {
+      // 256 x 256 texels, a quarter of them there
+      std::vector<UInt_8> opacities(256 * 256, UInt_8{0});
+      for (auto row = 0; row < 256; row += 2) {
+        for (auto column = 0; column < 256; column += 2) {
+          opacities[static_cast<size_t>(256 * row + column)] = UInt_8{255};
+        }
+      }
+      for (const auto withTree : {false, true}) {
+        const auto mesh = meshOfObj(leafSquare(true), withTree);
+        Assert::IsFalse(mesh->hasImageMaps(), L"no maps at first", LINE_INFO());
+        mesh->setCutout(1, std::make_shared<const CutoutMask>(256, 256, opacities));
+        Assert::IsTrue(mesh->hasImageMaps(), L"a cutout", LINE_INFO());
+        const auto assertHit = [&](const RayCast &rayCast, const double distance, const double coverage,
+                                   const wchar_t *const what) {
+          for (const auto any : {false, true}) {
+            FacetIntersection hit{};
+            assertNear(
+                distance,
+                any ? mesh->findAnyIntersection(rayCast, nullptr, hit)
+                    : mesh->findNearestIntersection(rayCast, nullptr, hit),
+                what
+            );
+            Assert::AreEqual(static_cast<Float>(coverage), hit.coverage, static_cast<Float>(0.005), what, LINE_INFO());
+          }
+        };
+        // the middle of a texel that is there and of one that is cut out, on both facets
+        for (const auto &corner : {std::array{100, 30}, std::array{30, 100}}) {
+          const auto there = downAt((corner[0] + 0.5) / 256 - 0.5, (corner[1] + 0.5) / 256 - 0.5);
+          const auto open = downAt((corner[0] + 1.5) / 256 - 0.5, (corner[1] + 0.5) / 256 - 0.5);
+          assertHit(there, 4.5, 1, L"without a width: the leaf");
+          assertHit(open, 5.5, 1, L"without a width: the wall behind it");
+          for (const auto &ray : {there, open}) {
+            auto wide = ray;
+            wide.width = static_cast<Float>(16.0 / 256);
+            assertHit(wide, 4.5, 0.25, L"many texels: a quarter of the ray");
+            // the same width at the leaf by a ray that starts as a point
+            wide.width = Zero<Float>();
+            wide.spread = static_cast<Float>(16.0 / 256 / 4.5);
+            assertHit(wide, 4.5, 0.25, L"as wide at the leaf");
+          }
+          auto narrow = there;
+          narrow.width = static_cast<Float>(0.25 / 256);
+          assertHit(narrow, 4.5, 1, L"within the texel that is there");
+          narrow = open;
+          narrow.width = static_cast<Float>(0.25 / 256);
+          assertHit(narrow, 5.5, 1, L"within the one that is cut out");
+        }
+
+        // what it covers less of than MinCoverage isn't hit
+        mesh->setCutout(1, std::make_shared<const CutoutMask>(1, 1, std::vector<UInt_8>{UInt_8{0}}));
+        auto wide = downAt(0.1, 0.2);
+        wide.width = Half<Float>();
+        assertHit(wide, 5.5, 1, L"cut out everywhere");
+      }
+    }
+
     // A square of two facets in the material "paint" with the texture coordinates of its corners (from the lower
     // left one counter-clockwise)
     static std::string paintedSquare(const std::string &textureCoordinates) {
@@ -1997,6 +2056,50 @@ namespace raytracer::test {
         FacetIntersection again{};
         assertNear(5, mesh->findNearestIntersection(downAt(-0.25, -0.4), nullptr, again), L"hits the square");
         assertNormal(again.smoothedNormal, 0, 0, 1, L"the file's normal again");
+      }
+    }
+
+    TEST_METHOD(filteredNormalIsBentByTheMapsMean) {
+      for (const auto withTree : {false, true}) {
+        // u runs against x: the tangents turn along
+        const auto mesh = meshOfObj(paintedSquare("vt 1 0\nvt 0 0\nvt 0 1\nvt 1 1\n"), withTree);
+        const auto hitAt = [&](const double px, const double py) {
+          FacetIntersection hit{};
+          assertNear(5, mesh->findNearestIntersection(downAt(px, py), nullptr, hit), L"hits the square");
+          return hit;
+        };
+        const auto wide = Float4(static_cast<Float>(8), Zero<Float>(), Zero<Float>(), static_cast<Float>(8));
+        Assert::IsTrue(
+            allTrue(mesh->filteredNormal(hitAt(0.2, 0.3), wide) == Zero<Float4>()), L"no map", LINE_INFO()
+        );
+        Assert::IsFalse(mesh->hasImageMaps(), L"no maps", LINE_INFO());
+
+        const auto map = tiltedAlongUThenV();
+        mesh->setNormalMap(1, map);
+        Assert::IsTrue(mesh->hasImageMaps(), L"a normal map", LINE_INFO());
+        for (const auto &points : {LeftPoints, RightPoints}) {
+          for (const auto &point : points) {
+            const auto hit = hitAt(point[0], point[1]);
+            Assert::IsTrue(
+                allTrue(mesh->filteredNormal(hit, Zero<Float4>()) == Zero<Float4>()), L"the hit's is as good",
+                LINE_INFO()
+            );
+            // the mean of (1, 0, 1) and (0, 1, 1), u against x
+            const auto mean = mesh->filteredNormal(hit, wide);
+            const auto third = std::sqrt(1.0 / 6);
+            assertNormal(mean, -third, third, 2 * third, L"the mean's, whatever the point", 0.005);
+            Assert::AreEqual(One<Float>(), w(mean), L"w 1", LINE_INFO());
+
+            // a footprint along v alone, at the texels' centers: the texel's own normal as sample gives it, for which
+            // the coordinates must be found again from the point
+            const auto alongV = mesh->filteredNormal(
+                hit, Float4(Zero<Float>(), Zero<Float>(), Zero<Float>(), static_cast<Float>(8))
+            );
+            assertNormal(
+                alongV, x(hit.smoothedNormal), y(hit.smoothedNormal), z(hit.smoothedNormal), L"the point's texel", 0.005
+            );
+          }
+        }
       }
     }
 

@@ -6,24 +6,38 @@ using namespace vectorization;
 
 namespace primitives
 {
-  RayCast::RayCast() noexcept : maxDistance(std::numeric_limits<Float>::max())
+  RayCast::RayCast() noexcept : maxDistance(std::numeric_limits<Float>::max()), width(), spread()
   {
   }
 
   RayCast::RayCast(
     const Ray& ray, const Float4::VectorBoolType& cullingMask, const Size2& originIds, const Float maxDistance
   ) noexcept
-    : ray(ray), cullingMask(cullingMask), originIds(originIds), maxDistance(maxDistance)
+    : ray(ray), cullingMask(cullingMask), originIds(originIds), maxDistance(maxDistance), width(), spread()
   {
   }
 
   RayCast
   toObjectSpace(const RayCast& rayCast, const MFloat4x4& transInvModelMatrix, const Float4& objectSpaceOrigin) noexcept
   {
-    return RayCast(
+    auto objectSpaceRayCast = RayCast(
       Ray(objectSpaceOrigin, normalize3(rayCast.ray.direction * transInvModelMatrix)), rayCast.cullingMask,
       rayCast.originIds, distance3(objectSpaceOrigin, farPoint(rayCast) * transInvModelMatrix)
     );
+    // a branch: few rays have a width, and every object a ray is tested against places it. The area across the ray
+    // scales as the volume (the determinant) per the lengths along it, the width by its root: also in an object that is
+    // scaled unevenly, where the ray's circle becomes an ellipse as large
+    if (hasWidth(rayCast))
+    {
+      const auto along = length3(zeroW(rayCast.ray.direction) * transInvModelMatrix);
+      const auto volume = vectorization::abs(
+        dot3(transInvModelMatrix.row0, cross3(transInvModelMatrix.row1, transInvModelMatrix.row2))
+      );
+      const auto across = vectorization::sqrt(volume / along);
+      objectSpaceRayCast.width = rayCast.width * across;
+      objectSpaceRayCast.spread = rayCast.spread * (across / along);
+    }
+    return objectSpaceRayCast;
   }
 
   RayCast toObjectSpace(const RayCast& rayCast, const MFloat4x4& inverseModelMatrix) noexcept
@@ -80,6 +94,16 @@ namespace primitives
   bool selfOcclusion(const RayCast& rayCast, const Size2::ValueType toCheckId) noexcept
   {
     return y(rayCast.originIds) == toCheckId;
+  }
+
+  bool hasWidth(const RayCast& rayCast) noexcept
+  {
+    return rayCast.width != Zero<Float>() || rayCast.spread != Zero<Float>();
+  }
+
+  Float widthAt(const RayCast& rayCast, const Float t) noexcept
+  {
+    return vectorization::abs(rayCast.width + rayCast.spread * t);
   }
 
   bool outOfReach(const RayCast& rayCast, const Float t) noexcept

@@ -17,5 +17,8 @@ namespace raytracer {
     const ObjectGeometry *object;
 
     SceneIntersection() noexcept;
+
+    // Sets smoothedNdotI and reflectedDirection for a ray of the direction, by the smoothed normal
+    void reflectAlong(const Float4 &direction) noexcept;
   };
 }
