@@ -20,5 +20,5 @@ planned for them.
 
 - `DONE/illumination-environment-light.md`: everything built
 - `DONE/illumination-light-types.md`: the environment light and its sampler
-- `rendering-texture-minification.md`: filtered lookups, also for environment images
+- `DONE/rendering-texture-minification.md`: filtered lookups, also for environment images
 - `illumination-polarized-spectral.md`: the polarized sky, an extension of the physical sky (done part 3)

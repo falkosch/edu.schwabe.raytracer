@@ -26,9 +26,11 @@ that.
   `DONE/resources-cache-eviction.md`; the facets, see `DONE/geometry-mesh-memory-footprint.md`. The Interior scene's
   peak is 784 MB of private bytes (542 MB before the roughness images and the potted plant): the models' 23 colour and roughness
   images at 1k are 368 MB, of which the nine roughness images, read for one channel, are 144 MB (a byte per texel
-  would be 9 MB); the 14 normal maps and the cutout mask, kept as bytes, are 57 MB.
+  would be 9 MB); the 14 normal maps and the cutout mask, kept as bytes, are 57 MB. The images' mip levels
+  (`DONE/rendering-texture-minification.md`) add a third to theirs: the peak was 787 MB before them and is 938 MB with
+  them, so images as bytes would save that much more.
 
 ## Not in this item
 
-- Texture filtering under minification: `rendering-texture-minification.md`. Cutouts and normal maps sample between
+- Texture filtering under minification: `DONE/rendering-texture-minification.md`. Cutouts and normal maps sample between
   four texels as the colours do: leaves far away flicker as their colours do.
