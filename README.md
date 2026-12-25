@@ -220,7 +220,16 @@ Vectorized exp/log via [sse_mathfun.h](http://gruntthepeon.free.fr/ssemath/) and
 
 UI overlay via [Dear ImGui](https://github.com/ocornut/imgui).
 
-The Shading scene's environment is ESO's all-sky photo of the night over Paranal.
+The Shading scene's environment is the all-sky photo
+[Bright night at Paranal](https://www.eso.org/public/images/potw1352a/), credit: ESO/G. Brammer, under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (converted and scaled down).
+
+The bunny and dragon meshes come from the
+[Stanford 3D Scanning Repository](https://graphics.stanford.edu/data/3Dscanrep/) of the Stanford Computer Graphics
+Laboratory (not for commercial use without its permission).
+
+The light probes of St. Peter's Basilica and the Uffizi Gallery are Paul Debevec's, from his
+[Light Probe Image Gallery](https://www.pauldebevec.com/Probes/).
 
 The Interior scene's furniture, plants and firs are models of [Poly Haven](https://polyhaven.com/models) (CC0):
 Sofa 02 by Kirill Sannikov, Modern Arm Chair 01 by Vibrant Nordic, Ottoman 01 by Caspian Fortune, Throw Pillows 01 by
