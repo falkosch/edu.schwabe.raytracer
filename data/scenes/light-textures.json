@@ -24,7 +24,7 @@
       "size": [0.08, 0.7, 0.9],
       "rotation": [0, 25, 0],
       "faces": ["-x"],
-      "texture": {"faces": {"-x": "nemo"}, "mode": "filter"},
+      "texture": {"faces": {"-x": "potted_plant_02_leaves_diff_1k.jpg"}, "mode": "filter"},
       "color": {"blackbody": 5000},
       "brightness": 0.5
     },

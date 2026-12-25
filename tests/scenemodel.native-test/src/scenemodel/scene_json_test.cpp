@@ -1176,19 +1176,21 @@ namespace scenemodel::test
         TEST_METHOD(lightsKeepTheirImagesAndHoneycomb)
         {
             const auto scene = readOk(R"({"lights": [
-                {"type": "box", "texture": {"faces": {"-y": "nemo", "+x": "sky.hdr"}}, "honeycomb": 40},
-                {"type": "box", "texture": {"faces": {"+z": "nemo"}, "mode": "filter"}},
-                {"type": "disc", "texture": {"image": "nemo"}, "honeycomb": 25.5},
+                {"type": "box", "texture": {"faces": {"-y": "test_card", "+x": "sky.hdr"}}, "honeycomb": 40},
+                {"type": "box", "texture": {"faces": {"+z": "test_card"}, "mode": "filter"}},
+                {"type": "disc", "texture": {"image": "test_card"}, "honeycomb": 25.5},
                 {"type": "tube", "texture": {"image": "marble", "mode": "filter"}},
                 {"type": "box", "texture": {"faces": {}}}]})");
-            Assert::AreEqual(std::string{"nemo"}, scene.lights[0].texture.faces[2], L"the face at -y", LINE_INFO());
+            Assert::AreEqual(
+                std::string{"test_card"}, scene.lights[0].texture.faces[2], L"the face at -y", LINE_INFO()
+            );
             Assert::AreEqual(std::string{"sky.hdr"}, scene.lights[0].texture.faces[1], L"the one at +x", LINE_INFO());
             Assert::IsTrue(scene.lights[0].texture.faces[0].empty(), L"none at -x", LINE_INFO());
             Assert::IsTrue(scene.lights[0].texture.mode == LightTextureMode::Distribute, L"the default", LINE_INFO());
             Assert::AreEqual(static_cast<Float>(40), scene.lights[0].honeycomb, L"its honeycomb", LINE_INFO());
             Assert::IsTrue(scene.lights[1].texture.mode == LightTextureMode::Filter, L"a slide", LINE_INFO());
             Assert::AreEqual(Zero<Float>(), scene.lights[1].honeycomb, L"no honeycomb", LINE_INFO());
-            Assert::AreEqual(std::string{"nemo"}, scene.lights[2].texture.image, L"a disc's image", LINE_INFO());
+            Assert::AreEqual(std::string{"test_card"}, scene.lights[2].texture.image, L"a disc's image", LINE_INFO());
             Assert::AreEqual(static_cast<Float>(25.5), scene.lights[2].honeycomb, L"a disc's honeycomb", LINE_INFO());
             Assert::AreEqual(std::string{"marble"}, scene.lights[3].texture.image, L"a tube's image", LINE_INFO());
             Assert::IsTrue(scene.lights[4].texture == LightTextureModel{}, L"no faces, no images", LINE_INFO());
@@ -1196,8 +1198,10 @@ namespace scenemodel::test
             const auto text = writeSceneJson(scene);
             Assert::IsTrue(readOk(text) == scene, wide(text).c_str(), LINE_INFO());
             Assert::AreEqual(writeSceneJson(readOk(text)), text, L"the same text again", LINE_INFO());
-            Assert::IsTrue(text.find(R"("texture": {"faces": {"+x": "sky.hdr", "-y": "nemo"}})") != std::string::npos,
-                           wide(text).c_str(), LINE_INFO());
+            Assert::IsTrue(
+                text.find(R"("texture": {"faces": {"+x": "sky.hdr", "-y": "test_card"}})") != std::string::npos,
+                wide(text).c_str(), LINE_INFO()
+            );
             Assert::IsTrue(text.find(R"("texture": {"image": "marble", "mode": "filter"})") != std::string::npos,
                            wide(text).c_str(), LINE_INFO());
             Assert::IsTrue(text.find(R"("honeycomb": 25.5)") != std::string::npos, wide(text).c_str(), LINE_INFO());
@@ -1228,8 +1232,8 @@ namespace scenemodel::test
             // a model's images or honeycomb of another light type aren't written
             auto point = SceneModel{};
             point.lights.emplace_back();
-            point.lights[0].texture.image = "nemo";
-            point.lights[0].texture.faces[3] = "nemo";
+            point.lights[0].texture.image = "test_card";
+            point.lights[0].texture.faces[3] = "test_card";
             point.lights[0].honeycomb = static_cast<Float>(30);
             const auto plain = writeSceneJson(point);
             Assert::IsTrue(plain.find("texture") == std::string::npos && plain.find("honeycomb") == std::string::npos,
