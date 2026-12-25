@@ -435,10 +435,11 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
     its operand's, all through the object's and the texture's transforms) is `FacetIntersection::textureFootprint`,
     which the image shaders take. Cones rather than ray differentials (Igehy 1999): one curvature per hit instead of the
     normals' derivatives, the same in all directions around the ray (what a cylinder mirrors is filtered by the mean of
-    its two curvatures). Not filtered: cutouts, normal maps, procedural noise, a transmittance where a
-    shadow ray passes it, the images on lights and gobos, and the background where a ray shares it with an environment light's shadow rays (`Raytrace::lightShare`: its weight is for the light in its direction
-    alone). A scene without any image (`SceneShader::samplesImages`, asked once per render) traces without cones, and a
-    lobe's share is worked out only where a hit asks for the cone (`RayCone::angle`)
+    its two curvatures). Not filtered: cutouts, normal maps, procedural noise, a transmittance where a shadow ray passes
+    it, the images on lights and gobos, and the background where a ray shares it with an environment light's shadow rays
+    (`Raytrace::lightShare`: its weight is for the light in its direction alone). A scene without any image
+    (`SceneShader::samplesImages`, asked once per render) traces without cones, and a lobe's share is worked out only
+    where a hit asks for the cone (`RayCone::angle`).
     Previews against a render of 8 x 8 sub-samples (the root mean square of the 8-bit values' differences): Forms 11.7
     to 6.3, Materials 11.7 to 8.5, Shading 12.9 to 5.5, its floor at the horizon 28.2 to 5.5; full renders 1.6 to 1.5,
     3.1 to 3.1 and 2.0 to 1.6. Paired runs: Showcase 1.5 %, Forms 2.1 %, Shading 3.4 % more CPU time in previews (a
