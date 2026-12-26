@@ -1,0 +1,336 @@
+# Test scenes that show what they are for
+
+## Motivation
+
+Asked for on 2026-12-26, with the README's new pictures: many scenes of the catalog have a feature in them, but don't
+show it. Lights stand side by side and their light blends together; the objects in it cast shadows that a point light
+would cast too; a light's geometry isn't used (a ring with nothing going through its hole). Every such scene is to be
+arranged so that its feature is seen at first glance. The ambient light, which isn't physical, goes from all scenes.
+
+Halloween and Interior set the level. Forms, Materials & Noise, Meshes, Scattering, Neon and Photometric are almost
+perfect and only get small changes. The new showcase becomes a space station. The scene list is regrouped, so that
+closely related scenes stand together.
+
+## What the review found
+
+Previews of all scenes at 512 x 512 (2026-12-26, `10b47d98`), looked at one by one:
+
+- **Too bright, too white.** Light Shapes, Light Textures, Luminaires and Lighting light a floor and a wall that reflect
+  80 %: the light of every source spreads over everything. Light Shapes' mean display-linear luminance is 0.47,
+  Halloween's 0.06.
+- **Pools overlap.** Spot Reflectors' four spots are 0.8 apart and the larger pools about 2 wide. Spot Projections'
+  kaleidoscope covers the whole wall, the rose beside it too. Spot Optics has its window, breakup and dots in one heap.
+- **The comparison isn't one.** Spot Reflectors gives the black hull the brightness 1.2 and the mirrored ones 0.5: that
+  a mirror adds light can't be seen. Outdoors and Clear Sky are the same five objects under two skies that look alike.
+- **Lights without depth.** A surface that glows evenly is a flat silhouette from every side: Mesh Lights' dragon of
+  100400 facets could be cut out of paper.
+- **Objects that aren't part of it.** A sphere, a box and a chrome ball stand in most light scenes, whatever these show.
+
+What the ambient light contributes (the display-linear mean of previews without it; Procedural and Meshes, built in
+code, not measured):
+
+| Scene            | Mean without | Pixels nearly black (below 16 of 255) |
+|------------------|--------------|---------------------------------------|
+| Photometric      | -20.3 %      | 0 to 51 %                             |
+| Spots            | -18.6 %      | 0 to 59 %                             |
+| Cornell box      | -13.9 %      | 2 to 2 %                              |
+| Halloween        | -11.1 %      | 0 to 6 %                              |
+| Spot Optics      | -11.0 %      | 0 to 58 %                             |
+| Spot Projections | -8.9 %       | 0 to 30 %                             |
+| Lighting         | -8.6 %       | 0 to 0 %                              |
+| Fog Shapes       | -6.1 %       | 0 to 0 %                              |
+| Spot Reflectors  | -5.6 %       | 1 to 37 %                             |
+| Form Lights      | -3.9 %       | 0 to 0 %                              |
+| Luminaires       | -3.4 %       | 0 to 0 %                              |
+| Forms            | -3.3 %       | 1 to 1 %                              |
+| all others       | 0 to -2.7 %  | within 0.4 points                     |
+
+Photometric gains by it: the four bays stand out of the dark instead of a grey haze over all. So the brightness above is
+the lights' and the walls', not the ambient light's.
+
+## Rules for every scene
+
+1. **One subject**, named by the scene's title and by the first sentence of its description.
+2. **Comparisons change one thing**: the same object, power, distance and colour in each bay, only the subject differs.
+3. **Lights keep apart**: a bay, a niche, a partition or enough distance for each. Overlap only where it is the subject
+   (colour mixing).
+4. **Receivers and occluders fit the light**: near it, shaped for its effect, through its holes, inside it.
+5. **Walls reflect 20 to 40 %** where a light's shape is judged. A glowing surface that shows its image or its form
+   stays below about twice white, so that the view transform doesn't bleach it.
+6. **No ambient light.** Where a scene needs a fill, it gets a real light.
+7. **The counter-render**: the scene once more with its subject taken out (a point light of the same power in place of
+   the form, no hull mirror, no dispersion). If the two pictures aren't different at first glance, the scene isn't done.
+   Both pictures go into this item.
+8. **Cost**: a preview takes no more CPU time than today's (Form Lights 84 s, Mesh Lights 38 s, Light Textures 20 s,
+   Procedural 86 s on a busy machine), the space station no more than Interior's (83 s).
+
+## The ambient light
+
+- Every scene file loses its `ambient` entry, `procedural_scene.cpp` and `meshes_scene.cpp` their brightness; the
+  default is 0 already.
+- It stood in for two things: the light of the second and further bounces (at the hits of diffuse rays), and all
+  indirect light in Whitted renders. Both get darker. In closed, bright rooms that is light that really is there: 14 %
+  in the Cornell box.
+- Lights and exposure of the almost perfect scenes are adjusted only where a picture lost something.
+- Ward's fixed points in `sources/raytracerui/CLAUDE.md` (*Each scene's ambient light ...*) go; the sections of the root
+  and the raytracing `CLAUDE.md` that call it the stand-in stay true for scenes of the user's.
+- Not part of this item: tracing further bounces. Diffuse rays' hits could read the irradiance records near them, where
+  the camera sees that place. An item of its own if the Cornell box is too dark without.
+
+## Features the scenes need
+
+### A glow that is brighter at its middle (Mesh Lights, Form Lights)
+
+The light bulb effect: the radiance of a glowing surface falls off towards its edge as seen from the viewer:
+
+```
+L(theta) = L0 (n + 2) / 2 cos^n(theta)
+```
+
+Theta is the angle to the surface's normal, n = 0 today's even glow, and the power stays the same for every n. With n
+from 1 to 2 a mesh shows its relief in its own light, and near surfaces are lit more by the facets that face them.
+
+- `LightSurface::factorsAt` already gives each shadow ray a factor by its direction (honeycombs) for box, disc and tube
+  lights: the falloff is another factor there, and for form lights, whose surfaces take images but no honeycomb.
+- The glowing object shows it (`surfaceEmittance`), the glossy rays' weights take the same radiance
+  (`SceneShader::surfaceShare`), the fog's `LightFluence` too, and the cutoffs `radianceBound()` = (n + 2) / 2.
+- The ratio estimator loses its exactness, as with a honeycomb: measure the noise of Mesh Lights for n = 0, 1, 2.
+- Scene file and explorer: a light's `falloff` (0 and up), shown for lights with a surface.
+- Tests: the power over all directions for several n; a disc's irradiance against the integral; n = 0 byte-identical.
+
+### Thin films: oil on water, soap bubbles (Dispersion)
+
+Why there is no oil today: its colours aren't dispersion but interference, the light reflected at the film's top and at
+its bottom adding up or cancelling out by the wavelength. The renderer has no such reflectance. The wave optics items
+(`illumination-wave-optics-enabler.md`, `illumination-wave-optics.md`) plan it with phases carried along every ray and
+advise a small item instead; a spectral renderer needs no more than this one:
+
+- The reflectance of one film per wavelength and polarisation, both averaged (Airy's sum for real indices, r01 and r12
+  the Fresnel amplitudes at its two sides, n1 and t its index and thickness). What isn't reflected is transmitted:
+
+  ```
+  R = (r01^2 + r12^2 + 2 r01 r12 cos d) / (1 + r01^2 r12^2 + 2 r01 r12 cos d),  d = 4 pi n1 t cos(theta1) / lambda
+  ```
+
+- A third kind of lobe in `SpecularFresnel` beside `opaque` and `dielectricInterface`: highlights, reflections and
+  refractions then take it alike. It has no angular part that is the same at every wavelength; `dispersiveInterface` has
+  the way for that (`angularTerms` keep the cosines). The albedo tables take the interface without the film.
+- Material: `film` with an index and a thickness in nanometres, the thickness times a channel (an image or noise: the
+  bands of an oil patch are its thickness). A soap bubble is a sphere of index 1 with a film of 1.33.
+- Films up to about 2 micrometres: at 550 nm and an index of 1.5 the colour repeats every 50 nm there, against strata of
+  5.6 nm in a full render.
+- Tests: a thickness of 0 is the bare interface; a quarter wave of index sqrt(n2) reflects nothing at its wavelength;
+  reflected and transmitted light add up to 1; a swept thickness against the formula in double precision.
+- Reference to read first: Belcour and Barla 2017, *A Practical Extension to Microfacet Theory for the Modeling of
+  Varying Iridescence* (rough surfaces; their prefiltering for RGB isn't needed here).
+
+## The scenes
+
+### Showcase: a space station (new, `space-station`)
+
+After the picture of the request: the inside of a station as the ISS has it, but cleaner, futuristic and tense, no
+horror. There: a corridor of white equipment walls with blue handrails, on the left a window with rounded corners onto
+the Earth's limb and a solar array, hard patches of sunlight falling in, tube lamps along the ceiling's edges, and at
+the far end red alarm lamps around a dark round hatch.
+
+Restyled for the renderer:
+
+- **Shape**: an angled corridor (octagonal section, bent once, so that the far end is only half seen), smooth white
+  panels with dark gaps, few and large details. The camera stands low and close to the window.
+- **Outside**: a planet, a textured sphere lit by the sun, its night side with city lights, its air an ellipsoid of blue
+  fog with a soft edge; the station's wing with solar panels (thin films would suit them); a star map as the background.
+- **Light**: the sun as a directional light through the window, crisp on the panels; tubes and strips along the ceiling,
+  half of them off; red beacons (spots with mirrored hulls) that sweep the end of the corridor in a thin haze; screens
+  (box lights with images) and their glow on the wall beside them; a cold light from the half open hatch.
+- **Material**: lacquered panels with normal maps, brushed measured metal, glass with a coating, rubber seals, a
+  translucent warning cover, a floor polished enough to mirror the lamps.
+- **Tension**: one panel open, its cables out, a tool floating in the light, nobody there.
+- Features it shows: portals or window light, the sun's disc, fog and beams, mirrored hulls, textured lights, CSG (the
+  hatch, the window's frame), normal maps, measured metals, dispersion or films at the glass, an image as emission.
+- Built as Interior was: `tools/make_station_scene.py`, models in Blender, textures generated or CC0 and credited.
+
+Today's Showcase stays as **Studio** (`studio`): it is one of the three check scenes (a glass dragon, metals, sphere and
+box lights) with the renders of every change so far to compare with. It leaves the README's top.
+
+### Procedural: a city at night (`procedural`)
+
+Today a grid of alternating boxes and spheres. Instead a city that a seed generates: streets by dividing blocks
+recursively, buildings by a small shape grammar (base, setbacks, roof with tanks and masts), windows lit by noise, parks
+with trees scattered at a least distance, street lamps along the streets, a few coloured signs, a haze over it.
+
+- Another seed gives another city; the same seed the same one on every compiler (integer hashes, no `std::` random
+  distributions).
+- It stays the stress test: at least 8000 objects and 343 point lights (`PointLightTree`), in code.
+
+### Lighting becomes Light Colors (`light-colors`)
+
+The subject: how the colours of light mix, and what a colour temperature is.
+
+- The larger part: red, green and blue spots onto one white wall, their pools overlapping to yellow, cyan, magenta and
+  white. A white figure in front (`chessfigure`) throws three shadows, in cyan, magenta and yellow.
+- Below it five niches from 1900 K to 10000 K, one light and the same white object in each.
+- The cyan bar and the orange sphere go (their shapes are Light Shapes' subject).
+
+### Shading becomes Textures (`textures`)
+
+The subject: what an image does to a surface, always a pair of the same object, with and without.
+
+- Decoded from sRGB or taken as linear (the two globes); scaled, turned, shifted (three boxes); multiplied by a colour
+  or another image; as roughness (fingerprints on a polished ball); as normals (a slab with and without its map: an OBJ
+  file, as only these carry normal maps); as cutouts (a leaf card).
+- Each pair on a plinth of its own, against the Paranal photo, which stays as the environment.
+- The normals shown as colours go (Forms has them), so do the lights on the floor.
+
+### Spot Reflectors (`spot-reflectors`)
+
+- Four bays with the same emitter, shutter and **the same brightness**: black, a mirrored cone, a mirrored pyramid, the
+  gold loft. In a thin haze, so that the beams show and not only their pools; each pool on a wall of its own.
+- A figure in each beam. The spots hang so that the camera looks into the openings of at least two.
+- The fog's estimate for a curved hull's bounces is 8 times too bright over all directions
+  (`DONE/rendering-volumetric-fog.md`): this is the first scene that has them. If its beams are noisy, narrow it.
+
+### Spot Projections (`spot-projections`)
+
+- A dark gallery, six projections, each on a surface of its own and of another size: the rose sharp and large on the
+  wall; the kaleidoscope on a wall alone; the window across a chair and the floor, as sunlight; the moon small; leaves
+  (new) turned and out of focus over a figure; a colour slide on a sphere, which bends it.
+- The pair of the parallel and the tilted lens stays, on the floor.
+- New gobos: leaves, water ripples, a coloured slide (generated, as the present ones).
+
+### Light Shapes (`light-shapes`)
+
+- Five bays with the same power and colour: a point, a sphere, a disc, a long tube, a panel.
+- In each the same lattice of thin rods, upright and lying, over a plain floor. A point draws it sharp, a disc softens
+  it with the distance, the tube blurs the rods across it and leaves those along it sharp: the shape is read from the
+  shadow.
+
+### Luminaires (`luminaires`)
+
+The subject: what a luminaire's size adds to its profile. Today it isn't seen, as nothing has it without the size.
+
+- Two rows of three bays, the same profile above and below: above as a point, below with its opening (the panel, the
+  pendant, the bollard), over the same figure on a polished plate. Above a hard shadow and no lamp in the plate, below a
+  soft one and the lamp's mirror image; the pools on the walls the same.
+
+### Light Textures (`light-textures`)
+
+- The two ceiling softboxes go. The honeycomb shows on the striped tube and on the leaf panel.
+- A dark room; each light close to what it lights, and dim enough that its image isn't bleached: the test card upright
+  on a polished black floor beside a white wall that takes its colours; the leaf panel an arm's length from a screen;
+  the tube in a corner, its stripes on both walls; the star panel over a sheet of paper; the night globe beside a white
+  ball.
+
+### Form Lights (`form-lights`)
+
+- The cabinet stays. Every light's brightness times 0.67.
+- Each niche gets a more complex mesh and an arrangement of its own in place of the same ball, stand and chrome ball,
+  chosen by the light's form: a chess figure through the ring, a chain through the link, a rod with a skull through the
+  box frame, a teapot under the lampshade, a comb before the cylinder, `heptoroid` before the panel, a chrome ball where
+  the form itself is what counts. No two niches alike.
+
+### Mesh Lights (`mesh-lights`)
+
+- The falloff above, so that the meshes have relief.
+- A mesh with holes as a light, with something through them: `heptoroid` or `eight`, a long thin rod through a hole, lit
+  from all around, as no point and no panel light it.
+- The dragon low over a floor of slats, a cage of thin bars around it; the skull close to a wall, its eye sockets dark
+  in the light on it; the ghost above steps that its hem lights unevenly. The three balls go.
+- Each on a stage of its own, partitions between them. The pulse line stays if it doesn't outshine the others.
+
+### Fog Shapes (`fog-shapes`)
+
+- Light and fog belong together, each fog in a colour of its own: the ghost with an ember inside; the pierced cube with
+  a lamp at its centre, whose light comes out of the holes; a narrow beam through the ring's hole and a rod through the
+  ring; a solid ball hovering in the hollow of the box, its shadow in the fog behind it; a thin beam that shows only in
+  the smoke of the glass ball.
+- The red ball, the blue cube and the two large side spots go; one weak light from behind keeps the outlines.
+
+### Outdoors and Clear Sky become one (`outdoors`)
+
+They differ in where the sky comes from (an HDR image, a physical model), which can't be seen. One scene under the
+physical sky, whose place, date and time can be moved in the explorer:
+
+- A terrace with a low sun: long shadows, plants and vases (Interior's models), a sundial as the thing to watch while
+  the time changes, the glass and gold objects of today.
+- `clear-sky` goes from the catalog. `sunny_sky.hdr` stays for the tests that use it; the explorer sets it as a
+  background with two clicks.
+
+### Lamps becomes Color Rendering (`color-rendering`)
+
+- What happens there: the same colours under different lamps don't look the same. The arrangement stays.
+- Each niche gets two objects in the patches' colours besides the panels, one of them under the lamp, so that its shadow
+  falls over part of the patches (the filling light in it is the niche's own).
+
+### Dispersion (`dispersion`)
+
+- The two prisms stay, on a calmer floor.
+- A prism as a spectroscope: slits of a blackbody, a white LED, mercury and neon one above the other: a band, a band
+  with a gap, single lines.
+- More forms: a cut diamond (a CSG form or a mesh), a glass ball, a crystal column, small bright lights behind them.
+- An oil patch on wet asphalt and a soap bubble, with the thin films above.
+- No rainbow on a wall: shadow rays pass glass straight, there are no caustics.
+
+## Small changes to the almost perfect scenes
+
+- **Scattering**: the leaf becomes one (the potted plant's leaf image as colour, translucency and cutout, on an OBJ
+  card), its veins showing against the lamp. The wax slab moves in front of a jade ball and covers half of it; a second
+  slab three times as thick stands beside it.
+- **Forms, Materials & Noise, Meshes, Neon, Photometric, Cornell box, Halloween, Interior**: only the ambient light
+  (Neon has none).
+- **Spots and Spot Optics** (not in the request): the same overlap in Spot Optics; its nine beams get room. Spots as it
+  is, without the ambient light.
+
+## The scene list in groups
+
+The dropdown lists the scenes in the order in which they were added: Forms and Meshes four places apart, the lights'
+scenes between Procedural and Dispersion. Related scenes stand together instead, under a heading each, in the dropdown,
+the README's gallery and the documentation alike:
+
+| Group              | Scenes                                                                |
+|--------------------|-----------------------------------------------------------------------|
+| Reference          | Cornell Box (the default, first), Studio                              |
+| Showcases          | Space Station, Interior, Halloween                                    |
+| Geometry           | Forms, Meshes, Procedural                                             |
+| Materials          | Materials & Noise, Textures, Scattering, Dispersion                   |
+| Light Color        | Light Colors, Color Rendering                                         |
+| Light Sources      | Light Shapes, Light Textures, Form Lights, Mesh Lights, Neon          |
+| Spots              | Spots, Spot Optics, Spot Projections, Spot Reflectors                 |
+| Photometric Lights | Photometric, Luminaires                                               |
+| Sky & Air          | Outdoors, Fog Shapes                                                  |
+
+- `SceneEntry` gets its group; the catalog's order is the list's. A test checks that each group is in one piece and the
+  Cornell box is first.
+- The headings can't be picked; the ids for `--scene=<id>` stay without a group.
+
+## What else changes
+
+- `SceneCatalog.cpp`: the new names and ids, 27 scenes stay 27 (a new showcase, one of the skies less).
+  `SceneExplorer_test` opens `clear-sky` by its id and walks over the whole catalog.
+- The check renders of the root `CLAUDE.md` are `cornell-box`, `lighting` and `showcase`: they become `cornell-box`,
+  `light-colors` and `studio`, with new baselines (all three change with the ambient light).
+- `CLAUDE.md` in the root, `sources/raytracerui`, `sources/raytracing` and the README name the scenes. Measurements that
+  name an old scene keep its name and get a word that it was the scene before this item.
+- README: the space station and Halloween at the top, the gallery's pictures and captions anew, and its sentence *Every
+  predefined scene* made true or changed.
+- Generated files stay small (no file above 50 MB), sources credited.
+
+## Order of work
+
+After each step the new pictures are looked at together, before the next one starts.
+
+1. The ambient light out, new names and ids, the list in groups, Studio, the merged Outdoors, new baselines.
+2. Scenes that only need arranging: Light Colors, Light Shapes, Luminaires, Light Textures, Spot Reflectors, Spot
+   Projections, Spot Optics, Fog Shapes, Color Rendering, Textures, Scattering.
+3. The falloff of the glow, then Form Lights and Mesh Lights.
+4. Thin films, then Dispersion.
+5. The procedural city.
+6. The space station.
+7. README, screenshots, documentation.
+
+## Decided (2026-12-26)
+
+1. **Today's Showcase** stays as Studio, one of the three check scenes.
+2. **The ambient light** stays a setting of the scene files and the explorer, 0 by default; no predefined scene uses it.
+3. **Names**: Lighting becomes Light Colors, Shading becomes Textures, Lamps becomes Color Rendering.
+4. **No labels** in the comparison scenes: their arrangement has to explain them, the names are in the explorer and the
+   README.
