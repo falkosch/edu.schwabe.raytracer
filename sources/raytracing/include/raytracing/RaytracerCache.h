@@ -3,6 +3,7 @@
 #include "RaytraceConfiguration.h"
 
 #include "shading/PerLightShadowCache.h"
+#include "shading/fog/FogCache.h"
 
 namespace raytracer {
   class IrradianceCache;
@@ -17,6 +18,9 @@ namespace raytracer {
     RaytraceConfiguration configuration;
     StatisticsCookie statistics;
     PerLightShadowCache::ShadowCacheType shadowCache;
+
+    // what the fog keeps between the rays (scatterInFog)
+    FogCache fog;
 
     // The irradiance cache whose records diffuse hits interpolate (RaytraceBaseParameters::irradianceCaching), and
     // while it's filled, where the primary ray of a record leaves it (radius 0 where records cover its hit already)

@@ -1,9 +1,11 @@
 #pragma once
 
 #include "shading/Raytrace.h"
+#include "shading/fog/FogScattering.h"
 
 #include "ATrousDenoiser.h"
 #include "BRDFParameters.h"
+#include "FogImage.h"
 #include "IlluminatedIntersection.h"
 #include "RaytracerCache.h"
 
@@ -93,6 +95,9 @@ namespace raytracer
         // as its workspace is
         std::unique_ptr<HDRImage> frameImages[3];
 
+        // The fog's light per pixel of the frames that are denoised, in scenes with fog; kept alike
+        FogImage fogImage;
+
         // With the pass load logged: a line of the time since `started` for one of a frame's fixed parts (the
         // buffers, the maps), in milliseconds: they are fractions of one
         void logFramePart(const char* part, std::chrono::steady_clock::time_point started) const;
@@ -131,9 +136,25 @@ namespace raytracer
 
         static void refinePixel(Frame& frame, const Size2& pixel, ASizeT rounds, RaytracerCache& cache);
 
-        void denoise(Frame& frame) const;
+        void denoise(Frame& frame);
 
         [[nodiscard]] static IlluminatedIntersection trace(const Raytrace& raytrace, RaytracerCache& cache);
+
+        // What the scene's fog along a ray up to what it hits (or without an end where it hits nothing) does to its
+        // light; no fog inside an object and for the primary rays of the irradiance records, whose light isn't used
+        [[nodiscard]] static FogScattering
+        fogAlong(const Raytrace& raytrace, const IlluminatedIntersection& hit, RaytracerCache& cache);
+
+        // What the hit's light is behind the fog along the ray, with the light that the fog adds. Not inlined: every
+        // ray of the scenes without fog runs what calls it
+        static void
+        passThroughFog(const Raytrace& raytrace, IlluminatedIntersection& hit, RaytracerCache& cache);
+
+        // The light the fog scatters towards the ray times the share, on top of the ray's own, or apart from it where a
+        // primary ray keeps it (Raytrace::fog)
+        static void addFogLight(
+            const Raytrace& raytrace, const FogScattering& fog, Float share, spectral::Spectrum& color
+        ) noexcept;
 
         [[nodiscard]] static IlluminatedIntersection
         traceThroughCutouts(const Raytrace& raytrace, RaytracerCache& cache);

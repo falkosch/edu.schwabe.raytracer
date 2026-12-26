@@ -59,6 +59,34 @@ namespace scenemodel::test
             door.size = Float2(static_cast<Float>(0.9), Two<Float>());
             scene.background.portals.push_back(door);
             scene.ambient = {Color::blackbody(static_cast<Float>(4000)), static_cast<Float>(0.05)};
+            FogModel mist;
+            mist.name = "ground mist";
+            mist.distance = static_cast<Float>(12);
+            mist.anisotropy = static_cast<Float>(0.4);
+            mist.falloffHeight = Half<Float>();
+            mist.baseHeight = NegativeOne<Float>();
+            FogModel steam;
+            steam.distance = Two<Float>();
+            steam.color = Color::linearSRGB(static_cast<Float>(0.8), static_cast<Float>(0.6), static_cast<Float>(0.4));
+            steam.shape = raytracer::FogShape::Ellipsoid;
+            steam.position = Float3(One<Float>(), Two<Float>(), static_cast<Float>(3));
+            steam.rotation = Float3(Zero<Float>(), static_cast<Float>(90), Zero<Float>());
+            steam.size = Float3(Two<Float>(), static_cast<Float>(4), static_cast<Float>(6));
+            steam.softness = static_cast<Float>(0.7);
+            steam.wisps = Half<Float>();
+            steam.wispSize = static_cast<Float>(0.3);
+            steam.wispSeed = 9;
+            FogModel smoke;
+            smoke.color = Color::grey(static_cast<Float>(0.1));
+            smoke.shape = raytracer::FogShape::Box;
+            smoke.size = Float3(static_cast<Float>(3));
+            FogModel hollow;
+            hollow.name = "hollow";
+            hollow.shape = raytracer::FogShape::Form;
+            hollow.position = Float3(One<Float>(), Zero<Float>(), Two<Float>());
+            hollow.rotation = Float3(Zero<Float>(), static_cast<Float>(30), Zero<Float>());
+            hollow.scale = Float3(One<Float>(), Half<Float>(), Two<Float>());
+            scene.fogs = {mist, steam, smoke, hollow};
 
             LightModel box;
             box.name = "softbox";
@@ -423,6 +451,101 @@ namespace scenemodel::test
             assertError(R"({"background": {"sky": {}, "portals": [)"
                         R"({"position": [0, 0, 0], "size": [1, 2], "normal": 1}]}})",
                         "background.portals[0]: unknown key 'normal'");
+        }
+
+        TEST_METHOD(rejectsWrongFogs)
+        {
+            assertError(R"({"fog": {}})", "fog: expected an array");
+            assertError(R"({"fog": [{"density": 1}]})", "fog[0]: unknown key 'density'");
+            assertError(R"({"fog": [{}, {"distance": 0}]})", "fog[1].distance: expected a number above 0");
+            assertError(R"({"fog": [{"anisotropy": 1}]})", "fog[0].anisotropy: expected a number above -1 and below 1");
+            assertError(R"({"fog": [{"shape": "cone"}]})", "fog[0].shape: ");
+            assertError(R"({"fog": [{"position": [0, 0, 0]}]})",
+                        "fog[0]: 'position' needs a 'shape': 'box', 'ellipsoid' or 'form'");
+            assertError(R"({"fog": [{"shape": "form"}]})", "fog[0]: missing key 'form'");
+            assertError(R"({"fog": [{"shape": "form", "form": "disc"}]})", "fog[0].form: a disc can't hold fog");
+            assertError(R"({"fog": [{"shape": "form", "form": "torus", "scale": 0}]})", "fog[0].scale: ");
+            assertError(R"({"fog": [{"shape": "form", "form": "torus", "size": 1}]})",
+                        "fog[0]: 'size' needs a 'shape': 'box' or 'ellipsoid'");
+            assertError(R"({"fog": [{"shape": "form", "form": "torus", "softness": 1}]})", "fog[0]: 'softness' needs");
+            assertError(R"({"fog": [{"shape": "box", "form": "torus"}]})", "fog[0]: 'form' needs a 'shape': 'form'");
+            assertError(R"({"fog": [{"scale": 2}]})", "fog[0]: 'scale' needs a 'shape': 'form'");
+            assertError(R"({"fog": [{"softness": 1}]})", "fog[0]: 'softness' needs a 'shape': 'box' or 'ellipsoid'");
+            assertError(R"({"fog": [{"shape": "box", "size": [1, 0, 1]}]})", "fog[0].size: expected sizes above 0");
+            assertError(R"({"fog": [{"shape": "box", "softness": 2}]})", "fog[0].softness: ");
+            assertError(R"({"fog": [{"falloffHeight": -1}]})",
+                        "fog[0].falloffHeight: expected a number of at least 0");
+            assertError(R"({"fog": [{"wisps": 1.5}]})", "fog[0].wisps: ");
+            assertError(R"({"fog": [{"wispSize": 0}]})", "fog[0].wispSize: expected a number above 0");
+            assertError(R"({"fog": [{"wispSeed": -1}]})", "fog[0].wispSeed: ");
+        }
+
+        // A fog's values, one size for all three; what has no effect isn't written: the place of a fog that is
+        // everywhere, the base height without a falloff, the wisps' size and seed without wisps
+        TEST_METHOD(readsAndWritesFogs)
+        {
+            const auto scene = readOk(
+                R"({"fog": [{"distance": 8}, {"name": "steam", "shape": "ellipsoid", "position": [0, 1, 2], "size": 3,)"
+                R"( "softness": 1, "wisps": 0.5, "wispSize": 0.2, "wispSeed": 4}]})"
+            );
+            Assert::AreEqual(Two<ASizeT>(), scene.fogs.size(), L"two fogs", LINE_INFO());
+            FogModel mist;
+            mist.distance = static_cast<Float>(8);
+            Assert::IsTrue(scene.fogs[0] == mist, L"the defaults but for its distance", LINE_INFO());
+            FogModel steam;
+            steam.name = "steam";
+            steam.shape = raytracer::FogShape::Ellipsoid;
+            steam.position = Float3(Zero<Float>(), One<Float>(), Two<Float>());
+            steam.size = Float3(static_cast<Float>(3));
+            steam.softness = One<Float>();
+            steam.wisps = Half<Float>();
+            steam.wispSize = static_cast<Float>(0.2);
+            steam.wispSeed = 4;
+            Assert::IsTrue(scene.fogs[1] == steam, L"every value", LINE_INFO());
+            const auto text = writeSceneJson(scene);
+            Assert::IsTrue(readOk(text) == scene, wide(text).c_str(), LINE_INFO());
+
+            auto without = scene;
+            without.fogs.resize(1);
+            without.fogs[0].position = One<Float3>();
+            without.fogs[0].softness = One<Float>();
+            without.fogs[0].baseHeight = One<Float>();
+            without.fogs[0].wispSeed = 3;
+            const auto plain = writeSceneJson(without);
+            for (const auto* const key : {"position", "softness", "baseHeight", "wispSeed"})
+            {
+                Assert::IsTrue(plain.find(key) == std::string::npos, wide(plain).c_str(), LINE_INFO());
+            }
+            without.fogs.clear();
+            Assert::IsTrue(writeSceneJson(without).find("fog") == std::string::npos, L"no fog", LINE_INFO());
+        }
+
+        // A fog's form, CSG forms with their operands too, and its scale; the size and the softness of a box aren't
+        // written with it, nor a form with a box
+        TEST_METHOD(readsAndWritesAFogsForm)
+        {
+            const auto scene = readOk(
+                R"({"fog": [{"shape": "form", "position": [0, 1, 2], "scale": 2, "form": {"type": "csg", "operands": [)"
+                R"({"form": "box"}, {"form": "sphere", "placement": {"scale": 0.8}}]}}, {"shape": "form", "form": "torus"}]})"
+            );
+            Assert::AreEqual(Two<ASizeT>(), scene.fogs.size(), L"two fogs", LINE_INFO());
+            const auto& csg = scene.fogs[0];
+            Assert::IsTrue(csg.shape == raytracer::FogShape::Form, L"a form", LINE_INFO());
+            Assert::IsTrue(csg.form.kind == FormKind::CSG, L"CSG", LINE_INFO());
+            Assert::AreEqual(Two<ASizeT>(), csg.form.operands.size(), L"its operands", LINE_INFO());
+            Assert::IsTrue(allTrue(csg.scale == Two<Float3>()), L"one scale for all axes", LINE_INFO());
+            Assert::IsTrue(scene.fogs[1].form == FormModel::of(FormKind::Torus), L"a torus", LINE_INFO());
+            const auto text = writeSceneJson(scene);
+            Assert::IsTrue(readOk(text) == scene, wide(text).c_str(), LINE_INFO());
+
+            auto hidden = scene;
+            hidden.fogs[0].softness = One<Float>();
+            Assert::IsTrue(writeSceneJson(hidden).find("softness") == std::string::npos, L"no softness", LINE_INFO());
+            hidden.fogs.resize(1);
+            hidden.fogs[0].shape = raytracer::FogShape::Box;
+            const auto box = writeSceneJson(hidden);
+            Assert::IsTrue(box.find("csg") == std::string::npos, wide(box).c_str(), LINE_INFO());
+            Assert::IsTrue(box.find("scale") == std::string::npos, wide(box).c_str(), LINE_INFO());
         }
 
         // A sky's portals: their place, rotation and size, a rotation left out unturned; written back the same

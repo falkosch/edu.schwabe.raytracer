@@ -60,6 +60,8 @@ The tests check the lobes through the interface (`lobe_checks.h`): the samples' 
 
 ## Functions and types
 
+- `henyeyGreenstein()` (`henyey_greenstein.h`) -- Henyey and Greenstein's phase function for 8 cosines, an anisotropy
+  per lane: the lobe's and the fog's
 - `ggxD()` -- Trowbridge-Reitz normal distribution
 - `ggxG_smith()` -- Smith height-correlated geometry term
 - `ggxV_smith()` -- Smith height-correlated visibility term (G / 4NoVNoL, with NoV * NoL canceled)

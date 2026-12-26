@@ -51,6 +51,11 @@ namespace raytracer {
     // ray by their mean index, their Fresnel reflectances still their own: no rainbow, one ray per refraction.
     ASizeT dispersionRays;
 
+    // Fog (SceneShader::setFog): the most samples of the lights' light that it scatters towards a ray, each a point of
+    // the ray and a shadow ray, fewer the less the ray adds to the pixel (scatterInFog). 0 takes fixed points without
+    // shadows. Without fog it has no effect.
+    ASizeT fogSamples;
+
     // Many-light sampling at the hits of diffuse rays (and further along their paths): the most point lights (and
     // sphere lights without shadow rays) whose shadow rays such a hit traces. With more lights, it picks that many by
     // their unshadowed diffuse light, unbiased (SceneShader::sampleLighting). 0 takes every light.

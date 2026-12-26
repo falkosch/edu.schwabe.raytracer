@@ -10,6 +10,7 @@
 #include "scenemodel/Color.h"
 #include "scenemodel/ColorSpace.h"
 #include "scenemodel/CompiledObjectInfo.h"
+#include "scenemodel/FogModel.h"
 #include "scenemodel/FormKind.h"
 #include "scenemodel/FormModel.h"
 #include "scenemodel/FormOperandModel.h"

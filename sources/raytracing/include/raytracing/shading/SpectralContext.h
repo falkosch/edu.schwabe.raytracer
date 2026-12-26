@@ -4,6 +4,7 @@
 
 #include "PointLightLanes.h"
 #include "PointLightTree.h"
+#include "fog/FogContext.h"
 #include "spectral/conversion.h"
 #include "spectral/RGBUpsampling.h"
 #include "spectral/spectrum.h"
@@ -94,6 +95,9 @@ namespace raytracer
         PointLightLanes pointLights;
         // the tree over them, where they are many (the picks among them at the hits of diffuse rays)
         PointLightTree pointLightTree;
+
+        // The fog's albedos and the lights as its samples are picked by them; empty without fog
+        FogContext fog;
 
         // A directional light's disc that shows in the background (LightInfo::showsDisc): its direction, the cosine of
         // its angular radius and its radiance, the emittance spread evenly over its cone

@@ -23,6 +23,7 @@
 #include <raytracing/shading/LightInfo.h>
 #include <raytracing/shading/PhotometricProfile.h>
 #include <raytracing/shading/color/primaries.h>
+#include <raytracing/shading/fog/FogVolume.h>
 #include <raytracing/shading/spectral/CumulativeSpectrum.h>
 #include <raytracing/shading/spectral/Dispersion.h>
 #include <raytracing/shading/spectral/cmf.h>
@@ -2841,6 +2842,162 @@ namespace raytracer::test {
       render(1, few);
       Assert::AreEqual(Two<ASizeT>() * few.primaryRays, few.secondaryRays, L"1 of 4 texels", LINE_INFO());
       Assert::AreEqual(UInt_32{7}, few.passIndexMap->at(ASizeT{4}, ASizeT{4}), L"the wall behind", LINE_INFO());
+    }
+
+    // The mean of a view's pixels
+    static Float4 meanOf(const HDRImage &image) {
+      const auto pixels = x(image.getResolution()) * y(image.getResolution());
+      auto sum = Zero<Float4>();
+      for (auto i = Zero<ASizeT>(); i < pixels; ++i) {
+        sum += image[i];
+      }
+      return sum / Float4(static_cast<Float>(pixels));
+    }
+
+    // A black fog takes the light of what lies behind it by its distance (Beer and Lambert), also along the rays that
+    // go on behind leaves that cover a part of them
+    TEST_METHOD(aBlackFogDimsWhatLiesBehindIt) {
+      const auto render = [](const bool foggy, const bool leavesInFront, const bool denoised) {
+        Scene scene{};
+        setUpEmpty(scene);
+        scene.getSceneObjects().push_back(panel(
+            Float3(Two<Float>(), Two<Float>(), static_cast<Float>(0.001)),
+            Float3(Zero<Float>(), Zero<Float>(), NegativeOne<Float>()), Zero<Float4>(), zeroW(One<Float4>())
+        ));
+        if (leavesInFront) {
+          const std::vector<UInt_8> opacities{255, 0, 0, 0};
+          auto leaves = glowingLeaves(std::make_shared<const CutoutMask>(2, 2, opacities), Zero<Float4>());
+          leaves->translate(Float3(Zero<Float>(), Zero<Float>(), One<Float>()));
+          scene.getSceneObjects().push_back(std::move(leaves));
+        }
+        if (foggy) {
+          FogVolume smoke;
+          smoke.distance = static_cast<Float>(4);
+          smoke.albedo = Zero<Float4>();
+          scene.setFog({{smoke}});
+        }
+        ImageObserver observer{};
+        RaytraceParameters parameters{};
+        parameters.textureFiltering = true;
+        parameters.areaLightRays = 1;
+        parameters.denoise = denoised;
+        renderView(scene, parameters, 8, 0, observer);
+        return y(meanOf(*observer.image));
+      };
+      // from the camera's near plane at z = 3.19 to the wall
+      const auto expected = std::exp((WallZ - static_cast<Float>(3.19)) / static_cast<Float>(4));
+      for (const auto leaves : {false, true}) {
+        for (const auto denoised : {false, true}) {
+          Assert::AreEqual(
+              expected, render(true, leaves, denoised) / render(false, leaves, denoised), static_cast<Float>(0.004),
+              leaves ? L"behind leaves" : L"the wall", LINE_INFO()
+          );
+        }
+      }
+    }
+
+    // A denoised frame keeps the light that the fog scatters apart from the image and filters it on its own: the same
+    // light as on top of each ray's, in the image and its spectra, with further rounds and behind leaves too
+    TEST_METHOD(aDenoisedFrameKeepsTheFogsLight) {
+      const auto render = [](
+          const bool foggy, const bool denoised, const ASizeT superSampling, const bool leavesInFront
+      ) {
+        Scene scene{};
+        setUpEmpty(scene, Zero<RGBS>(), RGBS(Half<Float>(), Half<Float>(), Half<Float>()));
+        scene.getSceneObjects().push_back(wall());
+        if (leavesInFront) {
+          const std::vector<UInt_8> opacities{255, 0, 0, 0};
+          auto leaves = glowingLeaves(std::make_shared<const CutoutMask>(2, 2, opacities), Zero<Float4>());
+          leaves->translate(Float3(Zero<Float>(), Zero<Float>(), One<Float>()));
+          scene.getSceneObjects().push_back(std::move(leaves));
+        }
+        auto light = std::make_unique<LightInfo>();
+        light->position = Float4(Half<Float>(), Zero<Float>(), Half<Float>(), One<Float>());
+        light->emittance = One<RGBS>();
+        scene.getLights().push_back(std::move(light));
+        FogVolume mist;
+        mist.distance = static_cast<Float>(5);
+        mist.anisotropy = static_cast<Float>(0.3);
+        if (foggy) {
+          scene.setFog({{mist}});
+        }
+        ImageObserver observer{};
+        RaytraceParameters parameters{};
+        parameters.textureFiltering = true;
+        parameters.areaLightRays = 1;
+        parameters.fogSamples = 16;
+        parameters.denoise = denoised;
+        parameters.spectralOutput = true;
+        parameters.adaptiveRounds = 2;
+        parameters.adaptiveThreshold = static_cast<Float>(0.00001);
+        renderView(scene, parameters, 16, superSampling, observer);
+        return std::pair(meanOf(*observer.image), meanOf(*observer.spectralImage->colours()));
+      };
+      const auto tolerance = static_cast<Float>(0.01);
+      for (const auto superSampling : {ASizeT{0}, ASizeT{1}}) {
+        for (const auto leaves : {false, true}) {
+          // per the same without fog: a denoised pixel's wavelengths, dithered over its neighbours', and an
+          // undenoised one's are different quadratures of D65's spectrum, a percent apart
+          const auto [clearTogether, clearTogetherSpectra] = render(false, false, superSampling, leaves);
+          const auto [clearApart, clearApartSpectra] = render(false, true, superSampling, leaves);
+          const auto [together, togetherSpectra] = render(true, false, superSampling, leaves);
+          const auto [apart, apartSpectra] = render(true, true, superSampling, leaves);
+          const auto one = OneW<Float4>();
+          const auto shareTogether = zeroW(together / (clearTogether + one));
+          const auto shareApart = zeroW(apart / (clearApart + one));
+          Assert::IsTrue(y(shareTogether) > static_cast<Float>(0.05), L"there is light", LINE_INFO());
+          Assert::IsTrue(
+              allTrue(abs(shareTogether - shareApart) <= Float4(tolerance * y(shareTogether))),
+              (std::to_wstring(y(shareTogether)) + L" and " + std::to_wstring(y(shareApart))).c_str(), LINE_INFO()
+          );
+          Assert::AreEqual(
+              y(togetherSpectra) / y(clearTogetherSpectra), y(apartSpectra) / y(clearApartSpectra),
+              tolerance * y(shareTogether), L"the spectra's", LINE_INFO()
+          );
+        }
+      }
+    }
+
+    // The tiles that a UI shows while a denoised frame is still being traced have the fog's light, as those of a frame
+    // that isn't denoised: not the fog's shade alone until the denoiser is through
+    TEST_METHOD(theTilesOfARunningFrameHaveTheFogsLight) {
+      // the mean of the first tile of the spiral in a render that is stopped after a few tiles
+      const auto stopped = [](const bool denoised) {
+        Scene scene{};
+        Camera camera{};
+        RunObserver observer{};
+        auto parameters = slowRender(scene, camera, observer, 2048, false);
+        scene.getSceneObjects().clear();
+        scene.buildSceneGraph();
+        FogVolume mist;
+        mist.distance = static_cast<Float>(5);
+        scene.setFog({{mist}});
+        parameters.fogSamples = 64;
+        parameters.denoise = denoised;
+        Raytracer raytracer{};
+        const auto progress = waitForTiles(raytracer, raytracer.trigger(parameters));
+        while (progress->tilesRendered() < 4) {
+          std::this_thread::yield();
+        }
+        raytracer.stop();
+        const auto &tiles = progress->tiles();
+        Assert::IsTrue(progress->tilesRendered() < static_cast<ASizeT>(tiles.count()), L"on its way", LINE_INFO());
+        const auto tile = tiles.spiralTile(0);
+        Assert::IsTrue(progress->tileRenders(tile) > 0, L"the first tile", LINE_INFO());
+        const auto start = tiles.startOf(tile);
+        const auto extent = tiles.extentOf(start);
+        auto sum = Zero<Float4>();
+        for (auto row = y(start); row < y(start) + y(extent); ++row) {
+          for (auto column = x(start); column < x(start) + x(extent); ++column) {
+            sum += Float4(progress->image()->getData() + row * parameters.resolution[0] + column);
+          }
+        }
+        return rgbSum(sum) / static_cast<Float>(x(extent) * y(extent));
+      };
+      const auto together = stopped(false);
+      const auto apart = stopped(true);
+      Assert::IsTrue(together > static_cast<Float>(0.01), L"there is light", LINE_INFO());
+      Assert::AreEqual(together, apart, static_cast<Float>(0.03) * together, L"the fog's light", LINE_INFO());
     }
 
     TEST_METHOD(onlyScenesWithImagesAreFiltered) {

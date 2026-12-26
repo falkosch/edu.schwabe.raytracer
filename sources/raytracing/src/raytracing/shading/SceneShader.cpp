@@ -12,6 +12,8 @@
 #include "raytracing/shading/shaders/EnvironmentLight.h"
 #include "raytracing/shading/SpotLightPatch.h"
 #include "raytracing/shading/beer_lambert_transmittance.h"
+#include "raytracing/shading/fog/Fog.h"
+#include "raytracing/shading/fog/FogContext.h"
 #include "raytracing/shading/half_angle_sum.h"
 #include "raytracing/shading/spectral/spectrum.h"
 
@@ -371,6 +373,28 @@ namespace raytracer
         {
             buildEnvironmentPortals();
         }
+        measureEnvironment();
+    }
+
+    void SceneShader::setFog(const std::span<const FogVolume> volumes)
+    {
+        auto prepared = std::make_shared<const Fog>(volumes);
+        fog = prepared->count() > Zero<ASizeT>() ? std::move(prepared) : nullptr;
+        measureEnvironment();
+    }
+
+    const Fog* SceneShader::getFog() const noexcept
+    {
+        return fog.get();
+    }
+
+    void SceneShader::measureEnvironment()
+    {
+        // twice what a surface facing up and one facing down get: exact for an even radiance (pi for 4 pi)
+        environmentFluence = fog && backgroundEnvironment && !backgroundEnvironment->black()
+            ? Two<Float>() * (backgroundEnvironment->irradiance(OneY<Float4>())
+                              + backgroundEnvironment->irradiance(-OneY<Float4>()))
+            : Zero<Float>();
     }
 
     RGBS SceneShader::getAmbientLight() const noexcept
@@ -445,11 +469,26 @@ namespace raytracer
 
     SpectralContext SceneShader::createSpectralContext(const Float heroLambda, const Float bandwidth) const
     {
-        auto context =
-            SpectralContext(heroLambda, ambientLight, lights, bandwidth, colorSpectra, colorLightLuminances);
-        if (ambientSpectrum)
+        const auto contextAt = [this](
+            const Float lambda, const Float halfWidth, const std::vector<std::unique_ptr<LightInfo>>& itsLights
+        )
         {
-            context.ambient = context.colorSpectrum(*ambientSpectrum) * ambientScale;
+            auto context =
+                SpectralContext(lambda, ambientLight, itsLights, halfWidth, colorSpectra, colorLightLuminances);
+            if (ambientSpectrum)
+            {
+                context.ambient = context.colorSpectrum(*ambientSpectrum) * ambientScale;
+            }
+            return context;
+        };
+        auto context = contextAt(heroLambda, bandwidth, lights);
+        if (fog)
+        {
+            // (without the lights' set-up, their lanes and tree: the fog asks for their spectra alone)
+            const auto reference = contextAt(
+                spectral::LAMBDA_MIN + Half<Float>() * spectral::DELTA_LAMBDA, spectral::DELTA_LAMBDA, {}
+            );
+            context.fog = FogContext(*fog, context, reference, lights, environmentFluence);
         }
         return context;
     }
@@ -472,6 +511,50 @@ namespace raytracer
             intersection, containment.areaLightRays, containment.glossyRays, containment.pointLightSamples,
             *containment.shadowCache, *containment.statistics, containment.diffuseRays
         );
+    }
+
+    spectral::SpectralVector SceneShader::throughFog(
+        const RayCast& shadowRay, const spectral::SpectralVector& fraction
+    ) const noexcept
+    {
+        // (none for blocked rays: a quarter of them in the Halloween scene)
+        return fog && anyTrue(fraction > Zero<spectral::SpectralVector>())
+            ? fraction * spectral::SpectralVector(fog->transmittance(shadowRay.ray, shadowRay.maxDistance))
+            : fraction;
+    }
+
+    spectral::SpectralVector SceneShader::throughFog(
+        const Float4& point, const Float4& direction, const Float distance, const spectral::SpectralVector& fraction
+    ) const noexcept
+    {
+        return fog && anyTrue(fraction > Zero<spectral::SpectralVector>())
+            ? fraction * spectral::SpectralVector(fog->transmittance(Ray(point, direction), distance))
+            : fraction;
+    }
+
+    spectral::SpectralVector SceneShader::litFractionInAir(
+        const Float4& point, const Float4& direction, const Float distance, const Float4::VectorBoolType& cullingMask,
+        const ASizeT lightIndex, const SpectralContext& spectralContext,
+        PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics
+    ) const noexcept
+    {
+#ifdef DISABLE_SHADOWING
+        return One<spectral::SpectralVector>();
+#else
+        auto air = SceneIntersection();
+        air.vertex = blend<false, false, false, true>(point, One<Float4>());
+        // ending just before the light, whose emitter would hide it (as the surfaces' shadow rays do)
+        const auto shadowRay = RayCast(
+            Ray(air.vertex, direction), cullingMask, Zero<Size2>(), distance - distance * static_cast<Float>(1e-3)
+        );
+        return computeLitAreaFraction(shadowRay, air, lightIndex, spectralContext, shadowCache, statistics);
+#endif
+    }
+
+    spectral::SpectralVector
+    SceneShader::colourShare(const Float4& color, const SpectralContext& spectralContext) noexcept
+    {
+        return goboShare(true, color, spectralContext);
     }
 
     spectral::SpectralVector SceneShader::computeLitAreaFraction(
@@ -551,7 +634,10 @@ namespace raytracer
             shadowRay.ray.setDirection(tangent * xxxx(middle) + normal * yyyy(middle));
             shadowRay.maxDistance = x(centerDistance) - light.radius * (One<Float>() + static_cast<Float>(1e-3));
         }
-        return computeLitAreaFraction(shadowRay, intersection, lightIndex, spectralContext, shadowCache, statistics);
+        return throughFog(
+            shadowRay,
+            computeLitAreaFraction(shadowRay, intersection, lightIndex, spectralContext, shadowCache, statistics)
+        );
     }
 
     spectral::SpectralVector SceneShader::computeLitConeFraction(
@@ -598,8 +684,11 @@ namespace raytracer
                 continue;
             }
             shadowRay.ray.setDirection(convert<Float4>(aos(directions, lane)));
-            fraction += computeLitAreaFraction(
-                shadowRay, intersection, lightIndex, *incidentRay.spectralContext, shadowCache, statistics
+            fraction += throughFog(
+                shadowRay,
+                computeLitAreaFraction(
+                    shadowRay, intersection, lightIndex, *incidentRay.spectralContext, shadowCache, statistics
+                )
             );
         }
         return fraction * spectral::SpectralVector(One<Float>() / static_cast<Float>(samples));
@@ -717,11 +806,14 @@ namespace raytracer
             // ending just before the sphere, the ray can't hit the light's own emissive sphere
             shadowRay.ray.setDirection(convert<Float4>(aos(directions, lane)));
             shadowRay.maxDistance = distance - light.radius * static_cast<Float>(1e-3);
-            const auto sampleFraction = computeLitAreaFraction(
+            auto sampleFraction = computeLitAreaFraction(
                 shadowRay, intersection, lightIndex, spectralContext, shadowCache, statistics
             );
 #endif
             agreement.add(sampleFraction);
+#ifndef DISABLE_SHADOWING
+            sampleFraction = throughFog(shadowRay, sampleFraction);
+#endif
             const auto irradianceWeight = NoL / lightPdf;
             const auto litWeight = sampleFraction * spectral::SpectralVector(irradianceWeight);
             lit += litWeight;
@@ -773,6 +865,21 @@ namespace raytracer
         const auto outsideCulling = cullingOrientationToMask(-One<Int>());
 
         auto fraction = One<spectral::SpectralVector>();
+        // There is no fog inside the objects, but what throughFog takes for the whole way counts it there too: the
+        // light gets back what that takes too much, the fog's part between the objects per that of the whole way
+        auto passed = One<Float>();
+        const auto passAir = [this, &passed](const Ray& way, const Float distance)
+        {
+            if (fog)
+            {
+                passed *= fog->transmittance(way, distance);
+            }
+        };
+        const auto arrived = [this, &passed, &fraction, &shadowRay]
+        {
+            const auto whole = fog ? fog->transmittance(shadowRay.ray, shadowRay.maxDistance) : Zero<Float>();
+            return whole > Zero<Float>() ? fraction * spectral::SpectralVector(passed / whole) : fraction;
+        };
         auto ray = shadowRay;
         auto origin = intersection;
         for (auto object = Zero<ASizeT>(); object < MaxObjects; ++object)
@@ -781,7 +888,8 @@ namespace raytracer
             const auto entryDistance = findNearestIntersection(ray, &origin, entry);
             if (outOfReach(ray, entryDistance))
             {
-                return fraction;
+                passAir(ray.ray, ray.maxDistance);
+                return arrived();
             }
 
             const auto* shader = transmissiveShader(entry);
@@ -790,6 +898,7 @@ namespace raytracer
                 shadowCache[lightIndex] = PerLightShadowCache(*entry.node, *entry.object);
                 return Zero<spectral::SpectralVector>();
             }
+            passAir(ray.ray, entryDistance);
             const auto eta = shader->sampleRefractionEta(entry);
             const auto absorptionLengths = shader->absorptionLengthsAt(entry, spectralContext).data;
             fraction *= interfaceTransmission(*shader, entry, eta, spectralContext, entry.smoothedNdotI);
@@ -807,7 +916,7 @@ namespace raytracer
             if (outOfReach(inside, chord))
             {
                 // the light is inside the object
-                return fraction;
+                return arrived();
             }
             fraction *= interfaceTransmission(
                 *shader, exit, shader->sampleRefractionEta(exit), spectralContext, dot3v(exit.smoothedNormal, direction)
@@ -1440,8 +1549,10 @@ namespace raytracer
                         continue;
                     }
                 }
-                const auto lit =
-                    computeLitAreaFraction(shadowRay, intersection, slot, spectralContext, shadowCache, statistics);
+                const auto lit = throughFog(
+                    shadowRay,
+                    computeLitAreaFraction(shadowRay, intersection, slot, spectralContext, shadowCache, statistics)
+                );
                 if (!(spectral::spectralMax(lit) > Zero<Float>()))
                 {
                     continue;
@@ -1658,8 +1769,11 @@ namespace raytracer
         }
         else
         {
-            litAreaFraction = computeLitAreaFraction(
-                shadowRay, intersection, lightIndex, spectralContext, shadowCache, statistics
+            litAreaFraction = throughFog(
+                shadowRay,
+                computeLitAreaFraction(
+                    shadowRay, intersection, lightIndex, spectralContext, shadowCache, statistics
+                )
             );
         }
         if (spectral::spectralMax(litAreaFraction) < x(adaptedVisibilityCutoff))
@@ -1765,11 +1879,14 @@ namespace raytracer
             ASizeT nearestFace;
             const auto toNearest = faces.nearestPoint(nearestFace);
             const auto nearestDistance = length3(toNearest);
+            const auto toNearestDirection = toNearest / nearestDistance;
+            const auto arrived = throughFog(
+                intersection.vertex, toNearestDirection, nearestDistance, traceTo(toNearestDirection, nearestDistance)
+            );
             // an image's factor at that point for the whole light
             const auto litFraction = lightSurface
-                ? traceTo(toNearest / nearestDistance, nearestDistance)
-                    * surfaceShare(light, fromCenter + toNearest, -toNearest / nearestDistance, spectralContext)
-                : traceTo(toNearest / nearestDistance, nearestDistance);
+                ? arrived * surfaceShare(light, fromCenter + toNearest, -toNearestDirection, spectralContext)
+                : arrived;
             const auto share = diffuseShare(fresnel, roughness, dot3(N, toNearest) / nearestDistance);
             lighting.diffuse +=
                 radiance * (litFraction * share * spectral::SpectralVector(faces.projectedSolidAngle));
@@ -1932,8 +2049,11 @@ namespace raytracer
                 weights += weight;
                 continue;
             }
-            const auto rayFraction = traceTo(convert<Float4>(aos(directions, lane)), distances[lane]);
+            auto rayFraction = traceTo(convert<Float4>(aos(directions, lane)), distances[lane]);
             agreement.add(rayFraction);
+            rayFraction = throughFog(
+                intersection.vertex, convert<Float4>(aos(directions, lane)), distances[lane], rayFraction
+            );
             const auto litWeight = lightSurface
                 ? rayFraction * goboShare(coloredSurface, convert<Float4>(aos(surfaceColors, lane)), spectralContext)
                     * spectral::SpectralVector(weight * surfacePeaks[lane])
@@ -2170,7 +2290,10 @@ namespace raytracer
                 if (weightSum > Zero<Float>())
                 {
                     const auto toCenter = normalize3(weighedPoints);
-                    const auto litFraction = traceTo(toCenter, patch.shutterDistance(toCenter));
+                    const auto openingDistanceAlong = patch.shutterDistance(toCenter);
+                    const auto litFraction = throughFog(
+                        intersection.vertex, toCenter, openingDistanceAlong, traceTo(toCenter, openingDistanceAlong)
+                    );
                     lighting.diffuse +=
                         radiance * (reflected * litFraction * diffuseShare(fresnel, roughness, dot3(N, toCenter)));
                     if (glossy)
@@ -2207,7 +2330,8 @@ namespace raytracer
             {
                 transmission = surfaceShare(light, fromShutter + toCentroid * shadow, -toCentroid, spectralContext);
             }
-            const auto litFraction = traceTo(toCentroid, shadow) * transmission;
+            const auto litFraction = throughFog(intersection.vertex, toCentroid, shadow, traceTo(toCentroid, shadow))
+                * transmission;
             const auto share = diffuseShare(fresnel, roughness, dot3(N, toCentroid));
             lighting.diffuse += radiance * (litFraction * share * exact);
             if (!glossy)
@@ -2303,7 +2427,10 @@ namespace raytracer
                             }
                             const auto restWeight = spectral::SpectralVector(irradianceWeights[rest]);
                             weights += restWeight;
-                            const auto litWeight = restWeight * spectral::SpectralVector(transmissions[rest]);
+                            const auto litWeight = throughFog(
+                                intersection.vertex, convert<Float4>(aos(directions, rest)), shutterDistances[rest],
+                                restWeight * spectral::SpectralVector(transmissions[rest])
+                            );
                             lit += litWeight;
                             coupledLit += litWeight * diffuseShareOf(fresnel, diffuseTerms, rest);
                         }
@@ -2408,8 +2535,11 @@ namespace raytracer
                 {
                     continue;
                 }
-                const auto rayFraction = traceTo(convert<Float4>(aos(directions, lane)), shutterDistances[lane]);
+                auto rayFraction = traceTo(convert<Float4>(aos(directions, lane)), shutterDistances[lane]);
                 agreement.add(rayFraction);
+                rayFraction = throughFog(
+                    intersection.vertex, convert<Float4>(aos(directions, lane)), shutterDistances[lane], rayFraction
+                );
                 const auto litWeight = rayFraction * power
                     * goboShare(coloredGobo, convert<Float4>(aos(goboColors, lane)), spectralContext)
                     * spectral::SpectralVector(weight * transmissions[lane]);
@@ -2495,7 +2625,10 @@ namespace raytracer
             {
                 continue;
             }
-            const auto litWeight = traceTo(convert<Float4>(aos(directions, lane)), shutterDistances[lane])
+            const auto litWeight = throughFog(
+                    intersection.vertex, convert<Float4>(aos(directions, lane)), shutterDistances[lane],
+                    traceTo(convert<Float4>(aos(directions, lane)), shutterDistances[lane])
+                )
                 * reflectancePowers[static_cast<ASizeT>(sampleBounces[lane])]
                 * goboShare(coloredGobo, convert<Float4>(aos(goboColors, lane)), spectralContext)
                 * spectral::SpectralVector(wayWeights[lane]);
@@ -2628,9 +2761,10 @@ namespace raytracer
                     light, toPoint * Float4(points.distances[lane]) - toCenter, -toPoint, spectralContext
                 );
             }
+            const auto arrived = throughFog(intersection.vertex, L, entry, traceTo(L, entry));
             const auto litFraction = lightSurface
-                ? traceTo(L, entry) * imageShare * spectral::SpectralVector(projectedSolidAngle)
-                : traceTo(L, entry) * spectral::SpectralVector(projectedSolidAngle);
+                ? arrived * imageShare * spectral::SpectralVector(projectedSolidAngle)
+                : arrived * spectral::SpectralVector(projectedSolidAngle);
             lighting.diffuse += radiance * (litFraction * diffuseShare(fresnel, roughness, dot3(N, L)));
             if (!glossy)
             {
@@ -2764,10 +2898,13 @@ namespace raytracer
             {
                 continue;
             }
-            const auto rayFraction =
+            auto rayFraction =
                 agreed ? (agreement.lit ? One<spectral::SpectralVector>() : Zero<spectral::SpectralVector>())
                        : traceTo(convert<Float4>(aos(directions, lane)), distances[lane]);
             agreement.add(rayFraction);
+            rayFraction = throughFog(
+                intersection.vertex, convert<Float4>(aos(directions, lane)), distances[lane], rayFraction
+            );
             const auto litWeight = lightSurface
                 ? rayFraction
                     * goboShare(coloredSurface, convert<Float4>(aos(surfaceColors, lane)), spectralContext)

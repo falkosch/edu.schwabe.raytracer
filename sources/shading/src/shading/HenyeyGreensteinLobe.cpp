@@ -1,5 +1,6 @@
 #include "shading/HenyeyGreensteinLobe.h"
 
+#include "shading/henyey_greenstein.h"
 #include "shading/tangent_frame.h"
 
 namespace shading
@@ -17,16 +18,7 @@ namespace shading
 
     Float8 HenyeyGreensteinLobe::phase(const Float8& cosines) const noexcept
     {
-        const auto fourPi = Two<Float>() * Two<Float>() * Pi<Float>();
-        const auto g2 = g * g;
-        // 1 + g^2 - 2 g cos, at least (1 - |g|)^2: 0 in the one direction of |g| = 1, where all the light goes on
-        // (or back) and the function has no value (0 here)
-        const auto base = negativeMultiplyAdd(Float8(g + g), cosines, Float8(One<Float>() + g2));
-        const auto spread = base > Zero<Float8>();
-        return select(
-            spread,
-            Float8((One<Float>() - g2) / fourPi) / select(spread, base * sqrt(base), One<Float8>()), Zero<Float8>()
-        );
+        return henyeyGreenstein(cosines, Float8(g));
     }
 
     Float8 HenyeyGreensteinLobe::evaluate(const Float3x8& directions) const noexcept

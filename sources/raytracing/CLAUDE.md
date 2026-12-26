@@ -118,7 +118,8 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
    the entry points' and a far side's gathering) checks `maxTraceDepth` before it is spawned, and how many a hit
    spawns is at most a setting: `glossySamples` (glossy reflection, rough refraction), `diffuseSamples` (diffuse rays,
    a far side's gathering, the irradiance records' 16 times as many, at least 256), `subsurfaceSamples`,
-   `dispersionRays`; the shadow rays `areaLightRays`. Keep it so for new kinds of rays, with a setting of their own
+   `dispersionRays`; the shadow rays `areaLightRays`, those of the points in the fog `fogSamples`. Keep it so for new
+   kinds of rays, with a setting of their own
    where they sample another distribution. Depth and breadth alone still allow 16^31 rays: what ends a path is the
    visibility cutoff, so its tests take a share that is no number as below it (`belowCutoff`: `!(share >= cutoff)`;
    `share < cutoff` let NaN through, and `clamp` gives a NaN sample count its upper bound), and nothing may give a
@@ -465,6 +466,75 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
     without the maps), cutouts 11.7 to 6.8 and 2.3 to 2.1 (2.2 and 1.5); the whole images 10.8 to 10.7 and 14.2 to
     11.9, the rest are the edges of the geometry. Paired runs: these scenes and the Interior scene take 1 to 3 % more
     time in previews and full renders, scenes without such maps are byte-identical and the same within their noise
+12. Fog (`SceneShader::setFog`, `shading/fog/`; none by default, and then the images are byte-identical): up to
+    `Fog::MaxVolumes` = 8 `FogVolume`s, everywhere, in a box, in an ellipsoid or in a form (`FogShape`), whose
+    densities add up where they overlap. No fog is inside objects: everywhere is all the space they leave free. Each
+    has a mean free path (`distance`), an albedo (RGB or one of the scene's colour spectra), Henyey and Greenstein's
+    anisotropy, and optionally a density that falls exponentially with the height, a soft edge and wisps. Single
+    scattering: every ray but one inside an object loses what the fog takes up to its hit and gains the light that the
+    fog scatters towards it (`Raytracer::fogAlong`, `scatterInFog`, in `trace` and `traceThroughCutouts`); the shadow
+    rays lose the fog's part too (`SceneShader::throughFog`). The ambient light stands in for the light scattered more
+    than once: the albedo times (1 - transmittance) times its radiance. Not computed: the fog's light on surfaces (a
+    diffuse ray takes the ambient part alone), halos around emissive objects that are no lights
+    - What a ray loses (`Fog::transmittance`, `transmittances` for 8 rays, `FogVolumeLanes`: a volume per lane): in
+      closed form, with a height falloff too (Wenzel 2006). A soft edge or wisps multiply the depth by the mean of their
+      density at 8 places of the ray, one per stratum of the closed form's depth (`unevenShares`): their middles for
+      a soft edge alone, which is smooth (no noise), shifted by the ray's own numbers for wisps: a little biased, with
+      little noise. Ratio tracking (Novak et al. 2014) isn't biased, but would take
+      all or twice the light from every twentieth ray through a fog of the depth 0.05
+    - A form (`FogVolume::form`: any solid, `Form::isSolid`: CSG nodes and layers, closed meshes, the analytic forms, a
+      plane's half-space) from -1 to 1 fills the volume as the box does, its half extents the form's scale. The lanes
+      hold the box around it (`FogForm::boxOf`, everywhere for an infinite form), and only a ray that meets that asks
+      the form for the parts of the ray inside it (`Form::findSpans`, again beyond a full list's `knownUntil`;
+      `FogSpans`: up to `Capacity` = 32 parts, 8 at a time; what lies beyond them is left out). It has a hard edge, no
+      softness; the falloff and wisps work as in the other shapes
+    - `WispNoise`: the wisps' noise as a periodic table of 64^3 (8 wisps per side, 3 octaves smoothed by cubic
+      B-splines, mean 0), 8 points by 8 gathers, half a millisecond to build. The materials' noise generators, a point
+      at a time, took a scene with a mist 200 s of CPU time for the table's 118 (103 without fog)
+    - Samples (`fogSamples`, 8 in the library, fewer by `visibilityIndex`): each a point of the ray, a light and one
+      shadow ray, picked together. A `FogRow` per light holds the part of the ray its light reaches (`FogLight::clip`:
+      a spot's cone, a one-sided light's half-space) in 8 strata, each with about the light it brings unshadowed (with
+      a beam's soft edge, `FogLight::sharesAt`); the samples lie at even distances over all the rows' light side by
+      side. No stratum goes over a jump of the density: the ray's fog is cut into segments wherever a volume or a
+      form's part begins or ends (`FogWay::segments`, up to 16), and with several of them a row has 16 strata, each
+      lit segment at least one, the others by the light it brings. (A stratum half in a gap or in another fog was
+      weighed by its middle: the samples on the other side of the jump were up to 20 times too bright, specks wherever
+      fogs or a form's parts meet, in full renders too.) Within a segment the strata are even in what varies more over
+      it: the light's falloff, then in the angle under which the light sees the ray (equi-angular, Kulla and Fajardo
+      2012), or what the fog lets pass, then in the transmittance. A fog that thins out with the height ends for the
+      samples where all but a thousandth of its depth lies before (a ray into the sky has no end). The light's point
+      is one of 8 by what they bring (`LightFluence`, resampled importance sampling, Talbot et al. 2005): the factor
+      is their mean, so only the shadow is noisy. All light types, with gobos, images, honeycombs, lenses, barn doors,
+      profiles and mirrored hulls; the environment's directions are picked by the phase function too, without its
+      portals. `FogLight`'s power may be rough, but its bounds must not leave out a point the light reaches. What
+      doesn't show in the pixel takes its samples as rarely (Russian roulette at the visibility cutoff)
+    - 0 samples, as in Whitted renders: each light at the middles of its strata without shadows, no noise
+    - `FogContext` (in the `SpectralContext`): the albedos per wavelength and the lights; `FogCache` (in the
+      `RaytracerCache`): the rows' memory and a shadow cache of the fog's own
+    - Denoised frames keep the primary rays' fog light apart (`PrimaryFog`, `Raytrace::fog`; `FogImage`): the
+      denoiser's guides know nothing of the air before a surface, and would keep a beam's noise at every edge of the
+      texture behind it. The samples' places take turns over the pixels (Roberts' R2 sequence), an a-trous filter of
+      two passes evens the light out, and it is added after the denoiser. What is filtered is the light per the light
+      that each pixel is expected to have (`FogScattering::expected`: the rows' sums and the ambient part, without
+      shadows and wisps, so without noise): the outlines of fogs and beams are the expected light's and stay sharp,
+      and the noise goes at them too, where a filter that stopped at them kept it. The expected light goes by
+      wavelengths of its own (`FogContext`'s reference), as the pixels' differ: a lamp's line is in few of their
+      contexts. It must not have an edge that the light doesn't have: a hard edge of a beam's bounds showed as a dark
+      line. The taps go by the depth that the fog reaches to, and none counts whose expected light is three times the
+      pixel's or a third
+    - While the tiles of such a frame show (`RenderProgress`), its pixels hold the fog's unfiltered light on top of the
+      surfaces' (`FogImage::meanOf`, in `traceFirstRound` and `refinePixel`); `denoise` takes it out again before the
+      denoiser. Without it the fog was dark and colourless until the frame was done
+    - Against renders of 256 to 512 samples (the root mean square of 255): Fog Shapes' fogs 1.2 (4.4 with a filter that
+      stopped at the outlines), fogs that overlap 1.1 (4.2); full renders of these 1.8 (2.5, with specks)
+    - An unbounded fog without a falloff hides the background, a sky and its sun: they are infinitely far away. A
+      shadow ray through glass loses the fog's part of its way in the air alone (`transmitShadowRay`)
+    - Cost: Halloween with its haze, ground mist and steam 14 % more CPU time in previews (paired runs) and 17 % in a
+      full render (the shadow rays' transmittance 8 % of a preview's samples, the scattering 7 %; 6 % more shadow rays).
+      Scenes without fog
+      0.6 % more (0.6, 0.6 and 0.8 % for Cornell box, Showcase and Lighting, standard errors 0.4 to 1.1): a pointer
+      test per shadow ray and trace. Keep it out of line (`Fog::transmittance`, `Raytracer::passThroughFog` are
+      `ARCH_NOINLINE`): inlined it took Lighting 2.5 to 3 %
 
 ## Subsystems
 

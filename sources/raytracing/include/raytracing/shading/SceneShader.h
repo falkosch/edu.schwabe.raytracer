@@ -17,6 +17,7 @@
 #include "SurfaceLightView.h"
 #include "brdf/SpecularFresnel.h"
 
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -26,6 +27,8 @@ namespace raytracer
     using namespace primitives;
 
     class EnvironmentLight;
+    class Fog;
+    struct FogVolume;
 
     class SceneShader : public SceneGeometry, public Shader<SceneShaderContainment, SceneIntersection, LightShading>
     {
@@ -104,6 +107,25 @@ namespace raytracer
         // EnvironmentPortals, built here and where the background is set: about a millisecond per frame of portals).
         void setEnvironmentPortals(std::span<const EnvironmentPortal> portals);
         [[nodiscard]] const EnvironmentPortals& getEnvironmentPortals() const noexcept;
+
+        // The scene's fog (FogVolume: the first Fog::MaxVolumes visible ones): it takes light from the rays that aren't
+        // inside an object, the shadow rays among them, and scatters the lights' and the environment's light towards
+        // them (scatterInFog, Raytracer::trace). Null without any
+        void setFog(std::span<const FogVolume> volumes);
+        [[nodiscard]] const Fog* getFog() const noexcept;
+
+        // What of the light of the light in the direction reaches a point in the air, per wavelength: shadows and
+        // transmissive objects on the way up to the distance, not the fog (Fog::transmittances, 8 rays at a time).
+        // lightIndex: the light's slot of the shadow cache
+        [[nodiscard]] spectral::SpectralVector litFractionInAir(
+            const Float4& point, const Float4& direction, Float distance, const Float4::VectorBoolType& cullingMask,
+            ASizeT lightIndex, const SpectralContext& spectralContext,
+            PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics
+        ) const noexcept;
+
+        // What a colour of a gobo or an image leaves of the light per wavelength, per what its peak channel leaves
+        [[nodiscard]] static spectral::SpectralVector
+        colourShare(const Float4& color, const SpectralContext& spectralContext) noexcept;
 
         // Samples the lighting of a facet in the scene.
         [[nodiscard]] LightShading sample(
@@ -275,6 +297,13 @@ namespace raytracer
         // The portals of portalList with the tables of the background's brightness
         void buildEnvironmentPortals();
 
+        // null without fog: a branch for every ray of the scenes that have none
+        std::shared_ptr<const Fog> fog;
+        // the luminance of the environment's radiance over all directions, for the fog's picks; 0 without fog or
+        // environment
+        Float environmentFluence{};
+        void measureEnvironment();
+
         RGBS ambientLight;
         std::optional<UInt_32> ambientSpectrum;
         Float ambientScale{};
@@ -321,7 +350,15 @@ namespace raytracer
             LightShading& lighting
         ) const noexcept;
 
-        // The fraction of the light that reaches the intersection along the shadow ray, per wavelength
+        // What the fog along a shadow ray leaves of the fraction of the light: all of it without fog
+        [[nodiscard]] spectral::SpectralVector
+        throughFog(const RayCast& shadowRay, const spectral::SpectralVector& fraction) const noexcept;
+        [[nodiscard]] spectral::SpectralVector throughFog(
+            const Float4& point, const Float4& direction, Float distance, const spectral::SpectralVector& fraction
+        ) const noexcept;
+
+        // The fraction of the light that reaches the intersection along the shadow ray, per wavelength, but for the fog
+        // (throughFog)
         spectral::SpectralVector computeLitAreaFraction(
             const RayCast& shadowRay, const SceneIntersection& intersection, ASizeT lightIndex,
             const SpectralContext& spectralContext, PerLightShadowCache::ShadowCacheType& shadowCache,

@@ -637,6 +637,10 @@ namespace scenemodel
             {
                 setBackground(model.background);
             }
+            if (model.fogs != applied->fogs)
+            {
+                setFogs(model.fogs);
+            }
             if (!moved.empty())
             {
                 scene->updateSceneGraph(moved);
@@ -693,12 +697,14 @@ namespace scenemodel
         objectSpectra.clear();
         ambientSpectra.clear();
         backgroundSpectra.clear();
+        fogSpectra.clear();
         scene->clearColorSpectra();
         // nothing points at a mesh any more; from here to finishBuild the scene fetches all it uses
         resources->startBuild();
 
         setBackground(model.background);
         setAmbientLight(model.ambient);
+        setFogs(model.fogs);
 
         for (auto index = Zero<ASizeT>(); index < model.lights.size(); ++index)
         {
@@ -1546,6 +1552,71 @@ namespace scenemodel
             scene->setAmbientLight(radiance);
         }
         holdSpectra(ambientSpectra, std::move(held));
+    }
+
+    std::shared_ptr<const Form> SceneCompiler::fogForm(const FogModel& fog) const
+    {
+        const auto isMesh = fog.form.kind == FormKind::Mesh;
+        auto form = isMesh ? std::shared_ptr<const Form>(std::shared_ptr<const Form>(), resources->getMesh(fog.form.mesh))
+                           : std::shared_ptr<const Form>(compileForm(fog.form, meshLookup()));
+        if (form && form->isSolid())
+        {
+            return form;
+        }
+        Log.warn([name = fog.name]
+        {
+            return "Fog '" + name + "': its form is no solid (a mesh that isn't closed or is missing, a disc): no fog";
+        });
+        return nullptr;
+    }
+
+    void SceneCompiler::setFogs(const std::vector<FogModel>& fogs)
+    {
+        std::vector<FogVolume> volumes;
+        std::vector<UInt_32> held;
+        volumes.reserve(fogs.size());
+        auto visible = Zero<ASizeT>();
+        for (const auto& fog : fogs)
+        {
+            FogVolume volume;
+            volume.shape = fog.shape;
+            volume.distance = fog.distance;
+            volume.albedo = clamp(constantValue(fog.color), Zero<Float4>(), One<Float4>());
+            if (fog.color.space == ColorSpace::Spectrum && fog.color.spectrum)
+            {
+                volume.albedoSpectrum = colorSpectrumIndex(*fog.color.spectrum, false);
+                held.push_back(volume.albedoSpectrum);
+            }
+            volume.anisotropy = fog.anisotropy;
+            volume.center = convert<Float4>(fog.position, One<Float>());
+            volume.orientation = orientationOf(fog.rotation);
+            volume.halfExtents = convert<Float4>(abs(fog.size) * Half<Float3>(), Zero<Float>());
+            volume.softness = fog.softness;
+            if (fog.shape == FogShape::Form)
+            {
+                volume.form = fogForm(fog);
+                volume.halfExtents = volume.form
+                    ? convert<Float4>(abs(fittedScale(fog.form, *volume.form, fog.scale)), Zero<Float>())
+                    : Zero<Float4>();
+            }
+            volume.falloffHeight = fog.falloffHeight;
+            volume.baseHeight = fog.baseHeight;
+            volume.wisps = fog.wisps;
+            volume.wispSize = fog.wispSize;
+            volume.wispSeed = static_cast<UInt_32>(fog.wispSeed);
+            visible += volume.isVisible() ? One<ASizeT>() : Zero<ASizeT>();
+            volumes.push_back(volume);
+        }
+        if (visible > Fog::MaxVolumes)
+        {
+            Log.warn([visible]
+            {
+                return "Scene: " + std::to_string(visible) + " fogs, the first " + std::to_string(Fog::MaxVolumes)
+                    + " count";
+            });
+        }
+        scene->setFog(volumes);
+        holdSpectra(fogSpectra, std::move(held));
     }
 
     Float SceneCompiler::environmentLight() const

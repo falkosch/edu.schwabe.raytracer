@@ -1,0 +1,394 @@
+#include "raytracing/shading/fog/scatter_in_fog.h"
+#include "../../../stdafx.h"
+
+#include "raytracing/common/StatisticsCookie.h"
+#include "raytracing/shading/Raytrace.h"
+#include "raytracing/shading/SceneShader.h"
+#include "raytracing/shading/SpectralContext.h"
+#include "raytracing/shading/fog/FogCache.h"
+#include "raytracing/shading/fog/FogWay.h"
+#include "raytracing/shading/fog/LightFluence.h"
+#include "raytracing/shading/fog/PrimaryFog.h"
+#include "raytracing/shading/shaders/EnvironmentLight.h"
+
+#include <shading/henyey_greenstein.h>
+#include <shading/sampling.h>
+
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <cmath>
+#include <limits>
+
+namespace raytracer
+{
+    namespace
+    {
+        // The fog's sample sequences, apart from the hits': the place on the ray and its light, the points of the
+        // lights, the pick among them
+        constexpr UInt_32 WaySeed = 0x9000u;
+        constexpr UInt_32 LightPointSeed = 0x9001u;
+        constexpr UInt_32 LightPickSeed = 0x9002u;
+
+        // The golden ratio's fraction: the sub-samples of a pixel shift their places on the ray by it, so that any
+        // number of them in a row spreads evenly
+        constexpr auto GoldenFraction = static_cast<Float>(0.6180339887);
+
+        // The largest place within a stratum
+        constexpr auto BelowOne = static_cast<Float>(0.99999994);
+
+        [[nodiscard]] Float fraction(const Float value) noexcept
+        {
+            return value - std::floor(value);
+        }
+
+        // 8 points along a ray and what the fog scatters there
+        class ScatterPoints
+        {
+        public:
+            Float3x8 points;
+            // what the fog lets pass from the points to the ray's origin
+            Float8 transmittances;
+
+            ScatterPoints(
+                const Fog& fogIn, const FogContext& contextIn, const FogWay& way, const Ray& ray,
+                const Float8& distances
+            ) noexcept
+                : points(multiplyAdd(
+                      Float3x8(convert<Float3>(ray.direction)), distances, Float3x8(convert<Float3>(ray.origin))
+                  )),
+                  transmittances(way.transmittances(distances)), fog(fogIn), context(contextIn),
+                  direction(ray.direction)
+            {
+                for (auto index = Zero<ASizeT>(); index < fogIn.count(); ++index)
+                {
+                    densities[index] = way.densities(index, distances);
+                }
+            }
+
+            // The share of the light from the directions (one per point) that a volume scatters towards the ray's
+            // origin, per length and solid angle, without its albedo
+            [[nodiscard]] Float8 scattering(const ASizeT index, const Float3x8& toLights) const noexcept
+            {
+                return densities[index]
+                    * henyeyGreenstein(
+                           dot(toLights, convert<Float3>(direction)), Float8(fog.volume(index).anisotropy)
+                    );
+            }
+
+            // The environment's direction for the point in the lane, one of 8 by how the fog there scatters its light:
+            // the light from there per density of that pick is the fluence
+            [[nodiscard]] Float4 pickDirection(
+                const Float3x8& candidates, const Float8& candidateDensities, const ASizeT lane, const Float pick,
+                Float& perDensity
+            ) const noexcept
+            {
+                auto weights = Zero<Float8>();
+                const auto cosines = dot(candidates, convert<Float3>(direction));
+                for (auto index = Zero<ASizeT>(); index < fog.count(); ++index)
+                {
+                    weights += Float8(densities[index][lane] * context.meanAlbedos[index])
+                        * henyeyGreenstein(cosines, Float8(fog.volume(index).anisotropy));
+                }
+                weights = select(candidateDensities > Zero<Float8>(), weights, Zero<Float8>());
+                const auto sum = horizontalSum(weights);
+                auto left = pick * sum;
+                auto picked = argmax(weights);
+                for (auto candidate = Zero<ASizeT>(); candidate < Float8::SIZE; ++candidate)
+                {
+                    if (left < weights[candidate])
+                    {
+                        picked = candidate;
+                        break;
+                    }
+                    left -= weights[candidate];
+                }
+                perDensity = weights[picked] > Zero<Float>()
+                    ? sum / (static_cast<Float>(Float8::SIZE) * weights[picked] * candidateDensities[picked])
+                    : Zero<Float>();
+                return convert<Float4>(aos(candidates, picked));
+            }
+
+        private:
+            const Fog& fog;
+            const FogContext& context;
+            Float4 direction;
+            std::array<Float8, Fog::MaxVolumes> densities;
+        };
+
+        // The light that arrives at a block of points and goes on along the ray
+        class ScatteredLight
+        {
+        public:
+            ScatteredLight(
+                const SceneShader& sceneIn, const Raytrace& raytraceIn, const ASizeT samplesIn, FogCache& cacheIn,
+                StatisticsCookie& statisticsIn
+            ) noexcept
+                : scene(sceneIn), raytrace(raytraceIn), context(*raytraceIn.spectralContext), fog(*sceneIn.getFog()),
+                  samples(samplesIn), cache(cacheIn), statistics(statisticsIn),
+                  pointOffset(sequenceOffset2D(deriveSeed(raytraceIn.strataSeed, LightPointSeed))),
+                  pickSeed(deriveSeed(raytraceIn.strataSeed, LightPickSeed))
+            {
+            }
+
+            // Adds the light of the row's light at each of the points (the first count lanes), times the weights;
+            // shadows: with a shadow ray each
+            void add(
+                const ScatterPoints& scatter, const std::array<const FogLight*, Float8::SIZE>& lights,
+                const Float8& weights, const ASizeT firstSample, const ASizeT count, const bool shadows,
+                spectral::Spectrum& sum
+            ) const noexcept
+            {
+                Float3x8 directions;
+                Float8 distances;
+                std::array<spectral::SpectralVector, Float8::SIZE> brought;
+                auto lit = Zero<UInt_32>();
+                for (auto lane = Zero<ASizeT>(); lane < count; ++lane)
+                {
+                    const auto index = stratifiedIndex(raytrace.stratum, samples, firstSample + lane);
+                    Float4 direction;
+                    Float distance;
+                    if (!arrives(scatter, *lights[lane], lane, index, direction, distance, brought[lane]))
+                    {
+                        continue;
+                    }
+                    lit |= One<UInt_32>() << lane;
+                    directions.soaX[lane] = x(direction);
+                    directions.soaY[lane] = y(direction);
+                    directions.soaZ[lane] = z(direction);
+                    distances[lane] = distance;
+                }
+                if (lit == Zero<UInt_32>())
+                {
+                    return;
+                }
+                const auto passed = weights * scatter.transmittances
+                    * fog.transmittances(scatter.points, directions, distances);
+                std::array<Float8, Fog::MaxVolumes> scattering;
+                for (auto volume = Zero<ASizeT>(); volume < fog.count(); ++volume)
+                {
+                    scattering[volume] = scatter.scattering(volume, directions) * passed;
+                }
+                for (auto lanes = lit; lanes != Zero<UInt_32>(); lanes &= lanes - One<UInt_32>())
+                {
+                    const auto lane = static_cast<ASizeT>(std::countr_zero(lanes));
+                    auto scattered = Zero<spectral::SpectralVector>();
+                    for (auto volume = Zero<ASizeT>(); volume < fog.count(); ++volume)
+                    {
+                        scattered +=
+                            context.fog.albedos[volume].data * spectral::SpectralVector(scattering[volume][lane]);
+                    }
+                    // a branch: where the fog lets nothing pass, no shadow ray
+                    if (!(spectral::spectralMax(scattered) > Zero<Float>()))
+                    {
+                        continue;
+                    }
+                    if (shadows)
+                    {
+                        brought[lane] *= scene.litFractionInAir(
+                            convert<Float4>(aos(scatter.points, lane)), convert<Float4>(aos(directions, lane)),
+                            distances[lane], raytrace.rayCast.cullingMask, lights[lane]->index, context,
+                            cache.shadowCache, statistics
+                        );
+                    }
+                    sum.data += brought[lane] * scattered;
+                }
+            }
+
+        private:
+            const SceneShader& scene;
+            const Raytrace& raytrace;
+            const SpectralContext& context;
+            const Fog& fog;
+            ASizeT samples;
+            FogCache& cache;
+            StatisticsCookie& statistics;
+            UInt4_32 pointOffset;
+            UInt_32 pickSeed;
+
+            // The fluence that the light sends to the point in the lane, without shadows and fog, from one of its
+            // points; false for none
+            [[nodiscard]] bool arrives(
+                const ScatterPoints& scatter, const FogLight& light, const ASizeT lane, const ASizeT index,
+                Float4& direction, Float& distance, spectral::SpectralVector& fluence
+            ) const noexcept
+            {
+                Float8 xiX, xiY;
+                sequencePoints2D(pointOffset, index * Float8::SIZE, xiX, xiY);
+                const auto pick = sequencePoint2D(pickSeed, index);
+                if (light.environment)
+                {
+                    const auto& environment = *scene.environment();
+                    Float8 densities;
+                    const auto candidates = environment.sampleDirections(xiX, xiY, densities);
+                    Float perDensity;
+                    direction = scatter.pickDirection(candidates, densities, lane, x(pick), perDensity);
+                    distance = std::numeric_limits<Float>::max();
+                    fluence = scene.sampleBackground(direction, context).data * spectral::SpectralVector(perDensity);
+                    return perDensity > Zero<Float>();
+                }
+
+                const auto& lightInfo = *scene.getLights()[light.index];
+                const auto point = blend<false, false, false, true>(
+                    convert<Float4>(aos(scatter.points, lane)), One<Float4>()
+                );
+                // (a mesh light's facets by a variable of its own)
+                const auto xiPick = lightInfo.isForm() ? sequencePoints1D(pickSeed, index * Float8::SIZE)
+                                                       : Zero<Float8>();
+                const auto sample =
+                    LightFluence::sample(lightInfo, light.traced, point, xiX, xiY, xiPick, x(pick));
+                if (!(sample.factor > Zero<Float>()))
+                {
+                    return false;
+                }
+                direction = sample.direction;
+                distance = sample.distance;
+                fluence = context.lightEmittance[light.index].data * spectral::SpectralVector(sample.factor);
+                if (sample.colored)
+                {
+                    fluence *= SceneShader::colourShare(sample.color, context);
+                }
+                if (sample.bounces > Zero<ASizeT>())
+                {
+                    const auto reflectance = context.hullReflectanceOf(*lightInfo.spot).data;
+                    for (auto bounce = Zero<ASizeT>(); bounce < sample.bounces; ++bounce)
+                    {
+                        fluence *= reflectance;
+                    }
+                }
+                return true;
+            }
+        };
+    }
+
+    FogScattering scatterInFog(
+        const SceneShader& scene, const Raytrace& raytrace, const Float distance, const ASizeT maxSamples,
+        const Float visibilityCutoff, FogCache& cache, StatisticsCookie& statistics
+    ) noexcept
+    {
+        FogScattering result;
+        const auto& fog = *scene.getFog();
+        const auto& context = *raytrace.spectralContext;
+        const auto& ray = raytrace.rayCast.ray;
+        const FogWay way(fog, ray, distance);
+        if (!way.isFoggy() || context.fog.albedos.empty())
+        {
+            return result;
+        }
+        result.transmittance = way.transmittance();
+        result.depth = way.to();
+
+        // light scattered more than once: as if the ambient light came from everywhere
+        auto albedo = Zero<spectral::SpectralVector>();
+        auto meanAlbedo = Zero<Float>();
+        for (auto index = Zero<ASizeT>(); index < fog.count(); ++index)
+        {
+            albedo += context.fog.albedos[index].data * spectral::SpectralVector(way.shareOf(index));
+            meanAlbedo += context.fog.meanAlbedos[index] * way.shareOf(index);
+        }
+        result.expected = context.fog.ambientBrightness * meanAlbedo * (One<Float>() - way.smoothTransmittance());
+        result.light = context.ambient * (albedo * spectral::SpectralVector(One<Float>() - result.transmittance));
+        if (raytrace.diffuseBounce)
+        {
+            return result;
+        }
+
+        auto& rows = cache.rows;
+        rows.clear();
+        auto total = Zero<Float>();
+        const auto segments = way.segments();
+        for (const auto& light : context.fog.lights)
+        {
+            const auto& row = rows.emplace_back(light, fog, way, segments, ray, context.fog.meanAlbedos);
+            result.expected += row.expected;
+            if (row.sum > Zero<Float>())
+            {
+                total += row.sum;
+            }
+            else
+            {
+                rows.pop_back();
+            }
+        }
+        if (rows.empty())
+        {
+            return result;
+        }
+
+        std::array<const FogLight*, Float8::SIZE> lights;
+        if (maxSamples == Zero<ASizeT>())
+        {
+            // each light at the middles of its strata
+            for (const auto& row : rows)
+            {
+                const ScatteredLight scattered(scene, raytrace, row.strata, cache, statistics);
+                lights.fill(row.light);
+                for (auto first = Zero<ASizeT>(); first < row.strata; first += Float8::SIZE)
+                {
+                    const auto [distances, steps] = row.middles(first);
+                    const ScatterPoints points(fog, context.fog, way, ray, distances);
+                    scattered.add(points, lights, steps, first, Float8::SIZE, false, result.light);
+                }
+            }
+            return result;
+        }
+
+        const auto shift = fraction(
+            (raytrace.fog ? raytrace.fog->shift
+                          : x(sequencePoint2D(deriveSeed(raytrace.strataSeed, WaySeed), Zero<ASizeT>())))
+            + GoldenFraction * static_cast<Float>(raytrace.stratum)
+        );
+        // a ray whose fog doesn't show takes its samples as rarely as it would show, and as much more of their light
+        const auto shown = total / static_cast<Float>(Float8::SIZE) * raytrace.importance;
+        auto scale = One<Float>();
+        if (shown < visibilityCutoff)
+        {
+            const auto share = shown / visibilityCutoff;
+            if (!(y(sequencePoint2D(deriveSeed(raytrace.seed, WaySeed), Zero<ASizeT>())) < share))
+            {
+                return result;
+            }
+            scale = One<Float>() / share;
+        }
+
+        const auto samples = SceneShader::areaLightSamples(maxSamples, raytrace.visibilityIndex);
+        const auto perSample = total / static_cast<Float>(samples);
+        const ScatteredLight scattered(scene, raytrace, samples, cache, statistics);
+        // the samples at even distances over the rows' weights side by side: one walk over them
+        auto row = Zero<ASizeT>();
+        auto before = Zero<Float>();
+        for (auto first = Zero<ASizeT>(); first < samples; first += Float8::SIZE)
+        {
+            const auto count = std::min(samples - first, Float8::SIZE);
+            FogRow::Lanes lanes;
+            Float8 variables;
+            Float8 weights;
+            for (auto lane = Zero<ASizeT>(); lane < count; ++lane)
+            {
+                const auto target = (static_cast<Float>(first + lane) + shift) * perSample;
+                while (row + One<ASizeT>() < rows.size() && target - before >= rows[row].sum)
+                {
+                    before += rows[row].sum;
+                    ++row;
+                }
+                const auto& strata = rows[row].weights;
+                auto left = target - before;
+                auto stratum = Zero<ASizeT>();
+                while (stratum + One<ASizeT>() < rows[row].strata && left >= strata[stratum])
+                {
+                    left -= strata[stratum];
+                    ++stratum;
+                }
+                variables[lane] = clamp(left / strata[stratum], Zero<Float>(), BelowOne);
+                weights[lane] = scale * perSample / strata[stratum];
+                lights[lane] = rows[row].light;
+                lanes.set(lane, rows[row], stratum);
+            }
+            auto [distances, steps] = lanes.at(variables);
+            distances = clamp(distances, Float8(way.from()), Float8(way.to()));
+            const ScatterPoints points(fog, context.fog, way, ray, distances);
+            scattered.add(points, lights, steps * weights, first, count, true, result.light);
+        }
+        return result;
+    }
+}

@@ -62,6 +62,10 @@ constexpr ASizeT DISPERSION_RAYS = 8;
 // a scene has more (0 for all)
 constexpr ASizeT MANY_LIGHT_SAMPLES = 16;
 
+// fog: the most points of a ray, with a shadow ray to a light each, at which a scene's fog scatters light towards it (0
+// for fixed points without shadows)
+constexpr ASizeT FOG_SAMPLES = 8;
+
 // against fireflies: the most radiance of one glossy reflection ray or diffuse ray (0 for no limit). Biased, like the
 // irradiance cache and the denoiser: it drops part of the light of rare bright paths (caustics through mirrors and
 // glass, glossy reflections of lights) for half the noise. Measured 2026-11-25 against unclamped references: full
@@ -106,9 +110,9 @@ constexpr ASizeT TILE_SIZE = 8;
 // Command-line options: --scene=<id> picks the start scene (ids in tests/SceneCatalog.cpp; or a scene file, a path
 // ending in .json), --exposure=<stops> scales
 // the displayed image by 2^stops, --max-trace-depth=<n>, --glossy-samples=<n>, --area-light-rays=<n>,
-// --diffuse-samples=<n>, --subsurface-samples=<n>, --dispersion-rays=<n>, --many-light-samples=<n> and
-// --super-sampling=<n> replace MAX_TRACE_DEPTH, GLOSSY_SAMPLES, AREA_LIGHT_RAYS, DIFFUSE_SAMPLES, SUBSURFACE_SAMPLES,
-// DISPERSION_RAYS, MANY_LIGHT_SAMPLES and SUPER_SAMPLING_FACTOR,
+// --diffuse-samples=<n>, --subsurface-samples=<n>, --dispersion-rays=<n>, --many-light-samples=<n>,
+// --fog-samples=<n> and --super-sampling=<n> replace MAX_TRACE_DEPTH, GLOSSY_SAMPLES, AREA_LIGHT_RAYS,
+// DIFFUSE_SAMPLES, SUBSURFACE_SAMPLES, DISPERSION_RAYS, MANY_LIGHT_SAMPLES, FOG_SAMPLES and SUPER_SAMPLING_FACTOR,
 // --full-render renders the first image like Enter does (at least FULL_RENDER_SUPER_SAMPLING_FACTOR), --seed=<n> picks
 // another sample pattern of the distribution ray tracing (0 is the default), --adaptive-rounds=<n> and
 // --adaptive-threshold=<x> replace ADAPTIVE_ROUNDS and ADAPTIVE_THRESHOLD, --denoise=<0|1>,
@@ -129,6 +133,7 @@ constexpr std::string_view DIFFUSE_SAMPLES_OPTION = "--diffuse-samples=";
 constexpr std::string_view SUBSURFACE_SAMPLES_OPTION = "--subsurface-samples=";
 constexpr std::string_view DISPERSION_RAYS_OPTION = "--dispersion-rays=";
 constexpr std::string_view MANY_LIGHT_SAMPLES_OPTION = "--many-light-samples=";
+constexpr std::string_view FOG_SAMPLES_OPTION = "--fog-samples=";
 constexpr std::string_view SEED_OPTION = "--seed=";
 constexpr std::string_view SUPER_SAMPLING_OPTION = "--super-sampling=";
 constexpr std::string_view GLOSSY_CLAMP_OPTION = "--glossy-clamp=";
@@ -247,6 +252,7 @@ namespace raytracerui
             parameters.subsurfaceSamples = tracing.subsurfaceSamples;
             parameters.dispersionRays = tracing.dispersionRays;
             parameters.manyLightSamples = tracing.manyLightSamples;
+            parameters.fogSamples = tracing.fogSamples;
             parameters.seedOffset = tracing.seedOffset;
             parameters.glossyClamp = tracing.glossyClamp;
             parameters.regularizePaths = tracing.regularizePaths;
@@ -329,6 +335,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
     tracing.subsurfaceSamples = SUBSURFACE_SAMPLES;
     tracing.dispersionRays = DISPERSION_RAYS;
     tracing.manyLightSamples = MANY_LIGHT_SAMPLES;
+    tracing.fogSamples = FOG_SAMPLES;
     tracing.glossyClamp = GLOSSY_CLAMP;
     tracing.adaptiveRounds = ADAPTIVE_ROUNDS;
     tracing.adaptiveThreshold = ADAPTIVE_THRESHOLD;
@@ -396,6 +403,10 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
         else if (argument.starts_with(DISPERSION_RAYS_OPTION))
         {
             tracing.dispersionRays = parseCount(argument, DISPERSION_RAYS_OPTION);
+        }
+        else if (argument.starts_with(FOG_SAMPLES_OPTION))
+        {
+            tracing.fogSamples = parseCount(argument, FOG_SAMPLES_OPTION);
         }
         else if (argument.starts_with(MANY_LIGHT_SAMPLES_OPTION))
         {

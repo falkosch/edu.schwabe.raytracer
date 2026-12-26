@@ -1,0 +1,160 @@
+{
+  "$schema": "scene.schema.json",
+  "name": "Fog Shapes",
+  "description": "Fogs in the shape of solids, lit from the sides by spots: a box without a ball (a CSG form), a ring, a pierced cube (a CSG layer) and a ghost (a closed mesh), in a haze that fills the space the objects leave free; in the middle smoke in a hollow glass ball, whose shell is a CSG form too",
+  "camera": {"position": [0, 0.7, 6.6], "lookAt": [0, -0.02, 0], "fieldOfView": 38},
+  "background": {"color": {"linear-srgb": [0.004, 0.005, 0.008]}},
+  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.02},
+  "fog": [
+    {
+      "name": "haze",
+      "distance": 60
+    },
+    {
+      "name": "box without a ball",
+      "distance": 0.55,
+      "shape": "form",
+      "position": [-1.6, 0.55, -0.2],
+      "rotation": [0, 32, 0],
+      "scale": 0.42,
+      "form": {
+        "type": "csg",
+        "operation": "difference",
+        "operands": [{"form": "box"}, {"form": "sphere", "placement": {"scale": 1.22}}]
+      }
+    },
+    {
+      "name": "ring",
+      "distance": 0.35,
+      "shape": "form",
+      "position": [-0.55, 0.75, -0.7],
+      "rotation": [62, 0, 18],
+      "scale": 0.45,
+      "form": {"type": "torus", "tubeRadius": 0.28}
+    },
+    {
+      "name": "smoke in the glass ball",
+      "distance": 1.4,
+      "color": {"srgb": "#ffd9b0"},
+      "shape": "form",
+      "position": [0, -0.55, 0.5],
+      "scale": 0.39,
+      "form": "sphere",
+      "wisps": 1,
+      "wispSize": 0.22
+    },
+    {
+      "name": "pierced cube",
+      "distance": 0.45,
+      "shape": "form",
+      "position": [0.62, 0.75, -0.7],
+      "rotation": [20, 38, 0],
+      "scale": 0.36,
+      "form": {
+        "type": "csg-layer",
+        "positives": [{"form": "box"}],
+        "cutouts": [
+          {
+            "form": "cylinder",
+            "placement": {"scale": [0.22, 1.2, 0.22], "translation": [-0.45, 0, -0.45]},
+            "count": [2, 1, 2],
+            "spacing": [0.9, 1, 0.9]
+          },
+          {"form": "cylinder", "placement": {"scale": [0.22, 1.2, 0.22], "rotation": [90, 0, 0]}},
+          {"form": "cylinder", "placement": {"scale": [0.22, 1.2, 0.22], "rotation": [0, 0, 90]}}
+        ]
+      }
+    },
+    {
+      "name": "ghost",
+      "distance": 0.4,
+      "shape": "form",
+      "position": [1.65, 0.5, -0.2],
+      "rotation": [0, -20, 0],
+      "form": {"type": "mesh", "name": "ghost", "fit": 1.15}
+    }
+  ],
+  "lights": [
+    {
+      "name": "left",
+      "description": "Lights the box and the ring",
+      "type": "spot",
+      "position": [-3.4, 1.9, 0.9],
+      "target": [-1.3, 0.42, -0.4],
+      "emitter": {"shape": "disc", "radius": 0.01},
+      "shutter": {"shape": "disc", "radius": 0.085},
+      "length": 0.3,
+      "color": {"blackbody": 5200},
+      "brightness": 45
+    },
+    {
+      "name": "right",
+      "description": "Lights the cube and the ghost",
+      "type": "spot",
+      "position": [3.4, 1.9, 0.9],
+      "target": [1.3, 0.42, -0.4],
+      "emitter": {"shape": "disc", "radius": 0.01},
+      "shutter": {"shape": "disc", "radius": 0.085},
+      "length": 0.3,
+      "color": {"blackbody": 3400},
+      "brightness": 45
+    },
+    {
+      "name": "onto the glass ball",
+      "description": "From above into the smoke in the ball",
+      "type": "spot",
+      "position": [0.5, 2.4, 0.9],
+      "target": [0, -0.55, 0.5],
+      "emitter": {"shape": "disc", "radius": 0.01},
+      "shutter": {"shape": "disc", "radius": 0.045},
+      "length": 0.3,
+      "color": {"blackbody": 4300},
+      "brightness": 30
+    },
+    {
+      "name": "fill",
+      "type": "sphere",
+      "position": [0, 2.6, 3.5],
+      "radius": 0.25,
+      "color": {"blackbody": 6000},
+      "brightness": 1.2
+    }
+  ],
+  "objects": [
+    {
+      "name": "floor",
+      "form": "plane",
+      "placement": {"rotation": [-90, 0, 0], "translation": [0, -1, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.32, 0.32, 0.34]}}
+    },
+    {
+      "name": "back wall",
+      "form": "plane",
+      "placement": {"translation": [0, 0, -2]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.12, 0.13, 0.16]}}
+    },
+    {
+      "name": "glass ball",
+      "description": "A shell: a ball without a smaller one, so that its inside is air",
+      "form": {
+        "type": "csg",
+        "operation": "difference",
+        "operands": [{"form": "sphere"}, {"form": "sphere", "placement": {"scale": 0.94}}]
+      },
+      "placement": {"scale": 0.43, "translation": [0, -0.55, 0.5]},
+      "material": {"type": "dielectric", "ior": 1.5}
+    },
+    {
+      "name": "ball",
+      "form": "sphere",
+      "placement": {"scale": 0.22, "translation": [-1.25, -1, 0.7], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.75, 0.3, 0.2]}}
+    },
+    {
+      "name": "cube",
+      "form": "box",
+      "placement": {"scale": 0.18, "rotation": [0, 28, 0], "translation": [1.25, -1, 0.7], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.2, 0.4, 0.7]}}
+    }
+  ]
+}

@@ -7,7 +7,8 @@ Keep the two models apart: names, colors as picked, Euler angles, brightness uni
 `LightInfo`, `SceneObject` or the shaders. The model is plain data with `operator==`, so the compiler can diff two
 models. Its vectors are `Float3` (positions, scales, angles, color values) and `Float2` (a pyramid's sides, a spot's
 outline sizes, barn doors and tilt, a texture's scale and translation), whose `==` yields a mask per component: the
-structs that hold one (`BackgroundModel`, `CameraModel`, `Color`, `FormModel`, `LightModel`, `PlacementModel`,
+structs that hold one (`BackgroundModel`, `CameraModel`, `Color`, `FogModel`, `FormModel`, `LightModel`,
+`PlacementModel`,
 `MaterialModel`, `PortalModel`, `SpotModel`, `SpotOutlineModel`, `SpotBarnDoorsModel`, `TextureTransformModel`)
 compare every member by hand in their
 `.cpp` (`allTrue(a == b)` for the vectors), through structured bindings that stop compiling when a member is added,
@@ -24,7 +25,14 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   sky with its sun; an image's or a sky's `portals`, `PortalModel`s: rectangles in a room's windows and doors by
   their middle, rotation in degrees as an object's and width and height, unturned in the xy plane and facing +z, the
   side of the room; they show and block nothing, and more of the background's shadow rays go through them),
-  `AmbientLightModel`, `LightModel`s, `ObjectModel`s
+  `AmbientLightModel`, `FogModel`s, `LightModel`s, `ObjectModel`s
+- `FogModel` -- air that dims what lies behind it and in which the lights' beams and halos show: a name, the distance
+  over which the light falls to 1/e, a colour (the share it scatters: white mist, dark smoke), the anisotropy, a shape
+  (everywhere, a box or an ellipsoid by its middle, rotation in degrees and whole sizes, with a softness towards its
+  bounds, or a `FormModel` by its middle, rotation and scale: any solid, `SceneCompiler::fogForm`; a mesh that isn't
+  closed gives none, with a warning), a falloff height above a base height (ground mist) and wisps (their strength, size and seed). The compiler
+  gives them to `SceneShader::setFog` in place (`SceneCompiler::setFogs`; a measured colour as a colour spectrum,
+  `fogSpectra`; the first `raytracer::Fog::MaxVolumes` = 8, with a warning beyond); a change never rebuilds the scene
 - The sky's sun stands where the planet puts it, not where it is set: the latitude, the day of the year, the local
   mean solar time (the planet's turn, 12 when the mean sun culminates), the planet's axial tilt (0 to 180 degrees,
   the Earth's 23.44) and where north lies in the scene (0 towards -z, 90 towards +x). `sun_position.h`
@@ -237,7 +245,12 @@ without the key), its `"scattering"` `{"color": ..., "distance": 0 or more}` (th
 colour background may have a `"brightness"` beside its `"color"` (written where it isn't 1; an image's and a sky's are
 inside theirs). An image's or a sky's background may have `"portals"` beside it, a list of
 `{"name", "position", "rotation", "size": [width, height]}` (the position and a size above 0 required, the rotation
-written where it isn't 0); with a `"color"` they are an error, and a model's portals aren't written for one.
+written where it isn't 0); with a `"color"` they are an error, and a model's portals aren't written for one. The
+scene's `"fog"` is a list of `{"name", "distance", "color", "anisotropy", "shape": "everywhere" | "box" | "ellipsoid"
+| "form", "position", "rotation", "size", "softness", "form", "scale", "falloffHeight", "baseHeight", "wisps",
+"wispSize", "wispSeed"}`, all optional but a form shape's `"form"` (as an object's, not a disc); the size and softness
+need a box or an ellipsoid, the form and scale the shape `"form"`, the position and rotation any of the three (an error
+without).
 Deprecated and still read: both as a number or `[r, g, b]` of lengths, whose largest becomes the distance, with the
 absorption color exp(-distance / length) (0 for a length of 0; without a length above 0 black after 1) or the tint
 length / distance (white without one), in linear sRGB; the writer writes the new form. Boost.JSON's reader opts the

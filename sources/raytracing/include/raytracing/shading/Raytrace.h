@@ -12,6 +12,7 @@ namespace raytracer
 
     struct LightShare;
     struct PixelFeatures;
+    struct PrimaryFog;
     struct SpectralContext;
 
     /**
@@ -60,6 +61,10 @@ namespace raytracer
         // Where a primary ray's path leaves the denoiser's guides (RaytraceBaseParameters::denoise): its hit, or the
         // hit a smooth mirror or glass reflects or refracts; nullptr for other rays
         PixelFeatures* features;
+
+        // Where a primary ray of a denoised frame leaves the light that the fog on its way scatters, and the dither of
+        // its samples; nullptr for other rays, which return that light as theirs
+        PrimaryFog* fog;
 
         // Where a primary ray leaves the pass index of the object it hits (ObjectGeometry::getPassIndex): the pixel's in
         // the pass index map (RaytraceOutput::passIndexMap), for one of its sub-samples; nullptr for other rays

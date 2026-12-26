@@ -54,7 +54,11 @@ MessageLoopBasedUI (abstract, Windows message loop)
   the light it gives a white surface facing up (and a sky's illuminance in lux), and an image's or a sky's portals
   (*Portals*: each with its name, position, rotation and size and *Remove*; *Add portal* puts one at the camera's
   look-at point; a click on a portal's label selects it, *Duplicate* and *Delete* take it, and a portal picked in
-  the window opens its node)), then the lights and objects, each a
+  the window opens its node)), the fogs (*Fog*: each with its name, distance, colour, anisotropy, shape, falloff height
+  and wisps, and what these bring: a box's or an ellipsoid's position, rotation, size and softness, a form's position,
+  rotation, scale and the form itself (an operand's rows, without materials), the base height, the wisps' size and
+  seed; *Remove* and *Add fog*; the window neither shows nor picks them), then the lights and objects,
+  each a
   node whose children are its properties: a light's name, notes, type, position or direction (and a directional light's
   anchor), a spot's target, emitter, shutter, roll, length, beam and field angles (editable where both outlines have one
   shape, also with a lens: they set the sizes at the length; where the shapes differ, the shutter tilts or barn doors
@@ -133,6 +137,7 @@ MessageLoopBasedUI (abstract, Windows message loop)
 | `DIFFUSE_SAMPLES`            | 16            | 16    |
 | `SUBSURFACE_SAMPLES`         | 16            | 16    |
 | `MANY_LIGHT_SAMPLES`         | 16            | 16    |
+| `FOG_SAMPLES`                | 8             | 8     |
 | `GLOSSY_CLAMP`               | 4             | 4     |
 | `ADAPTIVE_ROUNDS`            | 3             | 3     |
 | `ADAPTIVE_THRESHOLD`         | 2/255         | 2/255 |
@@ -238,8 +243,13 @@ any scene as one).
   thin pedestal, bound by two taut loops of links around its body with a padlock, chained to the walls and to an iron
   ball, picked out by narrow spots; a neon sign (one mesh light), candles and a lantern (round cones as flames), a
   jack-o'-lantern lit from inside, a glowing brew (a disc light), a moon projected by a gobo, a ghost that lets light
-  through, a spider lifting its top hat. Its 15 lights take their time (8 s for the preview, 80 s for a full render);
-  its meshes were modeled for it with Blender.
+  through, a spider lifting its top hat. Three fogs: a thin haze in the whole box (1/e over 16) in which the spots'
+  beams and the moon's shaft show, a mist with wisps over the floor (a falloff height of 0.1) and an ellipsoid of steam
+  over the cauldron. Its 15 lights take their time (4.5 s for the preview, 58 s for a full render, 14 and 17 % more CPU
+  time than without the fog); its meshes were modeled for it with Blender.
+- `fog-shapes` (`scenes/fog-shapes.json`) -- fogs in the shape of solids, lit from the sides by spots: a box without a
+  ball (a CSG form), a ring, a pierced cube (a CSG layer) and a ghost (a closed mesh), in a haze everywhere; in the
+  middle smoke in a hollow glass ball
 - `outdoors` (`scenes/outdoors.json`) -- under a clear sky with the sun, lit by its environment image alone
   (`textures/sunny_sky.hdr`, a generated scene-linear sky of 512 x 256, the sun 0.53 degrees across at 35 degrees
   behind the camera on the right): chalk, gold, glass and a red block on a grey ground, crisp shadows from the sun,
@@ -294,7 +304,8 @@ back at the brightness it was composed with, 12 times the 0.0012 measured with t
 had dimmed by mistake; its means within 0.5 %; 2026-12-03 Forms 0.049 with all its forms, the means within 0.15 %, Form
 Lights 0.09, within 0.1 %; Neon has none, as its Whitted render is the brighter one without it; Halloween 0.027;
 2026-12-06 Forms 0.048 with its CSG objects, bunny and vases, Form Lights 0.069 with its sixth row and the camera
-farther back, the means within 0.1 %). The explorer edits it, Save keeps it.
+farther back, the means within 0.1 %; 2026-12-25 Halloween 0.0296 with its fog and its lights 1.2 times as bright,
+within 0.2 %). The explorer edits it, Save keeps it.
 
 ## Command line
 
@@ -338,6 +349,9 @@ farther back, the means within 0.1 %). The explorer edits it, Save keeps it.
   their mean index: no rainbow; a Config slider)
 - `--many-light-samples=<n>` -- replace `MANY_LIGHT_SAMPLES`, the most point lights a diffuse ray's hit traces shadow
   rays to: with more, it picks that many by their light (the Procedural scene's 343; 0 for all; a Config slider)
+- `--fog-samples=<n>` -- replace `FOG_SAMPLES`, the most samples of the lights' light that a scene's fog scatters
+  towards a ray, a shadow ray each (0 for fixed points without shadows: beams without shafts; a Config slider, *Fog
+  Points*, only in scenes with fog)
 - `--irradiance-caching=<0|1>` -- replace `IRRADIANCE_CACHING`: diffuse hits interpolate records of the irradiance
   instead of tracing diffuse rays (faster where diffuse rays dominate and smoother; a Config checkbox)
 - `--texture-filtering=<0|1>` -- replace `TEXTURE_FILTERING`: textures and the environment are filtered over what each

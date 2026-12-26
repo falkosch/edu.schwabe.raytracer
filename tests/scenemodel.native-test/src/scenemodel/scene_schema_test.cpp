@@ -78,6 +78,34 @@ namespace scenemodel::test
             window.size = Float2(static_cast<Float>(8.2), static_cast<Float>(3.4));
             scene.background.portals = {window, PortalModel{}};
             scene.ambient = {Color::blackbody(static_cast<Float>(4000)), static_cast<Float>(0.05)};
+            FogModel mist;
+            mist.name = "ground mist";
+            mist.distance = static_cast<Float>(12);
+            mist.anisotropy = static_cast<Float>(0.4);
+            mist.falloffHeight = Half<Float>();
+            mist.baseHeight = NegativeOne<Float>();
+            FogModel steam;
+            steam.distance = Two<Float>();
+            steam.color = Color::linearSRGB(static_cast<Float>(0.8), static_cast<Float>(0.6), static_cast<Float>(0.4));
+            steam.shape = raytracer::FogShape::Ellipsoid;
+            steam.position = Float3(One<Float>(), Two<Float>(), static_cast<Float>(3));
+            steam.rotation = Float3(Zero<Float>(), static_cast<Float>(90), Zero<Float>());
+            steam.size = Float3(Two<Float>(), static_cast<Float>(4), static_cast<Float>(6));
+            steam.softness = static_cast<Float>(0.7);
+            steam.wisps = Half<Float>();
+            steam.wispSize = static_cast<Float>(0.3);
+            steam.wispSeed = 9;
+            FogModel smoke;
+            smoke.color = Color::grey(static_cast<Float>(0.1));
+            smoke.shape = raytracer::FogShape::Box;
+            smoke.size = Float3(static_cast<Float>(3));
+            FogModel hollow;
+            hollow.name = "hollow";
+            hollow.shape = raytracer::FogShape::Form;
+            hollow.position = Float3(One<Float>(), Zero<Float>(), Two<Float>());
+            hollow.rotation = Float3(Zero<Float>(), static_cast<Float>(30), Zero<Float>());
+            hollow.scale = Float3(One<Float>(), Half<Float>(), Two<Float>());
+            scene.fogs = {mist, steam, smoke, hollow};
 
             for (const auto type :
                  {LightType::Point, LightType::Sphere, LightType::Box, LightType::Directional, LightType::Spot})
@@ -349,6 +377,27 @@ namespace scenemodel::test
                     R"({"background": {"sky": {}, "portals": [{"position": [0, 0, 0], "size": [1, 2, 3]}]}})",
                     R"({"background": {"sky": {}, "portals": [{"position": [0, 0, 0], "size": [1, 2], "normal": 1}]}})",
                     R"({"ambient": {"brightness": -1}})",
+                    R"({"fog": {}})",
+                    R"({"fog": [{"density": 1}]})",
+                    R"({"fog": [{"distance": 0}]})",
+                    R"({"fog": [{"anisotropy": 1}]})",
+                    R"({"fog": [{"shape": "cone"}]})",
+                    R"({"fog": [{"position": [0, 0, 0]}]})",
+                    R"({"fog": [{"shape": "everywhere", "softness": 1}]})",
+                    R"({"fog": [{"shape": "box", "size": [1, 0, 1]}]})",
+                    R"({"fog": [{"shape": "box", "softness": 2}]})",
+                    R"({"fog": [{"shape": "form"}]})",
+                    R"({"fog": [{"shape": "form", "form": "disc"}]})",
+                    R"({"fog": [{"shape": "form", "form": {"type": "disc"}}]})",
+                    R"({"fog": [{"shape": "form", "form": "torus", "scale": 0}]})",
+                    R"({"fog": [{"shape": "form", "form": "torus", "size": 1}]})",
+                    R"({"fog": [{"shape": "form", "form": "torus", "softness": 1}]})",
+                    R"({"fog": [{"shape": "box", "form": "torus"}]})",
+                    R"({"fog": [{"scale": 2}]})",
+                    R"({"fog": [{"falloffHeight": -1}]})",
+                    R"({"fog": [{"wisps": 1.5}]})",
+                    R"({"fog": [{"wispSize": 0}]})",
+                    R"({"fog": [{"wispSeed": -1}]})",
                     R"({"lights": [{"type": "lamp"}]})",
                     R"({"lights": [{"position": [0, 0, 0]}]})",
                     R"({"lights": [{"type": "point", "radius": 1}]})",

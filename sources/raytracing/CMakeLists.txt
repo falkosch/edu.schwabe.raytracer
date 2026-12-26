@@ -3,6 +3,7 @@ project(raytracing LANGUAGES CXX VERSION 1.0.0)
 set(SOURCES
         src/raytracing/AdaptiveRounds.cpp
         src/raytracing/ATrousDenoiser.cpp
+        src/raytracing/FogImage.cpp
         src/raytracing/BRDFParameters.cpp
         src/raytracing/IlluminatedIntersection.cpp
         src/raytracing/ImageTiles.cpp
@@ -171,6 +172,21 @@ set(SOURCES
         src/raytracing/shading/TextureTransformInfo.cpp
         src/raytracing/shading/beer_lambert_transmittance.cpp
         src/raytracing/shading/half_angle_sum.cpp
+        src/raytracing/shading/fog/Fog.cpp
+        src/raytracing/shading/fog/FogCache.cpp
+        src/raytracing/shading/fog/FogContext.cpp
+        src/raytracing/shading/fog/FogForm.cpp
+        src/raytracing/shading/fog/FogLight.cpp
+        src/raytracing/shading/fog/FogRow.cpp
+        src/raytracing/shading/fog/FogScattering.cpp
+        src/raytracing/shading/fog/FogSpans.cpp
+        src/raytracing/shading/fog/FogVolume.cpp
+        src/raytracing/shading/fog/FogVolumeLanes.cpp
+        src/raytracing/shading/fog/FogWay.cpp
+        src/raytracing/shading/fog/LightFluence.cpp
+        src/raytracing/shading/fog/PrimaryFog.cpp
+        src/raytracing/shading/fog/WispNoise.cpp
+        src/raytracing/shading/fog/scatter_in_fog.cpp
         src/raytracing/shading/brdf/apply_brdf.cpp
         src/raytracing/shading/brdf/SpecularFresnel.cpp
         src/raytracing/shading/color/color_matrix.cpp
@@ -207,6 +223,7 @@ set(HEADERS
         include/raytracing.h
         include/raytracing/AdaptiveRounds.h
         include/raytracing/ATrousDenoiser.h
+        include/raytracing/FogImage.h
         include/raytracing/BRDFParameters.h
         include/raytracing/IlluminatedIntersection.h
         include/raytracing/ImageTiles.h
@@ -387,6 +404,23 @@ set(HEADERS
         include/raytracing/shading/TextureTransformInfo.h
         include/raytracing/shading/beer_lambert_transmittance.h
         include/raytracing/shading/half_angle_sum.h
+        include/raytracing/shading/fog/Fog.h
+        include/raytracing/shading/fog/FogCache.h
+        include/raytracing/shading/fog/FogContext.h
+        include/raytracing/shading/fog/FogForm.h
+        include/raytracing/shading/fog/FogLight.h
+        include/raytracing/shading/fog/FogRow.h
+        include/raytracing/shading/fog/FogScattering.h
+        include/raytracing/shading/fog/FogShape.h
+        include/raytracing/shading/fog/FogSpans.h
+        include/raytracing/shading/fog/FogStretch.h
+        include/raytracing/shading/fog/FogVolume.h
+        include/raytracing/shading/fog/FogVolumeLanes.h
+        include/raytracing/shading/fog/FogWay.h
+        include/raytracing/shading/fog/LightFluence.h
+        include/raytracing/shading/fog/PrimaryFog.h
+        include/raytracing/shading/fog/WispNoise.h
+        include/raytracing/shading/fog/scatter_in_fog.h
         include/raytracing/shading/brdf/apply_brdf.h
         include/raytracing/shading/brdf/SpecularFresnel.h
         include/raytracing/shading/color/color_matrix.h

@@ -1150,6 +1150,100 @@ namespace raytracerui::test
             Assert::IsTrue(session.isDirty(), L"edited", LINE_INFO());
         }
 
+        // A scene's fogs: added, named and edited, compiled into the scene's, removed; the rows without effect (the
+        // place of a fog that is everywhere, the base height without a falloff, the wisps' size without wisps) hidden
+        TEST_METHOD(editsAScenesFogsThroughTheirWidgets)
+        {
+            enterDataDirectory();
+            ImGuiFrames frames;
+            SceneExplorer explorer{nullptr};
+            CountedSession counted;
+            auto& session = counted.session;
+            session.open(sceneCatalog()[0], 0, true);
+            Assert::IsTrue(session.model().fogs.empty(), L"no fog", LINE_INFO());
+            PanelDriver driver{explorer, session};
+
+            const auto failure = driver.run("a scene's fogs", [&](ImGuiTestContext* ctx)
+            {
+                const auto fogs = [&]() -> const std::vector<FogModel>&
+                {
+                    return session.model().fogs;
+                };
+                ctx->SetRef("Scene (F5)");
+                const auto list = ctx->ItemInfo("**/###fogs").ID;
+                IM_CHECK(list != 0);
+                ctx->ItemOpen(list);
+                ctx->ItemClick(ctx->GetID("Add fog", list));
+                IM_CHECK(fogs().size() == 1);
+                IM_CHECK(fogs()[0] == FogModel{});
+                IM_CHECK(counted.scene.getFog() != nullptr);
+
+                const auto fog = [&](const char* path)
+                {
+                    return ctx->GetID((std::string{"$$0/###fog/"} + path).c_str(), list);
+                };
+                ctx->ItemInputValue(fog("Name/##value"), "mist");
+                IM_CHECK(fogs()[0].name == "mist");
+                ctx->ItemInputValue(fog("Distance/##value"), 4.f);
+                IM_CHECK(fogs()[0].distance == static_cast<Float>(4));
+                IM_CHECK(counted.scene.getFog()->volume(0).distance == static_cast<Float>(4));
+                ctx->ItemInputValue(fog("Distance/##value"), -1.f);
+                IM_CHECK(fogs()[0].distance > Zero<Float>());
+                ctx->ItemInputValue(fog("Anisotropy/##value"), 0.5f);
+                IM_CHECK(fogs()[0].anisotropy == Half<Float>());
+
+                IM_CHECK(!ctx->ItemExists(fog("Position/##value/$$0")));
+                ctx->ItemClick(fog("Shape/##value"));
+                ctx->ItemClick("//$FOCUSED/Ellipsoid");
+                IM_CHECK(fogs()[0].shape == raytracer::FogShape::Ellipsoid);
+                ctx->ItemInputValue(fog("Position/##value/$$1"), 2.f);
+                IM_CHECK(y(fogs()[0].position) == Two<Float>());
+                ctx->ItemInputValue(fog("Size/##value/$$0"), -1.f);
+                IM_CHECK(x(fogs()[0].size) > Zero<Float>());
+                ctx->ItemInputValue(fog("Softness/##value"), 0.25f);
+                IM_CHECK(fogs()[0].softness == static_cast<Float>(0.25));
+
+                // a form in place of the ellipsoid: its scale and its rows, without the size and the softness
+                IM_CHECK(!ctx->ItemExists(fog("Scale/##value/$$0")));
+                ctx->ItemClick(fog("Shape/##value"));
+                ctx->ItemClick("//$FOCUSED/Form");
+                IM_CHECK(fogs()[0].shape == raytracer::FogShape::Form);
+                IM_CHECK(counted.scene.getFog()->hasForm(0));
+                IM_CHECK(!ctx->ItemExists(fog("Size/##value/$$0")));
+                IM_CHECK(!ctx->ItemExists(fog("Softness/##value")));
+                ctx->ItemInputValue(fog("Scale/##value/$$0"), 3.f);
+                IM_CHECK(x(fogs()[0].scale) == static_cast<Float>(3));
+                IM_CHECK(ctx->ItemExists(fog("Form/Operation/##value")));
+                ctx->ItemClick(fog("Form/Kind/##value"));
+                IM_CHECK(!ctx->ItemExists("//$FOCUSED/Disc"));
+                ctx->ItemClick("//$FOCUSED/Torus");
+                IM_CHECK(fogs()[0].form.kind == FormKind::Torus);
+                IM_CHECK(counted.scene.getFog()->count() == 1);
+
+                IM_CHECK(!ctx->ItemExists(fog("Base height/##value")));
+                ctx->ItemInputValue(fog("Falloff height/##value"), 0.5f);
+                ctx->ItemInputValue(fog("Base height/##value"), -1.f);
+                IM_CHECK(fogs()[0].baseHeight == NegativeOne<Float>());
+                IM_CHECK(!ctx->ItemExists(fog("Wisp size/##value")));
+                ctx->ItemInputValue(fog("Wisps/##value"), 0.5f);
+                ctx->ItemInputValue(fog("Wisp size/##value"), 0.25f);
+                IM_CHECK(fogs()[0].wispSize == static_cast<Float>(0.25));
+                IM_CHECK(counted.scene.getFog()->volume(0).wisps == Half<Float>());
+
+                ctx->ItemClick(ctx->GetID("Add fog", list));
+                IM_CHECK(fogs().size() == 2);
+                ctx->ItemClick(fog("Remove"));
+                IM_CHECK(fogs().size() == 1);
+                IM_CHECK(fogs()[0].name.empty());
+                IM_CHECK(counted.scene.getFog()->count() == 1);
+                ctx->ItemClick(fog("Remove"));
+                IM_CHECK(fogs().empty());
+                IM_CHECK(counted.scene.getFog() == nullptr);
+            });
+            Assert::IsTrue(failure.empty(), failure.c_str(), LINE_INFO());
+            Assert::IsTrue(session.isDirty(), L"edited", LINE_INFO());
+        }
+
         // Notes typed into the panel (the scene's, a light's) edit the model and mark it edited, but the image doesn't
         // show them: nothing is handed over to render
         TEST_METHOD(typesNotesWithoutRendering)

@@ -6,6 +6,7 @@ set(SOURCES
         src/shading/GGXReflectionLobe.cpp
         src/shading/GGXRefractionLobe.cpp
         src/shading/HenyeyGreensteinLobe.cpp
+        src/shading/henyey_greenstein.cpp
         src/shading/LambertLobe.cpp
         src/shading/RandomWalk.cpp
         src/shading/RandomWalkMedium.cpp
@@ -27,6 +28,7 @@ set(HEADERS
         include/shading/GGXReflectionLobe.h
         include/shading/GGXRefractionLobe.h
         include/shading/HenyeyGreensteinLobe.h
+        include/shading/henyey_greenstein.h
         include/shading/LambertLobe.h
         include/shading/Lobe.h
         include/shading/LobeSamples.h

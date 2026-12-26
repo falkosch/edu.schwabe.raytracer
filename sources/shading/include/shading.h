@@ -15,6 +15,7 @@
 #include "shading/conductor_reflectance.h"
 #include "shading/fresnel_reflectance.h"
 #include "shading/ggx.h"
+#include "shading/henyey_greenstein.h"
 #include "shading/power_heuristic.h"
 #include "shading/sample_lambert.h"
 #include "shading/sampling.h"

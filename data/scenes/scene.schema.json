@@ -12,6 +12,7 @@
     "camera": {"$ref": "#/$defs/camera"},
     "background": {"$ref": "#/$defs/background"},
     "ambient": {"$ref": "#/$defs/ambient"},
+    "fog": {"$ref": "#/$defs/fog"},
     "lights": {"type": "array", "items": {"$ref": "#/$defs/light"}},
     "objects": {"type": "array", "items": {"$ref": "#/$defs/object"}}
   },
@@ -340,6 +341,73 @@
       "properties": {
         "color": {"$ref": "#/$defs/color"},
         "brightness": {"type": "number", "minimum": 0, "default": 0}
+      }
+    },
+    "fog": {
+      "description": "Fogs: air that dims what lies behind it and in which the lights' beams, shadows and halos show (mist over the ground, steam, smoke). They have no surface; where they overlap they add up. At most 8 count. A fog that is everywhere hides the background and a sun: they are infinitely far away.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {"type": "string"},
+          "distance": {"type": "number", "exclusiveMinimum": 0, "default": 10, "description": "The way over which the light falls to 1/e (37 %) in it: the shorter, the denser"},
+          "color": {"$ref": "#/$defs/color", "description": "The share of the light it takes that it scatters, as a surface's colour: white mist (the default), dark smoke"},
+          "anisotropy": {"type": "number", "exclusiveMinimum": -1, "exclusiveMaximum": 1, "default": 0, "description": "Where it scatters the light to (Henyey and Greenstein's mean cosine): 0 evenly, above it forwards (mist, about 0.5 to 0.9), below it back"},
+          "shape": {"enum": ["everywhere", "box", "ellipsoid", "form"], "default": "everywhere", "description": "What bounds it. It is never inside objects, so everywhere is all the space they leave free. The position and the rotation need a box, an ellipsoid or a form, the size and the softness a box or an ellipsoid, the form and the scale the shape form"},
+          "position": {"$ref": "#/$defs/vector3", "default": [0, 0, 0], "description": "The middle of the box or the ellipsoid, the origin of the form"},
+          "rotation": {"$ref": "#/$defs/vector3", "default": [0, 0, 0], "description": "Degrees about x, y and z, as objects rotate"},
+          "size": {
+            "description": "Its whole sizes along its axes (one number for all three)",
+            "default": 2,
+            "oneOf": [
+              {"type": "number", "exclusiveMinimum": 0},
+              {"type": "array", "items": {"type": "number", "exclusiveMinimum": 0}, "minItems": 3, "maxItems": 3}
+            ]
+          },
+          "softness": {"type": "number", "minimum": 0, "maximum": 1, "default": 0, "description": "How far it thins out towards its bounds, as a share of the way to its middle: 0 a hard edge, 1 from the middle on"},
+          "form": {
+            "$ref": "#/$defs/form",
+            "description": "The solid it fills, with a hard edge: a CSG form or layer, a closed mesh or any other form but the disc (a plane's is the half-space behind it). Its operands' materials have no effect",
+            "not": {
+              "anyOf": [
+                {"const": "disc"},
+                {"type": "object", "properties": {"type": {"const": "disc"}}, "required": ["type"]}
+              ]
+            }
+          },
+          "scale": {
+            "description": "The form's: one factor for all axes or one per axis, before the rotation",
+            "default": 1,
+            "oneOf": [
+              {"type": "number", "exclusiveMinimum": 0},
+              {"type": "array", "items": {"type": "number", "exclusiveMinimum": 0}, "minItems": 3, "maxItems": 3}
+            ]
+          },
+          "falloffHeight": {"type": "number", "minimum": 0, "default": 0, "description": "Ground mist: from the base height upwards it thins out to 1/e over each of these heights; 0 for a fog alike at every height"},
+          "baseHeight": {"type": "number", "default": 0, "description": "The height (y) from which a fog with a falloff height thins out; below it is even"},
+          "wisps": {"type": "number", "minimum": 0, "maximum": 1, "default": 0, "description": "How much it varies from place to place: 0 even, 1 gaps between wisps twice as dense"},
+          "wispSize": {"type": "number", "exclusiveMinimum": 0, "default": 1, "description": "The size of the largest wisps"},
+          "wispSeed": {"type": "integer", "minimum": 0, "maximum": 1073741824, "default": 0, "description": "Another pattern of the wisps"}
+        },
+        "allOf": [
+          {
+            "if": {"anyOf": [{"required": ["position"]}, {"required": ["rotation"]}]},
+            "then": {"required": ["shape"], "properties": {"shape": {"enum": ["box", "ellipsoid", "form"]}}}
+          },
+          {
+            "if": {"anyOf": [{"required": ["size"]}, {"required": ["softness"]}]},
+            "then": {"required": ["shape"], "properties": {"shape": {"enum": ["box", "ellipsoid"]}}}
+          },
+          {
+            "if": {"anyOf": [{"required": ["form"]}, {"required": ["scale"]}]},
+            "then": {"required": ["shape", "form"], "properties": {"shape": {"const": "form"}}}
+          },
+          {
+            "if": {"required": ["shape"], "properties": {"shape": {"const": "form"}}},
+            "then": {"required": ["form"]}
+          }
+        ]
       }
     },
     "photometricOpening": {

@@ -11,6 +11,7 @@ set(SOURCES
         src/raytracing/common/RGBS_test.cpp
         src/raytracing/common/SpectralImage_test.cpp
         src/raytracing/common/LaneBlocks_test.cpp
+        src/raytracing/FogImage_test.cpp
         src/raytracing/common/float_array_test.cpp
         src/raytracing/common/noise/PerlinNoiseGenerator_test.cpp
         src/raytracing/common/noise/SimplexNoiseGenerator_test.cpp
@@ -92,6 +93,12 @@ set(SOURCES
         src/raytracing/shading/SpotHull_test.cpp
         src/raytracing/shading/SpotLightGeometry_test.cpp
         src/raytracing/shading/SpotLightPatch_test.cpp
+        src/raytracing/shading/fog/Fog_test.cpp
+        src/raytracing/shading/fog/FogRow_test.cpp
+        src/raytracing/shading/fog/FogWay_test.cpp
+        src/raytracing/shading/fog/LightFluence_test.cpp
+        src/raytracing/shading/fog/WispNoise_test.cpp
+        src/raytracing/shading/fog/scatter_in_fog_test.cpp
         src/raytracing/shading/brdf/apply_brdf_test.cpp
         src/raytracing/shading/brdf/fresnel_reflectance_test.cpp
         src/raytracing/shading/brdf/SpecularAlbedo_test.cpp
@@ -130,6 +137,7 @@ set(HEADERS
         src/raytracing/geometry/partitioning/BoxNodesTraverser.h
         src/raytracing/geometry/partitioning/CountingBoxNodesTraverser.h
         src/raytracing/shading/StubSceneShader.h
+        src/raytracing/shading/fog/fog_test_scenes.h
         src/stdafx.h
 )
 

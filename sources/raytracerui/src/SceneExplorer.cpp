@@ -183,6 +183,10 @@ namespace raytracerui
             {{BackgroundKind::Color, "Colour"}, {BackgroundKind::Environment, "Environment image"},
              {BackgroundKind::Sky, "Sky"}}
         };
+        constexpr std::array<Option<raytracer::FogShape>, 4> FogShapes{
+            {{raytracer::FogShape::Everywhere, "Everywhere"}, {raytracer::FogShape::Box, "Box"},
+             {raytracer::FogShape::Ellipsoid, "Ellipsoid"}, {raytracer::FogShape::Form, "Form"}}
+        };
         constexpr std::array ChannelNames{
             "Diffusion", "Reflectance", "Specular", "Roughness", "Transmittance", "Emittance", "Subsurface",
             "Translucency"
@@ -1569,7 +1573,7 @@ namespace raytracerui
                 changed |= placementRows(placement);
                 ImGui::TreePop();
             }
-            // (a light's form has no materials)
+            // (a light's and a fog's form have no materials)
             if (!materialRows)
             {
                 return changed;
@@ -1776,6 +1780,139 @@ namespace raytracerui
                 ImGui::TreePop();
             }
             ImGui::PopID();
+            return changed;
+        }
+
+        // The rows of a fog; the values without an effect are left out (the place of one that is everywhere, the base
+        // height without a falloff, the wisps' size without wisps); formNode: the rows of its form
+        bool fogRows(FogModel& fog, const std::function<bool(FormModel&)>& formNode)
+        {
+            auto changed = nameRow(fog.name, "");
+            if (dragRow("Distance", fog.distance, std::max(0.0005f, static_cast<float>(fog.distance) * 0.01f), FLT_MIN,
+                        FLT_MAX, "%.4g",
+                        "The way over which the light falls to 1/e (37 %) in the fog: the shorter, the denser. A light "
+                        "fog's is a few times the scene's size"))
+            {
+                fog.distance = std::max(fog.distance, static_cast<Float>(FLT_MIN));
+                changed = true;
+            }
+            changed |= colorRows(
+                "Colour", fog.color, false,
+                "The share of the light the fog takes that it scatters, as a surface's colour: white mist, dark smoke"
+            );
+            changed |= sliderRow(
+                "Anisotropy", fog.anisotropy, -0.999f, 0.999f, "%.3f",
+                "Where the fog scatters the light to: 0 evenly to all sides, above it forwards (mist: bright halos "
+                "around the lights, beams that shine towards the viewer), below it back"
+            );
+            changed |= choiceRow(
+                "Shape", fog.shape, FogShapes,
+                "What bounds the fog; it is never inside objects. Everywhere: all the space they leave free, which hides "
+                "the background, a sky and its sun: they are infinitely far away. Form: any solid, a CSG form or a "
+                "closed mesh too"
+            );
+            if (fog.shape != raytracer::FogShape::Everywhere)
+            {
+                changed |= dragRow("Position", fog.position, 0.01f, -FLT_MAX, FLT_MAX, "%.3f", "Its middle");
+                changed |= dragRow("Rotation", fog.rotation, 0.5f, -360.f, 360.f, "%.1f deg",
+                                   "Degrees about x, y and z, as objects rotate");
+            }
+            if (fog.shape == raytracer::FogShape::Form)
+            {
+                if (dragRow("Scale", fog.scale, 0.002f, FLT_MIN, FLT_MAX, "%.3f",
+                            "The form's along its axes, before the rotation"))
+                {
+                    fog.scale = max(fog.scale, Float3(static_cast<Float>(FLT_MIN)));
+                    changed = true;
+                }
+                changed |= formNode(fog.form);
+            }
+            else if (fog.shape != raytracer::FogShape::Everywhere)
+            {
+                if (dragRow("Size", fog.size, 0.01f, FLT_MIN, FLT_MAX, "%.3f", "Its whole sizes along its axes"))
+                {
+                    fog.size = max(fog.size, Float3(static_cast<Float>(FLT_MIN)));
+                    changed = true;
+                }
+                changed |= sliderRow(
+                    "Softness", fog.softness, 0.f, 1.f, "%.2f",
+                    "How far the fog thins out towards its bounds, as a share of the way to its middle: 0 a hard edge, "
+                    "1 from the middle on"
+                );
+            }
+            changed |= dragRow(
+                "Falloff height", fog.falloffHeight, 0.005f, 0.f, FLT_MAX, "%.3f",
+                "Ground mist: from the base height upwards the fog thins out to 1/e over each of these heights; 0 for "
+                "a fog alike at every height"
+            );
+            if (fog.falloffHeight > Zero<Float>())
+            {
+                changed |= dragRow("Base height", fog.baseHeight, 0.01f, -FLT_MAX, FLT_MAX, "%.3f",
+                                   "The height from which it thins out; below it the fog is even");
+            }
+            changed |= sliderRow("Wisps", fog.wisps, 0.f, 1.f, "%.2f",
+                                 "How much the fog varies from place to place: 0 even, 1 gaps between wisps twice as "
+                                 "dense");
+            if (fog.wisps > Zero<Float>())
+            {
+                if (dragRow("Wisp size", fog.wispSize, 0.005f, FLT_MIN, FLT_MAX, "%.3f", "The largest wisps' size"))
+                {
+                    fog.wispSize = std::max(fog.wispSize, static_cast<Float>(FLT_MIN));
+                    changed = true;
+                }
+                changed |= row("Wisp seed", "Another pattern of the wisps", [&]
+                {
+                    if (!ImGui::InputInt("##value", &fog.wispSeed))
+                    {
+                        return false;
+                    }
+                    fog.wispSeed = std::clamp(fog.wispSeed, 0, 1 << 30);
+                    return true;
+                });
+            }
+            return changed;
+        }
+
+        // The rows of the scene's fogs, a button that removes each and one that adds another
+        bool fogListRows(std::vector<FogModel>& fogs, const std::function<bool(FormModel&)>& formNode)
+        {
+            auto changed = false;
+            if (!groupNode(std::format("Fog ({})###fogs", fogs.size()).c_str(), "", ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                return changed;
+            }
+            std::optional<ASizeT> removed;
+            for (auto index = Zero<ASizeT>(); index < fogs.size(); ++index)
+            {
+                auto& fog = fogs[index];
+                ImGui::PushID(static_cast<int>(index));
+                const auto title = fog.name.empty() ? std::format("Fog {}", index + 1) : fog.name;
+                if (groupNode((title + "###fog").c_str(), std::format("1/e over {:g}", fog.distance),
+                              ImGuiTreeNodeFlags_DefaultOpen))
+                {
+                    changed |= fogRows(fog, formNode);
+                    propertyRow("");
+                    if (ImGui::Button("Remove"))
+                    {
+                        removed = index;
+                    }
+                    ImGui::TreePop();
+                }
+                ImGui::PopID();
+            }
+            if (removed)
+            {
+                fogs.erase(fogs.begin() + static_cast<std::ptrdiff_t>(*removed));
+                changed = true;
+            }
+            propertyRow("", "Fog dims what lies behind it, and the lights' beams, shadows and halos show in it. Fogs "
+                            "that overlap add up; at most 8 count");
+            if (ImGui::Button("Add fog"))
+            {
+                fogs.emplace_back();
+                changed = true;
+            }
+            ImGui::TreePop();
             return changed;
         }
 
@@ -2183,7 +2320,11 @@ namespace raytracerui
             ImGui::TreePop();
         }
 
-        if (ambientChanged || backgroundChanged)
+        const auto fogChanged = fogListRows(model.fogs, [this](FormModel& form)
+        {
+            return drawForm(form, FormUse::Fog, CompiledObjectInfo{}, MaterialModel{});
+        });
+        if (ambientChanged || backgroundChanged || fogChanged)
         {
             session.commit();
             changes.scene = true;
@@ -2428,7 +2569,7 @@ namespace raytracerui
             {
                 noteRow("Without light: its mesh wasn't found (see the log)", &ErrorColor);
             }
-            changed |= drawForm(light.form, true, info, MaterialModel{});
+            changed |= drawForm(light.form, FormUse::Light, info, MaterialModel{});
             if (dragRow("Scale", light.scale, 0.002f, static_cast<float>(MinScale), FLT_MAX, "%.3f",
                         "The form's along its axes, before the rotation"))
             {
@@ -2511,15 +2652,19 @@ namespace raytracerui
     }
 
     bool SceneExplorer::drawForm(
-        FormModel& form, const bool ofLight, const CompiledObjectInfo& info, const MaterialModel& around
+        FormModel& form, const FormUse use, const CompiledObjectInfo& info, const MaterialModel& around
     ) const
     {
         if (!groupNode("Form", formName(form), ImGuiTreeNodeFlags_DefaultOpen))
         {
             return false;
         }
-        auto changed = ofLight
+        const auto ofObject = use == FormUse::Object;
+        auto changed = use == FormUse::Light
             ? choiceRow("Kind", form.kind, LightFormKinds, "A disc glows from its front: +y before the rotation")
+            : use == FormUse::Fog
+            ? choiceRow("Kind", form.kind, OperandFormKinds,
+                        "The solid the fog fills: all behind a plane, a mesh only where it is closed (the log tells)")
             : choiceRow("Kind", form.kind, FormKinds);
         if (changed)
         {
@@ -2541,16 +2686,16 @@ namespace raytracerui
             form = changedForm;
             if (form.kind == FormKind::Mesh && form.mesh.empty())
             {
-                form.mesh = listedName(meshes, ofLight ? "box_frame" : "teapot");
-                form.fit = ofLight ? Two<Float>() : One<Float>();
+                form.mesh = listedName(meshes, ofObject ? "teapot" : "box_frame");
+                form.fit = ofObject ? One<Float>() : Two<Float>();
             }
         }
-        if (!ofLight || form.kind != FormKind::Box)
+        if (ofObject || form.kind != FormKind::Box)
         {
             changed |= formRows(
                 form, meshes,
-                ofLight ? MaterialRows()
-                        : MaterialRows([this](MaterialModel& material) { return drawMaterial(material); }),
+                ofObject ? MaterialRows([this](MaterialModel& material) { return drawMaterial(material); })
+                         : MaterialRows(),
                 around
             );
         }
@@ -2598,7 +2743,7 @@ namespace raytracerui
             noteRow("Not in the scene: its mesh wasn't found (see the log)", &ErrorColor);
         }
 
-        changed |= drawForm(form, false, info, material);
+        changed |= drawForm(form, FormUse::Object, info, material);
 
         if (groupNode("Placement", "", ImGuiTreeNodeFlags_DefaultOpen))
         {

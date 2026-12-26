@@ -1,0 +1,297 @@
+#include "raytracing/shading/fog/FogWay.h"
+#include "../../../stdafx.h"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
+namespace raytracer
+{
+    namespace
+    {
+        // A fog that thins out with the height ends for the samples where all but this share of its depth lies before,
+        // along rays that go on for more than so many of its falloff heights
+        constexpr auto ThinnedOut = static_cast<Float>(1e-3);
+        constexpr auto ThinningHeights = static_cast<Float>(8);
+    }
+
+    // (unevenShares, unevenDepths and formSpans stay as they are: only the volumes in unevenVolumes and crossedForms
+    // read theirs)
+    FogWay::FogWay(const Fog& fogIn, const Ray& rayIn, const Float reach) noexcept
+        : fog(&fogIn), ray(rayIn), begin(), end(), passing(One<Float>()), smoothPassing(One<Float>()),
+          unevenVolumes(), wispyVolumes(), crossedForms()
+    {
+        const auto& lanes = fogIn.volumeLanes();
+        const auto originHeights = Float8(y(ray.origin));
+        const auto directionHeights = Float8(y(ray.direction));
+        stretches = lanes.cross(
+            Float3x8(convert<Float3>(ray.origin)), Float3x8(convert<Float3>(ray.direction)), Float8(reach)
+        );
+        auto depths = lanes.opticalDepths(originHeights, directionHeights, stretches);
+        for (auto index = Zero<ASizeT>(); index < fogIn.count(); ++index)
+        {
+            // a form's parts within its box
+            if (!fogIn.hasForm(index) || !(depths[index] > Zero<Float>()))
+            {
+                continue;
+            }
+            auto& spans = formSpans[index];
+            fogIn.crossForm(index, ray, stretches.to[index], spans);
+            depths[index] = spans.opticalDepth;
+            if (spans.count > Zero<ASizeT>())
+            {
+                crossedForms |= One<UInt_32>() << index;
+                stretches.from[index] = spans.begin();
+                stretches.to[index] = spans.end();
+            }
+            else
+            {
+                stretches.to[index] = stretches.from[index];
+            }
+        }
+        const auto crossed = depths > Zero<Float8>();
+        if (!anyTrue(crossed))
+        {
+            return;
+        }
+        begin = min(select(crossed, stretches.from, Float8(std::numeric_limits<Float>::max())));
+        reaches = stretches.to;
+        // where the first volume lets nothing pass any more
+        auto deepEnd = std::numeric_limits<Float>::max();
+        // what the wisps add to the depth
+        auto wispsDepth = Zero<Float>();
+        for (auto index = Zero<ASizeT>(); index < fogIn.count(); ++index)
+        {
+            // (branches: few rays go so deep, few fogs thin out along the ray, and few volumes are uneven)
+            const auto falloffHeight = fogIn.volume(index).falloffHeight;
+            const auto thinsOut = depths[index] > Zero<Float>() && falloffHeight > Zero<Float>()
+                && stretches.to[index] - stretches.from[index] > ThinningHeights * falloffHeight;
+            const auto isDeep = depths[index] > Fog::MaxOpticalDepth;
+            if (isDeep || thinsOut)
+            {
+                const auto& volume = fogIn.lanesOf(index);
+                const auto deepest =
+                    Float8(std::min(depths[index] * (One<Float>() - ThinnedOut), Fog::MaxOpticalDepth));
+                const auto distance = x1(
+                    crossesForm(index)
+                        ? formSpans[index].distancesAt(volume, originHeights, directionHeights, deepest)
+                        : volume.distancesAt(originHeights, directionHeights, Float8(stretches.from[index]), deepest)
+                );
+                deepEnd = isDeep ? std::min(deepEnd, distance) : deepEnd;
+                reaches[index] = std::min(reaches[index], distance);
+            }
+            if (fogIn.volume(index).isUneven() && depths[index] > Zero<Float>())
+            {
+                unevenVolumes |= One<UInt_32>() << index;
+                unevenShares[index] = crossesForm(index)
+                    ? fogIn.unevenShares(index, ray, formSpans[index])
+                    : fogIn.unevenShares(index, ray, stretches.from[index], depths[index]);
+                unevenDepths[index] = std::min(depths[index], Fog::MaxOpticalDepth)
+                    / static_cast<Float>(Fog::UnevenPoints);
+                const auto evenDepth = depths[index];
+                depths[index] *= horizontalSum(unevenShares[index]) / static_cast<Float>(Fog::UnevenPoints);
+                if (fogIn.volume(index).wisps > Zero<Float>())
+                {
+                    wispyVolumes |= One<UInt_32>() << index;
+                    wispsDepth += depths[index] - evenDepth;
+                }
+            }
+        }
+        end = std::min(max(select(crossed, reaches, Zero<Float8>())), deepEnd);
+        const auto depth = horizontalSum(depths);
+        shares = depth > Zero<Float>() ? depths / Float8(depth) : Zero<Float8>();
+        passing = std::exp(-depth);
+        // (a branch: few fogs have wisps)
+        smoothPassing = wispyVolumes == Zero<UInt_32>() ? passing : std::exp(wispsDepth - depth);
+    }
+
+    bool FogWay::isFoggy() const noexcept
+    {
+        return end > begin;
+    }
+
+    Float FogWay::from() const noexcept
+    {
+        return begin;
+    }
+
+    Float FogWay::to() const noexcept
+    {
+        return end;
+    }
+
+    FogWay::Segments FogWay::segments() const noexcept
+    {
+        // where the volumes begin (1) and end (-1) along the ray's part with fog
+        struct Bound
+        {
+            Float distance;
+            int step;
+        };
+        std::array<Bound, 2 * Fog::MaxVolumes * FogSpans::Capacity> bounds;
+        auto boundsCount = Zero<ASizeT>();
+        const auto add = [&](const Float from, const Float to, const Float reach)
+        {
+            const auto first = std::max(from, begin);
+            const auto last = std::min({to, reach, end});
+            if (last > first)
+            {
+                bounds[boundsCount++] = {first, 1};
+                bounds[boundsCount++] = {last, -1};
+            }
+        };
+        for (auto index = Zero<ASizeT>(); index < fog->count(); ++index)
+        {
+            if (!(shares[index] > Zero<Float>()))
+            {
+                continue;
+            }
+            if (!crossesForm(index))
+            {
+                add(stretches.from[index], stretches.to[index], reaches[index]);
+                continue;
+            }
+            const auto& spans = formSpans[index];
+            for (auto span = Zero<ASizeT>(); span < spans.count; ++span)
+            {
+                add(spans.fromOf(span), spans.toOf(span), reaches[index]);
+            }
+        }
+
+        Segments found;
+        // a branch: most rays cross one volume
+        if (boundsCount > Two<ASizeT>())
+        {
+            std::sort(
+                bounds.begin(), bounds.begin() + static_cast<std::ptrdiff_t>(boundsCount),
+                [](const Bound& a, const Bound& b) { return a.distance < b.distance; }
+            );
+        }
+        auto inside = 0;
+        for (auto index = Zero<ASizeT>(); index + One<ASizeT>() < boundsCount; ++index)
+        {
+            inside += bounds[index].step;
+            const auto from = bounds[index].distance;
+            const auto to = bounds[index + One<ASizeT>()].distance;
+            if (inside == 0 || !(to > from))
+            {
+                continue;
+            }
+            if (found.count == Segments::Capacity)
+            {
+                found.tos[found.count - One<ASizeT>()] = to;
+                continue;
+            }
+            found.froms[found.count] = from;
+            found.tos[found.count] = to;
+            ++found.count;
+        }
+        for (auto first = Zero<ASizeT>(); first < found.count; first += Float8::SIZE)
+        {
+            const auto before = smoothTransmittances(found.froms.block(first));
+            const auto after = smoothTransmittances(found.tos.block(first));
+            found.losses.block(first) = max(before - after, Zero<Float8>());
+            found.depths.block(first) =
+                max(log(before / max(after, Float8(std::numeric_limits<Float>::min()))), Zero<Float8>());
+        }
+        return found;
+    }
+
+    Float FogWay::transmittance() const noexcept
+    {
+        return passing;
+    }
+
+    Float FogWay::shareOf(const ASizeT index) const noexcept
+    {
+        return shares[index];
+    }
+
+    Float3x8 FogWay::points(const Float8& distances) const noexcept
+    {
+        return multiplyAdd(
+            Float3x8(convert<Float3>(ray.direction)), distances, Float3x8(convert<Float3>(ray.origin))
+        );
+    }
+
+    Float FogWay::smoothTransmittance() const noexcept
+    {
+        return smoothPassing;
+    }
+
+    Float8 FogWay::transmittances(const Float8& distances) const noexcept
+    {
+        return exp(-opticalDepths(distances, Zero<UInt_32>()));
+    }
+
+    Float8 FogWay::smoothTransmittances(const Float8& distances) const noexcept
+    {
+        return exp(-opticalDepths(distances, wispyVolumes));
+    }
+
+    Float8 FogWay::opticalDepths(const Float8& distances, const UInt_32 evenedOut) const noexcept
+    {
+        auto sums = Zero<Float8>();
+        for (auto index = Zero<ASizeT>(); index < fog->count(); ++index)
+        {
+            const auto originHeights = Float8(y(ray.origin));
+            const auto directionHeights = Float8(y(ray.direction));
+            const auto stretch = FogStretch{Float8(stretches.from[index]), min(Float8(stretches.to[index]), distances)};
+            const auto depths = crossesForm(index)
+                ? formSpans[index].opticalDepthsTo(fog->lanesOf(index), originHeights, directionHeights, distances)
+                : fog->lanesOf(index).opticalDepths(originHeights, directionHeights, stretch);
+            if ((((unevenVolumes & ~evenedOut) >> index) & One<UInt_32>()) == Zero<UInt_32>())
+            {
+                sums += depths;
+                continue;
+            }
+            // each share over its part of the depth, as far as the distance reaches
+            const auto part = Float8(unevenDepths[index]);
+            for (auto point = Zero<ASizeT>(); point < Fog::UnevenPoints; ++point)
+            {
+                const auto before = part * Float8(static_cast<Float>(point));
+                sums += clamp(depths - before, Zero<Float8>(), part) * Float8(unevenShares[index][point]);
+            }
+        }
+        return sums;
+    }
+
+    bool FogWay::crossesForm(const ASizeT index) const noexcept
+    {
+        return ((crossedForms >> index) & One<UInt_32>()) != Zero<UInt_32>();
+    }
+
+    Float8::VectorBoolType FogWay::within(const ASizeT index, const Float8& distances) const noexcept
+    {
+        return crossesForm(index)
+            ? formSpans[index].contain(distances)
+            : (distances >= Float8(stretches.from[index])) & (distances <= Float8(stretches.to[index]));
+    }
+
+    Float8 FogWay::smoothDensities(const ASizeT index, const Float8& distances) const noexcept
+    {
+        const auto& lanes = fog->lanesOf(index);
+        const auto inside = within(index, distances);
+        auto densities = lanes.extinctions
+            * lanes.heightShares(multiplyAdd(Float8(y(ray.direction)), distances, Float8(y(ray.origin))));
+        if (lanes.softEdged)
+        {
+            densities *= lanes.edgeShares(points(distances));
+        }
+        return select(inside, densities, Zero<Float8>());
+    }
+
+    Float8 FogWay::densities(const ASizeT index, const Float8& distances) const noexcept
+    {
+        if (!(fog->volume(index).wisps > Zero<Float>()))
+        {
+            return smoothDensities(index, distances);
+        }
+        const auto& lanes = fog->lanesOf(index);
+        const auto inside = within(index, distances);
+        const auto densities = lanes.extinctions
+            * lanes.heightShares(multiplyAdd(Float8(y(ray.direction)), distances, Float8(y(ray.origin))))
+            * fog->unevenShares(index, points(distances));
+        return select(inside, densities, Zero<Float8>());
+    }
+}

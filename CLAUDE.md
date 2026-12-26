@@ -159,7 +159,10 @@ light), thin translucency (a diffuse transmission lobe: leaves, paper, lampshade
 the hits of diffuse rays, adaptive sampling of noisy pixels, textures, environments, cutouts and normal
 maps filtered over each ray's footprint (mip levels, ray cones, up to 16 lookups along a long footprint), an
 edge-avoiding a-trous denoiser guided by
-normals, depths and albedos. View transform: spectrum -> XYZ -> sRGB-linear -> AgX (display-encoded, no extra sRGB encoding).
+normals, depths and albedos, fog (volumes of air that scatter the lights' light once: beams, halos and shadow shafts
+of every light type, even or with a height falloff, soft edges and wisps, everywhere, in a box, an ellipsoid or any
+solid form, CSG forms and closed meshes among them).
+View transform: spectrum -> XYZ -> sRGB-linear -> AgX (display-encoded, no extra sRGB encoding).
 - **Scene**: Scene, SceneObject, Camera, Resources (OFF and OBJ mesh loading, HDR/PPM/PNG/JPEG textures)
 - **Forms**: Sphere, Box, Plane, Disc, CappedCone (cylinder, cone), RoundCone (capsule), RoundBox, RoundedCylinder,
   Torus, CappedTorus, Link, TruncatedPyramid, HexagonalPrism, TriangularPrism, Wedge, Octahedron, QuarticSphere, Goursat
@@ -200,8 +203,9 @@ file): CornellBox (default), Procedural, and the test scenes Forms, Lighting, Sh
 Scattering, the Showcase, Spots, Spot Optics, Spot Projections, Spot Reflectors, Light Shapes, Light Textures (images
 and honeycombs on lights), Mesh Lights (fine meshes and a tube
 along a path as lights), Form Lights, Neon,
-Photometric, Luminaires (photometric lights with a size), the
-second showcase Halloween, Outdoors (an HDR sky with its sun), Clear Sky (a physical sky with its sun), Interior (a
+Photometric, Luminaires (photometric lights with a size), Fog Shapes (fogs in the shape of CSG forms and a mesh), the
+second showcase Halloween (with fog), Outdoors (an HDR sky with its sun), Clear Sky (a physical sky with its sun),
+Interior (a
 dark living room with a glass front to a forest, lit by that sky through the glass, a fire and lamps), Lamps
 (lamps over measured colour patches: metamerism) and Dispersion (prisms of crown and flint glass: a white slit seen
 through them as rainbows); all but
@@ -214,7 +218,7 @@ R resets it there.
 Runtime-configurable: KD-tree balancer, trace depth, super-sampling, tile size, FOV, interaction mode
 (Camera/Object/Light), display mode (image/timing/depth/spectral: each render keeps all four, a switch repaints
 without rendering, Save As saves the shown one). ImGui panels toggled via F1-F5; F5 is the scene explorer
-(camera, background, ambient light, lights and objects with their materials edited live, lights and objects added,
+(camera, background, ambient light, fog, lights and objects with their materials edited live, lights and objects added,
 duplicated and deleted, scene files opened, reloaded and saved; its selection is what Light and Object mode drag).
 Object and Light mode outline every object's or light's box over the image, the hovered one and the selection
 highlighted; a left click selects the object or light under the cursor, by the render's pass index map (point lights and
@@ -407,7 +411,8 @@ done, besides the three renders above:
 
 - Profile the app with several scenes that run the changed code: the catalog scenes whose lights, objects or materials
   take it (`SceneCatalog.cpp`; e.g. Lamps for lamp spectra, Spot Reflectors for mirrored spot hulls, Scattering for
-  subsurface scattering, Form Lights for form lights, Dispersion for dispersive glass), previews and full renders,
+  subsurface scattering, Form Lights for form lights, Dispersion for dispersive glass, Halloween and Fog Shapes
+  for fog), previews and full renders,
   besides the three check scenes. A
   sampling profile of a release build with debug information (`/Z7` and `/DEBUG` patched into a throwaway build
   directory's `build.ninja`): the sampler over `dbghelp` that `.backlog/DONE/rendering-performance.md` describes (no

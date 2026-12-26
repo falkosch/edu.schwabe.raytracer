@@ -14,7 +14,8 @@ under Creative Commons CC-BY-NC-SA.
 **Halloween** (`halloween`): the Cornell box at night. A china bunny sits on a thin pedestal, bound in polished chains
 with a padlock and a ball, its shadow on a tombstone. Its light comes from narrow spots, a neon sign, candles, a
 lantern, a jack-o'-lantern lit from inside and a glowing brew; a projector paints the moon and the shadow of a bat on
-the wall. Rendered at 1024 x 1024 with 5 x 5 samples per pixel, more where the pixels are noisy.
+the wall. The beams show in a thin haze, mist lies over the floor and steam rises from the cauldron. Rendered at 1024 x
+1024 with 5 x 5 samples per pixel, more where the pixels are noisy.
 
 | ![Showcase](./docs/screenshots/showcase.png) | ![Cornell box](./docs/screenshots/cornell-box.png) | ![Interior](./docs/screenshots/interior.png) |
 |---|---|---|
@@ -80,6 +81,9 @@ are noisy).
 * Environment maps in five projections: fisheye dome, all-sky fisheye, mirror ball, angular map, latitude-longitude;
   an image or a physical sky (Hosek and Wilkie 2012) with its sun lights the scene, indoors through portals in the
   windows (Bitterli et al. 2015's rectified coordinates)
+* Fog: haze, ground mist with wisps, steam in a box, an ellipsoid or any solid form (CSG forms, closed meshes), in which
+  every light's beam, halo and shadows show
+  (single scattering, sampled by Kulla and Fajardo 2012's equi-angular distances)
 
 ## Getting started
 
@@ -157,7 +161,8 @@ Most parameters are exposed in ImGui panels. Toggle them with the function keys:
   culling, KD-tree balancers, fast preview, display mode (image / timing map / depth map), field of view, interaction
   mode, *Full Render*, *Save As* PNG/BMP
 * **F4** — Log
-* **F5** — Scene explorer: the scene's camera, background, ambient light, lights and objects, all edited live. Lights:
+* **F5** — Scene explorer: the scene's camera, background, ambient light, fog, lights and objects, all edited live.
+  Lights:
   position or direction, colour picked in sRGB, linear sRGB, XYZ, xyY, HSV, a blackbody temperature or a CIE
   illuminant, brightness, size, rotation, glowing faces. Objects: form (mesh files of `data/meshes`), placement,
   material type and parameters, channel overrides (constants, textures of `data/textures`, noise, normals, products)

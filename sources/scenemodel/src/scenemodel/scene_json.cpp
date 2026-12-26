@@ -22,6 +22,7 @@
 #include <format>
 #include <initializer_list>
 #include <map>
+#include <tuple>
 
 namespace scenemodel
 {
@@ -150,6 +151,13 @@ namespace scenemodel
             Named{raytracer::EnvironmentProjection::AngularMap, "angular-map"},
             Named{raytracer::EnvironmentProjection::LatitudeLongitude, "latitude-longitude"},
             Named{raytracer::EnvironmentProjection::AllSkyFisheye, "all-sky-fisheye"},
+        };
+
+        constexpr std::array FogShapes{
+            Named{raytracer::FogShape::Everywhere, "everywhere"},
+            Named{raytracer::FogShape::Box, "box"},
+            Named{raytracer::FogShape::Ellipsoid, "ellipsoid"},
+            Named{raytracer::FogShape::Form, "form"},
         };
 
         constexpr std::array Illuminants{Named{ColorSpace::D65, "D65"}, Named{ColorSpace::IlluminantA, "A"}};
@@ -1878,6 +1886,89 @@ namespace scenemodel
                 return ambient;
             }
 
+            [[nodiscard]] FogModel fog(const json::value& value)
+            {
+                FogModel fog;
+                const auto* found = object(value);
+                if (!found)
+                {
+                    return fog;
+                }
+                keys(*found, {"name", "distance", "color", "anisotropy", "shape", "position", "rotation", "size",
+                              "softness", "form", "scale", "falloffHeight", "baseHeight", "wisps", "wispSize",
+                              "wispSeed"});
+                field(*found, "name", [&](const auto& v) { fog.name = string(v); });
+                field(*found, "distance", [&](const auto& v) { fog.distance = positive(v); });
+                field(*found, "color", [&](const auto& v) { fog.color = color(v); });
+                field(*found, "anisotropy", [&](const auto& v)
+                {
+                    fog.anisotropy = number(v);
+                    if (!(fog.anisotropy > NegativeOne<Float>() && fog.anisotropy < One<Float>()))
+                    {
+                        fail("expected a number above -1 and below 1");
+                    }
+                });
+                field(*found, "shape", [&](const auto& v) { fog.shape = enumeration(v, FogShapes); });
+                // what would be read and do nothing
+                const auto isForm = fog.shape == raytracer::FogShape::Form;
+                const auto isBounded = fog.shape != raytracer::FogShape::Everywhere;
+                for (const auto& [name, counts, shapes] : {
+                         std::tuple{"position", isBounded, "'box', 'ellipsoid' or 'form'"},
+                         std::tuple{"rotation", isBounded, "'box', 'ellipsoid' or 'form'"},
+                         std::tuple{"size", isBounded && !isForm, "'box' or 'ellipsoid'"},
+                         std::tuple{"softness", isBounded && !isForm, "'box' or 'ellipsoid'"},
+                         std::tuple{"form", isForm, "'form'"}, std::tuple{"scale", isForm, "'form'"}
+                     })
+                {
+                    if (!counts && found->contains(name))
+                    {
+                        fail("'" + std::string{name} + "' needs a 'shape': " + shapes);
+                        return fog;
+                    }
+                }
+                if (isForm && !found->contains("form"))
+                {
+                    fail("missing key 'form'");
+                    return fog;
+                }
+                field(*found, "form", [&](const auto& v)
+                {
+                    fog.form = form(v);
+                    if (fog.form.kind == FormKind::Disc)
+                    {
+                        fail("a disc can't hold fog: it has no inside");
+                    }
+                });
+                field(*found, "scale", [&](const auto& v)
+                {
+                    fog.scale = vector3(v, true);
+                    if (!allTrue(fog.scale > Zero<Float3>()))
+                    {
+                        fail("expected a scale above 0");
+                    }
+                });
+                field(*found, "position", [&](const auto& v) { fog.position = vector3(v, false); });
+                field(*found, "rotation", [&](const auto& v) { fog.rotation = vector3(v, false); });
+                field(*found, "size", [&](const auto& v)
+                {
+                    fog.size = vector3(v, true);
+                    if (!allTrue(fog.size > Zero<Float3>()))
+                    {
+                        fail("expected sizes above 0");
+                    }
+                });
+                field(*found, "softness", [&](const auto& v)
+                {
+                    fog.softness = within(v, Zero<Float>(), One<Float>());
+                });
+                field(*found, "falloffHeight", [&](const auto& v) { fog.falloffHeight = nonNegative(v); });
+                field(*found, "baseHeight", [&](const auto& v) { fog.baseHeight = number(v); });
+                field(*found, "wisps", [&](const auto& v) { fog.wisps = within(v, Zero<Float>(), One<Float>()); });
+                field(*found, "wispSize", [&](const auto& v) { fog.wispSize = positive(v); });
+                field(*found, "wispSeed", [&](const auto& v) { fog.wispSeed = integer(v, 0, 1 << 30); });
+                return fog;
+            }
+
             [[nodiscard]] SceneModel scene(const json::value& value)
             {
                 SceneModel scene{};
@@ -1886,12 +1977,20 @@ namespace scenemodel
                 {
                     return scene;
                 }
-                keys(*found, {"$schema", "name", "description", "camera", "background", "ambient", "lights", "objects"});
+                keys(*found, {"$schema", "name", "description", "camera", "background", "ambient", "fog", "lights",
+                              "objects"});
                 field(*found, "name", [&](const auto& v) { scene.name = string(v); });
                 field(*found, "description", [&](const auto& v) { scene.description = string(v); });
                 field(*found, "camera", [&](const auto& v) { scene.camera = camera(v); });
                 field(*found, "background", [&](const auto& v) { scene.background = background(v); });
                 field(*found, "ambient", [&](const auto& v) { scene.ambient = ambient(v); });
+                field(*found, "fog", [&](const auto& v)
+                {
+                    if (const auto* fogs = array(v))
+                    {
+                        elements(*fogs, [&](const auto& f) { scene.fogs.push_back(fog(f)); });
+                    }
+                });
                 field(*found, "lights", [&](const auto& v)
                 {
                     if (const auto* lights = array(v))
@@ -2889,6 +2988,73 @@ namespace scenemodel
             return object;
         }
 
+        // The values without an effect (the place of a fog that is everywhere, the base height without a falloff, the
+        // wisps' size without wisps) stay with the model alone
+        [[nodiscard]] json::value fog(const FogModel& fog)
+        {
+            json::object object;
+            const FogModel defaults;
+            if (!fog.name.empty())
+            {
+                object["name"] = text(fog.name);
+            }
+            object["distance"] = number(fog.distance);
+            if (fog.color != defaults.color)
+            {
+                object["color"] = color(fog.color);
+            }
+            if (fog.anisotropy != defaults.anisotropy)
+            {
+                object["anisotropy"] = number(fog.anisotropy);
+            }
+            if (fog.shape != raytracer::FogShape::Everywhere)
+            {
+                object["shape"] = nameOf(FogShapes, fog.shape);
+                object["position"] = numbers(fog.position);
+                if (anyTrue(fog.rotation != defaults.rotation))
+                {
+                    object["rotation"] = numbers(fog.rotation);
+                }
+                if (fog.shape == raytracer::FogShape::Form)
+                {
+                    object["form"] = form(fog.form);
+                    if (anyTrue(fog.scale != defaults.scale))
+                    {
+                        object["scale"] = broadcastNumbers(fog.scale);
+                    }
+                }
+                else
+                {
+                    object["size"] = broadcastNumbers(fog.size);
+                    if (fog.softness != defaults.softness)
+                    {
+                        object["softness"] = number(fog.softness);
+                    }
+                }
+            }
+            if (fog.falloffHeight != defaults.falloffHeight)
+            {
+                object["falloffHeight"] = number(fog.falloffHeight);
+                if (fog.baseHeight != defaults.baseHeight)
+                {
+                    object["baseHeight"] = number(fog.baseHeight);
+                }
+            }
+            if (fog.wisps != defaults.wisps)
+            {
+                object["wisps"] = number(fog.wisps);
+                if (fog.wispSize != defaults.wispSize)
+                {
+                    object["wispSize"] = number(fog.wispSize);
+                }
+                if (fog.wispSeed != defaults.wispSeed)
+                {
+                    object["wispSeed"] = fog.wispSeed;
+                }
+            }
+            return object;
+        }
+
         // ---- printing
 
         void appendNumber(std::string& text, const double value)
@@ -3023,6 +3189,15 @@ namespace scenemodel
         ambient["color"] = color(model.ambient.color);
         ambient["brightness"] = number(model.ambient.brightness);
         object["ambient"] = std::move(ambient);
+        if (!model.fogs.empty())
+        {
+            json::array fogs;
+            for (const auto& fogModel : model.fogs)
+            {
+                fogs.push_back(fog(fogModel));
+            }
+            object["fog"] = std::move(fogs);
+        }
         json::array lights;
         for (const auto& lightModel : model.lights)
         {

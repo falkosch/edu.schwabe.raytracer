@@ -1,9 +1,41 @@
 {
   "$schema": "scene.schema.json",
   "name": "Halloween",
-  "description": "The Cornell box on Halloween night, its walls orange and purple, its ceiling light turned down: narrow spots pick out a bone china bunny, bound in chains with a padlock and a ball, and what haunts it; a green neon sign, candles, a jack-o'-lantern and a glowing brew are the only other lights, a projector paints the moon on the back wall",
+  "description": "The Cornell box on Halloween night, its walls orange and purple, its ceiling light turned down: narrow spots pick out a bone china bunny, bound in chains with a padlock and a ball, and what haunts it; a green neon sign, candles, a jack-o'-lantern and a glowing brew are the only other lights, a projector paints the moon on the back wall; haze in the air shows the beams, mist lies over the floor and steam rises from the brew",
   "background": {"color": {"linear-srgb": [0, 0, 0]}},
-  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.027},
+  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.0296},
+  "fog": [
+    {
+      "name": "haze",
+      "distance": 16,
+      "anisotropy": 0.3,
+      "shape": "box",
+      "position": [0, 0, 0.3],
+      "size": [2, 2, 2.6]
+    },
+    {
+      "name": "ground mist",
+      "distance": 0.6,
+      "anisotropy": 0.2,
+      "shape": "box",
+      "position": [0, -0.5, 0.3],
+      "size": [2, 1, 2.6],
+      "falloffHeight": 0.1,
+      "baseHeight": -1,
+      "wisps": 0.8,
+      "wispSize": 0.45
+    },
+    {
+      "name": "steam",
+      "distance": 0.5,
+      "shape": "ellipsoid",
+      "position": [0.56, -0.28, 0.3],
+      "size": [0.42, 0.7, 0.42],
+      "softness": 1,
+      "wisps": 1,
+      "wispSize": 0.14
+    }
+  ],
   "lights": [
     {
       "name": "lantern flame",
@@ -12,7 +44,7 @@
       "form": {"type": "round-cone", "bottomRadius": 0.42, "topRadius": 0.07},
       "scale": 0.032,
       "color": {"blackbody": 1900},
-      "brightness": 0.018
+      "brightness": 0.0216
     },
     {
       "name": "jack-o'-lantern's flame",
@@ -20,7 +52,7 @@
       "position": [-0.5, -0.8849, 0.4],
       "radius": 0.04,
       "color": {"blackbody": 2200},
-      "brightness": 0.046
+      "brightness": 0.0552
     },
     {
       "name": "brew",
@@ -29,7 +61,7 @@
       "position": [0.56, -0.5296, 0.3],
       "radius": 0.1755,
       "color": {"srgb": "#58ff18"},
-      "brightness": 0.03
+      "brightness": 0.036
     },
     {
       "name": "candle on the skull, flame",
@@ -38,7 +70,7 @@
       "form": {"type": "round-cone", "bottomRadius": 0.42, "topRadius": 0.07},
       "scale": 0.032,
       "color": {"blackbody": 1900},
-      "brightness": 0.018
+      "brightness": 0.0216
     },
     {
       "name": "candle, tall, flame",
@@ -47,7 +79,7 @@
       "form": {"type": "round-cone", "bottomRadius": 0.42, "topRadius": 0.07},
       "scale": 0.032,
       "color": {"blackbody": 1900},
-      "brightness": 0.018
+      "brightness": 0.0216
     },
     {
       "name": "candle, short, flame",
@@ -56,7 +88,7 @@
       "form": {"type": "round-cone", "bottomRadius": 0.42, "topRadius": 0.07},
       "scale": 0.032,
       "color": {"blackbody": 1900},
-      "brightness": 0.018
+      "brightness": 0.0216
     },
     {
       "name": "neon sign",
@@ -66,7 +98,7 @@
       "form": {"type": "mesh", "name": "neon_boo", "fit": 4.2357},
       "scale": 0.18,
       "color": {"srgb": "#3dff3a"},
-      "brightness": 0.06
+      "brightness": 0.072
     },
     {
       "name": "key on the bunny",
@@ -79,7 +111,7 @@
       "length": 0.12,
       "housing": false,
       "color": {"blackbody": 6500},
-      "brightness": 2.4
+      "brightness": 2.88
     },
     {
       "name": "rim on the bunny",
@@ -92,7 +124,7 @@
       "length": 0.12,
       "housing": false,
       "color": {"srgb": "#8a3cff"},
-      "brightness": 2
+      "brightness": 2.4
     },
     {
       "name": "spot on the pumpkins",
@@ -105,7 +137,7 @@
       "length": 0.12,
       "housing": false,
       "color": {"blackbody": 2600},
-      "brightness": 0.28
+      "brightness": 0.336
     },
     {
       "name": "spot on the cauldron",
@@ -118,7 +150,7 @@
       "length": 0.12,
       "housing": false,
       "color": {"srgb": "#7a30ff"},
-      "brightness": 0.6
+      "brightness": 0.72
     },
     {
       "name": "spot on the skull",
@@ -131,7 +163,7 @@
       "length": 0.12,
       "housing": false,
       "color": {"blackbody": 5000},
-      "brightness": 0.34
+      "brightness": 0.408
     },
     {
       "name": "spot on the tombstone",
@@ -144,7 +176,7 @@
       "length": 0.12,
       "housing": false,
       "color": {"blackbody": 12000},
-      "brightness": 0.45
+      "brightness": 0.54
     },
     {
       "name": "moon",
@@ -158,7 +190,7 @@
       "focus": 2.4403,
       "gobo": {"texture": "moon"},
       "color": {"blackbody": 7000},
-      "brightness": 10
+      "brightness": 12
     },
     {
       "name": "ceiling light",
@@ -168,7 +200,7 @@
       "size": [0.5, 0.01, 0.4],
       "faces": ["-y"],
       "color": {"srgb": "#5a28ff"},
-      "brightness": 0.0004
+      "brightness": 0.00048
     }
   ],
   "objects": [

@@ -20,6 +20,9 @@
 #include "raytracing/shading/beer_lambert_transmittance.h"
 #include "raytracing/shading/brdf/apply_brdf.h"
 #include "raytracing/shading/brdf/SpecularFresnel.h"
+#include "raytracing/shading/fog/Fog.h"
+#include "raytracing/shading/fog/PrimaryFog.h"
+#include "raytracing/shading/fog/scatter_in_fog.h"
 #include "raytracing/shading/spectral/SigmoidTable.h"
 #include "raytracing/shading/spectral/conversion.h"
 #include "raytracing/shading/spectral/spectrum.h"
@@ -33,6 +36,7 @@
 #include <bit>
 #include <cassert>
 #include <chrono>
+#include <cmath>
 #include <limits>
 #include <logging.h>
 #include <profileapi.h>
@@ -1054,6 +1058,9 @@ namespace raytracer
         HDRImage& moments;
         // the pixels' spectra in their bins, where the parameters ask for them (RaytraceParameters::spectralOutput)
         SpectralImage* spectralImage;
+        // the light the fog scatters towards the pixels' primary rays, filtered apart from the image; null without fog
+        // or denoising
+        FogImage* fogImage;
 
         Frame(
             Raytracer& raytracer, const RaytraceConfiguration& configuration, RenderProgress& progressIn,
@@ -1091,8 +1098,31 @@ namespace raytracer
               moments(raytracer.frameImage(
                   2, subSampleMoments ? configuration.image->getResolution() : Zero<Size2>()
               )),
-              spectralImage(configuration.spectralImage.get())
+              spectralImage(configuration.spectralImage.get()),
+              fogImage(denoising && configuration.sceneShader->getFog() ? &raytracer.fogImage : nullptr)
         {
+            if (fogImage)
+            {
+                fogImage->prepare(configuration.image->getResolution(), spectralImage != nullptr);
+            }
+        }
+
+        // A primary ray's dither of its samples in the fog, by Roberts' R2 sequence over the pixels
+        [[nodiscard]] static PrimaryFog primaryFog(const Size2& pixel) noexcept
+        {
+            auto fog = PrimaryFog();
+            const auto place = static_cast<Float>(x(pixel)) * static_cast<Float>(0.7548776662)
+                + static_cast<Float>(y(pixel)) * static_cast<Float>(0.5698402910);
+            fog.shift = place - std::floor(place);
+            return fog;
+        }
+
+        void addFog(const ASizeT imageIndex, const PrimaryFog& fog, const SpectralContext& context) noexcept
+        {
+            fogImage->add(
+                imageIndex, spectral::xyzToDisplayRGB(spectral::spectrumToXYZ(fog.light, context.xyz)).value,
+                fog.light.data, fog.expected, fog.depth
+            );
         }
 
         // Whether a newer request or stop() stopped the render: its threads then leave the remaining records and tiles
@@ -1146,6 +1176,11 @@ namespace raytracer
             {
                 image = std::make_unique<HDRImage>(Zero<Size2>());
             }
+        }
+
+        if (x(fogImage.getResolution()) * y(fogImage.getResolution()) > MaxRecycledPixels)
+        {
+            fogImage = FogImage();
         }
 
         running.state = running.runId == runId.load();
@@ -1450,6 +1485,10 @@ namespace raytracer
                     frame.guides[imageIndex] = Zero<Float4>();
                     frame.albedos[imageIndex] = Zero<Float4>();
                 }
+                if (frame.fogImage)
+                {
+                    frame.fogImage->clear(imageIndex);
+                }
                 if (frame.subSampleMoments)
                 {
                     frame.moments[imageIndex] = Zero<Float4>();
@@ -1486,11 +1525,21 @@ namespace raytracer
                     {
                         raytrace.features = &features;
                     }
+                    auto fog = PrimaryFog();
+                    if (frame.fogImage)
+                    {
+                        fog = Frame::primaryFog(pixel);
+                        raytrace.fog = &fog;
+                    }
                     if (raytrace.stratum == frame.passIndexSubSample)
                     {
                         raytrace.passIndex = &(*configuration.passIndexMap)[imageIndex];
                     }
                     const auto hit = trace(raytrace, cache);
+                    if (frame.fogImage)
+                    {
+                        frame.addFog(imageIndex, fog, *raytrace.spectralContext);
+                    }
                     cache.statistics.missedPrimaryRays += static_cast<ASizeT>(outOfReach(rayCast, x(hit.depth)));
 
                     const auto xyz = spectral::spectrumToXYZ(hit.color, raytrace.spectralContext->xyz);
@@ -1531,6 +1580,12 @@ namespace raytracer
                     {
                         spread.add(displayRGB.value);
                     }
+                }
+                if (frame.fogImage)
+                {
+                    // the image has the fog's light while the tiles show (RenderProgress), until the denoiser takes it
+                    // out again (Raytracer::denoise)
+                    store(Float4(outputPixel) + frame.fogImage->meanOf(imageIndex), outputPixel);
                 }
                 // Store timings: one logarithm per pixel
                 store(perPixelTiming(start), configuration.timingMap->getData() + imageIndex);
@@ -1605,6 +1660,9 @@ namespace raytracer
         const auto strataSeed = primarySeed(imageIndex, Zero<ASizeT>(), configuration.seedOffset);
         const auto context = pixelContext(pixel, perSubSample);
 
+        // the pixel holds the mean of the first round, and in denoised frames the fog's light besides
+        const auto firstRound =
+            Float4(outputPixel) - (frame.fogImage ? frame.fogImage->meanOf(imageIndex) : Zero<Float4>());
         auto sum = Zero<Float4>();
         auto spectralSum = Zero<Float8>();
         for (auto round = One<ASizeT>(); round <= rounds; ++round)
@@ -1631,8 +1689,18 @@ namespace raytracer
                 raytrace.stratum = static_cast<UInt_32>(subSample);
                 raytrace.cone = rays.coneOf(rayCast.ray);
                 takeWidth(raytrace);
+                auto fog = PrimaryFog();
+                if (frame.fogImage)
+                {
+                    fog = Frame::primaryFog(pixel);
+                    raytrace.fog = &fog;
+                }
 
                 const auto hit = trace(raytrace, cache);
+                if (frame.fogImage)
+                {
+                    frame.addFog(imageIndex, fog, *raytrace.spectralContext);
+                }
                 cache.statistics.primaryRays += One<ASizeT>();
                 cache.statistics.missedPrimaryRays += static_cast<ASizeT>(outOfReach(rayCast, x(hit.depth)));
                 const auto xyz = spectral::spectrumToXYZ(hit.color, raytrace.spectralContext->xyz);
@@ -1648,9 +1716,8 @@ namespace raytracer
                 }
             }
         }
-        // the pixel holds the mean of the first round
-        const auto mean = (Float4(outputPixel) + sum * rays.ssAvg) / Float4(static_cast<Float>(rounds + One<ASizeT>()));
-        store(mean, outputPixel);
+        const auto mean = (firstRound + sum * rays.ssAvg) / Float4(static_cast<Float>(rounds + One<ASizeT>()));
+        store(frame.fogImage ? mean + frame.fogImage->meanOf(imageIndex) : mean, outputPixel);
         if (frame.spectralImage)
         {
             auto& spectra = (*frame.spectralImage)[imageIndex];
@@ -1660,7 +1727,7 @@ namespace raytracer
     }
 
     // Denoises the image by the guides the first round left (RaytraceBaseParameters::denoise)
-    void Raytracer::denoise(Frame& frame) const
+    void Raytracer::denoise(Frame& frame)
     {
         if (!frame.denoising)
         {
@@ -1677,6 +1744,11 @@ namespace raytracer
         {
             const auto index = static_cast<ASizeT>(i);
             ATrousDenoiser::meanGuides(guides[index], albedos[index]);
+            if (frame.fogImage)
+            {
+                // the surfaces' light alone (traceFirstRound)
+                (*running.image)[index] -= frame.fogImage->meanOf(index);
+            }
         }
         // the buffers of the frame before; a large image's are released with the frame
         const auto pixels = static_cast<ASizeT>(count);
@@ -1685,6 +1757,10 @@ namespace raytracer
                 *running.image, frame.subSampleMoments ? &frame.moments : nullptr, frame.lineContexts,
                 frame.spectralImage
             );
+        if (frame.fogImage)
+        {
+            frame.fogImage->addFiltered(*running.image, frame.spectralImage);
+        }
         denoisingLoad.finish();
     }
 
@@ -1692,8 +1768,55 @@ namespace raytracer
     IlluminatedIntersection Raytracer::trace(const Raytrace& raytrace, RaytracerCache& cache)
     {
         // a branch: most rays have no width and end at their nearest hit
-        return hasWidth(raytrace.rayCast) ? traceThroughCutouts(raytrace, cache)
-                                          : traceSurface(raytrace, cache, nullptr);
+        if (hasWidth(raytrace.rayCast))
+        {
+            return traceThroughCutouts(raytrace, cache);
+        }
+        auto hit = traceSurface(raytrace, cache, nullptr);
+        if (cache.configuration.sceneShader->getFog())
+        {
+            passThroughFog(raytrace, hit, cache);
+        }
+        return hit;
+    }
+
+    ARCH_NOINLINE void
+    Raytracer::passThroughFog(const Raytrace& raytrace, IlluminatedIntersection& hit, RaytracerCache& cache)
+    {
+        const auto fog = fogAlong(raytrace, hit, cache);
+        hit.color = hit.color * fog.transmittance;
+        addFogLight(raytrace, fog, One<Float>(), hit.color);
+    }
+
+    void Raytracer::addFogLight(
+        const Raytrace& raytrace, const FogScattering& fog, const Float share, spectral::Spectrum& color
+    ) noexcept
+    {
+        if (raytrace.fog)
+        {
+            raytrace.fog->light += fog.light * share;
+            raytrace.fog->expected += fog.expected * share;
+            // (the nearest hit's of a ray that goes on behind cutouts)
+            raytrace.fog->depth = raytrace.fog->depth > Zero<Float>() ? raytrace.fog->depth : fog.depth;
+            return;
+        }
+        color += fog.light * share;
+    }
+
+    FogScattering
+    Raytracer::fogAlong(const Raytrace& raytrace, const IlluminatedIntersection& hit, RaytracerCache& cache)
+    {
+        const auto& configuration = cache.configuration;
+        if (frontfaceCulled(raytrace.rayCast) || (cache.recording && raytrace.traceDepth == Zero<ASizeT>()))
+        {
+            return FogScattering();
+        }
+        const auto distance = x(hit.depth);
+        return scatterInFog(
+            *configuration.sceneShader, raytrace,
+            outOfReach(raytrace.rayCast, distance) ? std::numeric_limits<Float>::max() : distance,
+            configuration.fogSamples, configuration.visibilityCutoff, cache.fog, cache.statistics
+        );
     }
 
     // A ray with a width, whose hits on cutouts (Mesh::setCutout) may cover a part of it only: each adds its light by
@@ -1705,16 +1828,30 @@ namespace raytracer
     {
         // the hit the ray goes on from, and the next one
         std::array<SceneIntersection, 2> hits;
-        const auto nearest = traceSurface(raytrace, cache, hits.data());
+        auto nearest = traceSurface(raytrace, cache, hits.data());
+        // the fog up to each hit takes a part of all the light from there on and adds its own
+        const auto foggy = cache.configuration.sceneShader->getFog() != nullptr;
+        const auto fogToNearest = foggy ? fogAlong(raytrace, nearest, cache) : FogScattering();
         auto rest = One<Float>() - hits[0].coverage;
         // a branch: nearly every hit covers the ray whole, or as much of it as counts in the image
         if (!(rest > Zero<Float>())
             || belowCutoff(raytrace.importance * rest, cache.configuration.visibilityCutoff))
         {
+            if (foggy)
+            {
+                nearest.color = nearest.color * fogToNearest.transmittance;
+                addFogLight(raytrace, fogToNearest, One<Float>(), nearest.color);
+            }
             return nearest;
         }
 
         auto color = nearest.color * spectral::SpectralVector(hits[0].coverage);
+        auto throughFog = fogToNearest.transmittance;
+        if (foggy)
+        {
+            color = color * throughFog;
+            addFogLight(raytrace, fogToNearest, One<Float>(), color);
+        }
         if (raytrace.features)
         {
             raytrace.features->normal *= Float4(hits[0].coverage);
@@ -1752,7 +1889,17 @@ namespace raytracer
             const auto left = rest * (One<Float>() - next.coverage);
             const auto last = belowCutoff(raytrace.importance * left, cache.configuration.visibilityCutoff);
             const auto share = last ? rest : rest - left;
-            color += hit.color * spectral::SpectralVector(share);
+            if (foggy)
+            {
+                const auto fog = fogAlong(behind, hit, cache);
+                color += hit.color * (share * fog.transmittance * throughFog);
+                addFogLight(raytrace, fog, rest * throughFog, color);
+                throughFog *= fog.transmittance;
+            }
+            else
+            {
+                color += hit.color * spectral::SpectralVector(share);
+            }
             if (raytrace.features)
             {
                 raytrace.features->normal += features.normal * Float4(share);
@@ -2260,13 +2407,25 @@ namespace raytracer
                             *reflectedHit.emitterLight, incidentRaytrace, lightCutoff, intersection
                         ));
                     }
-                    highlight += weighedEmitterHighlight(
+                    auto emitterHighlight = weighedEmitterHighlight(
                         *emitterSampler, direction * x(reflectedHit.depth),
                         brdf.fresnel.reflectanceOf(fresnelTerms[lane]) * compensation, maskings[lane],
                         densities[lane], samples, lightSamples
                     );
+                    // through the fog as the shadow rays' part comes
+                    if (const auto* const fog = cache.configuration.sceneShader->getFog())
+                    {
+                        emitterHighlight *= spectral::SpectralVector(
+                            fog->transmittance(reflectedRaytrace.rayCast.ray, x(reflectedHit.depth))
+                        );
+                    }
+                    highlight += emitterHighlight;
                 }
-                continue;
+                // what the fog on the way there scatters is the ray's as any other's
+                if (!cache.configuration.sceneShader->getFog())
+                {
+                    continue;
+                }
             }
             // the clamp against fireflies scales the whole spectrum, so that the colour stays
             const auto fresnel = perMicrofacet

@@ -6,6 +6,7 @@ set(SOURCES
         src/scenemodel/CameraModel_test.cpp
         src/scenemodel/ChannelModel_test.cpp
         src/scenemodel/Color_test.cpp
+        src/scenemodel/FogModel_test.cpp
         src/scenemodel/FormModel_test.cpp
         src/scenemodel/FormOperandModel_test.cpp
         src/scenemodel/LightModel_test.cpp

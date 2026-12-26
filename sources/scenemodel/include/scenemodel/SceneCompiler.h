@@ -110,6 +110,8 @@ namespace scenemodel
         // The index the ambient light's and the background's measured colours hold, none for others
         std::vector<UInt_32> ambientSpectra;
         std::vector<UInt_32> backgroundSpectra;
+        // The indices the fogs' measured colours hold
+        std::vector<UInt_32> fogSpectra;
 
         // How a channel takes a colour picked as a measured spectrum: not at all (as its colour under D65), as a
         // reflectance (the diffusion, reflectance, specular and translucency channels) or as light (the emittance: D65
@@ -197,6 +199,11 @@ namespace scenemodel
         // measured emission's spectrum as one of the scene's colour spectra, which the raytracer takes in place of its
         // colour (SceneShader::setAmbientLight)
         void setAmbientLight(const AmbientLightModel& ambient);
+        // The scene's fogs (SceneShader::setFog): their colours as reflectances, measured ones as colour spectra
+        void setFogs(const std::vector<FogModel>& fogs);
+        // A fog's form, the resources' for a mesh; none where it isn't a solid (a mesh that isn't closed or is missing, a
+        // disc)
+        [[nodiscard]] std::shared_ptr<const raytracer::Form> fogForm(const FogModel& fog) const;
 
         // The channel's shader; the shaders it samples without owning them go to inner. Where the use takes a measured
         // spectrum, the channel's (a constant's, or a product's constant factors' together) goes to spectrum: alone,

@@ -6,6 +6,7 @@
 #include <raytracing/common/float_array.h>
 
 #include <raytracing/shading/PortalView.h>
+#include <raytracing/shading/fog/Fog.h>
 #include <raytracing/shading/shaders/IntersectionNormalShader.h>
 #include <raytracing/shading/spectral/lamp_spectrum.h>
 
@@ -2059,6 +2060,156 @@ namespace scenemodel::test
             model.background.kind = BackgroundKind::Color;
             compiler.apply(model);
             Assert::IsTrue(scene.getEnvironmentPortals().empty(), L"a colour has none", LINE_INFO());
+        }
+
+        TEST_METHOD(theModelsFogsBecomeTheScenes)
+        {
+            // each value where the raytracer takes it (whole sizes halved, degrees as axes, colours linear), an edit
+            // alone changes them, one without fog leaves none
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            compiler.apply(model);
+            Assert::IsNull(scene.getFog(), L"none", LINE_INFO());
+
+            FogModel mist;
+            mist.distance = static_cast<Float>(12);
+            mist.anisotropy = static_cast<Float>(0.4);
+            mist.falloffHeight = Half<Float>();
+            mist.baseHeight = NegativeOne<Float>();
+            FogModel steam;
+            steam.distance = Two<Float>();
+            steam.color = Color::linearSRGB(static_cast<Float>(0.8), static_cast<Float>(0.6), static_cast<Float>(0.4));
+            steam.shape = raytracer::FogShape::Ellipsoid;
+            steam.position = Float3(One<Float>(), Two<Float>(), static_cast<Float>(3));
+            steam.rotation = Float3(Zero<Float>(), static_cast<Float>(90), Zero<Float>());
+            steam.size = Float3(Two<Float>(), static_cast<Float>(4), static_cast<Float>(6));
+            steam.softness = static_cast<Float>(0.7);
+            steam.wisps = Half<Float>();
+            steam.wispSize = static_cast<Float>(0.3);
+            steam.wispSeed = 9;
+            model.fogs = {mist, steam};
+            compiler.apply(model);
+            const auto* const fog = scene.getFog();
+            Assert::IsNotNull(fog, L"fog", LINE_INFO());
+            Assert::AreEqual(Two<ASizeT>(), fog->count(), L"both", LINE_INFO());
+            const auto& first = fog->volume(0);
+            Assert::IsTrue(first.shape == raytracer::FogShape::Everywhere, L"everywhere", LINE_INFO());
+            Assert::AreEqual(mist.distance, first.distance, L"distance", LINE_INFO());
+            Assert::AreEqual(mist.anisotropy, first.anisotropy, L"anisotropy", LINE_INFO());
+            Assert::AreEqual(mist.falloffHeight, first.falloffHeight, L"falloff height", LINE_INFO());
+            Assert::AreEqual(mist.baseHeight, first.baseHeight, L"base height", LINE_INFO());
+            const auto& second = fog->volume(1);
+            const auto tolerance = static_cast<Float>(1e-5);
+            const auto matches = [&](const Float4& expected, const Float4& actual)
+            {
+                return allTrue(abs(zeroW(expected - actual)) <= Float4(tolerance));
+            };
+            Assert::IsTrue(second.shape == raytracer::FogShape::Ellipsoid, L"an ellipsoid", LINE_INFO());
+            Assert::IsTrue(matches(convert<Float4>(steam.position), second.center), L"middle", LINE_INFO());
+            Assert::IsTrue(
+                matches(Float4(One<Float>(), Two<Float>(), static_cast<Float>(3), Zero<Float>()), second.halfExtents),
+                L"half its sizes", LINE_INFO()
+            );
+            // turned about y by 90 degrees its x axis points along -z
+            Assert::IsTrue(matches(-OneZ<Float4>(), second.orientation * OneX<Float4>()), L"turned", LINE_INFO());
+            Assert::IsTrue(
+                matches(
+                    Float4(static_cast<Float>(0.8), static_cast<Float>(0.6), static_cast<Float>(0.4), Zero<Float>()),
+                    second.albedo
+                ),
+                L"its colour", LINE_INFO()
+            );
+            Assert::AreEqual(steam.softness, second.softness, L"softness", LINE_INFO());
+            Assert::AreEqual(steam.wisps, second.wisps, L"wisps", LINE_INFO());
+            Assert::AreEqual(steam.wispSize, second.wispSize, L"their size", LINE_INFO());
+            Assert::AreEqual(UInt_32{9}, second.wispSeed, L"their seed", LINE_INFO());
+
+            model.fogs[0].distance = static_cast<Float>(5);
+            compiler.apply(model);
+            Assert::AreEqual(static_cast<Float>(5), scene.getFog()->volume(0).distance, L"edited", LINE_INFO());
+            // a structural change builds the scene anew, with its fogs
+            model.lights.emplace_back();
+            compiler.apply(model);
+            Assert::AreEqual(Two<ASizeT>(), scene.getFog()->count(), L"rebuilt", LINE_INFO());
+            model.fogs.assign(12, mist);
+            compiler.apply(model);
+            Assert::AreEqual(raytracer::Fog::MaxVolumes, scene.getFog()->count(), L"at most 8", LINE_INFO());
+            model.fogs.clear();
+            compiler.apply(model);
+            Assert::IsNull(scene.getFog(), L"none again", LINE_INFO());
+        }
+
+        TEST_METHOD(aFogsFormIsCompiledInItsPlace)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            FogModel hollow;
+            hollow.distance = Two<Float>();
+            hollow.shape = raytracer::FogShape::Form;
+            hollow.position = Float3(Zero<Float>(), Two<Float>(), Zero<Float>());
+            hollow.form = FormModel::of(FormKind::CSG);
+            hollow.form.operands = {FormOperandModel{FormModel::of(FormKind::Box), {}},
+                                    FormOperandModel{FormModel::of(FormKind::Sphere), {}}};
+            hollow.form.operands[1].placement.scale = Float3(Half<Float>());
+            hollow.scale = Float3(static_cast<Float>(3), One<Float>(), One<Float>());
+            model.fogs = {hollow};
+            compiler.apply(model);
+            const auto passed = [&scene](const Float3& from, const Float3& direction)
+            {
+                return static_cast<double>(scene.getFog()->transmittance(
+                    primitives::Ray(convert<Float4>(from, One<Float>()), convert<Float4>(direction, Zero<Float>())),
+                    static_cast<Float>(100)
+                ));
+            };
+            // along x through the box, 6 long, and the ball in it, 3 long; along y the box is 2 and the ball 1 high
+            const auto left = Float3(static_cast<Float>(-9), Two<Float>(), Zero<Float>());
+            Assert::AreEqual(std::exp(-1.5), passed(left, OneX<Float3>()), 1e-4, L"along x", LINE_INFO());
+            Assert::AreEqual(std::exp(-0.5), passed(Zero<Float3>(), OneY<Float3>()), 1e-4, L"along y", LINE_INFO());
+
+            // a closed mesh fitted to its size
+            model.fogs[0].form = FormModel::of(FormKind::Mesh);
+            model.fogs[0].form.mesh = "cube";
+            model.fogs[0].form.fit = Two<Float>();
+            model.fogs[0].scale = One<Float3>();
+            compiler.apply(model);
+            Assert::AreEqual(std::exp(-1.0), passed(Zero<Float3>(), OneY<Float3>()), 1e-4, L"a cube", LINE_INFO());
+
+            // what is no solid holds none: a mesh that isn't closed or isn't there
+            for (const auto* const mesh : {"plane", "no such mesh"})
+            {
+                model.fogs[0].form.mesh = mesh;
+                compiler.apply(model);
+                Assert::IsTrue(
+                    scene.getFog() == nullptr || scene.getFog()->count() == Zero<ASizeT>(), L"no fog", LINE_INFO()
+                );
+            }
+        }
+
+        TEST_METHOD(aFogOfAMeasuredColourTakesItsSpectrum)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            FogModel fog;
+            fog.color = Color::ofSpectrum(std::make_shared<const SpectrumTable>(SpectrumTable{
+                {}, static_cast<Float>(380), static_cast<Float>(400),
+                std::vector{static_cast<Float>(0.2), static_cast<Float>(0.9)}
+            }));
+            model.fogs = {fog};
+            compiler.apply(model);
+            const auto spectrum = scene.getFog()->volume(0).albedoSpectrum;
+            Assert::IsTrue(spectrum != raytracer::FogVolume::NoSpectrum, L"its spectrum", LINE_INFO());
+            model.fogs[0].color = Color{};
+            compiler.apply(model);
+            Assert::IsTrue(
+                scene.getFog()->volume(0).albedoSpectrum == raytracer::FogVolume::NoSpectrum, L"white has none",
+                LINE_INFO()
+            );
         }
 
         TEST_METHOD(aSkyLightsTheSceneWithItsSun)

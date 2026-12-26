@@ -485,6 +485,18 @@ namespace raytracerui
                     changed = true;
                 }
 
+                // fog: the most points of a ray at which it scatters the lights' light, 0 for fixed ones without
+                // shadows
+                if (!session->model().fogs.empty())
+                {
+                    auto fogSamples = static_cast<int>(parameters.fogSamples);
+                    if (ImGui::SliderInt("Fog Points", &fogSamples, 0, 64))
+                    {
+                        parameters.fogSamples = static_cast<ASizeT>(fogSamples);
+                        changed = true;
+                    }
+                }
+
                 // against fireflies: the most radiance of one glossy reflection ray or diffuse ray, 0 for no limit
                 auto glossyClamp = static_cast<float>(parameters.glossyClamp);
                 if (ImGui::SliderFloat("Glossy Clamp", &glossyClamp, 0.0f, 16.0f, "%.1f"))
