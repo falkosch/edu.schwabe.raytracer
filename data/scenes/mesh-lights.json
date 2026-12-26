@@ -4,7 +4,6 @@
   "description": "Three fine meshes as lights in a dark room: a dragon of 100400 facets, a skull of 15372 and a ghost of 8256, each lighting the floor, the wall and the balls beside it by a tree over its facets, and over them a neon tube along a path, one light of seven strokes; the matte balls show their soft shadows, the chrome ball their shapes",
   "camera": {"position": [0, 0.9, 5.2], "lookAt": [0, 0.35, 0], "fieldOfView": 35},
   "background": {"color": {"linear-srgb": [0.01, 0.01, 0.012]}},
-  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.02},
   "lights": [
     {
       "name": "dragon",

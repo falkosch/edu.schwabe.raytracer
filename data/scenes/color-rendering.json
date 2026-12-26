@@ -1,10 +1,9 @@
 {
   "$schema": "scene.schema.json",
-  "name": "Lamps",
+  "name": "Color Rendering",
   "description": "A cabinet of twelve niches, each lit by one lamp (a tube under its top, at the front) over the same eight colour patches: seven of the CIE's test colour samples for the colour rendering index (measured reflectances, data/spectra) and a white. The top row are whites of about 4000 K whose spectra differ (a blackbody, a halophosphate and a three-band fluorescent, a white LED): the patches change between them (metamerism), which RGB lights can't show. The middle row are gas discharges (low and high pressure sodium, mercury, neon), the bottom row narrow bands (a green LED and a green laser, red, green and blue LEDs mixed to white) and a tungsten light through a blue gel. Each lamp's tube glows in its own spectrum",
   "camera": {"position": [0, 0, 7], "lookAt": [0, 0, 0], "fieldOfView": 30},
   "background": {"color": {"linear-srgb": [0, 0, 0]}},
-  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0},
   "lights": [
     {
       "name": "blackbody 4000 K",

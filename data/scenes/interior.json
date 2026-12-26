@@ -62,16 +62,6 @@
       }
     ]
   },
-  "ambient": {
-    "color": {
-      "linear-srgb": [
-        1,
-        1,
-        1
-      ]
-    },
-    "brightness": 0.05
-  },
   "lights": [
     {
       "name": "fire",

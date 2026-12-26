@@ -1092,9 +1092,9 @@ namespace raytracerui::test
             SceneExplorer explorer{nullptr};
             CountedSession counted;
             auto& session = counted.session;
-            const auto clearSky = findScene("clear-sky");
-            Assert::IsTrue(clearSky.has_value(), L"the Clear Sky scene", LINE_INFO());
-            session.open(sceneCatalog()[*clearSky], static_cast<int>(*clearSky), true);
+            const auto outdoors = findScene("outdoors");
+            Assert::IsTrue(outdoors.has_value(), L"the Outdoors scene", LINE_INFO());
+            session.open(sceneCatalog()[*outdoors], static_cast<int>(*outdoors), true);
             Assert::IsTrue(session.model().background.kind == BackgroundKind::Sky, L"a sky", LINE_INFO());
             PanelDriver driver{explorer, session};
 

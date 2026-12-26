@@ -3,7 +3,6 @@
   "name": "Spot Optics",
   "description": "Spot lights with lenses, barn doors, a tilted shutter, gobos and gels: profile spots projecting their gate (the emitter's outline) on the wall, sharp at the focus and soft beside it, a beam cut by barn doors, gobos in the gate and in the shutter's plane through coloured gels, a tilted shutter's lopsided pool and a point emitter in a lens's focus lighting a parallel beam",
   "background": {"color": {"linear-srgb": [0, 0, 0]}},
-  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.02},
   "lights": [
     {
       "name": "profile in focus",

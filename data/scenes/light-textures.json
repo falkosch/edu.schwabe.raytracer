@@ -3,7 +3,6 @@
   "name": "Light Textures",
   "description": "Images and honeycombs on box, disc, tube and form lights: a screen showing a test card (its light as bright whatever it shows, in the picture's colours across the wall and the floor), a stained panel as a slide, a disc showing a map of the Earth, turned, a striped tube behind a honeycomb, a panel of a few stars (its shadow rays go to the stars), a globe with a map of the Earth at night, and two softboxes over the floor, the right one behind a honeycomb grid; their glowing surfaces in a chrome ball",
   "background": {"color": {"linear-srgb": [0, 0, 0]}},
-  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.01},
   "lights": [
     {
       "name": "screen",

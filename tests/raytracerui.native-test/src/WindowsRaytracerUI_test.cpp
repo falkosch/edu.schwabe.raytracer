@@ -37,7 +37,7 @@ namespace raytracerui::test
             return ballScene();
         }
 
-        constexpr SceneEntry BallScene{"ball", "Ball", nullptr, &generateBallScene};
+        constexpr SceneEntry BallScene{"Tests", "ball", "Ball", nullptr, &generateBallScene};
 
         // The window without OpenGL and ImGui (hidden): the images it renders don't matter, the test shows it one of
         // its own; it exposes the mode, the picker and the hovered light or object

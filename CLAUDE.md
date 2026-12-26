@@ -199,18 +199,18 @@ goes into `LightInfo`, `SceneObject` or the shaders. See `sources/scenemodel/CLA
 ### raytracerui (`sources/raytracerui/`)
 
 Win32+OpenGL+ImGui application. Predefined scenes (dropdown, or `--scene=<id>`; `--scene=<file>.json` opens a scene
-file): CornellBox (default), Procedural, and the test scenes Forms, Lighting, Shading, Materials & Noise, Meshes,
-Scattering, the Showcase, Spots, Spot Optics, Spot Projections, Spot Reflectors, Light Shapes, Light Textures (images
-and honeycombs on lights), Mesh Lights (fine meshes and a tube
-along a path as lights), Form Lights, Neon,
-Photometric, Luminaires (photometric lights with a size), Fog Shapes (fogs in the shape of CSG forms and a mesh), the
-second showcase Halloween (with fog), Outdoors (an HDR sky with its sun), Clear Sky (a physical sky with its sun),
-Interior (a
-dark living room with a glass front to a forest, lit by that sky through the glass, a fire and lamps), Lamps
-(lamps over measured colour patches: metamerism) and Dispersion (prisms of crown and flint glass: a white slit seen
-through them as rainbows); all but
-Procedural and Meshes (built in code) are scene files in `data/scenes`. Opening a scene moves the view to its camera,
-R resets it there.
+file), in groups of related ones: the reference scenes Cornell Box (default) and Studio (a glass dragon, metals, two
+softboxes); the showcases Interior (a dark living room with a glass front to a forest, lit by the sky through the glass,
+a fire and lamps) and Halloween (with fog); geometry: Forms, Meshes, Procedural; materials: Materials & Noise, Textures,
+Scattering, Dispersion (prisms of crown and flint glass: a white slit seen through them as rainbows); light color: Light
+Colors, Color Rendering (lamps over measured colour patches: metamerism); light sources: Light Shapes, Light Textures
+(images and honeycombs on lights), Form Lights, Mesh Lights (fine meshes and a tube along a path as lights), Neon;
+spots: Spots, Spot Optics, Spot Projections, Spot Reflectors; photometric lights: Photometric, Luminaires (with a size);
+sky and air: Outdoors (a terrace with a sundial under a physical sky with its sun), Fog Shapes (fogs in the shape of CSG
+forms and a mesh). All but Procedural and Meshes (built in code) are scene files in `data/scenes`; none has an ambient
+light. Measurements name scenes as they were called then: Lighting is Light Colors now, Shading is Textures, Showcase is
+Studio, Lamps is Color Rendering, Clear Sky is part of Outdoors. Opening a scene moves the view to its camera, R resets
+it there.
 `--exit-after-render` renders without showing a window and exits once the image is saved as `ray-traced.png`;
 `--save-hdr=<file>` saves that image also scene-referred (PFM, Radiance HDR or OpenEXR, by the extension),
 `--save-spectral=<file>.exr` its spectra (8 bins of 50 nm, the spectral OpenEXR layout of Fichet et al. 2021);
@@ -333,10 +333,10 @@ Normal logs right after start (the `Pass` lines only with `--pass-load`):
 [0.452] - INFO Raytracer : Pass trace: 0.3991s, 23.0 cores busy (9.188s CPU)
 [0.453] - INFO Raytracer : Duration: 0.433939s
 [0.453] - INFO UI : primaryRays 262144/0
-[0.453] - INFO UI : secondaryRays 4387312/454059
-[0.453] - INFO UI : shadowRays 7992968/7004921
-[0.453] - INFO UI : objectShadowRays 8376340/7223055
-[0.453] - INFO UI : kdTree nodesVisited=58398107 rootOverlapMisses=10
+[0.453] - INFO UI : secondaryRays 4342489/451290
+[0.453] - INFO UI : shadowRays 7957020/6976239
+[0.453] - INFO UI : objectShadowRays 8331000/7185129
+[0.453] - INFO UI : kdTree nodesVisited=57965524 rootOverlapMisses=9
 [0.457] - INFO UI : Saving ray-traced image ...
 [0.479] - INFO UI : ray-traced.png saved: 1
 ```
@@ -360,7 +360,7 @@ Baseline numbers incorporate: CMake Unity compilation, LTCG, FMA3 intrinsics, Ob
 ### Rendering a scene
 
 Check each change that affects the image with exactly three renders in the default configuration (release build,
-fast preview at 512x512, no further options): `cornell-box` (the regression baseline), `lighting` and `showcase`
+fast preview at 512x512, no further options): `cornell-box` (the regression baseline), `light-colors` and `studio`
 (meshes, glass, metals, sphere and box lights). Look at each result and compare it with the same render before the
 change. No other scenes, resolutions or options for these checks:
 
@@ -386,14 +386,14 @@ the performance review below takes scenes of its own.
   `--exposure=<stops>` brightens or darkens the image, `--max-trace-depth=<n>` traces secondary rays also in debug
   builds (`MAX_TRACE_DEPTH` is 0 there).
   `--glossy-samples=0 --area-light-rays=0 --diffuse-samples=0` turns the distribution ray tracing off (Whitted:
-  mirror reflections, hard shadows, no interreflection: the scenes' ambient light, its stand-in, is 0), which also
+  mirror reflections, hard shadows, no interreflection: the scenes have no ambient light, its stand-in), which also
   makes renders much faster.
 - Noise, also only when asked: render the same image with `--seed=0` and `--seed=1` (other sample patterns) and
   compare them, previews with `--denoise=0` to see their noise; a full render with `--super-sampling=7
   --glossy-clamp=0 --adaptive-rounds=0 --irradiance-caching=0` serves as a reference.
   `.backlog/DONE/rendering-distribution-noise.md` has the method and the measurements.
-- Scene ids are listed in `sources/raytracerui/src/tests/SceneCatalog.cpp` (`cornell-box`, `forms`, `lighting`,
-  `shading`, `materials`, `meshes`, `showcase`, ...); most are scene files in `data/scenes`. The test scenes cover
+- Scene ids are listed in `sources/raytracerui/src/tests/SceneCatalog.cpp` (`cornell-box`, `studio`, `forms`,
+  `meshes`, `materials`, `light-colors`, ...); most are scene files in `data/scenes`. The test scenes cover
   forms, lights, shaders, materials and meshes; render the ones beyond the three checks only when asked.
 - The logger writes `raytracer.log` only when the app exits, so wait for the process to end before reading it. Each
   start overwrites both files.
@@ -411,8 +411,8 @@ shading and primitives libraries and the vectorization library under them) gets 
 done, besides the three renders above:
 
 - Profile the app with several scenes that run the changed code: the catalog scenes whose lights, objects or materials
-  take it (`SceneCatalog.cpp`; e.g. Lamps for lamp spectra, Spot Reflectors for mirrored spot hulls, Scattering for
-  subsurface scattering, Form Lights for form lights, Dispersion for dispersive glass, Halloween and Fog Shapes
+  take it (`SceneCatalog.cpp`; e.g. Color Rendering for lamp spectra, Spot Reflectors for mirrored spot hulls, Scattering
+  for subsurface scattering, Form Lights for form lights, Dispersion for dispersive glass, Halloween and Fog Shapes
   for fog), previews and full renders,
   besides the three check scenes. A
   sampling profile of a release build with debug information (`/Z7` and `/DEBUG` patched into a throwaway build

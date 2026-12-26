@@ -3,7 +3,6 @@
   "name": "Halloween",
   "description": "The Cornell box on Halloween night, its walls orange and purple, its ceiling light turned down: narrow spots pick out a bone china bunny, bound in chains with a padlock and a ball, and what haunts it; a green neon sign, candles, a jack-o'-lantern and a glowing brew are the only other lights, a projector paints the moon on the back wall; haze in the air shows the beams, mist lies over the floor and steam rises from the brew",
   "background": {"color": {"linear-srgb": [0, 0, 0]}},
-  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.0296},
   "fog": [
     {
       "name": "haze",

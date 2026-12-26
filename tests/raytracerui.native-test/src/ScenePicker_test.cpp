@@ -78,7 +78,7 @@ namespace raytracerui::test
             return pickingScene();
         }
 
-        constexpr SceneEntry PickingScene{"picking", "Picking", nullptr, &generatePickingScene};
+        constexpr SceneEntry PickingScene{"Tests", "picking", "Picking", nullptr, &generatePickingScene};
 
         // Keeps the pass index map of the first render
         struct MapObserver final : raytracer::RaytraceObserver

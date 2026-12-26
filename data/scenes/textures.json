@@ -1,6 +1,6 @@
 {
   "$schema": "scene.schema.json",
-  "name": "Shading",
+  "name": "Textures",
   "description": "The shader classes and texture transforms (ESO's Paranal night sky as all-sky fisheye, sRGB vs. linear texture, normals as colors, tinted texture, checker times marble), lit by a point key light (hard shadows), a rectangular softbox opposite it (soft shadows), a sphere light on the floor and a fill light",
   "background": {
     "environment": {
@@ -9,7 +9,6 @@
       "horizonRadius": 0.43
     }
   },
-  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.058},
   "lights": [
     {
       "name": "key",

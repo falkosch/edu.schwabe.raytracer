@@ -15,6 +15,7 @@
 #include "create_balancer.h"
 #include "float_pixels.h"
 #include "form_name.h"
+#include "scene_combo.h"
 #include "selection_box.h"
 #include "selection_overlay.h"
 #include "tests/SceneCatalog.h"
@@ -575,18 +576,9 @@ namespace raytracerui
 
                 ImGui::Separator();
 
-                static const auto sceneLabels = []
-                {
-                    std::vector<const char*> labels;
-                    for (const auto& entry : sceneCatalog())
-                    {
-                        labels.push_back(entry.label);
-                    }
-                    return labels;
-                }();
                 // scene files opened in the Scene panel show no entry
                 auto sceneIndex = session->catalogIndex();
-                if (ImGui::Combo("Scene", &sceneIndex, sceneLabels.data(), static_cast<int>(sceneLabels.size())))
+                if (sceneCombo("Scene", sceneIndex))
                 {
                     changed |= session->open(sceneCatalog()[static_cast<ASizeT>(sceneIndex)], sceneIndex);
                 }

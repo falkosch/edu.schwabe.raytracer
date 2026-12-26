@@ -3,7 +3,6 @@
   "name": "Spot Projections",
   "description": "Coloured gobos and tilted lenses: a stained-glass rose projected on the wall, a square gate mirrored by its straight walls into a kaleidoscope, and the rose on the floor from two equal projectors, one with its lens parallel to the gate (sharp in a line across only) and one with its lens tilted (Scheimpflug: the plane of focus lies on the floor, sharp all over)",
   "background": {"color": {"linear-srgb": [0, 0, 0]}},
-  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.02},
   "camera": {"position": [0, 1.5, 3], "lookAt": [0, -0.35, -0.6], "fieldOfView": 45},
   "lights": [
     {

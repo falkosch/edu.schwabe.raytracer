@@ -4,7 +4,6 @@
   "description": "Fogs in the shape of solids, lit from the sides by spots: a box without a ball (a CSG form), a ring, a pierced cube (a CSG layer) and a ghost (a closed mesh), in a haze that fills the space the objects leave free; in the middle smoke in a hollow glass ball, whose shell is a CSG form too",
   "camera": {"position": [0, 0.7, 6.6], "lookAt": [0, -0.02, 0], "fieldOfView": 38},
   "background": {"color": {"linear-srgb": [0.004, 0.005, 0.008]}},
-  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.02},
   "fog": [
     {
       "name": "haze",

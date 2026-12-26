@@ -20,6 +20,7 @@ set(SOURCES
         src/preview_resolution.cpp
         src/property_row.cpp
         src/save_image_file.cpp
+        src/scene_combo.cpp
         src/selection_box.cpp
         src/selection_overlay.cpp
         src/tests/SceneCatalog.cpp
@@ -57,6 +58,7 @@ set(HEADERS
         include/preview_resolution.h
         include/property_row.h
         include/save_image_file.h
+        include/scene_combo.h
         include/selection_box.h
         include/selection_overlay.h
         include/tests/SceneCatalog.h

@@ -159,22 +159,61 @@ over its client area.
 
 ## Scenes (`include/tests/`, `src/tests/`)
 
-`SceneCatalog.cpp` lists every scene with its command-line id, dropdown label and source: a scene file in `data/`
+`SceneCatalog.cpp` lists every scene with its group, command-line id, dropdown label and source: a scene file in `data/`
 (`data/scenes/<id>.json`, described by `data/scenes/scene.schema.json`) or a function that builds the scene model in
-code. The dropdown and `--scene=<id>` both use it. Append new scenes there (and keep the order, the dropdown index
-follows it). Scenes are scene files unless they are generated: write new ones as JSON (the explorer's "Save As" writes
-any scene as one).
+code. The dropdown (`sceneCombo`, the groups' headings above their scenes) and `--scene=<id>` both use it. A new scene
+goes to its group, each group in one piece; the Cornell box stays the first, the default. Scenes are scene files unless
+they are generated: write new ones as JSON (the explorer's "Save As" writes any scene as one). What a scene is for and
+how it shows it: `.backlog/scene-catalog-review.md`.
+
+Measurements in the documentation and in comments name the scenes as they were called then: Lighting is Light Colors
+now, Shading is Textures, Showcase is Studio, Lamps is Color Rendering; Clear Sky and the Outdoors scene of chalk, gold
+and glass under an image of a sky became today's Outdoors.
+
+### Reference
 
 - `cornell-box` (`scenes/cornell-box.json`) -- default; Cornell box lit by a warm white box light set into the ceiling
   (bottom face only), the glowing front wall of Goral et al. 1984 and their interreflection (diffuse rays), with a
   mirror and a rough mirror sphere, a noise-textured box and a glass teapot; ceiling and back wall reflect 0.84, the
-  floor 0.54 (the side walls fully saturated red and green). Open towards the camera, which looks through the front
-  wall of a white paper enclosure (6 high, top and bottom wings of reflectance 0.8 reaching to the box): a box light
-  glowing white from its inner face (it reflects nothing, as every light's glowing box). Both lights 0.8 stops below
-  their own tuning (the ceiling light's alone, Goral's emission 1.27 as the radiance), so that together they light
-  the box as brightly as the front wall alone. The start camera sees through the wall from inside its thickness, back
-  faces culled
-- `procedural` (`proceduralScene`, code) -- parametric grid of 343 point lights and 8000 marble spheres and boxes
+  floor 0.54 (the side walls fully saturated red and green). Open towards the camera, which looks through the front wall
+  of a white paper enclosure (6 high, top and bottom wings of reflectance 0.8 reaching to the box): a box light glowing
+  white from its inner face (it reflects nothing, as every light's glowing box). Both lights 0.8 stops below their own
+  tuning (the ceiling light's alone, Goral's emission 1.27 as the radiance), so that together they light the box as
+  brightly as the front wall alone. The start camera sees through the wall from inside its thickness, back faces culled
+- `studio` (`scenes/studio.json`) -- a studio, one of the check scenes: glass dragon, gold bunny, chrome sphere on
+  marble, diamond, lit by a round softbox (a sphere light) and a rectangular fill softbox (a box light emitting from its
+  front face)
+
+### Showcases
+
+- `interior` (`scenes/interior.json`) -- a dark living room in the woods: a glass front (panes of glass along the left
+  wall and the back wall's left part) to a forest of 260 firs (one OBJ mesh of 157402 facets that they share, each on a
+  bare trunk, slender, turned and scaled; the far ones in plain paler colours in place of fog, the near ones in their
+  file's materials) under a hazy physical sky, weathered boards hanging over an open fire (emissive lathe flames over a
+  tube light), a long black bench with a television, a wall of boards and dark tiles under a grazing strip, a table of
+  polished black marble, two leather sofas, two armchairs, an ottoman, pillows, a side table, two vases and a potted
+  plant (OBJ models of Poly Haven, CC0, in their files' materials and images) on a rug, a floor lamp (a spot with a
+  brass-lined housing on a tripod) and five downlights (photometric, with openings) in a ceiling slot. 604 objects, 8
+  lights, written by `tools/make_interior_scene.py`; its textures (`wood_planks`, `wood_floor_dark`, `marble_black`,
+  `rug_grey`: `tools/make_interior_textures.py`) and models (`tools/make_interior_models.py`, in Blender) are in
+  `data/`. The test scene for portals: the sky comes in through the glass alone, and the background has two, the left
+  wall's glass and the back wall's left part. They lower the noise of the sky's light on the floor and the walls by the
+  glass (the floor's 21 % to 16.5 % in the denoised preview) for 13 % more CPU time (their shadow rays pass the glass
+  into the forest), and 3 % more for their tables of the sky's brightness, which gain nothing here (firs hide the sky).
+  3.7 s as a preview (83 s CPU), 68 s as a full render; its noise between two seeds is 38 % in undenoised previews and
+  16 % denoised (the former Clear Sky scene, in the open: 1.75 % and 0.4 %), the sky's light and the flames', which only
+  diffuse rays find, and the firs' needles, finer than a pixel
+- `halloween` (`scenes/halloween.json`) -- a Cornell box on Halloween night: a china bunny on a thin pedestal, bound by
+  two taut loops of links around its body with a padlock, chained to the walls and to an iron ball, picked out by narrow
+  spots; a neon sign (one mesh light), candles and a lantern (round cones as flames), a jack-o'-lantern lit from inside,
+  a glowing brew (a disc light), a moon projected by a gobo, a ghost that lets light through, a spider lifting its top
+  hat. Three fogs: a thin haze in the whole box (1/e over 16) in which the spots' beams and the moon's shaft show, a
+  mist with wisps over the floor (a falloff height of 0.1) and an ellipsoid of steam over the cauldron. Its 15 lights
+  take their time (4.5 s for the preview, 58 s for a full render, 14 and 17 % more CPU time than without the fog); its
+  meshes were modeled for it with Blender.
+
+### Geometry
+
 - `forms` (`scenes/forms.json`) -- every form type with the checker texture: on a bench the sphere (analytic and mesh),
   the quartic sphere, the round box and the box, on shelves above it the cylinder, the rounded cylinder, the capsule,
   the round cone and the disc, then the torus, the capped torus, the link, Goursat's surface and a box frame (a mesh),
@@ -184,115 +223,108 @@ any scene as one).
   in front on the floor a CSG layer (a box without 3 x 3 x 3 overlapping spheres), a bunny with a tunnel (a closed mesh
   without a cylinder) and a vase (a lathe); each object (but the planes) in a pair with a twin on its right whose
   diffuse color is its world-space surface normal (the `normals` channel)
-- `lighting` (`scenes/lighting.json`) -- every emitter kind as light pools on a wall, RGB lights with colored shadows,
-  an orange sphere light with soft shadows, a cyan light bar (a box light glowing on all faces)
-- `shading` (`scenes/shading.json`) -- the shader classes and texture transforms (ESO's Paranal night sky as all-sky
-  fisheye, sRGB vs. linear texture, normals as colors, tinted texture, checker times marble), lit by a point key light
-  (hard shadows), a rectangular softbox opposite it (a box light: soft shadows), a sphere light on the floor and a
-  fill light
+- `meshes` (`meshesScene`, code) -- 33 meshes of `data/meshes` in a grid (not the box frame and Halloween's); loading
+  takes about 10 s
+- `procedural` (`proceduralScene`, code) -- parametric grid of 343 point lights and 8000 marble spheres and boxes
+
+### Materials
+
 - `materials` (`scenes/materials.json`) -- chart of subsurface scattering (marble, jade, wax, skin, milk), metal
   roughness, every refraction index, plastics and metals, Perlin and Simplex noise by octaves, and the measured metals
   (silver, aluminium, gold, copper, iron)
-- `meshes` (`meshesScene`, code) -- 33 meshes of `data/meshes` in a grid (not the box frame and
-  Halloween's); loading takes about 10 s
+- `textures` (`scenes/textures.json`) -- the shader classes and texture transforms (ESO's Paranal night sky as all-sky
+  fisheye, sRGB vs. linear texture, normals as colors, tinted texture, checker times marble), lit by a point key light
+  (hard shadows), a rectangular softbox opposite it (a box light: soft shadows), a sphere light on the floor and a fill
+  light
 - `scattering` (`scenes/scattering.json`) -- light through objects, a lamp behind the row: jade by the reflectance
-  profile and by a random walk, a backlit wax slab, two touching jade pieces (one scattering group), milk glass, a
-  paper screen with a sphere's shadow from behind and a leaf (thin translucency)
-- `showcase` (`scenes/showcase.json`) -- studio demo: glass dragon, gold bunny, chrome sphere on marble, diamond, lit
-  by a round softbox (a sphere light) and a rectangular fill softbox (a box light emitting from its front face)
-- `spots` (`scenes/spots.json`) -- spotlights as pools on a wall: a point emitter (a hard edge), a disc emitter (a
-  soft edge), rolled rectangles and a honeycomb; a wash on the floor (a disc emitter wider than its square shutter)
-  with a chrome ball in it that mirrors its glowing opening, and a warm key spot on a sphere with its shadow. The soft
-  edge, the rectangles and the wash show their housings (a capped cone, a truncated pyramid, a loft mesh). Its ambient
-  light (0.02) isn't tuned to Ward's fixed point
+  profile and by a random walk, a backlit wax slab, two touching jade pieces (one scattering group), milk glass, a paper
+  screen with a sphere's shadow from behind and a leaf (thin translucency)
+- `dispersion` (`scenes/dispersion.json`) -- two equilateral prisms lying on their sides at their least deviation, of
+  crown glass (N-BK7) and dense flint (SF11), each before a white slit (an emissive bar behind the prisms and above the
+  camera's view, which the prism bends down into it): the slits seen through them as rainbows, red at the top, violet at
+  the bottom, the flint's much wider; the checkered floor through the flint prism with coloured fringes. The white bars
+  on the prisms' faces are the slits' reflections, their shadows are straight (no caustics)
+
+### Light Color
+
+- `light-colors` (`scenes/light-colors.json`) -- every emitter kind as light pools on a wall, RGB lights with colored
+  shadows, an orange sphere light with soft shadows, a cyan light bar (a box light glowing on all faces)
+- `color-rendering` (`scenes/color-rendering.json`) -- a cabinet of twelve niches over the same eight colour patches
+  (seven of the CIE's test colour samples, measured reflectances of `data/spectra`: TCS09, 13, 10, 11, 05, 12 and 08,
+  and a flat white of 0.9), each lit by one lamp (a tube light under its top, glowing in the lamp's spectrum): whites of
+  about 4000 K whose spectra differ (a blackbody, F2, F11, LED-B3: the patches change between them, metamerism), gas
+  discharges (low and high pressure sodium, mercury, neon), a green LED, a green laser, red, green and blue LEDs mixed
+  to white (LED-RGB1) and tungsten through a blue gel.
+
+### Light Sources
+
+- `light-shapes` (`scenes/light-shapes.json`) -- disc and tube lights: a ceiling disc glowing down, a two-sided disc on
+  edge, a lying and an upright tube; soft shadows under a sphere and a box, the shapes in a chrome ball
+- `light-textures` (`scenes/light-textures.json`) -- box, disc, tube and form lights with images: a screen showing a
+  test card (the image distributes the light), a stained panel (a slide that filters it), a globe on a disc, its image
+  turned, a striped tube behind a honeycomb, a panel of a few stars (`star_field`: its shadow rays go to the stars), a
+  sphere glowing with a map of the Earth at night, and two ceiling softboxes, the right one with a honeycomb of 20
+  degrees (black from the camera, beyond its cut-off; its pool on the floor is narrower); a sphere, a box and a chrome
+  ball in their coloured light
+- `form-lights` (`scenes/form-lights.json`) -- a cabinet of 24 niches with a form light in each, every form but the
+  plane, the box frame for the meshes, in the bottom row a lathe (a vase) and CSG forms (the death star, a box with a
+  hole, a CSG layer: a plate with 2 x 2 holes): its shadow of a ball on a stand on the niche's wall, its shape in a
+  chrome ball
+- `mesh-lights` (`scenes/mesh-lights.json`) -- fine meshes as lights in a dark room: a dragon of 100400 facets, a skull
+  of 15372 and a ghost of 8256, each lighting the floor, the wall and the balls beside it by a tree over its facets, and
+  a neon pulse line on the wall, a tube along a path (one light of seven strokes); 1.5 s as a preview
+- `neon` (`scenes/neon.json`) -- a neon sign of form lights (capsules, a capped torus, a link) over a wet floor, with
+  chrome, brushed metal, lacquer and gold in front of it and a ring lamp that shows in their highlights
+
+### Spots
+
+- `spots` (`scenes/spots.json`) -- spotlights as pools on a wall: a point emitter (a hard edge), a disc emitter (a soft
+  edge), rolled rectangles and a honeycomb; a wash on the floor (a disc emitter wider than its square shutter) with a
+  chrome ball in it that mirrors its glowing opening, and a warm key spot on a sphere with its shadow. The soft edge,
+  the rectangles and the wash show their housings (a capped cone, a truncated pyramid, a loft mesh).
 - `spot-optics` (`scenes/spot-optics.json`) -- spots with lenses, barn doors and a tilted shutter: profile spots
   projecting their gates (disc and rolled rectangle) sharp on the wall and one out of focus, a beam cut to a band by
-  barn doors, gobos (a window in a profile spot's gate, a breakup in a point emitter's shutter through a green gel,
-  dots slightly out of focus through a red gel), a tilted shutter's pool and a point emitter in a lens's focus
-  lighting a parallel beam on the floor
+  barn doors, gobos (a window in a profile spot's gate, a breakup in a point emitter's shutter through a green gel, dots
+  slightly out of focus through a red gel), a tilted shutter's pool and a point emitter in a lens's focus lighting a
+  parallel beam on the floor
 - `spot-projections` (`scenes/spot-projections.json`) -- colored gobos: a stained-glass rose projected sharp on the
   wall, a kaleidoscope of it through a mirrored tube with a lens, and two projectors aimed at the floor at a slant, the
   one sharp in a band only, the other all over, its lens tilted (Scheimpflug)
 - `spot-reflectors` (`scenes/spot-reflectors.json`) -- mirrored hulls beside a black one: a cone (traced bounces), a
   pyramid (mirror images), a gold-lined loft from a disc to a square; a chrome ball mirrors the openings
-- `light-shapes` (`scenes/light-shapes.json`) -- disc and tube lights: a ceiling disc glowing down, a two-sided disc on
-  edge, a lying and an upright tube; soft shadows under a sphere and a box, the shapes in a chrome ball
-- `light-textures` (`scenes/light-textures.json`) -- box, disc, tube and form lights with images: a screen showing a
-  test card (the image distributes the light), a stained panel (a slide that filters it), a globe on a disc, its
-  image turned, a striped tube behind a honeycomb, a panel of a few stars (`star_field`: its shadow rays go to the
-  stars), a sphere glowing with a map of the Earth at night, and two ceiling softboxes, the right one with a
-  honeycomb of 20 degrees (black from the camera,
-  beyond its cut-off; its pool on the floor is narrower); a sphere, a box and a chrome ball in their coloured light
-- `mesh-lights` (`scenes/mesh-lights.json`) -- fine meshes as lights in a dark room: a dragon of 100400 facets, a
-  skull of 15372 and a ghost of 8256, each lighting the floor, the wall and the balls beside it by a tree over its
-  facets, and a neon pulse line on the wall, a tube along a path (one light of seven strokes); 1.5 s as a preview
-- `form-lights` (`scenes/form-lights.json`) -- a cabinet of 24 niches with a form light in each, every form but the
-  plane, the box frame for the meshes, in the bottom row a lathe (a vase) and CSG forms (the death star, a box with a
-  hole, a CSG layer: a plate with 2 x 2 holes): its shadow of a ball on a stand on the niche's wall, its shape in a
-  chrome ball
-- `neon` (`scenes/neon.json`) -- a neon sign of form lights (capsules, a capped torus, a link) over a wet floor, with
-  chrome, brushed metal, lacquer and gold in front of it and a ring lamp that shows in their highlights
-- `photometric` (`scenes/photometric.json`) -- a showroom of four bays between partitions under a ceiling, one
-  luminaire of the IES profiles of `data/ies` doing its job in each, the colors alternating between warm and cool
-  (2700 K, 6500 K, 2000 K, a pale blue; gray housings show where they hang: the lights themselves have no body): a
-  downlight's pool on the floor (accent, a sphere's shadow in it), a batwing's even light over the floor (general
-  light: 1 / cos^3 up to 40 degrees), a wall washer in the ceiling lighting the back wall from the top down, and a
-  floodlight of type B on the floor throwing its light up the wall (facade), its lamp dimmed by its tilt
-- `luminaires` (`scenes/luminaires.json`) -- photometric lights with a size in a room: a ceiling panel of 1.2 m by
-  0.3 m and a pendant disc with direct and indirect light (the openings of their files, `panel.ies` and
-  `pendant.ies`) and a square of the scene's with the batwing profile, over a white sphere and a box (soft shadows),
-  a chrome sphere (the openings as a mirror sees them) and a ball of rough metal (their highlights); on the floor
-  a bollard, a luminous cylinder by its file (`bollard.ies`: an opening with a height, its side glowing to all
-  sides, its top dim), and a globe on a stand, a sphere of the scene's with the pendant's profile (dark from the
-  side, where the profile sends little)
-- `halloween` (`scenes/halloween.json`) -- the second showcase, a Cornell box on Halloween night: a china bunny on a
-  thin pedestal, bound by two taut loops of links around its body with a padlock, chained to the walls and to an iron
-  ball, picked out by narrow spots; a neon sign (one mesh light), candles and a lantern (round cones as flames), a
-  jack-o'-lantern lit from inside, a glowing brew (a disc light), a moon projected by a gobo, a ghost that lets light
-  through, a spider lifting its top hat. Three fogs: a thin haze in the whole box (1/e over 16) in which the spots'
-  beams and the moon's shaft show, a mist with wisps over the floor (a falloff height of 0.1) and an ellipsoid of steam
-  over the cauldron. Its 15 lights take their time (4.5 s for the preview, 58 s for a full render, 14 and 17 % more CPU
-  time than without the fog); its meshes were modeled for it with Blender.
+
+### Photometric Lights
+
+- `photometric` (`scenes/photometric.json`) -- a showroom of four bays between partitions under a ceiling, one luminaire
+  of the IES profiles of `data/ies` doing its job in each, the colors alternating between warm and cool (2700 K, 6500 K,
+  2000 K, a pale blue; gray housings show where they hang: the lights themselves have no body): a downlight's pool on
+  the floor (accent, a sphere's shadow in it), a batwing's even light over the floor (general light: 1 / cos^3 up to 40
+  degrees), a wall washer in the ceiling lighting the back wall from the top down, and a floodlight of type B on the
+  floor throwing its light up the wall (facade), its lamp dimmed by its tilt
+- `luminaires` (`scenes/luminaires.json`) -- photometric lights with a size in a room: a ceiling panel of 1.2 m by 0.3 m
+  and a pendant disc with direct and indirect light (the openings of their files, `panel.ies` and `pendant.ies`) and a
+  square of the scene's with the batwing profile, over a white sphere and a box (soft shadows), a chrome sphere (the
+  openings as a mirror sees them) and a ball of rough metal (their highlights); on the floor a bollard, a luminous
+  cylinder by its file (`bollard.ies`: an opening with a height, its side glowing to all sides, its top dim), and a
+  globe on a stand, a sphere of the scene's with the pendant's profile (dark from the side, where the profile sends
+  little)
+
+### Sky & Air
+
+- `outdoors` (`scenes/outdoors.json`) -- a terrace above the sea under a physical sky (Hosek and Wilkie, spectral) and
+  its sun, a directional light of the sun's size and spectrum: nothing else lights it. A September afternoon at 43
+  degrees north (day 255, 16:36, brightness 3), the view to the north-west, the sun low on the left: the balustrade's
+  long shadows over the slabs, a gold and a glass ball, a glazed amphora, plants. Its background's time, day and
+  latitude are the scene's controls: a sundial tells the sky's hour (its gnomon parallel to the planet's axis, its lines
+  drawn for 43 degrees; the shadow's edge lies on the hour's line but for the equation of time), at 18:06 the light is
+  red. 212 objects, written by `tools/make_outdoors_scene.py`; 0.9 s as a preview. It took the place of two scenes of
+  the same five objects, one under this sky (Clear Sky), one under an image of it (`textures/sunny_sky.hdr`, which tests
+  still use)
 - `fog-shapes` (`scenes/fog-shapes.json`) -- fogs in the shape of solids, lit from the sides by spots: a box without a
   ball (a CSG form), a ring, a pierced cube (a CSG layer) and a ghost (a closed mesh), in a haze everywhere; in the
   middle smoke in a hollow glass ball
-- `outdoors` (`scenes/outdoors.json`) -- under a clear sky with the sun, lit by its environment image alone
-  (`textures/sunny_sky.hdr`, a generated scene-linear sky of 512 x 256, the sun 0.53 degrees across at 35 degrees
-  behind the camera on the right): chalk, gold, glass and a red block on a grey ground, crisp shadows from the sun,
-  soft light from the sky
-- `clear-sky` (`scenes/clear-sky.json`) -- the same objects under a physical sky (Hosek and Wilkie, spectral) and its
-  sun, a directional light of the sun's size and spectrum: a spring morning at 48 degrees north (April 6, 9:45), the
-  camera looking north, the sun at 39 degrees behind it on the right; brightness 1.6 (the sky gives 0.62 of 100000
-  lux); the image's sky as the model gives it, the sun's light without the image's noise
-- `interior` (`scenes/interior.json`) -- a dark living room in the woods: a glass front (panes of glass along the left
-  wall and the back wall's left part) to a forest of 260 firs (one OBJ mesh of 157402 facets that they share, each on
-  a bare trunk, slender, turned and scaled; the far ones in plain paler colours in place of fog, the near ones in
-  their file's materials) under a hazy physical sky, weathered boards hanging over an open fire (emissive lathe flames
-  over a tube light), a long black bench with a television, a wall of boards and dark tiles under a grazing strip, a
-  table of polished black marble, two leather sofas, two armchairs, an ottoman, pillows, a side table, two vases and
-  a potted plant (OBJ models of Poly Haven, CC0, in their files' materials and images) on a rug, a floor lamp (a spot
-  with a brass-lined housing on a tripod) and five downlights (photometric, with openings) in a ceiling slot. 604
-  objects, 8 lights, written by `tools/make_interior_scene.py`; its textures (`wood_planks`, `wood_floor_dark`,
-  `marble_black`, `rug_grey`: `tools/make_interior_textures.py`) and models (`tools/make_interior_models.py`, in
-  Blender) are in `data/`. The test scene for portals: the sky comes in through the glass alone, and the background
-  has two, the left wall's glass and the back wall's left part. They lower the noise of the sky's light on the floor
-  and the walls by the glass (the floor's 21 % to 16.5 % in the denoised preview) for 13 % more CPU time (their
-  shadow rays pass the glass into the forest), and 3 % more for their tables of the sky's brightness, which gain
-  nothing here (firs hide the sky). 3.7 s as a preview (83 s CPU), 68 s as a full render; its noise
-  between two seeds is 38 % in undenoised previews and 16 % denoised (Clear Sky: 1.75 % and 0.4 %), the sky's light
-  and the flames', which only diffuse rays find, and the firs' needles, finer than a pixel
-- `lamps` (`scenes/lamps.json`) -- a cabinet of twelve niches over the same eight colour patches (seven of the CIE's
-  test colour samples, measured reflectances of `data/spectra`: TCS09, 13, 10, 11, 05, 12 and 08, and a flat white of
-  0.9), each lit by one lamp
-  (a tube light under its top, glowing in the lamp's spectrum): whites of about 4000 K whose spectra differ (a
-  blackbody, F2, F11, LED-B3: the patches change between them, metamerism), gas discharges (low and high pressure
-  sodium, mercury, neon), a green LED, a green laser, red, green and blue LEDs mixed to white (LED-RGB1) and tungsten
-  through a blue gel. Its ambient light is 0: the diffuse rays give the niches' interreflection
-- `dispersion` (`scenes/dispersion.json`) -- two equilateral prisms lying on their sides at their least deviation, of
-  crown glass (N-BK7) and dense flint (SF11), each before a white slit (an emissive bar behind the prisms and above
-  the camera's view, which the prism bends down into it): the slits seen through them as rainbows, red at the top,
-  violet at the bottom, the flint's much wider; the checkered floor through the flint prism with coloured fringes.
-  The white bars on the prisms' faces are the slits' reflections, their shadows are straight (no caustics)
+
+### All scenes
 
 Opening a scene (the dropdown, `--scene`, the explorer's Open and Reload) moves the view to its camera
 (`scenemodel::CameraModel`; the field of view comes with it), R and the Config panel's Reset Camera move it back; scenes
@@ -300,25 +332,19 @@ without a camera in their file have the start camera they were composed for (fro
 degrees). Their lights' brightness is the scene model's (`scenemodel::LightModel`): a point light of brightness 1 lights
 a white surface facing it at the distance 1 to white; sphere and box lights emit as much light as a point light of their
 brightness, so resizing them keeps the light. Point and sphere lights fall off as the inverse square of the distance;
-the Forms and Meshes scenes' key and fill are directional lights (no falloff). Each scene's ambient light (white) is the
-stand-in for the interreflection where no diffuse rays gather it (everywhere in Whitted ray tracing, at the hits of
-diffuse rays the further bounces), at Ward's fixed point: the brightness where a Whitted render and the default render
-of the scene agree in mean display-linear luminance (2026-11-29: Cornell box 0.066, Forms 0.044, Lighting 0.027, Shading
-0.058, Materials 0.065, Showcase 0.027, Meshes 0.0093; the ray counters stayed the same; 2026-11-30 the Cornell box
-0.063 with Goral's enclosure, light and reflectances, the means within 0.15 %; 2026-12-01 Procedural 0.015, its lights
-back at the brightness it was composed with, 12 times the 0.0012 measured with the lights the move to the scene model
-had dimmed by mistake; its means within 0.5 %; 2026-12-03 Forms 0.049 with all its forms, the means within 0.15 %, Form
-Lights 0.09, within 0.1 %; Neon has none, as its Whitted render is the brighter one without it; Halloween 0.027;
-2026-12-06 Forms 0.048 with its CSG objects, bunny and vases, Form Lights 0.069 with its sixth row and the camera
-farther back, the means within 0.1 %; 2026-12-25 Halloween 0.0296 with its fog and its lights 1.2 times as bright,
-within 0.2 %). The explorer edits it, Save keeps it.
+the Forms and Meshes scenes' key and fill are directional lights (no falloff). No scene has an ambient light: what
+lights a scene are its lights, its background and what glows in it, and one bounce of interreflection by diffuse rays.
+The ambient light stays a setting of scene files and the explorer (0 by default), the stand-in for the light that no
+diffuse rays gather: all interreflection in Whitted renders, the further bounces otherwise. Until 2026-12-26 each scene
+had one, tuned so that a Whitted render was as bright as the default one: without it the Cornell box is 14 % darker,
+Halloween 11 %, the dark spot and showroom scenes up to 20 %, the others 0 to 9 % (their mean display-linear luminance).
 
 ## Command line
 
 - `--scene=<id>` -- start with that scene instead of the Cornell box; `--scene=<path>.json` opens a scene file (the
   app exits with code 2 when the start scene doesn't read, the log says why)
 - `--exit-after-render` -- render without showing the window (it stays hidden) and exit once the first image is
-  saved as `ray-traced.png`, e.g. `raytracerui.exe --scene=showcase --exit-after-render` from `data/` to render a
+  saved as `ray-traced.png`, e.g. `raytracerui.exe --scene=halloween --exit-after-render` from `data/` to render a
   scene without interaction. Failed asserts then print to stderr instead of opening a dialog
 - `--camera-moves=<n>` -- with `--exit-after-render`: n more previews before the exit, each after a step of the
   camera to the side (the A key), the last one saved. They keep the irradiance records of the render before them, as

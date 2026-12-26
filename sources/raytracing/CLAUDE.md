@@ -2,6 +2,10 @@
 
 Core rendering engine. Static library depending on `primitives`, `shading` and `vectorization`.
 
+The measurements below name the scenes as they were called then: Lighting is Light Colors now, Shading is Textures,
+Showcase is Studio, Lamps is Color Rendering; Outdoors and Clear Sky, five objects under an image of a sky and under a
+physical one, became one scene, a terrace under the physical sky.
+
 ## Rendering pipeline
 
 1. `Raytracer::trigger()` starts a render on the worker thread

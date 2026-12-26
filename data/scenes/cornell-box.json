@@ -3,7 +3,6 @@
   "name": "Cornell Box",
   "description": "Cornell box lit by a warm white box light set into the ceiling and, as by Goral et al. 1984, the front wall of the white paper enclosure the camera looks through, glowing towards the box (the enclosure's top and bottom wings reach to the box); and their interreflection (diffuse rays), with a mirror and a rough mirror sphere, a noise-textured box and a glass teapot",
   "background": {"color": {"linear-srgb": [0, 0, 0]}},
-  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.063},
   "lights": [
     {
       "name": "ceiling light",

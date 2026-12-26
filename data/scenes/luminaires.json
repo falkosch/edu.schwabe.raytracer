@@ -4,7 +4,6 @@
   "description": "Photometric lights with a size: each luminaire's light comes from its luminous opening, every point of it sending the IES profile's light, so the shadows are soft, the luminaires show in mirrors and glossy surfaces, and far away the light is the profile's. A ceiling panel of 1.2 m by 0.3 m and a pendant disc with direct and indirect light take the openings of their files (data/ies/panel.ies, pendant.ies); a square in the ceiling gives the batwing profile, whose file has none, an opening of the scene's",
   "camera": {"position": [0, -0.5, 3.1], "lookAt": [0, 0.15, -0.4], "fieldOfView": 64},
   "background": {"color": {"linear-srgb": [0, 0, 0]}},
-  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.02},
   "lights": [
     {
       "name": "panel",

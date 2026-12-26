@@ -4,7 +4,6 @@
   "description": "Two glass prisms lying side by side, each at its least deviation for the camera's view of it, show a white slit above them that the camera doesn't see directly: crown glass N-BK7 (Abbe number 64) spreads its slit's light over 2 degrees into a narrow rainbow, dense flint SF11 (26) over 14 into a wide one, red at the top and violet at the bottom (the shorter waves refract more and show the slit lower, towards the refracting edge). The slits are emissive bars along the prisms' axes, curved as seen through the prisms from the side; the white bars are their reflections in the prisms' faces. A softbox lights the floor and gives the prisms their highlights; their shadows are straight (no caustics)",
   "camera": {"position": [0, 0, 3.6], "lookAt": [0, 0, 0], "fieldOfView": 35},
   "background": {"color": {"linear-srgb": [0, 0, 0]}},
-  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0},
   "lights": [
     {
       "name": "softbox",

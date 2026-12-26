@@ -17,20 +17,20 @@ lantern, a jack-o'-lantern lit from inside and a glowing brew; a projector paint
 the wall. The beams show in a thin haze, mist lies over the floor and steam rises from the cauldron. Rendered at 1024 x
 1024 with 5 x 5 samples per pixel, more where the pixels are noisy.
 
-| ![Showcase](./docs/screenshots/showcase.png) | ![Cornell box](./docs/screenshots/cornell-box.png) | ![Interior](./docs/screenshots/interior.png) |
+| ![Studio](./docs/screenshots/studio.png) | ![Cornell box](./docs/screenshots/cornell-box.png) | ![Interior](./docs/screenshots/interior.png) |
 |---|---|---|
-| **Showcase**: an amber glass dragon, a gold bunny, a chrome sphere on a marble pedestal and a diamond on black lacquer, lit by two softboxes | **Cornell box**: lit only by the box light in the ceiling, the glowing front wall the camera looks through (Goral et al. 1984) and the light the walls throw back; mirror and rough mirror spheres, a glass teapot | **Interior** (`interior`): a dark living room in the woods, lit by a hazy sky through its glass front, an open fire, a floor lamp and downlights; weathered boards, black marble and leather sofas, armchairs and plants as textured models, and a forest of 260 firs |
+| **Studio** (`studio`): an amber glass dragon, a gold bunny, a chrome sphere on a marble pedestal and a diamond on black lacquer, lit by two softboxes | **Cornell box**: lit only by the box light in the ceiling, the glowing front wall the camera looks through (Goral et al. 1984) and the light the walls throw back; mirror and rough mirror spheres, a glass teapot | **Interior** (`interior`): a dark living room in the woods, lit by a hazy sky through its glass front, an open fire, a floor lamp and downlights; weathered boards, black marble and leather sofas, armchairs and plants as textured models, and a forest of 260 firs |
 
 ## Gallery
 
-Every predefined scene, rendered at 512 x 512 with `--full-render` (3 x 3 samples per pixel, more where the pixels
+A selection of the predefined scenes, rendered at 512 x 512 with `--full-render` (3 x 3 samples per pixel, more where the pixels
 are noisy).
 
-| ![Forms](./docs/screenshots/forms.png)                                                                                                                                                              | ![Lighting](./docs/screenshots/lighting.png)                                                                                                                                       |
+| ![Forms](./docs/screenshots/forms.png)                                                                                                                                                              | ![Light Colors](./docs/screenshots/light-colors.png)                                                                                                                                       |
 |-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| **Forms** (`forms`): every form type (spheres, boxes, cylinders, cones, capsules, rings, their rounded variants, prisms, a wedge, an octahedron, quartic surfaces, a vase turned on a lathe, meshes, planes) and CSG (a glass lens, a death star, a box with a hole, a cut sphere, a box without 27 overlapping spheres, a bunny with a tunnel), each next to a twin whose color is its surface normal | **Lighting** (`lighting`): blackbody lights from 1900 K to 10000 K, CIE illuminant A and D65 as light pools; colored shadows of RGB lights; a sphere light and a glowing bar |
-| ![Shading](./docs/screenshots/shading.png)                                                                                                                                                          | ![Materials & Noise](./docs/screenshots/materials.png)                                                                                                                             |
-| **Shading** (`shading`): ESO's all-sky photo of Paranal as environment, sRGB vs. linear textures, normals as colors, texture transforms; hard shadows of a point light, soft ones of a softbox | **Materials & Noise** (`materials`): metal roughness from mirror to matte, every refraction index, plastics, gold, copper, tinted glass; Perlin and Simplex noise by octaves; subsurface scattering in marble, jade, wax, skin and milk; measured silver, aluminium, gold, copper and iron |
+| **Forms** (`forms`): every form type (spheres, boxes, cylinders, cones, capsules, rings, their rounded variants, prisms, a wedge, an octahedron, quartic surfaces, a vase turned on a lathe, meshes, planes) and CSG (a glass lens, a death star, a box with a hole, a cut sphere, a box without 27 overlapping spheres, a bunny with a tunnel), each next to a twin whose color is its surface normal | **Light Colors** (`light-colors`): blackbody lights from 1900 K to 10000 K, CIE illuminant A and D65 as light pools; colored shadows of RGB lights; a sphere light and a glowing bar |
+| ![Textures](./docs/screenshots/textures.png)                                                                                                                                                          | ![Materials & Noise](./docs/screenshots/materials.png)                                                                                                                             |
+| **Textures** (`textures`): ESO's all-sky photo of Paranal as environment, sRGB vs. linear textures, normals as colors, texture transforms; hard shadows of a point light, soft ones of a softbox | **Materials & Noise** (`materials`): metal roughness from mirror to matte, every refraction index, plastics, gold, copper, tinted glass; Perlin and Simplex noise by octaves; subsurface scattering in marble, jade, wax, skin and milk; measured silver, aluminium, gold, copper and iron |
 | ![Meshes](./docs/screenshots/meshes.png)                                                                                                                                                            | ![Procedural](./docs/screenshots/procedural.png)                                                                                                                                   |
 | **Meshes** (`meshes`): 33 meshes of `data/meshes` in clay, under two directional lights                                                                                                      | **Procedural** (`procedural`): a stress test of 8000 spheres and boxes among 343 point lights                                                                               |
 | ![Form Lights](./docs/screenshots/form-lights.png) | ![Neon](./docs/screenshots/neon.png) |
@@ -123,12 +123,12 @@ The executable needs `data/` as its working directory:
 
 ```bash
 cd data
-../build-release/sources/raytracerui/raytracerui.exe --scene=showcase
+../build-release/sources/raytracerui/raytracerui.exe --scene=halloween
 ```
 
 | Option                                                                 | Effect                                                                                                                           |
 |------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------|
-| `--scene=<id>`                                                         | start with a scene: `cornell-box` (default), `procedural`, `forms`, `lighting`, `shading`, `materials`, `meshes`, `scattering`, `showcase`, or a scene file `<path>.json` |
+| `--scene=<id>`                                                         | start with a scene: `cornell-box` (default), `interior`, `halloween`, `outdoors`, `forms`, `materials`, `light-colors`, ... (all of them in the scene dropdown), or a scene file `<path>.json` |
 | `--full-render`                                                        | render the first image in full quality instead of as a fast preview                                                              |
 | `--exit-after-render`                                                  | render without a window, save `ray-traced.png` and exit                                                                          |
 | `--exposure=<stops>`                                                   | brighten or darken the image                                                                                                     |
@@ -226,7 +226,7 @@ Vectorized exp/log via [sse_mathfun.h](http://gruntthepeon.free.fr/ssemath/) and
 
 UI overlay via [Dear ImGui](https://github.com/ocornut/imgui).
 
-The Shading scene's environment is the all-sky photo
+The Textures scene's environment is the all-sky photo
 [Bright night at Paranal](https://www.eso.org/public/images/potw1352a/), credit: ESO/G. Brammer, under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (converted and scaled down).
 

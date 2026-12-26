@@ -25,8 +25,6 @@ namespace raytracerui
         scene.name = "Procedural";
         scene.description = "A parametric grid of point lights and marble spheres and boxes";
         scene.background.color = Color::grey(Zero<Float>());
-        // the light of the untraced bounces: where a Whitted render matches the default render in mean brightness
-        scene.ambient.brightness = static_cast<Float>(0.015);
 
         // each light's emittance grows with its distance from the center, in all lights about as bright as the former
         // linear falloff 1 / (1 + d) lit the objects (times pi: a white surface facing a light reflects its

@@ -3,7 +3,6 @@
   "name": "Light Shapes",
   "description": "Disc and tube lights: a ceiling disc glowing down, a two-sided disc standing on edge, a tube lying above the floor and a tube standing upright; their soft shadows under a sphere and a box, their glowing shapes in a chrome ball",
   "background": {"color": {"linear-srgb": [0, 0, 0]}},
-  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.02},
   "lights": [
     {
       "name": "ceiling disc",

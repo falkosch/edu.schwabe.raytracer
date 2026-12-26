@@ -4,7 +4,6 @@
   "description": "Every form type with the checker texture: spheres, boxes, cylinders, cones, capsules, rings and their rounded variants, flat-sided solids, quartic surfaces, planes; a box frame, the sphere and the cone as meshes; under the bench Boolean combinations (CSG): a glass lens, a death star (its crater in a material of its own), a box with a hole, a cut sphere, in front a box without overlapping spheres (a CSG layer), a bunny mesh with a tunnel and a vase turned on a lathe; each object (but the planes) in a pair with a twin on its right whose diffuse color is its world-space surface normal",
   "camera": {"position": [0, 0.8, 3.7], "lookAt": [0, 0.12, -1]},
   "background": {"color": {"linear-srgb": [0.02, 0.025, 0.035]}},
-  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.048},
   "lights": [
     {"name": "key", "type": "directional", "direction": [-2.5, 3, 3], "color": {"blackbody": 5500}, "brightness": 0.45},
     {

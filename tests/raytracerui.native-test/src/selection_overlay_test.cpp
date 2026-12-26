@@ -47,7 +47,7 @@ namespace raytracerui::test
             return overlayScene();
         }
 
-        constexpr SceneEntry OverlayScene{"overlay", "Overlay", nullptr, &generateOverlayScene};
+        constexpr SceneEntry OverlayScene{"Tests", "overlay", "Overlay", nullptr, &generateOverlayScene};
 
         // The vertices the overlay adds to the background draw list of one frame (a context without a window)
         int overlayVertices(const SceneSession& session, const SceneSelection& hovered, const InteractionMode mode,

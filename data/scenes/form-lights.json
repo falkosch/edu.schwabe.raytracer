@@ -4,7 +4,6 @@
   "description": "A cabinet with a light of every form but the plane, in its bottom row a lathe and Boolean combinations (CSG): each niche has one, with a matte ball on a stand, whose shadows on the wall are as soft as the light is large, and a chrome ball that shows its shape; the shelves are lacquered, so that their highlights are the forms' too",
   "camera": {"position": [0, -0.32, 6.5], "lookAt": [0, -0.32, 0], "fieldOfView": 35},
   "background": {"color": {"linear-srgb": [0.03, 0.03, 0.03]}},
-  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.069},
   "lights": [
     {
       "name": "sphere",

@@ -182,7 +182,6 @@ scene = {"$schema": "scene.schema.json", "name": "Interior",
          "camera": {"position": [0.55, 1.55, 5.1], "lookAt": [-0.4, 1.05, -2.5], "fieldOfView": 68},
          "background": {"sky": {"latitude": 50, "day": 200, "time": 12.5, "turbidity": 8, "brightness": 22, "ground": lin(0.2, 0.25, 0.16)},
                         "portals": portals},
-         "ambient": {"color": lin(1, 1, 1), "brightness": 0.05},
          "lights": lights, "objects": objects}
 json.dump(scene, open(sys.argv[1], "w", encoding="utf-8", newline="\n"), indent=2)
 print(len(objects), "objects", len(lights), "lights")

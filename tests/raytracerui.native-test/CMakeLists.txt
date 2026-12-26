@@ -4,6 +4,7 @@ set(SOURCES
         src/LogPanel_test.cpp
         src/RaytracerUI_test.cpp
         src/RenderDurations_test.cpp
+        src/SceneCatalog_test.cpp
         src/SceneExplorer_test.cpp
         src/ScenePicker_test.cpp
         src/SceneSession_test.cpp
@@ -14,6 +15,7 @@ set(SOURCES
         src/image_file_format_test.cpp
         src/preview_resolution_test.cpp
         src/save_image_file_test.cpp
+        src/scene_combo_test.cpp
         src/selection_overlay_test.cpp
         src/test_module.cpp
 )

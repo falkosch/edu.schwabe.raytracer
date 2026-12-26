@@ -58,7 +58,7 @@ namespace raytracerui::test
             return scene;
         }
 
-        constexpr SceneEntry SmallScene{"small", "Small", nullptr, &smallScene};
+        constexpr SceneEntry SmallScene{"Tests", "small", "Small", nullptr, &smallScene};
     }
 
     TEST_CLASS (SceneSessionTest)

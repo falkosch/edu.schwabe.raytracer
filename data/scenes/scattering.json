@@ -24,16 +24,6 @@
       ]
     }
   },
-  "ambient": {
-    "color": {
-      "linear-srgb": [
-        1,
-        1,
-        1
-      ]
-    },
-    "brightness": 0.03
-  },
   "lights": [
     {
       "name": "key",

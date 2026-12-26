@@ -3,7 +3,6 @@
   "name": "Spots",
   "description": "Spot lights as pools on the wall: a point emitter (a hard edge), a disc emitter (a soft edge), rectangles (rolled) and a honeycomb; a wash on the floor (an emitter wider than its shutter: no core) with a chrome ball in it that mirrors its glowing opening, and a warm key spot on the sphere, its shadow on the floor. Three of them show their housings: a capped cone, a truncated pyramid, and the wash's loft from a disc to a square",
   "background": {"color": {"linear-srgb": [0, 0, 0]}},
-  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.02},
   "lights": [
     {
       "name": "hard edge",

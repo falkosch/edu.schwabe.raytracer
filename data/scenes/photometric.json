@@ -4,7 +4,6 @@
   "description": "A showroom of four bays, one luminaire from the IES profiles of data/ies in each, in colors that alternate between warm and cool from bay to bay (2700 K, 6500 K, 2000 K, a pale blue): a downlight's bright pool on the floor below it (a sphere with its shadow in it), a batwing's even light over the whole floor and on the walls, a wall washer in the ceiling lighting the back wall from the top down, and a floodlight on the floor throwing its light up the wall",
   "camera": {"position": [0, 1.15, 6.3], "lookAt": [0, -0.25, -0.8], "fieldOfView": 52},
   "background": {"color": {"linear-srgb": [0, 0, 0]}},
-  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.02},
   "lights": [
     {
       "name": "downlight",

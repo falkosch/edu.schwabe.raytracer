@@ -3,7 +3,6 @@
   "name": "Spot Reflectors",
   "description": "Spot lights with mirrored hulls beside a black one: the mirror adds the light of its bounces, a ring of reflected light around the direct pool; flat walls as exact mirror images (a pyramid), curved ones traced (a cone, a gold loft from a disc to a square)",
   "background": {"color": {"linear-srgb": [0, 0, 0]}},
-  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.02},
   "lights": [
     {
       "name": "black cone",
