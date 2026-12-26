@@ -1,8 +1,8 @@
 {
   "$schema": "scene.schema.json",
   "name": "Color Rendering",
-  "description": "A cabinet of twelve niches, each lit by one lamp (a tube under its top, at the front) over the same eight colour patches: seven of the CIE's test colour samples for the colour rendering index (measured reflectances, data/spectra) and a white. The top row are whites of about 4000 K whose spectra differ (a blackbody, a halophosphate and a three-band fluorescent, a white LED): the patches change between them (metamerism), which RGB lights can't show. The middle row are gas discharges (low and high pressure sodium, mercury, neon), the bottom row narrow bands (a green LED and a green laser, red, green and blue LEDs mixed to white) and a tungsten light through a blue gel. Each lamp's tube glows in its own spectrum",
-  "camera": {"position": [0, 0, 7], "lookAt": [0, 0, 0], "fieldOfView": 30},
+  "description": "A cabinet of twelve niches, each lit by one lamp (a tube under its top, at the front) over the same eight colour patches: seven of the CIE's test colour samples for the colour rendering index (measured reflectances, data/spectra) and a white, before them a figure in the red and a ball in the blue, which shade each other. The top row are whites of about 4000 K whose spectra differ (a blackbody, a halophosphate and a three-band fluorescent, a white LED): the patches change between them (metamerism), which RGB lights can't show. The middle row are gas discharges (low and high pressure sodium, mercury, neon), the bottom row narrow bands (a green LED and a green laser, red, green and blue LEDs mixed to white) and a tungsten light through a blue gel. Each lamp's tube glows in its own spectrum",
+  "camera": {"position": [0, 0, 7], "lookAt": [0, 0, 0], "fieldOfView": 28},
   "background": {"color": {"linear-srgb": [0, 0, 0]}},
   "lights": [
     {
@@ -161,7 +161,7 @@
     {
       "name": "partition 3",
       "form": "box",
-      "placement": {"scale": [0.02, 1.13, 0.25], "translation": [0.0, 0, 0]},
+      "placement": {"scale": [0.02, 1.13, 0.25], "translation": [0, 0, 0]},
       "material": {"type": "matte", "color": {"linear-srgb": [0.75, 0.75, 0.75]}}
     },
     {
@@ -203,578 +203,722 @@
     {
       "name": "blackbody 4000 K: TCS09 strong red",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.5, 0.78, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.5, 0.88, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs09"}}
     },
     {
       "name": "blackbody 4000 K: TCS13 complexion",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.34, 0.78, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.34, 0.88, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs13"}}
     },
     {
       "name": "blackbody 4000 K: TCS10 strong yellow",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.18, 0.78, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.18, 0.88, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs10"}}
     },
     {
       "name": "blackbody 4000 K: TCS11 strong green",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.02, 0.78, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.02, 0.88, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs11"}}
     },
     {
       "name": "blackbody 4000 K: TCS05 light bluish green",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.5, 0.62, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.5, 0.72, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs05"}}
     },
     {
       "name": "blackbody 4000 K: TCS12 strong blue",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.34, 0.62, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.34, 0.72, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs12"}}
     },
     {
       "name": "blackbody 4000 K: TCS08 light reddish purple",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.18, 0.62, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.18, 0.72, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs08"}}
     },
     {
       "name": "blackbody 4000 K: white",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.02, 0.62, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.02, 0.72, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": {"start": 380, "values": [0.9]}}}
+    },
+    {
+      "name": "blackbody 4000 K: figure",
+      "form": {"type": "mesh", "name": "chessfigure", "fit": 0.22},
+      "placement": {"translation": [-1.39, 0.39, -0.02], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs09"}}
+    },
+    {
+      "name": "blackbody 4000 K: ball",
+      "form": "sphere",
+      "placement": {"scale": 0.095, "translation": [-1.11, 0.39, 0], "anchor": "bottom"},
+      "material": {"type": "plastic", "color": {"spectrum": "cie-tcs12"}, "roughness": 0.25}
     },
     {
       "name": "F2 cool white: TCS09 strong red",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.66, 0.78, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.66, 0.88, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs09"}}
     },
     {
       "name": "F2 cool white: TCS13 complexion",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.5, 0.78, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.5, 0.88, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs13"}}
     },
     {
       "name": "F2 cool white: TCS10 strong yellow",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.34, 0.78, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.34, 0.88, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs10"}}
     },
     {
       "name": "F2 cool white: TCS11 strong green",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.18, 0.78, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.18, 0.88, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs11"}}
     },
     {
       "name": "F2 cool white: TCS05 light bluish green",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.66, 0.62, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.66, 0.72, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs05"}}
     },
     {
       "name": "F2 cool white: TCS12 strong blue",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.5, 0.62, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.5, 0.72, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs12"}}
     },
     {
       "name": "F2 cool white: TCS08 light reddish purple",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.34, 0.62, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.34, 0.72, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs08"}}
     },
     {
       "name": "F2 cool white: white",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.18, 0.62, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.18, 0.72, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": {"start": 380, "values": [0.9]}}}
+    },
+    {
+      "name": "F2 cool white: figure",
+      "form": {"type": "mesh", "name": "chessfigure", "fit": 0.22},
+      "placement": {"translation": [-0.55, 0.39, -0.02], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs09"}}
+    },
+    {
+      "name": "F2 cool white: ball",
+      "form": "sphere",
+      "placement": {"scale": 0.095, "translation": [-0.27, 0.39, 0], "anchor": "bottom"},
+      "material": {"type": "plastic", "color": {"spectrum": "cie-tcs12"}, "roughness": 0.25}
     },
     {
       "name": "F11 three-band: TCS09 strong red",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.18, 0.78, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.18, 0.88, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs09"}}
     },
     {
       "name": "F11 three-band: TCS13 complexion",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.34, 0.78, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.34, 0.88, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs13"}}
     },
     {
       "name": "F11 three-band: TCS10 strong yellow",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.5, 0.78, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.5, 0.88, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs10"}}
     },
     {
       "name": "F11 three-band: TCS11 strong green",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.66, 0.78, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.66, 0.88, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs11"}}
     },
     {
       "name": "F11 three-band: TCS05 light bluish green",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.18, 0.62, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.18, 0.72, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs05"}}
     },
     {
       "name": "F11 three-band: TCS12 strong blue",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.34, 0.62, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.34, 0.72, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs12"}}
     },
     {
       "name": "F11 three-band: TCS08 light reddish purple",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.5, 0.62, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.5, 0.72, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs08"}}
     },
     {
       "name": "F11 three-band: white",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.66, 0.62, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.66, 0.72, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": {"start": 380, "values": [0.9]}}}
+    },
+    {
+      "name": "F11 three-band: figure",
+      "form": {"type": "mesh", "name": "chessfigure", "fit": 0.22},
+      "placement": {"translation": [0.29, 0.39, -0.02], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs09"}}
+    },
+    {
+      "name": "F11 three-band: ball",
+      "form": "sphere",
+      "placement": {"scale": 0.095, "translation": [0.57, 0.39, 0], "anchor": "bottom"},
+      "material": {"type": "plastic", "color": {"spectrum": "cie-tcs12"}, "roughness": 0.25}
     },
     {
       "name": "LED-B3 white: TCS09 strong red",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.02, 0.78, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.02, 0.88, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs09"}}
     },
     {
       "name": "LED-B3 white: TCS13 complexion",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.18, 0.78, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.18, 0.88, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs13"}}
     },
     {
       "name": "LED-B3 white: TCS10 strong yellow",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.34, 0.78, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.34, 0.88, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs10"}}
     },
     {
       "name": "LED-B3 white: TCS11 strong green",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.5, 0.78, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.5, 0.88, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs11"}}
     },
     {
       "name": "LED-B3 white: TCS05 light bluish green",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.02, 0.62, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.02, 0.72, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs05"}}
     },
     {
       "name": "LED-B3 white: TCS12 strong blue",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.18, 0.62, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.18, 0.72, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs12"}}
     },
     {
       "name": "LED-B3 white: TCS08 light reddish purple",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.34, 0.62, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.34, 0.72, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs08"}}
     },
     {
       "name": "LED-B3 white: white",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.5, 0.62, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.5, 0.72, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": {"start": 380, "values": [0.9]}}}
+    },
+    {
+      "name": "LED-B3 white: figure",
+      "form": {"type": "mesh", "name": "chessfigure", "fit": 0.22},
+      "placement": {"translation": [1.13, 0.39, -0.02], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs09"}}
+    },
+    {
+      "name": "LED-B3 white: ball",
+      "form": "sphere",
+      "placement": {"scale": 0.095, "translation": [1.41, 0.39, 0], "anchor": "bottom"},
+      "material": {"type": "plastic", "color": {"spectrum": "cie-tcs12"}, "roughness": 0.25}
     },
     {
       "name": "low pressure sodium: TCS09 strong red",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.5, 0.04, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.5, 0.14, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs09"}}
     },
     {
       "name": "low pressure sodium: TCS13 complexion",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.34, 0.04, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.34, 0.14, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs13"}}
     },
     {
       "name": "low pressure sodium: TCS10 strong yellow",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.18, 0.04, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.18, 0.14, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs10"}}
     },
     {
       "name": "low pressure sodium: TCS11 strong green",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.02, 0.04, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.02, 0.14, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs11"}}
     },
     {
       "name": "low pressure sodium: TCS05 light bluish green",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.5, -0.12, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.5, -0.02, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs05"}}
     },
     {
       "name": "low pressure sodium: TCS12 strong blue",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.34, -0.12, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.34, -0.02, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs12"}}
     },
     {
       "name": "low pressure sodium: TCS08 light reddish purple",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.18, -0.12, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.18, -0.02, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs08"}}
     },
     {
       "name": "low pressure sodium: white",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.02, -0.12, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.02, -0.02, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": {"start": 380, "values": [0.9]}}}
+    },
+    {
+      "name": "low pressure sodium: figure",
+      "form": {"type": "mesh", "name": "chessfigure", "fit": 0.22},
+      "placement": {"translation": [-1.39, -0.35, -0.02], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs09"}}
+    },
+    {
+      "name": "low pressure sodium: ball",
+      "form": "sphere",
+      "placement": {"scale": 0.095, "translation": [-1.11, -0.35, 0], "anchor": "bottom"},
+      "material": {"type": "plastic", "color": {"spectrum": "cie-tcs12"}, "roughness": 0.25}
     },
     {
       "name": "high pressure sodium: TCS09 strong red",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.66, 0.04, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.66, 0.14, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs09"}}
     },
     {
       "name": "high pressure sodium: TCS13 complexion",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.5, 0.04, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.5, 0.14, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs13"}}
     },
     {
       "name": "high pressure sodium: TCS10 strong yellow",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.34, 0.04, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.34, 0.14, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs10"}}
     },
     {
       "name": "high pressure sodium: TCS11 strong green",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.18, 0.04, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.18, 0.14, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs11"}}
     },
     {
       "name": "high pressure sodium: TCS05 light bluish green",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.66, -0.12, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.66, -0.02, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs05"}}
     },
     {
       "name": "high pressure sodium: TCS12 strong blue",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.5, -0.12, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.5, -0.02, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs12"}}
     },
     {
       "name": "high pressure sodium: TCS08 light reddish purple",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.34, -0.12, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.34, -0.02, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs08"}}
     },
     {
       "name": "high pressure sodium: white",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.18, -0.12, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.18, -0.02, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": {"start": 380, "values": [0.9]}}}
+    },
+    {
+      "name": "high pressure sodium: figure",
+      "form": {"type": "mesh", "name": "chessfigure", "fit": 0.22},
+      "placement": {"translation": [-0.55, -0.35, -0.02], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs09"}}
+    },
+    {
+      "name": "high pressure sodium: ball",
+      "form": "sphere",
+      "placement": {"scale": 0.095, "translation": [-0.27, -0.35, 0], "anchor": "bottom"},
+      "material": {"type": "plastic", "color": {"spectrum": "cie-tcs12"}, "roughness": 0.25}
     },
     {
       "name": "mercury: TCS09 strong red",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.18, 0.04, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.18, 0.14, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs09"}}
     },
     {
       "name": "mercury: TCS13 complexion",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.34, 0.04, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.34, 0.14, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs13"}}
     },
     {
       "name": "mercury: TCS10 strong yellow",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.5, 0.04, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.5, 0.14, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs10"}}
     },
     {
       "name": "mercury: TCS11 strong green",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.66, 0.04, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.66, 0.14, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs11"}}
     },
     {
       "name": "mercury: TCS05 light bluish green",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.18, -0.12, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.18, -0.02, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs05"}}
     },
     {
       "name": "mercury: TCS12 strong blue",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.34, -0.12, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.34, -0.02, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs12"}}
     },
     {
       "name": "mercury: TCS08 light reddish purple",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.5, -0.12, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.5, -0.02, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs08"}}
     },
     {
       "name": "mercury: white",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.66, -0.12, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.66, -0.02, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": {"start": 380, "values": [0.9]}}}
+    },
+    {
+      "name": "mercury: figure",
+      "form": {"type": "mesh", "name": "chessfigure", "fit": 0.22},
+      "placement": {"translation": [0.29, -0.35, -0.02], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs09"}}
+    },
+    {
+      "name": "mercury: ball",
+      "form": "sphere",
+      "placement": {"scale": 0.095, "translation": [0.57, -0.35, 0], "anchor": "bottom"},
+      "material": {"type": "plastic", "color": {"spectrum": "cie-tcs12"}, "roughness": 0.25}
     },
     {
       "name": "neon: TCS09 strong red",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.02, 0.04, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.02, 0.14, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs09"}}
     },
     {
       "name": "neon: TCS13 complexion",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.18, 0.04, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.18, 0.14, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs13"}}
     },
     {
       "name": "neon: TCS10 strong yellow",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.34, 0.04, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.34, 0.14, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs10"}}
     },
     {
       "name": "neon: TCS11 strong green",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.5, 0.04, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.5, 0.14, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs11"}}
     },
     {
       "name": "neon: TCS05 light bluish green",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.02, -0.12, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.02, -0.02, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs05"}}
     },
     {
       "name": "neon: TCS12 strong blue",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.18, -0.12, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.18, -0.02, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs12"}}
     },
     {
       "name": "neon: TCS08 light reddish purple",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.34, -0.12, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.34, -0.02, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs08"}}
     },
     {
       "name": "neon: white",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.5, -0.12, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.5, -0.02, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": {"start": 380, "values": [0.9]}}}
+    },
+    {
+      "name": "neon: figure",
+      "form": {"type": "mesh", "name": "chessfigure", "fit": 0.22},
+      "placement": {"translation": [1.13, -0.35, -0.02], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs09"}}
+    },
+    {
+      "name": "neon: ball",
+      "form": "sphere",
+      "placement": {"scale": 0.095, "translation": [1.41, -0.35, 0], "anchor": "bottom"},
+      "material": {"type": "plastic", "color": {"spectrum": "cie-tcs12"}, "roughness": 0.25}
     },
     {
       "name": "green LED: TCS09 strong red",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.5, -0.7, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.5, -0.6, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs09"}}
     },
     {
       "name": "green LED: TCS13 complexion",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.34, -0.7, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.34, -0.6, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs13"}}
     },
     {
       "name": "green LED: TCS10 strong yellow",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.18, -0.7, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.18, -0.6, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs10"}}
     },
     {
       "name": "green LED: TCS11 strong green",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.02, -0.7, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.02, -0.6, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs11"}}
     },
     {
       "name": "green LED: TCS05 light bluish green",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.5, -0.86, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.5, -0.76, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs05"}}
     },
     {
       "name": "green LED: TCS12 strong blue",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.34, -0.86, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.34, -0.76, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs12"}}
     },
     {
       "name": "green LED: TCS08 light reddish purple",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.18, -0.86, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.18, -0.76, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs08"}}
     },
     {
       "name": "green LED: white",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.02, -0.86, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.02, -0.76, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": {"start": 380, "values": [0.9]}}}
+    },
+    {
+      "name": "green LED: figure",
+      "form": {"type": "mesh", "name": "chessfigure", "fit": 0.22},
+      "placement": {"translation": [-1.39, -1.09, -0.02], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs09"}}
+    },
+    {
+      "name": "green LED: ball",
+      "form": "sphere",
+      "placement": {"scale": 0.095, "translation": [-1.11, -1.09, 0], "anchor": "bottom"},
+      "material": {"type": "plastic", "color": {"spectrum": "cie-tcs12"}, "roughness": 0.25}
     },
     {
       "name": "green laser: TCS09 strong red",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.66, -0.7, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.66, -0.6, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs09"}}
     },
     {
       "name": "green laser: TCS13 complexion",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.5, -0.7, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.5, -0.6, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs13"}}
     },
     {
       "name": "green laser: TCS10 strong yellow",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.34, -0.7, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.34, -0.6, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs10"}}
     },
     {
       "name": "green laser: TCS11 strong green",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.18, -0.7, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.18, -0.6, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs11"}}
     },
     {
       "name": "green laser: TCS05 light bluish green",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.66, -0.86, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.66, -0.76, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs05"}}
     },
     {
       "name": "green laser: TCS12 strong blue",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.5, -0.86, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.5, -0.76, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs12"}}
     },
     {
       "name": "green laser: TCS08 light reddish purple",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.34, -0.86, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.34, -0.76, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs08"}}
     },
     {
       "name": "green laser: white",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.18, -0.86, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.18, -0.76, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": {"start": 380, "values": [0.9]}}}
+    },
+    {
+      "name": "green laser: figure",
+      "form": {"type": "mesh", "name": "chessfigure", "fit": 0.22},
+      "placement": {"translation": [-0.55, -1.09, -0.02], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs09"}}
+    },
+    {
+      "name": "green laser: ball",
+      "form": "sphere",
+      "placement": {"scale": 0.095, "translation": [-0.27, -1.09, 0], "anchor": "bottom"},
+      "material": {"type": "plastic", "color": {"spectrum": "cie-tcs12"}, "roughness": 0.25}
     },
     {
       "name": "LED-RGB1: TCS09 strong red",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.18, -0.7, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.18, -0.6, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs09"}}
     },
     {
       "name": "LED-RGB1: TCS13 complexion",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.34, -0.7, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.34, -0.6, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs13"}}
     },
     {
       "name": "LED-RGB1: TCS10 strong yellow",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.5, -0.7, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.5, -0.6, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs10"}}
     },
     {
       "name": "LED-RGB1: TCS11 strong green",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.66, -0.7, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.66, -0.6, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs11"}}
     },
     {
       "name": "LED-RGB1: TCS05 light bluish green",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.18, -0.86, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.18, -0.76, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs05"}}
     },
     {
       "name": "LED-RGB1: TCS12 strong blue",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.34, -0.86, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.34, -0.76, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs12"}}
     },
     {
       "name": "LED-RGB1: TCS08 light reddish purple",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.5, -0.86, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.5, -0.76, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs08"}}
     },
     {
       "name": "LED-RGB1: white",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.66, -0.86, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.66, -0.76, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": {"start": 380, "values": [0.9]}}}
+    },
+    {
+      "name": "LED-RGB1: figure",
+      "form": {"type": "mesh", "name": "chessfigure", "fit": 0.22},
+      "placement": {"translation": [0.29, -1.09, -0.02], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs09"}}
+    },
+    {
+      "name": "LED-RGB1: ball",
+      "form": "sphere",
+      "placement": {"scale": 0.095, "translation": [0.57, -1.09, 0], "anchor": "bottom"},
+      "material": {"type": "plastic", "color": {"spectrum": "cie-tcs12"}, "roughness": 0.25}
     },
     {
       "name": "tungsten through a blue gel: TCS09 strong red",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.02, -0.7, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.02, -0.6, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs09"}}
     },
     {
       "name": "tungsten through a blue gel: TCS13 complexion",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.18, -0.7, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.18, -0.6, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs13"}}
     },
     {
       "name": "tungsten through a blue gel: TCS10 strong yellow",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.34, -0.7, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.34, -0.6, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs10"}}
     },
     {
       "name": "tungsten through a blue gel: TCS11 strong green",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.5, -0.7, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.5, -0.6, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs11"}}
     },
     {
       "name": "tungsten through a blue gel: TCS05 light bluish green",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.02, -0.86, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.02, -0.76, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs05"}}
     },
     {
       "name": "tungsten through a blue gel: TCS12 strong blue",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.18, -0.86, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.18, -0.76, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs12"}}
     },
     {
       "name": "tungsten through a blue gel: TCS08 light reddish purple",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.34, -0.86, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.34, -0.76, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": "cie-tcs08"}}
     },
     {
       "name": "tungsten through a blue gel: white",
       "form": "box",
-      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.5, -0.86, -0.245]},
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.5, -0.76, -0.245]},
       "material": {"type": "matte", "color": {"spectrum": {"start": 380, "values": [0.9]}}}
+    },
+    {
+      "name": "tungsten through a blue gel: figure",
+      "form": {"type": "mesh", "name": "chessfigure", "fit": 0.22},
+      "placement": {"translation": [1.13, -1.09, -0.02], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs09"}}
+    },
+    {
+      "name": "tungsten through a blue gel: ball",
+      "form": "sphere",
+      "placement": {"scale": 0.095, "translation": [1.41, -1.09, 0], "anchor": "bottom"},
+      "material": {"type": "plastic", "color": {"spectrum": "cie-tcs12"}, "roughness": 0.25}
     }
   ]
 }

@@ -1,67 +1,123 @@
 {
   "$schema": "scene.schema.json",
   "name": "Spot Projections",
-  "description": "Coloured gobos and tilted lenses: a stained-glass rose projected on the wall, a square gate mirrored by its straight walls into a kaleidoscope, and the rose on the floor from two equal projectors, one with its lens parallel to the gate (sharp in a line across only) and one with its lens tilted (Scheimpflug: the plane of focus lies on the floor, sharp all over)",
+  "description": "A dark gallery of projected images, each from a spot of its own with a gobo in its gate, in other sizes and on other surfaces. On the wall a stained-glass rose, sharp and large, the moon, small, and a square gate mirrored by its straight walls into a kaleidoscope; before it sunlight through a window across a chair, a canopy's leaves out of focus over a side table, a colour slide on a ball; on the floor the rose from two equal projectors, one with its lens parallel to the gate (sharp in a line across only), one with its lens tilted (Scheimpflug: the plane of focus lies on the floor, sharp all over)",
+  "camera": {"position": [0, 1.7, 6.4], "lookAt": [0, 0.22, 0], "fieldOfView": 36},
   "background": {"color": {"linear-srgb": [0, 0, 0]}},
-  "camera": {"position": [0, 1.5, 3], "lookAt": [0, -0.35, -0.6], "fieldOfView": 45},
   "lights": [
     {
       "name": "rose on the wall",
       "description": "The rose gobo in the gate of a profile spot, focused on the wall",
       "type": "spot",
-      "position": [-0.6, 0.6, 0.6],
-      "target": [-0.75, 0.45, -1.5],
-      "emitter": {"shape": "disc", "radius": 0.016},
-      "shutter": {"shape": "disc", "radius": 0.025},
+      "position": [-1, 1.7, 1.6],
+      "target": [-1.15, 1.2, -1.6],
+      "emitter": {"shape": "disc", "radius": 0.01332},
+      "shutter": {"shape": "disc", "radius": 0.02},
       "length": 0.06,
-      "focus": 2.1,
+      "focus": 3.2423,
       "gobo": {"texture": "rose"},
       "color": {"illuminant": "D65"},
-      "brightness": 1.6
+      "brightness": 9
+    },
+    {
+      "name": "moon",
+      "description": "The moon gobo, a tenth of the rose's area",
+      "type": "spot",
+      "position": [0.1, 2.3, 1],
+      "target": [0.02, 1.62, -1.6],
+      "emitter": {"shape": "disc", "radius": 0.00491},
+      "shutter": {"shape": "disc", "radius": 0.02},
+      "length": 0.06,
+      "focus": 2.68864,
+      "gobo": {"texture": "moon"},
+      "color": {"illuminant": "D65"},
+      "brightness": 5
     },
     {
       "name": "kaleidoscope",
-      "description": "The rose in the square gate of a straight mirrored tube with a lens: its walls' mirror images of the gate tile the wall, dimmer by each bounce",
+      "description": "The rose in the square gate of a straight mirrored tube with a lens: its walls' mirror images of the gate tile the recess, dimmer by each bounce",
       "type": "spot",
-      "position": [0.6, 0.6, 0.6],
-      "target": [0.75, 0.45, -1.5],
-      "emitter": {"shape": "rectangle", "size": [0.01, 0.01]},
-      "shutter": {"shape": "rectangle", "size": [0.01, 0.01]},
+      "position": [1.22, 1.2, -0.52],
+      "target": [1.22, 1.2, -1.6],
+      "emitter": {"shape": "rectangle", "size": [0.02, 0.02]},
+      "shutter": {"shape": "rectangle", "size": [0.02, 0.02]},
       "length": 0.06,
-      "focus": 2.1,
+      "focus": 1.08,
       "gobo": {"texture": "rose"},
-      "reflector": {"linear-srgb": [0.8, 0.8, 0.8]},
       "color": {"illuminant": "D65"},
-      "brightness": 2
+      "brightness": 3,
+      "reflector": {"linear-srgb": [0.75, 0.75, 0.75]}
+    },
+    {
+      "name": "window",
+      "description": "Sunlight through a window, across the chair and the floor",
+      "type": "spot",
+      "position": [-2.9, 1.3, 1.4],
+      "target": [-1.35, -0.75, -0.6],
+      "emitter": {"shape": "disc", "radius": 0.01327},
+      "shutter": {"shape": "disc", "radius": 0.02},
+      "length": 0.06,
+      "focus": 3.25653,
+      "gobo": {"texture": "window", "rotation": 12},
+      "color": {"blackbody": 4300},
+      "brightness": 17
+    },
+    {
+      "name": "leaves",
+      "description": "The leaves gobo turned and out of focus: a canopy's dappled light over the table",
+      "type": "spot",
+      "position": [0.5, 2.2, 2.3],
+      "target": [0, -0.5, -0.6],
+      "emitter": {"shape": "disc", "radius": 0.01082},
+      "shutter": {"shape": "disc", "radius": 0.035},
+      "length": 0.06,
+      "focus": 2.2,
+      "gobo": {"texture": "leaves", "rotation": 35},
+      "color": {"blackbody": 5200},
+      "brightness": 4.5
+    },
+    {
+      "name": "sunset",
+      "description": "A colour slide on a ball, which bends it",
+      "type": "spot",
+      "position": [1.5, 0.3, 2.6],
+      "target": [1.35, -0.5, -0.6],
+      "emitter": {"shape": "disc", "radius": 0.00818},
+      "shutter": {"shape": "disc", "radius": 0.02},
+      "length": 0.06,
+      "focus": 3.30189,
+      "gobo": {"texture": "sunset", "rotation": 180},
+      "color": {"illuminant": "D65"},
+      "brightness": 7
     },
     {
       "name": "floor, lens parallel",
-      "description": "Aimed at the floor from the front at 45 degrees: in focus where the axis meets it, blurred before and behind",
+      "description": "Aimed at the floor from the side at 45 degrees: in focus where the axis meets it, blurred before and behind",
       "type": "spot",
-      "position": [-0.65, 1.7, 2.4],
-      "target": [-0.65, -1, -0.3],
-      "emitter": {"shape": "disc", "radius": 0.045},
+      "position": [-3.52, 1.7, 1.15],
+      "target": [-0.82, -1, 1.15],
+      "emitter": {"shape": "disc", "radius": 0.037},
       "shutter": {"shape": "disc", "radius": 0.35},
       "length": 0.3,
       "focus": 3.81838,
       "gobo": {"texture": "rose"},
       "color": {"illuminant": "D65"},
-      "brightness": 0.7
+      "brightness": 6
     },
     {
       "name": "floor, lens tilted",
       "description": "The same projector with its lens tilted so that the gate's, the lens's and the floor's planes meet in a line",
       "type": "spot",
-      "position": [0.65, 1.7, 2.4],
-      "target": [0.65, -1, -0.3],
-      "emitter": {"shape": "disc", "radius": 0.045},
+      "position": [3.52, 1.7, 1.15],
+      "target": [0.82, -1, 1.15],
+      "emitter": {"shape": "disc", "radius": 0.037},
       "shutter": {"shape": "disc", "radius": 0.35},
       "length": 0.3,
       "tilt": [4.167, 0],
       "focus": 3.81838,
       "gobo": {"texture": "rose"},
       "color": {"illuminant": "D65"},
-      "brightness": 0.7
+      "brightness": 6
     }
   ],
   "objects": [
@@ -69,12 +125,54 @@
       "name": "floor",
       "form": "plane",
       "placement": {"rotation": [-90, 0, 0], "translation": [0, -1, 0]},
-      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+      "material": {"type": "matte", "color": {"linear-srgb": [0.4, 0.4, 0.4]}}
     },
     {
       "name": "back wall",
       "form": "plane",
-      "placement": {"translation": [0, 0, -1.5]},
+      "placement": {"translation": [0, 0, -1.6]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.4, 0.4, 0.4]}}
+    },
+    {
+      "name": "recess, left",
+      "form": "box",
+      "placement": {"scale": [0.02, 0.78, 0.55], "translation": [0.44, 1.2, -1.05]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.7, 0.7, 0.7]}}
+    },
+    {
+      "name": "recess, right",
+      "form": "box",
+      "placement": {"scale": [0.02, 0.78, 0.55], "translation": [2, 1.2, -1.05]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.7, 0.7, 0.7]}}
+    },
+    {
+      "name": "recess, bottom",
+      "form": "box",
+      "placement": {"scale": [0.8, 0.02, 0.55], "translation": [1.22, 0.4, -1.05]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.7, 0.7, 0.7]}}
+    },
+    {
+      "name": "recess, top",
+      "form": "box",
+      "placement": {"scale": [0.8, 0.02, 0.55], "translation": [1.22, 2, -1.05]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.7, 0.7, 0.7]}}
+    },
+    {
+      "name": "chair",
+      "form": {"type": "mesh", "name": "chair", "fit": 1.05},
+      "placement": {"rotation": [0, 35, 0], "translation": [-1.35, -1, -0.65], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.55, 0.4, 0.26]}}
+    },
+    {
+      "name": "side table",
+      "form": {"type": "mesh", "name": "side_table_01.obj", "fit": 0.95},
+      "placement": {"rotation": [0, 28, 0], "translation": [0, -1, -0.6], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.6, 0.6, 0.6]}}
+    },
+    {
+      "name": "ball",
+      "form": "sphere",
+      "placement": {"scale": 0.48, "translation": [1.35, -1, -0.6], "anchor": "bottom"},
       "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
     }
   ]

@@ -1,0 +1,20 @@
+# The images of potted_plant_02 of Poly Haven (polyhaven.com/a/potted_plant_02), CC0. Written by tools/make_texture_cards.py
+
+newmtl leaf
+Kd 0.8 0.8 0.8
+Ks 0.5 0.5 0.5
+Ni 1.5
+Pr 0.394
+Pm 0
+map_Kd potted_plant_02_leaves_diff_1k.jpg
+map_d potted_plant_02_leaves_alpha_1k.png
+norm potted_plant_02_leaves_nor_gl_1k.jpg
+
+newmtl leaf_uncut
+Kd 0.8 0.8 0.8
+Ks 0.5 0.5 0.5
+Ni 1.5
+Pr 0.394
+Pm 0
+map_Kd potted_plant_02_leaves_diff_1k.jpg
+norm potted_plant_02_leaves_nor_gl_1k.jpg

@@ -452,7 +452,7 @@ done, besides the three renders above:
 Meshes and textures are files of the repository (`data/meshes`, `data/textures`), kept byte for byte
 (`data/.gitattributes`: no line ending conversion; `data/.gitignore` ignores the images and logs the app writes into
 `data/`, not the two folders' files). A file above 50 MB doesn't go in: GitHub warns from there. The spot lights'
-gobos (`data/gobos/*.ppm`, small generated images), the Light Textures scene's test card
+gobos (`data/gobos/*.ppm`, small generated images; `leaves` and `sunset` by `tools/make_gobos.py`), the Light Textures scene's test card
 (`data/textures/test_card.ppm`, generated) and star field (`star_field.ppm`, generated), the photometric lights' profiles (`data/ies/*.ies`, generated), the
 measured spectra (`data/spectra/*.csv`: the CIE's 14 test colour samples of CIE 13.3:1995, from the CIE's dataset DOI
 10.25039/CIE.DS.wuiuu9cz under CC BY-SA 4.0, named in each file's header) and the measured emissions
@@ -460,7 +460,8 @@ measured spectra (`data/spectra/*.csv`: the CIE's 14 test colour samples of CIE 
 D55 and D75 of CIE 015:2018, DOIs 10.25039/CIE.DS.qewfb3kp and 10.25039/CIE.DS.9fvcmrk4, all under CC BY-SA 4.0, named
 in each file's header) are in the repository too. A model is an OBJ file with its MTL file beside it in `meshes/`
 and its materials' images in `textures/` (colour, roughness, normal map, opacity) (`tools/make_interior_models.py` writes the Interior scene's from Poly
-Haven's CC0 assets, in Blender; the README credits them). The UI executable must be run from or with access to the
+Haven's CC0 assets, in Blender; the README credits them; `tools/make_texture_cards.py` the leaf cards with the potted
+plant's images and the relief slab with its generated normal map). The UI executable must be run from or with access to the
 `data/` directory.
 
 ## Naming Conventions

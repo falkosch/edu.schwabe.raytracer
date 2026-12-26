@@ -232,13 +232,17 @@ and glass under an image of a sky became today's Outdoors.
 - `materials` (`scenes/materials.json`) -- chart of subsurface scattering (marble, jade, wax, skin, milk), metal
   roughness, every refraction index, plastics and metals, Perlin and Simplex noise by octaves, and the measured metals
   (silver, aluminium, gold, copper, iron)
-- `textures` (`scenes/textures.json`) -- the shader classes and texture transforms (ESO's Paranal night sky as all-sky
-  fisheye, sRGB vs. linear texture, normals as colors, tinted texture, checker times marble), lit by a point key light
-  (hard shadows), a rectangular softbox opposite it (a box light: soft shadows), a sphere light on the floor and a fill
-  light
+- `textures` (`scenes/textures.json`) -- what an image does to a surface, six pairs of the same object twice: the
+  Earth's map decoded from sRGB and taken as linear; a polished gold ball and one that the map makes rough where the
+  land is; a checker as it is and scaled, turned and shifted; marble and marble times a blue; a slab without and with a
+  normal map (`relief_slab.obj`); a leaf's image on a card and cut out by its opacity (`leaf_card_uncut.obj`,
+  `leaf_card.obj`). ESO's Paranal night sky as the environment (all-sky fisheye), a sphere light low on the left
+  (relief) and a softbox
 - `scattering` (`scenes/scattering.json`) -- light through objects, a lamp behind the row: jade by the reflectance
-  profile and by a random walk, a backlit wax slab, two touching jade pieces (one scattering group), milk glass, a paper
-  screen with a sphere's shadow from behind and a leaf (thin translucency)
+  profile and by a random walk, a thin wax slab half before the jade ball, whose shadow shows in it, two touching jade
+  pieces (one scattering group) and, between them and the lamp, a wax slab three times as thick, milk glass, a paper
+  screen with a sphere's shadow from behind and a leaf (thin translucency with its image, cut out: `leaf_card.obj`), its
+  veins against the lamp
 - `dispersion` (`scenes/dispersion.json`) -- two equilateral prisms lying on their sides at their least deviation, of
   crown glass (N-BK7) and dense flint (SF11), each before a white slit (an emissive bar behind the prisms and above the
   camera's view, which the prism bends down into it): the slits seen through them as rainbows, red at the top, violet at
@@ -247,25 +251,29 @@ and glass under an image of a sky became today's Outdoors.
 
 ### Light Color
 
-- `light-colors` (`scenes/light-colors.json`) -- every emitter kind as light pools on a wall, RGB lights with colored
-  shadows, an orange sphere light with soft shadows, a cyan light bar (a box light glowing on all faces)
+- `light-colors` (`scenes/light-colors.json`) -- how light mixes and what a colour temperature is: a red, a green and a
+  blue spot on one wall, their pools overlapping to yellow, magenta, cyan and white, and a white figure before them
+  whose three shadows are cyan, magenta and yellow where the other two lights still fall; below it five niches with a
+  white ball under 1900 K, illuminant A, 4000 K, D65 and 10000 K. One of the check scenes
 - `color-rendering` (`scenes/color-rendering.json`) -- a cabinet of twelve niches over the same eight colour patches
   (seven of the CIE's test colour samples, measured reflectances of `data/spectra`: TCS09, 13, 10, 11, 05, 12 and 08,
   and a flat white of 0.9), each lit by one lamp (a tube light under its top, glowing in the lamp's spectrum): whites of
   about 4000 K whose spectra differ (a blackbody, F2, F11, LED-B3: the patches change between them, metamerism), gas
   discharges (low and high pressure sodium, mercury, neon), a green LED, a green laser, red, green and blue LEDs mixed
-  to white (LED-RGB1) and tungsten through a blue gel.
+  to white (LED-RGB1) and tungsten through a blue gel. In each niche a figure in
+  the red and a ball in the blue (TCS09, TCS12) shade each other and the floor
 
 ### Light Sources
 
-- `light-shapes` (`scenes/light-shapes.json`) -- disc and tube lights: a ceiling disc glowing down, a two-sided disc on
-  edge, a lying and an upright tube; soft shadows under a sphere and a box, the shapes in a chrome ball
-- `light-textures` (`scenes/light-textures.json`) -- box, disc, tube and form lights with images: a screen showing a
-  test card (the image distributes the light), a stained panel (a slide that filters it), a globe on a disc, its image
-  turned, a striped tube behind a honeycomb, a panel of a few stars (`star_field`: its shadow rays go to the stars), a
-  sphere glowing with a map of the Earth at night, and two ceiling softboxes, the right one with a honeycomb of 20
-  degrees (black from the camera, beyond its cut-off; its pool on the floor is narrower); a sphere, a box and a chrome
-  ball in their coloured light
+- `light-shapes` (`scenes/light-shapes.json`) -- six lights of the same power and colour, each of another shape, over
+  the same grille of thin rods in a bay of its own: a point, a small and a large sphere, a disc and a panel (both
+  glowing from both sides) and a tube. The shape is read from the grille's shadow: sharp under the point, gone under the
+  large sphere, and under the tube sharp for the rods along it only
+- `light-textures` (`scenes/light-textures.json`) -- lights with images, each in a bay of its own in a dark room: a
+  screen with a test card (the image distributes the light) beside a white wall and over a polished floor, a striped
+  tube with a honeycomb of 45 degrees in a corner, a globe with the Earth at night (a filter) beside a white ball, a
+  light box with a slide of leaves (a filter) and a panel of a few stars (`star_field`: its shadow rays go to the
+  stars), each before the same card
 - `form-lights` (`scenes/form-lights.json`) -- a cabinet of 24 niches with a form light in each, every form but the
   plane, the box frame for the meshes, in the bottom row a lathe (a vase) and CSG forms (the death star, a box with a
   hole, a CSG layer: a plate with 2 x 2 holes): its shadow of a ball on a stand on the niche's wall, its shape in a
@@ -282,16 +290,19 @@ and glass under an image of a sky became today's Outdoors.
   edge), rolled rectangles and a honeycomb; a wash on the floor (a disc emitter wider than its square shutter) with a
   chrome ball in it that mirrors its glowing opening, and a warm key spot on a sphere with its shadow. The soft edge,
   the rectangles and the wash show their housings (a capped cone, a truncated pyramid, a loft mesh).
-- `spot-optics` (`scenes/spot-optics.json`) -- spots with lenses, barn doors and a tilted shutter: profile spots
-  projecting their gates (disc and rolled rectangle) sharp on the wall and one out of focus, a beam cut to a band by
-  barn doors, gobos (a window in a profile spot's gate, a breakup in a point emitter's shutter through a green gel, dots
-  slightly out of focus through a red gel), a tilted shutter's pool and a point emitter in a lens's focus lighting a
-  parallel beam on the floor
-- `spot-projections` (`scenes/spot-projections.json`) -- colored gobos: a stained-glass rose projected sharp on the
-  wall, a kaleidoscope of it through a mirrored tube with a lens, and two projectors aimed at the floor at a slant, the
-  one sharp in a band only, the other all over, its lens tilted (Scheimpflug)
-- `spot-reflectors` (`scenes/spot-reflectors.json`) -- mirrored hulls beside a black one: a cone (traced bounces), a
-  pyramid (mirror images), a gold-lined loft from a disc to a square; a chrome ball mirrors the openings
+- `spot-optics` (`scenes/spot-optics.json`) -- what stands between a spot's lamp and the wall, in nine niches in a thin
+  haze: a lens in focus, out of focus, and with a point emitter in its focus (a parallel beam); a rectangular gate
+  rolled by 15 degrees, barn doors, a shutter tilted by 30 degrees; a window gobo in the gate, a breakup in a point
+  emitter's shutter through a green gel, dots slightly out of focus through a red one
+- `spot-projections` (`scenes/spot-projections.json`) -- a dark gallery of gobos in several sizes and on several
+  surfaces: a stained-glass rose, large and sharp, and the moon, small, on the wall; the rose in a mirrored tube with a
+  lens as a kaleidoscope in a recess; a window across a chair; leaves out of focus over a side table; a colour slide on a
+  ball; on the floor two equal projectors from the sides, the left one sharp in a band only, the right one all over, its
+  lens tilted (Scheimpflug). `leaves` and `sunset` are written by `tools/make_gobos.py`
+- `spot-reflectors` (`scenes/spot-reflectors.json`) -- the same lamp, as bright, in four hulls, in a haze, a figure in
+  each beam: black (the direct cone alone), a mirrored cone (traced bounces: a wide ring around it), a mirrored pyramid
+  (mirror images), a gold-lined loft from a disc to a square. The mirrors reflect 60 %, so that each bounce shows as a
+  dimmer ring: with 90 % all of the pool is as bright as its middle
 
 ### Photometric Lights
 
@@ -301,13 +312,10 @@ and glass under an image of a sky became today's Outdoors.
   the floor (accent, a sphere's shadow in it), a batwing's even light over the floor (general light: 1 / cos^3 up to 40
   degrees), a wall washer in the ceiling lighting the back wall from the top down, and a floodlight of type B on the
   floor throwing its light up the wall (facade), its lamp dimmed by its tilt
-- `luminaires` (`scenes/luminaires.json`) -- photometric lights with a size in a room: a ceiling panel of 1.2 m by 0.3 m
-  and a pendant disc with direct and indirect light (the openings of their files, `panel.ies` and `pendant.ies`) and a
-  square of the scene's with the batwing profile, over a white sphere and a box (soft shadows), a chrome sphere (the
-  openings as a mirror sees them) and a ball of rough metal (their highlights); on the floor a bollard, a luminous
-  cylinder by its file (`bollard.ies`: an opening with a height, its side glowing to all sides, its top dim), and a
-  globe on a stand, a sphere of the scene's with the pendant's profile (dark from the side, where the profile sends
-  little)
+- `luminaires` (`scenes/luminaires.json`) -- what a luminaire's size adds to its profile: a ceiling panel of 1.2 m by
+  0.3 m, a pendant with direct and indirect light and a bollard, a luminous cylinder (`panel.ies`, `pendant.ies`,
+  `bollard.ies`), each twice over the same figure and chrome ball: in the back row as a point (hard shadows, nothing but
+  a highlight in the ball), in front with its file's opening (soft shadows, the lamp in the ball)
 
 ### Sky & Air
 
@@ -320,9 +328,11 @@ and glass under an image of a sky became today's Outdoors.
   red. 212 objects, written by `tools/make_outdoors_scene.py`; 0.9 s as a preview. It took the place of two scenes of
   the same five objects, one under this sky (Clear Sky), one under an image of it (`textures/sunny_sky.hdr`, which tests
   still use)
-- `fog-shapes` (`scenes/fog-shapes.json`) -- fogs in the shape of solids, lit from the sides by spots: a box without a
-  ball (a CSG form), a ring, a pierced cube (a CSG layer) and a ghost (a closed mesh), in a haze everywhere; in the
-  middle smoke in a hollow glass ball
+- `fog-shapes` (`scenes/fog-shapes.json`) -- fogs in the shape of solids, each with a light and an object of its own: a
+  box without a ball (a CSG form) with a solid ball in the hollow, whose shadow falls into the fog; a ghost (a closed
+  mesh) with an ember inside; a ring with a thin beam through its hole and a rod through it; a pierced cube (a CSG
+  layer) with a lamp at its centre; in the middle smoke in a hollow glass ball, in which the beam from above shows; a
+  thin haze everywhere
 
 ### All scenes
 

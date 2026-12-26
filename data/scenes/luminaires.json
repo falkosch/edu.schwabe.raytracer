@@ -1,64 +1,73 @@
 {
   "$schema": "scene.schema.json",
   "name": "Luminaires",
-  "description": "Photometric lights with a size: each luminaire's light comes from its luminous opening, every point of it sending the IES profile's light, so the shadows are soft, the luminaires show in mirrors and glossy surfaces, and far away the light is the profile's. A ceiling panel of 1.2 m by 0.3 m and a pendant disc with direct and indirect light take the openings of their files (data/ies/panel.ies, pendant.ies); a square in the ceiling gives the batwing profile, whose file has none, an opening of the scene's",
-  "camera": {"position": [0, -0.5, 3.1], "lookAt": [0, 0.15, -0.4], "fieldOfView": 64},
+  "description": "What a luminaire's size adds to its profile. Three luminaires, each twice: behind as a point that sends its profile's light, in front with the luminous opening of its file. The light on the floor is the same, but the point's shadows are hard and it shows in no mirror; the opening's shadows are soft, and the chrome ball mirrors it, each part as bright as the profile sends light there. Left a ceiling panel of 1.2 m by 0.3 m, in the middle a pendant that lights up and down, right a bollard, a luminous cylinder",
+  "camera": {"position": [0, 5.4, 6.4], "lookAt": [0, 0.5, -1.15], "fieldOfView": 28.5},
   "background": {"color": {"linear-srgb": [0, 0, 0]}},
   "lights": [
     {
-      "name": "panel",
-      "description": "Ceiling panel, its length towards the camera (rolled by 90 degrees): the opening of its file, 1.2 m by 0.3 m. The sphere's shadow below it is blurred more along the panel than across it",
+      "name": "panel, a point",
+      "description": "Sends its light down; its length runs towards the camera (rolled by 90 degrees), so its shadows blur more that way. As a point",
       "type": "photometric",
-      "position": [-1.2, 1.295, 0.1],
-      "target": [-1.2, -1, 0.1],
+      "position": [-1.4, 1.9, -2.2],
+      "target": [-1.4, 0.4, -2.2],
+      "roll": 90,
+      "profile": "panel",
+      "color": {"blackbody": 4000},
+      "brightness": 1.1
+    },
+    {
+      "name": "pendant, a point",
+      "description": "Sends light down and, less, up. As a point",
+      "type": "photometric",
+      "position": [0, 1.7, -2.2],
+      "target": [0, 0.2, -2.2],
+      "profile": "pendant",
+      "color": {"blackbody": 2700},
+      "brightness": 0.9
+    },
+    {
+      "name": "bollard, a point",
+      "description": "Stands on the floor and sends light to all sides. As a point",
+      "type": "photometric",
+      "position": [1.02, 1, -2.5],
+      "target": [1.02, -0.5, -2.5],
+      "profile": "bollard",
+      "color": {"blackbody": 3000},
+      "brightness": 0.35
+    },
+    {
+      "name": "panel, with its opening",
+      "description": "Sends its light down; its length runs towards the camera (rolled by 90 degrees), so its shadows blur more that way",
+      "type": "photometric",
+      "position": [-1.4, 1.15, 0],
+      "target": [-1.4, -0.35, 0],
       "roll": 90,
       "profile": "panel",
       "opening": {"shape": "profile"},
       "color": {"blackbody": 4000},
-      "brightness": 2
+      "brightness": 1.1
     },
     {
-      "name": "pendant",
-      "description": "Pendant disc, 0.4 m across, by its file: light down to the floor and, less, up to the ceiling, so it glows from both sides",
+      "name": "pendant, with its opening",
+      "description": "Sends light down and, less, up",
       "type": "photometric",
-      "position": [0, 0.55, -0.3],
-      "target": [0, -1, -0.3],
+      "position": [0, 0.95, 0],
+      "target": [0, -0.55, 0],
       "profile": "pendant",
       "opening": {"shape": "profile"},
       "color": {"blackbody": 2700},
-      "brightness": 1.2
+      "brightness": 0.9
     },
     {
-      "name": "square",
-      "description": "The batwing profile, whose file gives no opening, from a square of the scene's, 0.4 m a side. Beyond 65 degrees from straight down the profile sends no light: from there the square is black",
+      "name": "bollard, with its opening",
+      "description": "Stands on the floor and sends light to all sides",
       "type": "photometric",
-      "position": [1.2, 1.295, 0.1],
-      "target": [1.2, -1, 0.1],
-      "profile": "batwing",
-      "opening": {"shape": "rectangle", "size": [0.4, 0.4]},
-      "color": {"blackbody": 6500},
-      "brightness": 1.5
-    },
-    {
-      "name": "bollard",
-      "description": "A luminous cylinder standing on the floor, 0.16 m across and 0.5 m high by its file: an opening with a height, whose side glows towards where its profile sends light, to all sides, and whose top is dim",
-      "type": "photometric",
-      "position": [-0.45, -0.75, -0.9],
-      "target": [-0.45, -2, -0.9],
+      "position": [1.02, 0.25, -0.3],
+      "target": [1.02, -1.25, -0.3],
       "profile": "bollard",
       "opening": {"shape": "profile"},
       "color": {"blackbody": 3000},
-      "brightness": 0.5
-    },
-    {
-      "name": "globe",
-      "description": "The pendant's profile from a sphere of the scene's, 0.24 m across: light down and, less, up",
-      "type": "photometric",
-      "position": [0.75, -0.35, -1],
-      "target": [0.75, -2, -1],
-      "profile": "pendant",
-      "opening": {"shape": "ellipsoid", "size": 0.24, "height": 0.24},
-      "color": {"blackbody": 2700},
       "brightness": 0.35
     }
   ],
@@ -66,60 +75,152 @@
     {
       "name": "floor",
       "form": "plane",
-      "placement": {"rotation": [-90, 0, 0], "translation": [0, -1, 0]},
-      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+      "placement": {"rotation": [-90, 0, 0], "translation": [0, -0.02, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
     },
     {
-      "name": "ceiling",
-      "form": "plane",
-      "placement": {"rotation": [90, 0, 0], "translation": [0, 1.3, 0]},
-      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+      "name": "stage 1",
+      "form": "box",
+      "placement": {"scale": [2.1, 0.425, 0.75], "translation": [0, 0.325, -2.2]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.6, 0.6, 0.6]}}
     },
     {
-      "name": "back wall",
-      "form": "plane",
-      "placement": {"translation": [0, 0, -1.5]},
-      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
-    },
-    {
-      "name": "pendant stem",
-      "form": "cylinder",
-      "placement": {"scale": [0.01, 0.37, 0.01], "translation": [0, 0.93, -0.3]},
+      "name": "stage's back 1",
+      "form": "box",
+      "placement": {"scale": [2.13, 0.33, 0.03], "translation": [0, 1.08, -2.98]},
       "material": {"type": "matte", "color": {"linear-srgb": [0.3, 0.3, 0.3]}}
     },
     {
-      "name": "globe stand",
-      "form": "cylinder",
-      "placement": {"scale": [0.012, 0.265, 0.012], "translation": [0.75, -0.735, -1]},
+      "name": "partition 1",
+      "form": "box",
+      "placement": {"scale": [0.02, 0.33, 0.75], "translation": [-2.1, 1.08, -2.2]},
       "material": {"type": "matte", "color": {"linear-srgb": [0.3, 0.3, 0.3]}}
     },
     {
-      "name": "white sphere",
-      "description": "Under the panel: its soft shadow, wider along the panel's length",
-      "form": "sphere",
-      "placement": {"scale": 0.28, "translation": [-1.2, -0.72, 0.1]},
-      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+      "name": "partition 2",
+      "form": "box",
+      "placement": {"scale": [0.02, 0.33, 0.75], "translation": [-0.7, 1.08, -2.2]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.3, 0.3, 0.3]}}
     },
     {
-      "name": "chrome sphere",
-      "description": "Shows the three openings as the mirror sees them, each by its profile towards it",
+      "name": "partition 3",
+      "form": "box",
+      "placement": {"scale": [0.02, 0.33, 0.75], "translation": [0.7, 1.08, -2.2]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.3, 0.3, 0.3]}}
+    },
+    {
+      "name": "partition 4",
+      "form": "box",
+      "placement": {"scale": [0.02, 0.33, 0.75], "translation": [2.1, 1.08, -2.2]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.3, 0.3, 0.3]}}
+    },
+    {
+      "name": "stage 2",
+      "form": "box",
+      "placement": {"scale": [2.1, 0.425, 0.75], "translation": [0, -0.425, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.6, 0.6, 0.6]}}
+    },
+    {
+      "name": "stage's back 2",
+      "form": "box",
+      "placement": {"scale": [2.13, 0.33, 0.03], "translation": [0, 0.33, -0.78]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.3, 0.3, 0.3]}}
+    },
+    {
+      "name": "partition 5",
+      "form": "box",
+      "placement": {"scale": [0.02, 0.33, 0.75], "translation": [-2.1, 0.33, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.3, 0.3, 0.3]}}
+    },
+    {
+      "name": "partition 6",
+      "form": "box",
+      "placement": {"scale": [0.02, 0.33, 0.75], "translation": [-0.7, 0.33, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.3, 0.3, 0.3]}}
+    },
+    {
+      "name": "partition 7",
+      "form": "box",
+      "placement": {"scale": [0.02, 0.33, 0.75], "translation": [0.7, 0.33, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.3, 0.3, 0.3]}}
+    },
+    {
+      "name": "partition 8",
+      "form": "box",
+      "placement": {"scale": [0.02, 0.33, 0.75], "translation": [2.1, 0.33, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.3, 0.3, 0.3]}}
+    },
+    {
+      "name": "figure, panel 1",
+      "form": {"type": "mesh", "name": "chessfigure", "fit": 0.5},
+      "placement": {"translation": [-1.62, 0.75, -2.32], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.75, 0.75, 0.75]}}
+    },
+    {
+      "name": "chrome ball, panel 1",
       "form": "sphere",
-      "placement": {"scale": 0.25, "translation": [0, -0.75, 0.4]},
+      "placement": {"scale": 0.17, "translation": [-1.1, 0.75, -2], "anchor": "bottom"},
       "material": {"type": "metal", "color": {"linear-srgb": [0.95, 0.95, 0.95]}, "roughness": 0.02}
     },
     {
-      "name": "red box",
-      "description": "Under the square: soft shadows on all sides",
-      "form": "box",
-      "placement": {"scale": [0.22, 0.22, 0.22], "rotation": [0, 30, 0], "translation": [1.2, -0.78, 0.1]},
-      "material": {"type": "plastic", "color": {"linear-srgb": [0.7, 0.12, 0.08]}, "roughness": 0.3}
+      "name": "figure, pendant 1",
+      "form": {"type": "mesh", "name": "chessfigure", "fit": 0.5},
+      "placement": {"translation": [-0.22, 0.75, -2.32], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.75, 0.75, 0.75]}}
     },
     {
-      "name": "brushed ball",
-      "description": "Rough metal: the openings' highlights, each as bright as its profile sends light towards the ball",
+      "name": "chrome ball, pendant 1",
       "form": "sphere",
-      "placement": {"scale": 0.2, "translation": [0.62, -0.8, 0.85]},
-      "material": {"type": "metal", "color": {"linear-srgb": [0.6, 0.6, 0.62]}, "roughness": 0.15}
+      "placement": {"scale": 0.17, "translation": [0.3, 0.75, -2], "anchor": "bottom"},
+      "material": {"type": "metal", "color": {"linear-srgb": [0.95, 0.95, 0.95]}, "roughness": 0.02}
+    },
+    {
+      "name": "figure, bollard 1",
+      "form": {"type": "mesh", "name": "chessfigure", "fit": 0.5},
+      "placement": {"translation": [1.48, 0.75, -2.15], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.75, 0.75, 0.75]}}
+    },
+    {
+      "name": "chrome ball, bollard 1",
+      "form": "sphere",
+      "placement": {"scale": 0.17, "translation": [1.82, 0.75, -2.45], "anchor": "bottom"},
+      "material": {"type": "metal", "color": {"linear-srgb": [0.95, 0.95, 0.95]}, "roughness": 0.02}
+    },
+    {
+      "name": "figure, panel 2",
+      "form": {"type": "mesh", "name": "chessfigure", "fit": 0.5},
+      "placement": {"translation": [-1.62, 0, -0.12], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.75, 0.75, 0.75]}}
+    },
+    {
+      "name": "chrome ball, panel 2",
+      "form": "sphere",
+      "placement": {"scale": 0.17, "translation": [-1.1, 0, 0.2], "anchor": "bottom"},
+      "material": {"type": "metal", "color": {"linear-srgb": [0.95, 0.95, 0.95]}, "roughness": 0.02}
+    },
+    {
+      "name": "figure, pendant 2",
+      "form": {"type": "mesh", "name": "chessfigure", "fit": 0.5},
+      "placement": {"translation": [-0.22, 0, -0.12], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.75, 0.75, 0.75]}}
+    },
+    {
+      "name": "chrome ball, pendant 2",
+      "form": "sphere",
+      "placement": {"scale": 0.17, "translation": [0.3, 0, 0.2], "anchor": "bottom"},
+      "material": {"type": "metal", "color": {"linear-srgb": [0.95, 0.95, 0.95]}, "roughness": 0.02}
+    },
+    {
+      "name": "figure, bollard 2",
+      "form": {"type": "mesh", "name": "chessfigure", "fit": 0.5},
+      "placement": {"translation": [1.48, 0, 0.05], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.75, 0.75, 0.75]}}
+    },
+    {
+      "name": "chrome ball, bollard 2",
+      "form": "sphere",
+      "placement": {"scale": 0.17, "translation": [1.82, 0, -0.25], "anchor": "bottom"},
+      "material": {"type": "metal", "color": {"linear-srgb": [0.95, 0.95, 0.95]}, "roughness": 0.02}
     }
   ]
 }

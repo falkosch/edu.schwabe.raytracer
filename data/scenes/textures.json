@@ -1,7 +1,8 @@
 {
   "$schema": "scene.schema.json",
   "name": "Textures",
-  "description": "The shader classes and texture transforms (ESO's Paranal night sky as all-sky fisheye, sRGB vs. linear texture, normals as colors, tinted texture, checker times marble), lit by a point key light (hard shadows), a rectangular softbox opposite it (soft shadows), a sphere light on the floor and a fill light",
+  "description": "What an image does to a surface: six pairs, the same object twice. Behind the Earth's map decoded from sRGB, and taken as linear; a polished metal ball, and one that the map makes rough where the land is. In the middle a checker as it is, and scaled, turned and shifted; marble, and marble times a blue. In front a slab, and one with a normal map; a leaf's image on a card, and cut out by its opacity",
+  "camera": {"position": [0, 2.15, 7], "lookAt": [0, 0.78, -1], "fieldOfView": 29},
   "background": {
     "environment": {
       "texture": "env_eso_bright_night_at_paranal",
@@ -12,64 +13,73 @@
   "lights": [
     {
       "name": "key",
-      "description": "From the upper left, falling off as the inverse square (0.81 at the middle of the scene, 5.7 away): hard shadows and a small round highlight",
-      "type": "point",
-      "position": [-2.5, 3, 3],
-      "color": {"blackbody": 6000},
-      "brightness": 7.14
+      "description": "From the left and low, so that the relief shows",
+      "type": "sphere",
+      "position": [-4.2, 4.4, 2.6],
+      "radius": 0.25,
+      "color": {"blackbody": 5600},
+      "brightness": 14
     },
     {
       "name": "softbox",
-      "description": "2.4 x 1.6 from the upper right, about 6000 K, whose front face (its local -y) turns towards the step: soft shadows, and its rectangle in the mirror sphere and the highlights next to the key's",
+      "description": "From the right: its rectangle in the polished surfaces",
       "type": "box",
-      "position": [1.8, 2.2, 2],
-      "size": [2.4, 0.04, 1.6],
-      "rotation": [49.2, 33.7, 0],
+      "position": [3.4, 4.2, 3.2],
+      "size": [2.2, 0.04, 1.6],
+      "rotation": [45, 46, 0],
       "faces": ["-y"],
-      "color": {"linear-srgb": [1.087, 0.979, 0.952]},
-      "brightness": 0.6528131
-    },
-    {
-      "name": "sphere light",
-      "description": "Warm white on the floor in front of the cubes (about 4000 K): its glowing sphere, a warm pool on the floor and soft shadows behind the cubes",
-      "type": "sphere",
-      "position": [0.62, -0.88, 0.3],
-      "radius": 0.12,
-      "color": {"linear-srgb": [1.406, 0.927, 0.532]},
-      "brightness": 0.1538679
-    },
-    {
-      "name": "fill",
-      "description": "From the right, falling off as the inverse square (0.16 at the middle of the scene, 4.7 away)",
-      "type": "point",
-      "position": [3, 1, 2.5],
-      "color": {"illuminant": "D65"},
-      "brightness": 0.935
+      "color": {"blackbody": 7000},
+      "brightness": 0.45
     }
   ],
   "objects": [
     {
-      "name": "floor, transformed checker",
+      "name": "floor",
       "form": "plane",
-      "placement": {"rotation": [-90, 0, 0], "translation": [0, -1, 0]},
-      "material": {
-        "type": "matte",
-        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
-        "channels": {"diffusion": {"texture": "checker"}}
-      },
-      "textureTransform": {"scale": 0.5, "rotation": 30, "translation": [0.1, 0.2]}
+      "placement": {"rotation": [-90, 0, 0], "translation": [0, -0.6, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.12, 0.12, 0.12]}}
     },
     {
-      "name": "step",
+      "name": "plinth, left 1",
       "form": "box",
-      "placement": {"scale": [1.4, 0.275, 0.35], "translation": [0, -0.725, -1.2]},
-      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+      "placement": {"scale": [0.98, 0.85, 0.5], "translation": [-1.05, 0.25, -2.3]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.62, 0.62, 0.62]}}
+    },
+    {
+      "name": "plinth, right 1",
+      "form": "box",
+      "placement": {"scale": [0.98, 0.85, 0.5], "translation": [1.05, 0.25, -2.3]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.62, 0.62, 0.62]}}
+    },
+    {
+      "name": "plinth, left 2",
+      "form": "box",
+      "placement": {"scale": [0.98, 0.525, 0.5], "translation": [-1.05, -0.075, -1.1]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.62, 0.62, 0.62]}}
+    },
+    {
+      "name": "plinth, right 2",
+      "form": "box",
+      "placement": {"scale": [0.98, 0.525, 0.5], "translation": [1.05, -0.075, -1.1]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.62, 0.62, 0.62]}}
+    },
+    {
+      "name": "plinth, left 3",
+      "form": "box",
+      "placement": {"scale": [0.98, 0.2, 0.5], "translation": [-1.05, -0.4, 0.1]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.62, 0.62, 0.62]}}
+    },
+    {
+      "name": "plinth, right 3",
+      "form": "box",
+      "placement": {"scale": [0.98, 0.2, 0.5], "translation": [1.05, -0.4, 0.1]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.62, 0.62, 0.62]}}
     },
     {
       "name": "earth, sRGB",
-      "description": "The map spans the sphere once: its rows end at the poles",
+      "description": "The map decoded from sRGB, as such images are meant",
       "form": "sphere",
-      "placement": {"scale": 0.25, "translation": [-0.96, -0.2, -1.2]},
+      "placement": {"scale": 0.42, "rotation": [0, 200, 0], "translation": [-1.52, 1.1, -2.3], "anchor": "bottom"},
       "material": {
         "type": "plastic",
         "color": {"linear-srgb": [0.8, 0.8, 0.8]},
@@ -80,62 +90,52 @@
     },
     {
       "name": "earth, linear",
+      "description": "The same bytes taken as they are: too bright and pale",
       "form": "sphere",
-      "placement": {"scale": 0.25, "translation": [-0.32, -0.2, -1.2]},
+      "placement": {"scale": 0.42, "rotation": [0, 200, 0], "translation": [-0.58, 1.1, -2.3], "anchor": "bottom"},
       "material": {
         "type": "plastic",
         "color": {"linear-srgb": [0.8, 0.8, 0.8]},
         "specular": 0.04,
         "roughness": 0.3,
-        "channels": {"diffusion": {"texture": "earth_ice_free", "linear": true, "wrap": "clamp-v"}}
+        "channels": {"diffusion": {"texture": "earth_ice_free", "wrap": "clamp-v", "linear": true}}
       }
     },
     {
-      "name": "mirror sphere",
+      "name": "gold",
       "form": "sphere",
-      "placement": {"scale": 0.25, "translation": [0.32, -0.2, -1.2]},
-      "material": {"type": "metal", "color": {"linear-srgb": [0.95, 0.95, 0.95]}, "roughness": 0.05}
+      "placement": {"scale": 0.42, "rotation": [0, 200, 0], "translation": [0.58, 1.1, -2.3], "anchor": "bottom"},
+      "material": {"type": "metal", "metal": "gold", "roughness": 0.03}
     },
     {
-      "name": "teapot, normals as colors",
-      "form": {"type": "mesh", "name": "teapot", "fit": 0.6},
-      "placement": {"rotation": [0, -30, 0], "translation": [0.96, -0.28, -1.2]},
-      "material": {"type": "emissive", "color": {"linear-srgb": [0, 0, 0]}, "channels": {"emittance": "normals"}}
-    },
-    {
-      "name": "constant color",
+      "name": "gold, rough by the map",
+      "description": "The same map as roughness: the seas polished, the land matte",
       "form": "sphere",
-      "placement": {"scale": 0.25, "translation": [-0.96, -0.75, -0.2]},
-      "material": {"type": "plastic", "color": {"linear-srgb": [0.7, 0.15, 0.1]}, "specular": 0.04, "roughness": 0.3}
+      "placement": {"scale": 0.42, "rotation": [0, 200, 0], "translation": [1.52, 1.1, -2.3], "anchor": "bottom"},
+      "material": {
+        "type": "metal",
+        "metal": "gold",
+        "roughness": 0.03,
+        "channels": {"roughness": {"texture": "earth_ice_free", "wrap": "clamp-v", "linear": true}}
+      }
     },
     {
-      "name": "marble times blue",
+      "name": "checker",
       "form": "box",
-      "placement": {"scale": 0.2, "rotation": [0, 25, 0], "translation": [-0.32, -0.8, -0.2]},
+      "placement": {"scale": 0.3, "rotation": [0, 25, 0], "translation": [-1.4364, 0.45, -1.1], "anchor": "bottom"},
       "material": {
         "type": "plastic",
         "color": {"linear-srgb": [0.8, 0.8, 0.8]},
         "specular": 0.04,
         "roughness": 0.3,
-        "channels": {"diffusion": {"product": [{"texture": "marble"}, {"linear-srgb": [0.4, 0.6, 1]}]}}
+        "channels": {"diffusion": {"texture": "checker"}}
       }
     },
     {
-      "name": "checker times marble",
+      "name": "checker, transformed",
+      "description": "Scaled, turned and shifted",
       "form": "box",
-      "placement": {"scale": 0.2, "rotation": [0, -25, 0], "translation": [0.32, -0.8, -0.2]},
-      "material": {
-        "type": "plastic",
-        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
-        "specular": 0.04,
-        "roughness": 0.3,
-        "channels": {"diffusion": {"product": [{"texture": "checker"}, {"texture": "marble"}]}}
-      }
-    },
-    {
-      "name": "box, transformed checker",
-      "form": "box",
-      "placement": {"scale": 0.2, "rotation": [0, 40, 0], "translation": [0.96, -0.8, -0.2]},
+      "placement": {"scale": 0.3, "rotation": [0, 25, 0], "translation": [-0.5481, 0.45, -1.1], "anchor": "bottom"},
       "material": {
         "type": "plastic",
         "color": {"linear-srgb": [0.8, 0.8, 0.8]},
@@ -144,6 +144,63 @@
         "channels": {"diffusion": {"texture": "checker"}}
       },
       "textureTransform": {"scale": 2, "rotation": 45, "translation": [0.25, 0]}
+    },
+    {
+      "name": "marble",
+      "form": "box",
+      "placement": {"scale": 0.3, "rotation": [0, -25, 0], "translation": [0.5481, 0.45, -1.1], "anchor": "bottom"},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.3,
+        "channels": {"diffusion": {"texture": "marble"}}
+      }
+    },
+    {
+      "name": "marble times blue",
+      "form": "box",
+      "placement": {"scale": 0.3, "rotation": [0, -25, 0], "translation": [1.4364, 0.45, -1.1], "anchor": "bottom"},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.3,
+        "channels": {"diffusion": {"product": [{"texture": "marble"}, {"linear-srgb": [0.25, 0.5, 1]}]}}
+      }
+    },
+    {
+      "name": "slab",
+      "description": "The same slab, flat",
+      "form": "box",
+      "placement": {
+        "scale": [0.4, 0.4, 0.02],
+        "rotation": [-20, 0, 0],
+        "translation": [-1.3528, -0.2, 0.1],
+        "anchor": "bottom"
+      },
+      "material": {"type": "plastic", "color": {"linear-srgb": [0.56, 0.27, 0.15]}, "roughness": 0.35}
+    },
+    {
+      "name": "slab with a normal map",
+      "description": "As flat, its normals bent by an image (an OBJ file's material: tools/make_texture_cards.py)",
+      "form": {"type": "mesh", "name": "relief_slab.obj", "fit": 2},
+      "placement": {"scale": 0.4, "rotation": [-20, 0, 0], "translation": [-0.5162, -0.2, 0.1], "anchor": "bottom"},
+      "material": {"type": "plastic", "color": {"linear-srgb": [0.56, 0.27, 0.15]}, "roughness": 0.35}
+    },
+    {
+      "name": "leaf card",
+      "description": "The image as it is, on a card",
+      "form": {"type": "mesh", "name": "leaf_card_uncut.obj", "fit": 1},
+      "placement": {"scale": 0.82, "rotation": [-12, 0, 0], "translation": [0.5162, -0.2, 0.1], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.5, 0.5, 0.5]}}
+    },
+    {
+      "name": "leaf card, cut out",
+      "description": "The same card with its opacity image: it is cut out, and so is its shadow",
+      "form": {"type": "mesh", "name": "leaf_card.obj", "fit": 1},
+      "placement": {"scale": 0.82, "rotation": [-12, 0, 0], "translation": [1.3528, -0.2, 0.1], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.5, 0.5, 0.5]}}
     }
   ]
 }

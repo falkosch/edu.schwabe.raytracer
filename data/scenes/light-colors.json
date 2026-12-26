@@ -1,102 +1,184 @@
 {
   "$schema": "scene.schema.json",
   "name": "Light Colors",
-  "description": "Every emitter kind as light pools on a wall, RGB lights with colored shadows, an orange sphere light with soft shadows, a cyan light bar (a box light glowing on all faces)",
+  "description": "How the colours of light mix, and what a colour temperature is. Three spots, red, green and blue, on a white wall: where two of their pools overlap they add up to yellow, magenta or cyan, where all three do to white. The white figure in their middle takes one of them away in each of its shadows, which show what the other two add up to. Below, blackbodies of 1900 K to 10000 K, as bright as each other",
+  "camera": {"position": [0, 0.5, 8.6], "lookAt": [0, 0.27, 0], "fieldOfView": 29},
   "background": {"color": {"linear-srgb": [0, 0, 0]}},
   "lights": [
     {
-      "name": "1900 K pool",
-      "type": "point",
-      "position": [-1.2, 0.55, -1.35],
-      "color": {"blackbody": 1900},
-      "brightness": 0.0102
-    },
-    {
-      "name": "illuminant A pool",
-      "type": "point",
-      "position": [-0.6, 0.55, -1.35],
-      "color": {"illuminant": "A"},
-      "brightness": 0.0102
-    },
-    {
-      "name": "4000 K pool",
-      "type": "point",
-      "position": [0, 0.55, -1.35],
-      "color": {"blackbody": 4000},
-      "brightness": 0.0102
-    },
-    {
-      "name": "D65 pool",
-      "type": "point",
-      "position": [0.6, 0.55, -1.35],
-      "color": {"illuminant": "D65"},
-      "brightness": 0.0102
-    },
-    {
-      "name": "10000 K pool",
-      "type": "point",
-      "position": [1.2, 0.55, -1.35],
-      "color": {"blackbody": 10000},
-      "brightness": 0.0102
-    },
-    {
       "name": "red",
-      "type": "point",
-      "position": [-0.8, -0.45, 0.2],
+      "type": "spot",
+      "position": [0, -3.56, 11],
+      "target": [0, 1.04, 0],
+      "emitter": {"shape": "disc", "radius": 0},
+      "shutter": {"shape": "disc", "radius": 0.01173},
+      "length": 0.15,
       "color": {"linear-srgb": [1, 0, 0]},
-      "brightness": 0.03253895
+      "brightness": 56.59412
     },
     {
       "name": "green",
-      "type": "point",
-      "position": [0, -0.1, 0.4],
+      "type": "spot",
+      "position": [4.62, 0.91, 11],
+      "target": [-0.36373, 0.41, 0],
+      "emitter": {"shape": "disc", "radius": 0},
+      "shutter": {"shape": "disc", "radius": 0.01081},
+      "length": 0.15,
       "color": {"linear-srgb": [0, 1, 0]},
-      "brightness": 0.1094183
+      "brightness": 223.97037
     },
     {
       "name": "blue",
-      "type": "point",
-      "position": [0.8, -0.45, 0.2],
+      "type": "spot",
+      "position": [-4.62, 0.91, 11],
+      "target": [0.36373, 0.41, 0],
+      "emitter": {"shape": "disc", "radius": 0},
+      "shutter": {"shape": "disc", "radius": 0.01081},
+      "length": 0.15,
       "color": {"linear-srgb": [0, 0, 1]},
-      "brightness": 0.01104278
+      "brightness": 22.60998
     },
     {
-      "name": "cyan light bar",
-      "description": "Leaning in the back on the left, glowing on all faces: a pool on the wall and cyan on the sphere. Its box casts thin shadows of the colored lights on the wall right behind it; further to the front it would shade the scene from them.",
-      "type": "box",
-      "position": [-1, -0.68, -0.9],
-      "size": [0.05, 0.6, 0.05],
-      "rotation": [0, 0, -15],
-      "color": {"linear-srgb": [0.45, 3.3, 7.5]},
-      "brightness": 0.07960828
-    },
-    {
-      "name": "orange sphere light",
-      "description": "On the floor: its glowing sphere, and soft shadows",
-      "type": "sphere",
-      "position": [0.95, -0.88, 0.2],
+      "name": "1900 K, a candle",
+      "type": "disc",
+      "position": [-1.6, -0.62, 0.55],
+      "rotation": [180, 0, 0],
       "radius": 0.12,
-      "color": {"linear-srgb": [3, 1, 0.12]},
-      "brightness": 0.05236665
+      "color": {"blackbody": 1900},
+      "brightness": 0.3
+    },
+    {
+      "name": "2856 K, a light bulb (illuminant A)",
+      "type": "disc",
+      "position": [-0.8, -0.62, 0.55],
+      "rotation": [180, 0, 0],
+      "radius": 0.12,
+      "color": {"illuminant": "A"},
+      "brightness": 0.3
+    },
+    {
+      "name": "4000 K, an office",
+      "type": "disc",
+      "position": [0, -0.62, 0.55],
+      "rotation": [180, 0, 0],
+      "radius": 0.12,
+      "color": {"blackbody": 4000},
+      "brightness": 0.3
+    },
+    {
+      "name": "6500 K, daylight (D65)",
+      "type": "disc",
+      "position": [0.8, -0.62, 0.55],
+      "rotation": [180, 0, 0],
+      "radius": 0.12,
+      "color": {"illuminant": "D65"},
+      "brightness": 0.3
+    },
+    {
+      "name": "10000 K, a blue sky",
+      "type": "disc",
+      "position": [1.6, -0.62, 0.55],
+      "rotation": [180, 0, 0],
+      "radius": 0.12,
+      "color": {"blackbody": 10000},
+      "brightness": 0.3
     }
   ],
   "objects": [
     {
-      "name": "floor",
-      "form": "plane",
-      "placement": {"rotation": [-90, 0, 0], "translation": [0, -1, 0]},
-      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
-    },
-    {
       "name": "back wall",
-      "form": "plane",
-      "placement": {"translation": [0, 0, -1.5]},
+      "form": "box",
+      "placement": {"scale": [2, 2, 0.05], "translation": [0, 0.3, -0.05]},
       "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
     },
     {
-      "name": "white sphere",
+      "name": "shelf",
+      "form": "box",
+      "placement": {"scale": [2, 0.03, 0.5], "translation": [0, -0.57, 0.5]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "figure",
+      "form": {"type": "mesh", "name": "chessfigure", "fit": 0.95},
+      "placement": {"translation": [0, -0.54, 0.8], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "niche wall 0",
+      "form": "box",
+      "placement": {"scale": [0.02, 0.55, 0.5], "translation": [-2, -1.15, 0.5]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "niche wall 1",
+      "form": "box",
+      "placement": {"scale": [0.02, 0.55, 0.5], "translation": [-1.2, -1.15, 0.5]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "niche wall 2",
+      "form": "box",
+      "placement": {"scale": [0.02, 0.55, 0.5], "translation": [-0.4, -1.15, 0.5]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "niche wall 3",
+      "form": "box",
+      "placement": {"scale": [0.02, 0.55, 0.5], "translation": [0.4, -1.15, 0.5]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "niche wall 4",
+      "form": "box",
+      "placement": {"scale": [0.02, 0.55, 0.5], "translation": [1.2, -1.15, 0.5]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "niche wall 5",
+      "form": "box",
+      "placement": {"scale": [0.02, 0.55, 0.5], "translation": [2, -1.15, 0.5]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "bottom",
+      "form": "box",
+      "placement": {"scale": [2.02, 0.03, 0.55], "translation": [0, -1.73, 0.45]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "lintel",
+      "form": "box",
+      "placement": {"scale": [2, 0.07, 0.025], "translation": [0, -0.67, 0.975]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "ball 1",
       "form": "sphere",
-      "placement": {"scale": 0.3, "translation": [0, -0.7, -0.6]},
+      "placement": {"scale": 0.22, "translation": [-1.6, -1.7, 0.5], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "ball 2",
+      "form": "sphere",
+      "placement": {"scale": 0.22, "translation": [-0.8, -1.7, 0.5], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "ball 3",
+      "form": "sphere",
+      "placement": {"scale": 0.22, "translation": [0, -1.7, 0.5], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "ball 4",
+      "form": "sphere",
+      "placement": {"scale": 0.22, "translation": [0.8, -1.7, 0.5], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "ball 5",
+      "form": "sphere",
+      "placement": {"scale": 0.22, "translation": [1.6, -1.7, 0.5], "anchor": "bottom"},
       "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
     }
   ]

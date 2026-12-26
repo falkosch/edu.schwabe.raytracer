@@ -1,84 +1,157 @@
 {
   "$schema": "scene.schema.json",
   "name": "Spot Reflectors",
-  "description": "Spot lights with mirrored hulls beside a black one: the mirror adds the light of its bounces, a ring of reflected light around the direct pool; flat walls as exact mirror images (a pyramid), curved ones traced (a cone, a gold loft from a disc to a square)",
+  "description": "The same lamp in four hulls, as bright in each: a black one lets out the direct light alone, a narrow cone; a mirrored cone adds the light of its bounces as a wide ring around it, a mirrored pyramid adds squares (its walls' mirror images), a gold-lined one from a disc to a square adds gold. The beams show in a thin haze, a figure stands in each",
+  "camera": {"position": [0, 4.6, 6], "lookAt": [0, 0.55, -0.95], "fieldOfView": 31},
   "background": {"color": {"linear-srgb": [0, 0, 0]}},
+  "fog": [{"name": "haze", "distance": 7, "shape": "box", "position": [0, 1.2, -1.2], "size": [4, 2.6, 4.4]}],
   "lights": [
     {
       "name": "black cone",
-      "description": "A disc emitter in a long black hull: only the direct light, a small soft-edged pool",
+      "description": "A disc emitter in a long black hull: only the direct light, a narrow cone",
       "type": "spot",
-      "position": [-1.2, 0.9, 0.2],
-      "target": [-1.2, 0.3, -1.5],
-      "emitter": {"shape": "disc", "radius": 0.005},
-      "shutter": {"shape": "disc", "radius": 0.012},
-      "length": 0.15,
+      "position": [-1, 2.3, -2.35],
+      "target": [-1, 0.75, -2.35],
+      "emitter": {"shape": "disc", "radius": 0.006},
+      "shutter": {"shape": "disc", "radius": 0.014},
+      "length": 0.1,
       "housing": true,
       "color": {"blackbody": 3200},
-      "brightness": 1.2
+      "brightness": 2.4
     },
     {
       "name": "mirror cone",
       "description": "The same luminaire with a mirrored hull: its bounces add a wider ring of light",
       "type": "spot",
-      "position": [-0.4, 0.9, 0.2],
-      "target": [-0.4, 0.3, -1.5],
-      "emitter": {"shape": "disc", "radius": 0.005},
-      "shutter": {"shape": "disc", "radius": 0.012},
-      "length": 0.15,
-      "reflector": {"linear-srgb": [0.9, 0.9, 0.9]},
+      "position": [1, 2.3, -2.35],
+      "target": [1, 0.75, -2.35],
+      "emitter": {"shape": "disc", "radius": 0.006},
+      "shutter": {"shape": "disc", "radius": 0.014},
+      "length": 0.1,
+      "reflector": {"linear-srgb": [0.6, 0.6, 0.6]},
       "housing": true,
       "color": {"blackbody": 3200},
-      "brightness": 0.5
+      "brightness": 2.4
     },
     {
       "name": "mirror pyramid",
       "description": "Square emitter and shutter in a mirrored pyramid: its flat walls' mirror images, squares around the direct one",
       "type": "spot",
-      "position": [0.4, 0.9, 0.2],
-      "target": [0.4, 0.3, -1.5],
+      "position": [-1, 1.55, 0],
+      "target": [-1, 0, 0],
       "emitter": {"shape": "rectangle", "size": [0.01, 0.01]},
-      "shutter": {"shape": "rectangle", "size": [0.022, 0.022]},
-      "length": 0.15,
-      "reflector": {"linear-srgb": [0.9, 0.9, 0.9]},
+      "shutter": {"shape": "rectangle", "size": [0.024, 0.024]},
+      "length": 0.1,
+      "reflector": {"linear-srgb": [0.6, 0.6, 0.6]},
       "housing": true,
       "color": {"blackbody": 3200},
-      "brightness": 0.5
+      "brightness": 2.4
     },
     {
       "name": "gold loft",
       "description": "A disc emitter behind a square shutter in a gold-lined hull: its bounces tinted gold",
       "type": "spot",
-      "position": [1.2, 0.9, 0.2],
-      "target": [1.2, 0.3, -1.5],
-      "emitter": {"shape": "disc", "radius": 0.005},
-      "shutter": {"shape": "rectangle", "size": [0.022, 0.022]},
-      "length": 0.15,
-      "reflector": {"linear-srgb": [1.0, 0.71, 0.29]},
+      "position": [1, 1.55, 0],
+      "target": [1, 0, 0],
+      "emitter": {"shape": "disc", "radius": 0.006},
+      "shutter": {"shape": "rectangle", "size": [0.026, 0.026]},
+      "length": 0.1,
+      "reflector": {"linear-srgb": [0.9, 0.6, 0.22]},
       "housing": true,
       "color": {"illuminant": "D65"},
-      "brightness": 0.5
+      "brightness": 2.4
     }
   ],
   "objects": [
     {
       "name": "floor",
       "form": "plane",
-      "placement": {"rotation": [-90, 0, 0], "translation": [0, -1, 0]},
-      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+      "placement": {"rotation": [-90, 0, 0], "translation": [0, -0.02, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
     },
     {
-      "name": "back wall",
-      "form": "plane",
-      "placement": {"translation": [0, 0, -1.5]},
-      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+      "name": "stage 1",
+      "form": "box",
+      "placement": {"scale": [2, 0.425, 0.85], "translation": [0, -0.425, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.55, 0.55, 0.55]}}
     },
     {
-      "name": "chrome ball",
-      "description": "Mirrors the openings: the mirrored hulls show their emitter's reflections",
-      "form": "sphere",
-      "placement": {"scale": 0.2, "translation": [0, -1, -0.3], "anchor": "bottom"},
-      "material": {"type": "metal", "color": {"linear-srgb": [0.95, 0.95, 0.95]}, "roughness": 0.02}
+      "name": "stage's back 1",
+      "form": "box",
+      "placement": {"scale": [2.03, 0.35, 0.03], "translation": [0, 0.35, -0.88]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.12, 0.12, 0.12]}}
+    },
+    {
+      "name": "partition 1",
+      "form": "box",
+      "placement": {"scale": [0.025, 0.35, 0.85], "translation": [-2, 0.35, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.12, 0.12, 0.12]}}
+    },
+    {
+      "name": "partition 2",
+      "form": "box",
+      "placement": {"scale": [0.025, 0.35, 0.85], "translation": [0, 0.35, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.12, 0.12, 0.12]}}
+    },
+    {
+      "name": "partition 3",
+      "form": "box",
+      "placement": {"scale": [0.025, 0.35, 0.85], "translation": [2, 0.35, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.12, 0.12, 0.12]}}
+    },
+    {
+      "name": "stage 2",
+      "form": "box",
+      "placement": {"scale": [2, 0.425, 0.85], "translation": [0, 0.325, -2.35]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.55, 0.55, 0.55]}}
+    },
+    {
+      "name": "stage's back 2",
+      "form": "box",
+      "placement": {"scale": [2.03, 0.35, 0.03], "translation": [0, 1.1, -3.23]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.12, 0.12, 0.12]}}
+    },
+    {
+      "name": "partition 4",
+      "form": "box",
+      "placement": {"scale": [0.025, 0.35, 0.85], "translation": [-2, 1.1, -2.35]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.12, 0.12, 0.12]}}
+    },
+    {
+      "name": "partition 5",
+      "form": "box",
+      "placement": {"scale": [0.025, 0.35, 0.85], "translation": [0, 1.1, -2.35]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.12, 0.12, 0.12]}}
+    },
+    {
+      "name": "partition 6",
+      "form": "box",
+      "placement": {"scale": [0.025, 0.35, 0.85], "translation": [2, 1.1, -2.35]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.12, 0.12, 0.12]}}
+    },
+    {
+      "name": "figure 1",
+      "form": {"type": "mesh", "name": "chessfigure", "fit": 0.4},
+      "placement": {"translation": [-1, 0.75, -2.35], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.6, 0.6, 0.6]}}
+    },
+    {
+      "name": "figure 2",
+      "form": {"type": "mesh", "name": "chessfigure", "fit": 0.4},
+      "placement": {"translation": [1, 0.75, -2.35], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.6, 0.6, 0.6]}}
+    },
+    {
+      "name": "figure 3",
+      "form": {"type": "mesh", "name": "chessfigure", "fit": 0.4},
+      "placement": {"translation": [-1, 0, 0], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.6, 0.6, 0.6]}}
+    },
+    {
+      "name": "figure 4",
+      "form": {"type": "mesh", "name": "chessfigure", "fit": 0.4},
+      "placement": {"translation": [1, 0, 0], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.6, 0.6, 0.6]}}
     }
   ]
 }

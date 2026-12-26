@@ -1,82 +1,579 @@
 {
   "$schema": "scene.schema.json",
   "name": "Light Shapes",
-  "description": "Disc and tube lights: a ceiling disc glowing down, a two-sided disc standing on edge, a tube lying above the floor and a tube standing upright; their soft shadows under a sphere and a box, their glowing shapes in a chrome ball",
+  "description": "Six lights of the same power and colour, each of another shape, over the same grille of thin rods. The shape is read from the shadow on the floor: the point draws every rod sharp, a small sphere softens them, a large one nearly dissolves them, as the disc does; the tube blurs the rods across it and leaves those along it sharp, the panel does so less",
+  "camera": {"position": [0, 5.2, 6], "lookAt": [0, 0.5, -1.05], "fieldOfView": 28.2},
   "background": {"color": {"linear-srgb": [0, 0, 0]}},
   "lights": [
     {
-      "name": "ceiling disc",
-      "description": "A round panel glowing down from its front",
-      "type": "disc",
-      "position": [-0.6, 1.2, -0.4],
-      "rotation": [180, 0, 0],
-      "radius": 0.25,
+      "name": "point",
+      "description": "Without a size: the rods' shadows are sharp however far they fall",
+      "type": "point",
+      "position": [-1.36, 1, 0],
       "color": {"blackbody": 4000},
-      "brightness": 1.2
+      "brightness": 0.5
     },
     {
-      "name": "standing disc",
-      "description": "A disc on edge glowing from both sides",
+      "name": "small sphere",
+      "description": "Shadows a little soft, alike in all directions",
+      "type": "sphere",
+      "position": [0, 1, 0],
+      "radius": 0.05,
+      "color": {"blackbody": 4000},
+      "brightness": 0.5
+    },
+    {
+      "name": "large sphere",
+      "description": "As bright on the floor as the point: the rods' shadows nearly gone",
+      "type": "sphere",
+      "position": [1.36, 1, 0],
+      "radius": 0.17,
+      "color": {"blackbody": 4000},
+      "brightness": 0.5
+    },
+    {
+      "name": "disc",
+      "description": "Glows from both sides, so that as much light goes up as down",
       "type": "disc",
-      "position": [1.1, -0.5, -0.8],
-      "rotation": [90, 0, 30],
-      "radius": 0.2,
+      "position": [-1.36, 1.7, -1.95],
+      "rotation": [180, 0, 0],
+      "radius": 0.24,
       "twoSided": true,
-      "color": {"blackbody": 2700},
-      "brightness": 0.8
+      "color": {"blackbody": 4000},
+      "brightness": 0.5
     },
     {
-      "name": "lying tube",
-      "description": "A fluorescent tube lying along x above the floor",
+      "name": "tube",
+      "description": "Along x: the rods along it draw sharp lines, those across it none",
       "type": "tube",
-      "position": [0.3, 0.9, 0.2],
+      "position": [0, 1.7, -1.95],
       "rotation": [0, 0, 90],
-      "radius": 0.02,
-      "length": 0.9,
-      "color": {"illuminant": "D65"},
-      "brightness": 1.0
+      "radius": 0.015,
+      "length": 1,
+      "color": {"blackbody": 4000},
+      "brightness": 0.5
     },
     {
-      "name": "upright tube",
-      "description": "A tube standing upright on the floor",
-      "type": "tube",
-      "position": [-1.3, -0.4, -0.9],
-      "radius": 0.03,
-      "length": 1.2,
-      "color": {"blackbody": 3200},
-      "brightness": 0.8
+      "name": "panel",
+      "description": "Longer towards the camera than wide: the rods along it stay clearer than those across",
+      "type": "box",
+      "position": [1.36, 1.7, -1.95],
+      "size": [0.16, 0.02, 0.9],
+      "faces": ["-y", "+y"],
+      "color": {"blackbody": 4000},
+      "brightness": 0.5
     }
   ],
   "objects": [
     {
       "name": "floor",
       "form": "plane",
-      "placement": {"rotation": [-90, 0, 0], "translation": [0, -1, 0]},
-      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+      "placement": {"rotation": [-90, 0, 0], "translation": [0, -0.02, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.06, 0.06, 0.06]}}
     },
     {
-      "name": "back wall",
-      "form": "plane",
-      "placement": {"translation": [0, 0, -1.5]},
-      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
-    },
-    {
-      "name": "white sphere",
-      "form": "sphere",
-      "placement": {"scale": 0.3, "translation": [-0.4, -1, -0.3], "anchor": "bottom"},
-      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
-    },
-    {
-      "name": "grey box",
+      "name": "stage 1",
       "form": "box",
-      "placement": {"scale": [0.35, 0.5, 0.35], "rotation": [0, 30, 0], "translation": [0.5, -1, -0.5], "anchor": "bottom"},
-      "material": {"type": "matte", "color": {"linear-srgb": [0.6, 0.6, 0.6]}}
+      "placement": {"scale": [2.04, 0.4, 0.65], "translation": [0, -0.4, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.7, 0.7, 0.7]}}
     },
     {
-      "name": "chrome ball",
-      "form": "sphere",
-      "placement": {"scale": 0.2, "translation": [0.2, -1, 0.5], "anchor": "bottom"},
-      "material": {"type": "metal", "color": {"linear-srgb": [0.95, 0.95, 0.95]}, "roughness": 0.02}
+      "name": "stage's back 1",
+      "form": "box",
+      "placement": {"scale": [2.07, 0.31, 0.03], "translation": [0, 0.31, -0.68]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.13, 0.13, 0.13]}}
+    },
+    {
+      "name": "partition 1",
+      "form": "box",
+      "placement": {"scale": [0.02, 0.31, 0.65], "translation": [-2.04, 0.31, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.13, 0.13, 0.13]}}
+    },
+    {
+      "name": "partition 2",
+      "form": "box",
+      "placement": {"scale": [0.02, 0.31, 0.65], "translation": [-0.68, 0.31, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.13, 0.13, 0.13]}}
+    },
+    {
+      "name": "partition 3",
+      "form": "box",
+      "placement": {"scale": [0.02, 0.31, 0.65], "translation": [0.68, 0.31, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.13, 0.13, 0.13]}}
+    },
+    {
+      "name": "partition 4",
+      "form": "box",
+      "placement": {"scale": [0.02, 0.31, 0.65], "translation": [2.04, 0.31, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.13, 0.13, 0.13]}}
+    },
+    {
+      "name": "stage 2",
+      "form": "box",
+      "placement": {"scale": [2.04, 0.4, 0.65], "translation": [0, 0.3, -1.95]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.7, 0.7, 0.7]}}
+    },
+    {
+      "name": "stage's back 2",
+      "form": "box",
+      "placement": {"scale": [2.07, 0.31, 0.03], "translation": [0, 1.01, -2.63]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.13, 0.13, 0.13]}}
+    },
+    {
+      "name": "partition 5",
+      "form": "box",
+      "placement": {"scale": [0.02, 0.31, 0.65], "translation": [-2.04, 1.01, -1.95]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.13, 0.13, 0.13]}}
+    },
+    {
+      "name": "partition 6",
+      "form": "box",
+      "placement": {"scale": [0.02, 0.31, 0.65], "translation": [-0.68, 1.01, -1.95]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.13, 0.13, 0.13]}}
+    },
+    {
+      "name": "partition 7",
+      "form": "box",
+      "placement": {"scale": [0.02, 0.31, 0.65], "translation": [0.68, 1.01, -1.95]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.13, 0.13, 0.13]}}
+    },
+    {
+      "name": "partition 8",
+      "form": "box",
+      "placement": {"scale": [0.02, 0.31, 0.65], "translation": [2.04, 1.01, -1.95]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.13, 0.13, 0.13]}}
+    },
+    {
+      "name": "rod across, point 1",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [0, 0, 90], "translation": [-1.36, 0.26, -0.38]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod along, point 1",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [90, 0, 0], "translation": [-1.74, 0.26, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod across, point 2",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [0, 0, 90], "translation": [-1.36, 0.26, -0.12667]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod along, point 2",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [90, 0, 0], "translation": [-1.48667, 0.26, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod across, point 3",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [0, 0, 90], "translation": [-1.36, 0.26, 0.12667]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod along, point 3",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [90, 0, 0], "translation": [-1.23333, 0.26, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod across, point 4",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [0, 0, 90], "translation": [-1.36, 0.26, 0.38]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod along, point 4",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [90, 0, 0], "translation": [-0.98, 0.26, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "leg, point 1",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.13, 0.014], "translation": [-1.74, 0.13, -0.38]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "leg, point 2",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.13, 0.014], "translation": [-1.74, 0.13, 0.38]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "leg, point 3",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.13, 0.014], "translation": [-0.98, 0.13, -0.38]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "leg, point 4",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.13, 0.014], "translation": [-0.98, 0.13, 0.38]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod across, small sphere 1",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [0, 0, 90], "translation": [0, 0.26, -0.38]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod along, small sphere 1",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [90, 0, 0], "translation": [-0.38, 0.26, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod across, small sphere 2",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [0, 0, 90], "translation": [0, 0.26, -0.12667]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod along, small sphere 2",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [90, 0, 0], "translation": [-0.12667, 0.26, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod across, small sphere 3",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [0, 0, 90], "translation": [0, 0.26, 0.12667]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod along, small sphere 3",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [90, 0, 0], "translation": [0.12667, 0.26, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod across, small sphere 4",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [0, 0, 90], "translation": [0, 0.26, 0.38]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod along, small sphere 4",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [90, 0, 0], "translation": [0.38, 0.26, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "leg, small sphere 1",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.13, 0.014], "translation": [-0.38, 0.13, -0.38]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "leg, small sphere 2",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.13, 0.014], "translation": [-0.38, 0.13, 0.38]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "leg, small sphere 3",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.13, 0.014], "translation": [0.38, 0.13, -0.38]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "leg, small sphere 4",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.13, 0.014], "translation": [0.38, 0.13, 0.38]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod across, large sphere 1",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [0, 0, 90], "translation": [1.36, 0.26, -0.38]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod along, large sphere 1",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [90, 0, 0], "translation": [0.98, 0.26, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod across, large sphere 2",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [0, 0, 90], "translation": [1.36, 0.26, -0.12667]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod along, large sphere 2",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [90, 0, 0], "translation": [1.23333, 0.26, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod across, large sphere 3",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [0, 0, 90], "translation": [1.36, 0.26, 0.12667]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod along, large sphere 3",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [90, 0, 0], "translation": [1.48667, 0.26, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod across, large sphere 4",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [0, 0, 90], "translation": [1.36, 0.26, 0.38]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod along, large sphere 4",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [90, 0, 0], "translation": [1.74, 0.26, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "leg, large sphere 1",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.13, 0.014], "translation": [0.98, 0.13, -0.38]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "leg, large sphere 2",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.13, 0.014], "translation": [0.98, 0.13, 0.38]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "leg, large sphere 3",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.13, 0.014], "translation": [1.74, 0.13, -0.38]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "leg, large sphere 4",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.13, 0.014], "translation": [1.74, 0.13, 0.38]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod across, disc 1",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [0, 0, 90], "translation": [-1.36, 0.96, -2.33]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod along, disc 1",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [90, 0, 0], "translation": [-1.74, 0.96, -1.95]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod across, disc 2",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [0, 0, 90], "translation": [-1.36, 0.96, -2.07667]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod along, disc 2",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [90, 0, 0], "translation": [-1.48667, 0.96, -1.95]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod across, disc 3",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [0, 0, 90], "translation": [-1.36, 0.96, -1.82333]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod along, disc 3",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [90, 0, 0], "translation": [-1.23333, 0.96, -1.95]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod across, disc 4",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [0, 0, 90], "translation": [-1.36, 0.96, -1.57]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod along, disc 4",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [90, 0, 0], "translation": [-0.98, 0.96, -1.95]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "leg, disc 1",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.13, 0.014], "translation": [-1.74, 0.83, -2.33]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "leg, disc 2",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.13, 0.014], "translation": [-1.74, 0.83, -1.57]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "leg, disc 3",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.13, 0.014], "translation": [-0.98, 0.83, -2.33]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "leg, disc 4",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.13, 0.014], "translation": [-0.98, 0.83, -1.57]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod across, tube 1",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [0, 0, 90], "translation": [0, 0.96, -2.33]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod along, tube 1",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [90, 0, 0], "translation": [-0.38, 0.96, -1.95]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod across, tube 2",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [0, 0, 90], "translation": [0, 0.96, -2.07667]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod along, tube 2",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [90, 0, 0], "translation": [-0.12667, 0.96, -1.95]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod across, tube 3",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [0, 0, 90], "translation": [0, 0.96, -1.82333]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod along, tube 3",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [90, 0, 0], "translation": [0.12667, 0.96, -1.95]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod across, tube 4",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [0, 0, 90], "translation": [0, 0.96, -1.57]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod along, tube 4",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [90, 0, 0], "translation": [0.38, 0.96, -1.95]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "leg, tube 1",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.13, 0.014], "translation": [-0.38, 0.83, -2.33]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "leg, tube 2",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.13, 0.014], "translation": [-0.38, 0.83, -1.57]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "leg, tube 3",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.13, 0.014], "translation": [0.38, 0.83, -2.33]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "leg, tube 4",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.13, 0.014], "translation": [0.38, 0.83, -1.57]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod across, panel 1",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [0, 0, 90], "translation": [1.36, 0.96, -2.33]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod along, panel 1",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [90, 0, 0], "translation": [0.98, 0.96, -1.95]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod across, panel 2",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [0, 0, 90], "translation": [1.36, 0.96, -2.07667]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod along, panel 2",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [90, 0, 0], "translation": [1.23333, 0.96, -1.95]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod across, panel 3",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [0, 0, 90], "translation": [1.36, 0.96, -1.82333]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod along, panel 3",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [90, 0, 0], "translation": [1.48667, 0.96, -1.95]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod across, panel 4",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [0, 0, 90], "translation": [1.36, 0.96, -1.57]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "rod along, panel 4",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.42, 0.014], "rotation": [90, 0, 0], "translation": [1.74, 0.96, -1.95]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "leg, panel 1",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.13, 0.014], "translation": [0.98, 0.83, -2.33]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "leg, panel 2",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.13, 0.014], "translation": [0.98, 0.83, -1.57]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "leg, panel 3",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.13, 0.014], "translation": [1.74, 0.83, -2.33]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
+    },
+    {
+      "name": "leg, panel 4",
+      "form": "cylinder",
+      "placement": {"scale": [0.014, 0.13, 0.014], "translation": [1.74, 0.83, -1.57]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
     }
   ]
 }

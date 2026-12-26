@@ -1,0 +1,24 @@
+# A slab whose front has a normal map. Written by tools/make_texture_cards.py
+
+mtllib relief_slab.mtl
+
+v -1 -1 0.05
+v 1 -1 0.05
+v 1 1 0.05
+v -1 1 0.05
+v -1 -1 -0.05
+v 1 -1 -0.05
+v 1 1 -0.05
+v -1 1 -0.05
+vt 0 0
+vt 1 0
+vt 1 1
+vt 0 1
+usemtl relief
+f 1/1 2/2 3/3 4/4
+usemtl plain
+f 6 5 8 7
+f 2 6 7 3
+f 5 1 4 8
+f 4 3 7 8
+f 5 6 2 1
