@@ -248,6 +248,9 @@ namespace scenemodel::test
             scene.objects[1].material.absorptionColor =
                 Color::linearSRGB(static_cast<Float>(0.9), static_cast<Float>(0.35), static_cast<Float>(0.1));
             scene.objects[1].material.absorptionDistance = Half<Float>();
+            scene.objects[1].material.filmThickness = static_cast<Float>(350);
+            scene.objects[1].material.filmIor = static_cast<Float>(1.4);
+            scene.objects[1].material.channelOverride(MaterialChannel::Film) = noise;
             scene.objects[2].material.type = MaterialType::Emissive;
             scene.objects[3].material.type = MaterialType::Metal;
             auto& translucent = scene.objects[4].material;
@@ -553,6 +556,9 @@ namespace scenemodel::test
                     R"({"objects": [{"form": "sphere", "material": {"type": "dielectric", "cloudiness": -0.1}}]})",
                     R"({"objects": [{"form": "sphere", "material": {"type": "dielectric", "cloudiness": 2}}]})",
                     R"({"objects": [{"form": "sphere", "material": {"channels": {"translucence": 1}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"type": "dielectric", "film": {"thickness": -1}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"type": "dielectric", "film": {"ior": 0}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"type": "dielectric", "film": 300}}]})",
                     R"({"objects": [{"form": "sphere", "material": {"type": "dielectric", "absorption": {"distance": 0}}}]})",
                     R"({"objects": [{"form": "sphere", "material": {"type": "dielectric", "absorption": {"distance": -1}}}]})",
                     R"({"objects": [{"form": "sphere", "material": {"type": "dielectric", "absorption": {"length": 1}}}]})",

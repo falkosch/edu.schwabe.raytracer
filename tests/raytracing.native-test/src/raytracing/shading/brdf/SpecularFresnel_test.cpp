@@ -3,6 +3,7 @@
 #include <raytracing/common/float_array.h>
 #include <raytracing/common/RefractionIndices.h>
 #include <raytracing/shading/brdf/SpecularFresnel.h>
+#include <raytracing/shading/brdf/ThinFilm.h>
 
 #include <cmath>
 
@@ -225,6 +226,127 @@ namespace raytracer::test {
         for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane) {
           Assert::AreEqual(lobe.reflectance(Float4(cosines[lane]))[lane], actual[lane], static_cast<Float>(1e-6),
                            L"its cosine's", LINE_INFO());
+        }
+      }
+    }
+
+    [[nodiscard]] static Float8 visibleWavelengths() {
+      return Float8(400, 450, 500, 550, 600, 650, 700, 750);
+    }
+
+    TEST_METHOD(aFilmedLobeTakesTheFilmsReflectanceAtEveryWavelength) {
+      // oil on water from above and from below, on a dispersive interface too: the reflectance, a sample's term and the
+      // reflectance at a cosine per wavelength are all filmReflectance times the weight
+      const auto wavelengths = visibleWavelengths();
+      const auto oil = static_cast<Float>(1.5);
+      const auto thickness = static_cast<Float>(380);
+      const auto film = brdf::ThinFilm::of(oil, thickness, wavelengths);
+      const auto weight = static_cast<Float>(0.8);
+      const auto entering = RefractionIndices::refractionEta(RefractionIndices::Vacuum, RefractionIndices::Water);
+      const auto leaving = RefractionIndices::refractionEta(RefractionIndices::Water, RefractionIndices::Vacuum);
+      const auto indices = Float8(
+          Float4(static_cast<Float>(1.343), static_cast<Float>(1.34), static_cast<Float>(1.337),
+                 static_cast<Float>(1.335)),
+          Float4(static_cast<Float>(1.333), static_cast<Float>(1.332), static_cast<Float>(1.331),
+                 static_cast<Float>(1.33))
+      );
+      struct Case {
+        brdf::SpecularFresnel lobe;
+        Float8 etaItoT;
+        Float8 etaTtoI;
+        Float etaI;
+      };
+      const Case cases[3] = {
+          {brdf::SpecularFresnel::dielectricInterface(constant(weight), entering).filmed(film),
+           Float8(x(entering)), Float8(y(entering)), RefractionIndices::Vacuum},
+          {brdf::SpecularFresnel::dielectricInterface(constant(weight), leaving).filmed(film), Float8(x(leaving)),
+           Float8(y(leaving)), RefractionIndices::Water},
+          {brdf::SpecularFresnel::dispersiveInterface(constant(weight), entering, One<Float8>() / indices, indices)
+               .filmed(film),
+           One<Float8>() / indices, indices, RefractionIndices::Vacuum}
+      };
+      const auto cosines = Float8(
+          static_cast<Float>(-0.2), Zero<Float>(), static_cast<Float>(0.1), static_cast<Float>(0.35),
+          static_cast<Float>(0.6), static_cast<Float>(0.8), One<Float>(), static_cast<Float>(1.3)
+      );
+      for (const auto &[lobe, etaItoT, etaTtoI, etaI] : cases) {
+        Assert::IsTrue(lobe.isDielectric(), L"a dielectric's", LINE_INFO());
+        const auto ratio = Float8(sqr(oil / etaI));
+        const auto phases = Float8(static_cast<Float>(4) * Pi<Float>() * thickness * etaI) / wavelengths;
+        const auto terms = lobe.angularTerms(cosines);
+        const auto each = lobe.reflectanceAt(cosines);
+        for (auto sample = Zero<ASizeT>(); sample < Float8::SIZE; ++sample) {
+          const auto expected =
+              Float8(weight) * filmReflectance(Float8(cosines[sample]), etaItoT, etaTtoI, ratio, phases);
+          const auto reflectance = lobe.reflectance(Float4(cosines[sample]));
+          const auto ofTerm = lobe.reflectanceOf(terms[sample]);
+          for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane) {
+            Assert::AreEqual(expected[lane], reflectance[lane], static_cast<Float>(1e-6), L"reflectance", LINE_INFO());
+            Assert::AreEqual(expected[lane], ofTerm[lane], static_cast<Float>(1e-6), L"a sample's", LINE_INFO());
+          }
+          Assert::AreEqual(expected[sample], each[sample], static_cast<Float>(1e-6), L"its own cosine's", LINE_INFO());
+        }
+      }
+    }
+
+    TEST_METHOD(aSoapFilmInAirReflects) {
+      // a bubble: air on both sides of the film; at normal incidence at most ((n^2 - 1) / (n^2 + 1))^2, in colours
+      const auto air = RefractionIndices::refractionEta(RefractionIndices::Vacuum, RefractionIndices::Vacuum);
+      const auto bare = brdf::SpecularFresnel::dielectricInterface(constant(One<Float>()), air);
+      Assert::IsFalse(bare.reflects(), L"air alone", LINE_INFO());
+      const auto soap = static_cast<Float>(1.33);
+      const auto film = bare.filmed(brdf::ThinFilm::of(soap, static_cast<Float>(300), visibleWavelengths()));
+      Assert::IsTrue(film.reflects(), L"the film", LINE_INFO());
+      const auto most = sqr((sqr(soap) - One<Float>()) / (sqr(soap) + One<Float>()));
+      const auto reflectance = film.reflectance(One<Float4>());
+      Assert::IsTrue(spectral::spectralMax(reflectance) <= most + static_cast<Float>(1e-6), L"at most", LINE_INFO());
+      Assert::IsTrue(spectral::spectralMax(reflectance) > Half<Float>() * most, L"bright somewhere", LINE_INFO());
+      Assert::IsTrue(
+          spectral::spectralMax(-reflectance) > static_cast<Float>(-0.1) * most, L"dark somewhere", LINE_INFO()
+      );
+      // a film of air in air is none, and one without weight
+      Assert::IsFalse(bare.filmed(brdf::ThinFilm::of(One<Float>(), static_cast<Float>(300), visibleWavelengths()))
+                          .reflects(), L"air in air", LINE_INFO());
+      Assert::IsFalse(brdf::SpecularFresnel::dielectricInterface(constant(Zero<Float>()), air)
+                          .filmed(brdf::ThinFilm::of(soap, static_cast<Float>(300), visibleWavelengths())).reflects(),
+                      L"no weight", LINE_INFO());
+    }
+
+    TEST_METHOD(aFilmsAlbedoIsWhatASmoothSurfaceReflects) {
+      // the albedo at an angle is the reflectance there (the tables' least roughness is a mirror's), in lanes too, and
+      // the average its mean over the hemisphere weighed by the cosine
+      const auto glass = RefractionIndices::refractionEta(RefractionIndices::Vacuum, RefractionIndices::Glass);
+      for (const auto thickness : floatArray({120, 400, 900})) {
+        const auto lobe =
+            brdf::SpecularFresnel::dielectricInterface(constant(One<Float>()), glass)
+                .filmed(brdf::ThinFilm::of(static_cast<Float>(2), thickness, visibleWavelengths()));
+        const auto cosines = Float8(
+            static_cast<Float>(0.15), static_cast<Float>(0.3), static_cast<Float>(0.4), Half<Float>(),
+            static_cast<Float>(0.6), static_cast<Float>(0.75), static_cast<Float>(0.9), One<Float>()
+        );
+        const auto terms = lobe.albedoTerms(cosines, Zero<Float>());
+        for (auto direction = Zero<ASizeT>(); direction < Float8::SIZE; ++direction) {
+          const auto expected = lobe.reflectance(Float4(cosines[direction]));
+          const auto albedo = lobe.directionalAlbedo(cosines[direction], Zero<Float>());
+          const auto inLanes = lobe.directionalAlbedoOf(terms, direction);
+          for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane) {
+            Assert::AreEqual(expected[lane], albedo[lane], static_cast<Float>(0.004), L"directional", LINE_INFO());
+            Assert::AreEqual(albedo[lane], inLanes[lane], static_cast<Float>(1e-5), L"in lanes", LINE_INFO());
+          }
+        }
+        // the midpoints of 512 strata of the squared cosine
+        constexpr ASizeT Strata = 512;
+        auto mean = Zero<Float8>();
+        for (auto stratum = Zero<ASizeT>(); stratum < Strata; ++stratum) {
+          const auto squared = (static_cast<Float>(stratum) + Half<Float>()) / static_cast<Float>(Strata);
+          mean += lobe.reflectance(Float4(vectorization::sqrt(squared)));
+        }
+        const auto average = lobe.averageAlbedo(Zero<Float>());
+        for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane) {
+          Assert::AreEqual(
+              mean[lane] / static_cast<Float>(Strata), average[lane], static_cast<Float>(0.012), L"average",
+              LINE_INFO()
+          );
         }
       }
     }

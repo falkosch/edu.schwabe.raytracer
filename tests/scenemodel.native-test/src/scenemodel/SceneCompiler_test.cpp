@@ -1432,6 +1432,65 @@ namespace scenemodel::test
             Assert::IsFalse(objects[0]->shade(hit, context).dispersive, L"edited in place", LINE_INFO());
         }
 
+        TEST_METHOD(filmsCompileToTheirThicknessTimesTheChannel)
+        {
+            // a soap bubble of 400 nm, one whose thickness an image varies, and glass without a film
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            ObjectModel bubble;
+            bubble.form.kind = FormKind::Sphere;
+            bubble.material.type = MaterialType::Dielectric;
+            bubble.material.ior = One<Float>();
+            bubble.material.filmThickness = static_cast<Float>(400);
+            bubble.material.filmIor = static_cast<Float>(1.34);
+            model.objects.push_back(bubble);
+            auto varied = bubble;
+            varied.material.channelOverride(MaterialChannel::Film) = ChannelModel::constant(Color::grey(Half<Float>()));
+            model.objects.push_back(varied);
+            auto noisy = bubble;
+            noisy.material.channelOverride(MaterialChannel::Film) = ChannelModel::noiseOf(NoiseKind::Perlin, 2);
+            model.objects.push_back(noisy);
+            auto bare = bubble;
+            bare.material.filmThickness = Zero<Float>();
+            model.objects.push_back(bare);
+            compiler.apply(model);
+
+            const raytracer::SpectralContext context{
+                static_cast<Float>(401), raytracer::RGBS{}, scene.getLights(), static_cast<Float>(6.25),
+                scene.getColorSpectra()
+            };
+            const auto& objects = scene.getSceneObjects();
+            auto hit = raytracer::SceneIntersection();
+            hit.vertex = Float4(static_cast<Float>(0.3), static_cast<Float>(0.4), static_cast<Float>(0.5), One<Float>());
+            // the thickness of a surface's film by its first wavelength's phase
+            const auto thicknessOf = [&](const ASizeT index)
+            {
+                hit.object = objects[index].get();
+                const auto film = objects[index]->filmAt(hit, context);
+                return film ? x1(film->phases * context.wavelengths) / (static_cast<Float>(4) * Pi<Float>())
+                            : Zero<Float>();
+            };
+            Assert::AreEqual(static_cast<Float>(400), thicknessOf(0), static_cast<Float>(0.01), L"400 nm", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(1.34), objects[0]->filmAt(hit, context)->index,
+                             static_cast<Float>(1e-6), L"its index", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(200), thicknessOf(1), static_cast<Float>(0.01), L"half of it",
+                             LINE_INFO());
+            const auto noise = objects[2]->getFilmThicknessShader();
+            Assert::IsNotNull(dynamic_cast<const raytracer::Resources::MultiplyByConstMaterialShader*>(noise),
+                              L"the noise times the thickness", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), thicknessOf(3), L"no film", LINE_INFO());
+            Assert::IsNull(objects[3]->getFilmThicknessShader(), L"nor a shader", LINE_INFO());
+
+            // the film goes and comes in place
+            model.objects[0].material.filmThickness = Zero<Float>();
+            model.objects[3].material.filmThickness = static_cast<Float>(250);
+            compiler.apply(model);
+            Assert::AreEqual(Zero<Float>(), thicknessOf(0), L"gone", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(250), thicknessOf(3), static_cast<Float>(0.01), L"new", LINE_INFO());
+        }
+
         TEST_METHOD(measuredAbsorptionAndScatteringTakeTheirSpectra)
         {
             // a dielectric whose light has a measured colour after 2 (from 0.25 at 400 nm to 0.81 at 700 nm), and a

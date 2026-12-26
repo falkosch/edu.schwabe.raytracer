@@ -2,6 +2,7 @@
 
 #include "raytracing/shading/spectral/spectrum.h"
 
+#include <array>
 #include <cassert>
 
 namespace raytracer::brdf
@@ -14,6 +15,24 @@ namespace raytracer::brdf
         // Schlick's (1 - mu)^5 and the edge term's mu (1 - mu)^6 at F82-tint's edge, mu = 1 / 7
         constexpr auto EdgeSchlickTerm = static_cast<Float>(7776.0 / 16807.0);
         constexpr auto EdgeTerm = static_cast<Float>(46656.0 / 823543.0);
+
+        // Points of a mean over the hemisphere weighed by the cosine, by their squared cosines, and their shares
+        struct HemispherePoint
+        {
+            Float squaredCosine;
+            Float share;
+        };
+        constexpr std::array HemispherePoints{
+            HemispherePoint{static_cast<Float>(0.0694318442), static_cast<Float>(0.1739274226)},
+            HemispherePoint{static_cast<Float>(0.3300094782), static_cast<Float>(0.3260725774)},
+            HemispherePoint{static_cast<Float>(0.6699905218), static_cast<Float>(0.3260725774)},
+            HemispherePoint{static_cast<Float>(0.9305681558), static_cast<Float>(0.1739274226)}
+        };
+
+        [[nodiscard]] spectral::SpectralVector clampReflectance(const spectral::SpectralVector& reflectance) noexcept
+        {
+            return min(max(reflectance, Zero<spectral::SpectralVector>()), One<spectral::SpectralVector>());
+        }
     }
 
     SpecularFresnel::SpecularFresnel() noexcept
@@ -28,7 +47,8 @@ namespace raytracer::brdf
         : weight(min(max(weight, Zero<spectral::SpectralVector>()), One<spectral::SpectralVector>())),
           f0(min(max(f0, Zero<spectral::SpectralVector>()), One<spectral::SpectralVector>())),
           edge(Zero<spectral::SpectralVector>()), eta(eta), etaItoT(One<spectral::SpectralVector>()),
-          etaTtoI(One<spectral::SpectralVector>()), dielectric(dielectric), edged(false), dispersive(false),
+          etaTtoI(One<spectral::SpectralVector>()), filmPhases(Zero<spectral::SpectralVector>()),
+          filmRatioSquared(One<Float>()), dielectric(dielectric), edged(false), perWavelength(false), covered(false),
           reflecting(
               spectral::spectralMax(this->weight) > Zero<Float>()
               && (dielectric ? z(eta) != w(eta) : spectral::spectralMax(this->f0) > Zero<Float>())
@@ -74,16 +94,60 @@ namespace raytracer::brdf
         auto lobe = dielectricInterface(weight, eta);
         lobe.etaItoT = etaItoT;
         lobe.etaTtoI = etaTtoI;
-        lobe.dispersive = true;
+        lobe.perWavelength = true;
         return lobe;
+    }
+
+    SpecularFresnel SpecularFresnel::filmed(const ThinFilm& film) const noexcept
+    {
+        assert(dielectric);
+        auto lobe = *this;
+        if (!perWavelength)
+        {
+            lobe.etaItoT = spectral::SpectralVector(x(eta));
+            lobe.etaTtoI = spectral::SpectralVector(y(eta));
+            lobe.perWavelength = true;
+        }
+        // the film's index and phases by the medium on the viewer's side
+        const auto etaI = z(eta);
+        lobe.filmRatioSquared = sqr(film.index / etaI);
+        lobe.filmPhases = film.phases * spectral::SpectralVector(etaI);
+        lobe.covered = true;
+        lobe.reflecting = spectral::spectralMax(weight) > Zero<Float>() && (etaI != w(eta) || film.index != etaI);
+        return lobe;
+    }
+
+    spectral::SpectralVector SpecularFresnel::spectralReflectance(
+        const spectral::SpectralVector& cosines
+    ) const noexcept
+    {
+        // a branch: the film's cosine costs more than the bare interface's reflectance
+        return covered
+                   ? filmReflectance(
+                       cosines, etaItoT, etaTtoI, spectral::SpectralVector(filmRatioSquared), filmPhases
+                   )
+                   : fresnelReflectance(cosines, etaItoT, etaTtoI);
+    }
+
+    spectral::SpectralVector SpecularFresnel::filmDifference(const Float cosine) const noexcept
+    {
+        const auto cosines = spectral::SpectralVector(cosine);
+        return spectralReflectance(cosines) - fresnelReflectance(cosines, etaItoT, etaTtoI);
+    }
+
+    spectral::SpectralVector SpecularFresnel::albedoUnderFilm(
+        const spectral::SpectralVector& bare, const Float cosine
+    ) const noexcept
+    {
+        return covered ? clampReflectance(bare + filmDifference(cosine)) : bare;
     }
 
     spectral::SpectralVector SpecularFresnel::reflectance(const Float4& cosine) const noexcept
     {
         const auto clamped = min(max(cosine, Zero<Float4>()), One<Float4>());
-        if (dispersive)
+        if (perWavelength)
         {
-            return weight * fresnelReflectance(spectral::SpectralVector(clamped), etaItoT, etaTtoI);
+            return weight * spectralReflectance(spectral::SpectralVector(clamped));
         }
         if (dielectric)
         {
@@ -108,7 +172,7 @@ namespace raytracer::brdf
     SpecularFresnel::AngularTerms SpecularFresnel::angularTerms(const Float8& cosines) const noexcept
     {
         const auto clamped = min(max(cosines, Zero<Float8>()), One<Float8>());
-        if (dispersive)
+        if (perWavelength)
         {
             // each wavelength's reflectance at the cosine: reflectanceOf
             return {Zero<Float8>(), Zero<Float8>(), clamped};
@@ -127,18 +191,18 @@ namespace raytracer::brdf
     {
         assert(dielectric);
         const auto clamped = min(max(cosines, Zero<spectral::SpectralVector>()), One<spectral::SpectralVector>());
-        if (dispersive)
+        if (perWavelength)
         {
-            return weight * fresnelReflectance(clamped, etaItoT, etaTtoI);
+            return weight * spectralReflectance(clamped);
         }
         return weight * fresnelReflectance(clamped, eta);
     }
 
     spectral::SpectralVector SpecularFresnel::reflectanceOf(const AngularTerm& angularTerm) const noexcept
     {
-        if (dispersive)
+        if (perWavelength)
         {
-            return weight * fresnelReflectance(spectral::SpectralVector(angularTerm.cosine), etaItoT, etaTtoI);
+            return weight * spectralReflectance(spectral::SpectralVector(angularTerm.cosine));
         }
         const auto term = spectral::SpectralVector(angularTerm.main);
         if (dielectric)
@@ -163,7 +227,8 @@ namespace raytracer::brdf
             // E_R / (E_R + E_T)
             const auto lobes = tables.dielectric(cosine, roughness, eta);
             const auto sum = xxxx(lobes) + yyyy(lobes);
-            return weight * spectral::SpectralVector(select(sum > Zero<Float4>(), xxxx(lobes) / sum, Zero<Float4>()));
+            const auto bare = select(sum > Zero<Float4>(), xxxx(lobes) / sum, Zero<Float4>());
+            return weight * albedoUnderFilm(spectral::SpectralVector(bare), cosine);
         }
         // (F0 E_1 + (1 - F0) E_5) (1 + F0 (1 - E_1) / E_1), from one lookup
         const auto schlick = tables.schlick(cosine, roughness);
@@ -192,6 +257,10 @@ namespace raytracer::brdf
             tables.dielectric(cosines, roughness, eta, ER, ET);
             const auto sum = ER + ET;
             terms.first = select(sum > Zero<Float8>(), ER / sum, Zero<Float8>());
+            if (covered)
+            {
+                terms.second = cosines;
+            }
             return terms;
         }
         tables.schlick(cosines, roughness, terms.first, terms.second);
@@ -206,7 +275,7 @@ namespace raytracer::brdf
     {
         if (dielectric)
         {
-            return weight * spectral::SpectralVector(terms.first[lane]);
+            return weight * albedoUnderFilm(spectral::SpectralVector(terms.first[lane]), terms.second[lane]);
         }
         // as directionalAlbedo
         const auto E1 = terms.first[lane];
@@ -243,7 +312,19 @@ namespace raytracer::brdf
         const auto& tables = SpecularAlbedo::tables();
         if (dielectric)
         {
-            return weight * spectral::SpectralVector(xxxx(tables.averageDielectric(roughness, eta)));
+            const auto bare = spectral::SpectralVector(xxxx(tables.averageDielectric(roughness, eta)));
+            if (!covered)
+            {
+                return weight * bare;
+            }
+            // the mean of the film's difference over the hemisphere, by the squared cosines (even in them, as the
+            // projected solid angle is): Gauss and Legendre's four points
+            auto difference = Zero<spectral::SpectralVector>();
+            for (const auto& [squaredCosine, share] : HemispherePoints)
+            {
+                difference += spectral::SpectralVector(share) * filmDifference(vectorization::sqrt(squaredCosine));
+            }
+            return weight * clampReflectance(bare + difference);
         }
         // the means of F0 E_1 + (1 - F0) E_5 + F0^2 (1 - E_1) + F0 (1 - F0) E_5 (1 - E_1) / E_1
         const auto averages = tables.averageSchlick(roughness);

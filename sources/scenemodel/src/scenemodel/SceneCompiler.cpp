@@ -70,6 +70,21 @@ namespace scenemodel
             return convert<Float4>(toLinearSRGB(color));
         }
 
+        // The shader's values times a factor: a constant's value (prepared once as before), any other shader by a factor
+        // (the shader goes to the inner ones, which live as long as it is sampled)
+        [[nodiscard]] std::unique_ptr<const MaterialShader> scaledBy(
+            const Float factor, std::unique_ptr<const MaterialShader> shader,
+            std::vector<std::unique_ptr<const MaterialShader>>& inner
+        )
+        {
+            if (const auto* constant = dynamic_cast<const Resources::ConstMaterialShader*>(shader.get()))
+            {
+                return std::make_unique<Resources::ConstMaterialShader>(constant->getConstant() * Float4(factor));
+            }
+            inner.push_back(std::move(shader));
+            return std::make_unique<Resources::MultiplyByConstMaterialShader>(Float4(factor), *inner.back());
+        }
+
         // A colour that is light of its own spectrum (a lamp, a narrow band, a measured emission), what its colour
         // spectrum compiles from (those values alone: a lamp's colour holds values it doesn't need); none for others
         [[nodiscard]] std::optional<Color> emittedSpectrum(const Color& color)
@@ -996,21 +1011,11 @@ namespace scenemodel
             material.effectiveChannel(MaterialChannel::Emittance), inner, SpectrumUse::Light,
             &compiled.emittanceSpectrum
         );
-        // an emissive material's brightness scales what it emits: a constant's value (prepared once as before), a
-        // spectrum alone, any other shader by a factor
+        // an emissive material's brightness scales what it emits, a spectrum alone too
         if (const auto brightness = std::max(material.brightness, Zero<Float>());
             material.type == MaterialType::Emissive && brightness != One<Float>())
         {
-            const auto factor = Float4(brightness);
-            if (const auto* constant = dynamic_cast<const Resources::ConstMaterialShader*>(compiled.emittance.get()))
-            {
-                compiled.emittance = std::make_unique<Resources::ConstMaterialShader>(constant->getConstant() * factor);
-            }
-            else
-            {
-                inner.push_back(std::move(compiled.emittance));
-                compiled.emittance = std::make_unique<Resources::MultiplyByConstMaterialShader>(factor, *inner.back());
-            }
+            compiled.emittance = scaledBy(brightness, std::move(compiled.emittance), inner);
             compiled.emittanceSpectrum.scale = brightness;
         }
         // the other types don't scatter below the surface: no channel to sample
@@ -1039,6 +1044,14 @@ namespace scenemodel
                 material.effectiveChannel(MaterialChannel::Translucency), inner, SpectrumUse::Reflectance,
                 &compiled.translucencySpectrum
             );
+        }
+        // a dielectric's thin film: its channel's share of the thickness
+        if (material.filmed())
+        {
+            compiled.filmThickness = scaledBy(
+                material.filmThickness, compileChannel(material.effectiveChannel(MaterialChannel::Film), inner), inner
+            );
+            compiled.filmIndex = material.filmIor;
         }
         return compiled;
     }

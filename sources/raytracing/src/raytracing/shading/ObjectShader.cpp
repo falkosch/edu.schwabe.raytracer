@@ -64,7 +64,8 @@ namespace raytracer
                 std::array{
                     material.diffusion.get(), material.reflectance.get(), material.specular.get(),
                     material.roughness.get(), material.transmittance.get(), material.refractionEta.get(),
-                    material.emittance.get(), material.subsurface.get(), material.translucency.get()
+                    material.emittance.get(), material.subsurface.get(), material.translucency.get(),
+                    material.filmThickness.get()
                 },
                 [](const auto* const shader) { return shader && shader->samplesImage(); }
             );
@@ -200,6 +201,23 @@ namespace raytracer
     void ObjectShader::setDispersion(const spectral::Dispersion& value) noexcept
     {
         material.dispersion = value;
+    }
+
+    const ObjectShader::MaterialShader* ObjectShader::getFilmThicknessShader() const noexcept
+    {
+        return material.filmThickness.get();
+    }
+
+    void ObjectShader::setFilm(std::unique_ptr<const MaterialShader> thickness, const Float index) noexcept
+    {
+        material.filmThickness = std::move(thickness);
+        material.filmIndex = index;
+        prepareChannels(material);
+    }
+
+    Float ObjectShader::getFilmIndex() const noexcept
+    {
+        return material.filmIndex;
     }
 
     const ObjectShader::MaterialShader* ObjectShader::getTranslucencyShader() const noexcept
@@ -419,6 +437,25 @@ namespace raytracer
         return channelAbsorption(
             *at.transmittance, at.transmittanceSpectrum, at.prepared.transmittance, intersection, spectralContext
         );
+    }
+
+    std::optional<brdf::ThinFilm> ObjectShader::filmAt(
+        const FacetIntersection& intersection, const SpectralContext& spectralContext
+    ) const noexcept
+    {
+        const auto& at = materialAt(intersection);
+        // a branch: most materials have no film
+        if (!at.filmThickness)
+        {
+            return std::nullopt;
+        }
+        const auto thickness = x(at.filmThickness->sample(*this, intersection));
+        // (one that is no number isn't either)
+        if (!(thickness > Zero<Float>()))
+        {
+            return std::nullopt;
+        }
+        return brdf::ThinFilm::of(at.filmIndex, thickness, spectralContext.wavelengths);
     }
 
     spectral::Spectrum ObjectShader::channelReflectance(

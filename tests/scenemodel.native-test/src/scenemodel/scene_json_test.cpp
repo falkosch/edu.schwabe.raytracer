@@ -1020,6 +1020,35 @@ namespace scenemodel::test
             Assert::AreEqual(text, writeSceneJson(readOk(text)), L"written the same again", LINE_INFO());
         }
 
+        TEST_METHOD(dielectricsKeepTheirFilm)
+        {
+            const auto scene = readOk(
+                R"({"objects": [{"form": "sphere", "material": {"type": "dielectric", "ior": 1,
+                "film": {"ior": 1.35, "thickness": 420}, "channels": {"film": {"texture": "checker"}}}},
+                {"form": "sphere", "material": {"type": "dielectric"}},
+                {"form": "sphere", "material": {"type": "dielectric", "film": {"thickness": 300}}}]})"
+            );
+            const auto& material = scene.objects[0].material;
+            Assert::AreEqual(static_cast<Float>(420), material.filmThickness, L"thickness", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(1.35), material.filmIor, L"index", LINE_INFO());
+            Assert::IsTrue(material.channelOverride(MaterialChannel::Film)->kind == ChannelKind::Texture,
+                           L"a texture", LINE_INFO());
+            Assert::IsFalse(scene.objects[1].material.filmed(), L"none by default", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(1.33), scene.objects[2].material.filmIor, L"water", LINE_INFO());
+            const auto text = writeSceneJson(scene);
+            Assert::IsTrue(text.find("\"thickness\": 420") != std::string::npos, L"written", LINE_INFO());
+            Assert::IsTrue(readOk(text) == scene, L"read back", LINE_INFO());
+            Assert::AreEqual(text, writeSceneJson(readOk(text)), L"written the same again", LINE_INFO());
+            assertError(
+                R"({"objects": [{"form": "sphere", "material": {"type": "dielectric", "film": {"thickness": -1}}}]})",
+                "objects[0].material.film.thickness: expected a number of at least 0"
+            );
+            assertError(
+                R"({"objects": [{"form": "sphere", "material": {"type": "dielectric", "film": {"index": 1.4}}}]})",
+                "objects[0].material.film: unknown key 'index' (expected 'ior' or 'thickness')"
+            );
+        }
+
         TEST_METHOD(textureChannelsKeepTheirImageChannel)
         {
             const auto scene = readOk(
@@ -1232,7 +1261,7 @@ namespace scenemodel::test
             );
             const auto clearMaterial = clear.substr(clear.find("\"material\""));
             for (const auto* key :
-                 {"cloudiness", "scattering", "color", "method", "anisotropy", "translucency", "absorption"})
+                 {"cloudiness", "scattering", "color", "method", "anisotropy", "translucency", "absorption", "film"})
             {
                 Assert::IsTrue(clearMaterial.find(key) == std::string::npos, wide(key).c_str(), LINE_INFO());
             }

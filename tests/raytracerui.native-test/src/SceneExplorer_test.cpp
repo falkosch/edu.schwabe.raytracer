@@ -1020,6 +1020,24 @@ namespace raytracerui::test
                 IM_CHECK(ctx->ItemInfo(ctx->GetID("Material/Absorption distance/##value", node),
                                        ImGuiTestOpFlags_NoError).ID != 0);
 
+                // a thin film: its index and its channel only where it has a thickness
+                IM_CHECK(ctx->ItemInfo(ctx->GetID("Material/Film's index/##value", node), ImGuiTestOpFlags_NoError).ID
+                         == 0);
+                ctx->ItemInputValue(ctx->GetID("Material/Film thickness/##value", node), 5000.f);
+                IM_CHECK(material().filmThickness == static_cast<Float>(5000));
+                ctx->ItemInputValue(ctx->GetID("Material/Film's index/##value", node), 1.5f);
+                IM_CHECK(material().filmIor == static_cast<Float>(1.5f));
+                ctx->ItemOpen(ctx->GetID("Material/Channels", node));
+                ctx->ItemOpen(ctx->GetID("Material/Channels/Film", node));
+                ctx->ItemClick(ctx->GetID("Material/Channels/Film/Override", node));
+                IM_CHECK(material().channelOverride(MaterialChannel::Film).has_value());
+                ctx->ItemClick(ctx->GetID("Material/Channels/Film/Use the type's", node));
+                IM_CHECK(!material().channelOverride(MaterialChannel::Film));
+                ctx->ItemInputValue(ctx->GetID("Material/Film thickness/##value", node), -3.f);
+                IM_CHECK(material().filmThickness == Zero<Float>());
+                IM_CHECK(ctx->ItemInfo(ctx->GetID("Material/Channels/Film", node), ImGuiTestOpFlags_NoError).ID == 0);
+                ctx->ItemClose(ctx->GetID("Material/Channels", node));
+
                 // clear glass has no scattering rows
                 IM_CHECK(ctx->ItemInfo(ctx->GetID("Material/Scattering method/##value", node), ImGuiTestOpFlags_NoError)
                          .ID == 0);

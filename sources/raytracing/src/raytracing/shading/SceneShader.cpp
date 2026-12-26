@@ -52,8 +52,12 @@ namespace raytracer
             const SpectralContext& spectralContext, const Float4& cosine
         ) noexcept
         {
-            const auto lobe =
+            auto lobe =
                 brdf::SpecularFresnel::dielectricInterface(shader.reflectanceAt(at, spectralContext).data, eta);
+            if (const auto film = shader.filmAt(at, spectralContext))
+            {
+                lobe = lobe.filmed(*film);
+            }
             const auto undiffused = max(
                 One<spectral::SpectralVector>() - shader.diffusionAt(at, spectralContext).data,
                 Zero<spectral::SpectralVector>()
@@ -1099,8 +1103,10 @@ namespace raytracer
         auto runningWeight = Zero<Float>();
         auto nextPick = Zero<ASizeT>();
 
-        // the ambient light, of the diffuse base under a specular lobe what it leaves of light from all directions
-        const auto ambientShare = fresnel.reflects()
+        // the ambient light, of the diffuse base under a specular lobe what it leaves of light from all directions. A
+        // branch: most scenes have none, and the lobe's average costs each hit a table lookup, under a film eight of its
+        // reflectances (a tenth of the time of a scene whose glass is all under films)
+        const auto ambientShare = fresnel.reflects() && spectral::spectralMax(spectralContext.ambient) > Zero<Float>()
                                       ? One<spectral::SpectralVector>() - fresnel.averageAlbedo(roughness)
                                       : One<spectral::SpectralVector>();
         auto lighting = LightShading(spectralContext.ambient * ambientShare);

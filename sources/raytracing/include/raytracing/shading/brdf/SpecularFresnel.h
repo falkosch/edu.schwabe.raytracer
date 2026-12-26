@@ -3,6 +3,7 @@
 #include <shading.h>
 #include <vectorization.h>
 
+#include "raytracing/shading/brdf/ThinFilm.h"
 #include "raytracing/shading/spectral/wavelengths.h"
 
 namespace raytracer
@@ -61,6 +62,12 @@ namespace raytracer::brdf
             const spectral::SpectralVector& etaTtoI
         ) noexcept;
 
+        // This dielectric interface, dispersive or not, under a thin film (filmReflectance): its two sides' light
+        // interferes, each wavelength's by its phase, in the highlights, reflections and refractions alike. The albedo
+        // tables know no film: the albedos are the bare interface's, more by what the film reflects more of a smooth
+        // surface (exact for one)
+        [[nodiscard]] SpecularFresnel filmed(const ThinFilm& film) const noexcept;
+
         // The reflectance of a facet (or microfacet) towards the viewer per wavelength, from the cosine between its
         // normal on the viewer's side and the direction to the viewer (or to a light), in all lanes and clamped to
         // [0, 1]: the weight where a dielectric interface reflects totally
@@ -72,7 +79,8 @@ namespace raytracer::brdf
         // reflectance per wavelength for one of them, as reflectance does for its cosine. A dispersive interface has
         // no part that is the same at every wavelength: its terms keep the cosines (clamped), and reflectanceOf
         // takes each wavelength's indices at them (a wavelength past its critical angle at a microfacet reflects
-        // all there, where the d line's reflectance was less: at a rough exit near the critical angles)
+        // all there, where the d line's reflectance was less: at a rough exit near the critical angles), nor has one
+        // under a film
         struct AngularTerm
         {
             Float main;
@@ -103,7 +111,8 @@ namespace raytracer::brdf
         // (albedoTerms: the tables' values), the albedo per wavelength of one lane from it (directionalAlbedoOf)
         struct AlbedoTerms
         {
-            // Schlick's E_1 and E_5, or a dielectric interface's E_R / (E_R + E_T) and nothing
+            // Schlick's E_1 and E_5, or a dielectric interface's E_R / (E_R + E_T) and nothing (under a film the
+            // cosines)
             Float8 first;
             Float8 second;
             // what Schlick's lobe loses between its microfacets per what it reflects: (1 - E_1) / E_1, 0 without E_1
@@ -124,7 +133,8 @@ namespace raytracer::brdf
         // Its cosine-weighted mean over the hemisphere: what it reflects of light from all directions alike
         [[nodiscard]] spectral::SpectralVector averageAlbedo(Float roughness) const noexcept;
 
-        // Whether the lobe reflects: a weight above 0, and an F0 above 0 (opaque) or indices that differ (dielectric)
+        // Whether the lobe reflects: a weight above 0, and an F0 above 0 (opaque) or indices that differ (dielectric,
+        // the film's among them)
         [[nodiscard]] bool reflects() const noexcept;
 
         // Whether the lobe is a dielectric interface's
@@ -136,12 +146,17 @@ namespace raytracer::brdf
         // F82-tint's b per wavelength, where edged
         spectral::SpectralVector edge;
         Float4 eta;
-        // a dispersive interface's indices per wavelength (dispersiveInterface)
+        // the indices per wavelength of an interface whose reflectance has no part common to all (perWavelength): a
+        // dispersive one's, or eta's in all lanes under a film
         spectral::SpectralVector etaItoT;
         spectral::SpectralVector etaTtoI;
+        // the film's, as filmReflectance takes them, where it covers the interface
+        spectral::SpectralVector filmPhases;
+        Float filmRatioSquared;
         bool dielectric;
         bool edged;
-        bool dispersive;
+        bool perWavelength;
+        bool covered;
         // reflects(), set where the lobe is built: the hit's lights and each of their samples ask
         bool reflecting;
 
@@ -149,5 +164,17 @@ namespace raytracer::brdf
             const spectral::SpectralVector& weight, const spectral::SpectralVector& f0, const Float4& eta,
             bool dielectric
         ) noexcept;
+
+        // The interface's reflectance without the weight where it has indices per wavelength, at a cosine per
+        // wavelength from 0 to 1: under its film or bare
+        [[nodiscard]] spectral::SpectralVector
+        spectralReflectance(const spectral::SpectralVector& cosines) const noexcept;
+
+        // What the film adds to a smooth interface's reflectance per wavelength (negative where it takes from it)
+        [[nodiscard]] spectral::SpectralVector filmDifference(Float cosine) const noexcept;
+
+        // The bare interface's albedo at the cosine with that, where there is a film
+        [[nodiscard]] spectral::SpectralVector
+        albedoUnderFilm(const spectral::SpectralVector& bare, Float cosine) const noexcept;
     };
 }

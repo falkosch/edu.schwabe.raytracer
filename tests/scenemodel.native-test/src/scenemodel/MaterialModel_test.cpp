@@ -269,7 +269,7 @@ namespace scenemodel::test
                 Zero<Float>(), value(material.effectiveChannel(MaterialChannel::Translucency)), L"no translucency",
                 LINE_INFO()
             );
-            Assert::AreEqual(ASizeT{8}, MaterialChannelCount, L"the channels", LINE_INFO());
+            Assert::AreEqual(ASizeT{9}, MaterialChannelCount, L"the channels", LINE_INFO());
         }
 
         static MaterialModel given()
@@ -402,6 +402,38 @@ namespace scenemodel::test
             changed.translucency += One<Float>();
             Assert::IsFalse(changed == given(), L"changed.translucency += One<Float>();", LINE_INFO());
             Assert::IsTrue(changed != given(), L"changed.translucency += One<Float>();", LINE_INFO());
+        }
+
+        TEST_METHOD(differsByFilm)
+        {
+            {
+                auto changed = given();
+                changed.filmThickness += One<Float>();
+                Assert::IsFalse(changed == given(), L"changed.filmThickness += One<Float>();", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.filmThickness += One<Float>();", LINE_INFO());
+            }
+            {
+                auto changed = given();
+                changed.filmIor += One<Float>();
+                Assert::IsFalse(changed == given(), L"changed.filmIor += One<Float>();", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.filmIor += One<Float>();", LINE_INFO());
+            }
+        }
+
+        TEST_METHOD(onlyADielectricHasAFilm)
+        {
+            MaterialModel material;
+            Assert::IsFalse(material.filmed(), L"none by default", LINE_INFO());
+            material.type = MaterialType::Dielectric;
+            Assert::IsFalse(material.filmed(), L"nor on glass", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), value(material.effectiveChannel(MaterialChannel::Film)), L"no channel",
+                             LINE_INFO());
+            material.filmThickness = static_cast<Float>(300);
+            Assert::IsTrue(material.filmed(), L"with a thickness", LINE_INFO());
+            Assert::AreEqual(One<Float>(), value(material.effectiveChannel(MaterialChannel::Film)), L"all of it",
+                             LINE_INFO());
+            material.type = MaterialType::Plastic;
+            Assert::IsFalse(material.filmed(), L"not on plastic", LINE_INFO());
         }
 
         TEST_METHOD(differsBySubsurfaceMethod)

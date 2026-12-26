@@ -1,7 +1,7 @@
 {
   "$schema": "scene.schema.json",
   "name": "Scattering",
-  "description": "Light through objects: subsurface scattering by the profile and by a random walk, a thin wax slab before the jade ball, one three times as thick between the lamp and two touching jade pieces (one medium), milk glass, a paper screen and a leaf (thin translucency). A lamp behind the row shines through what lets it.",
+  "description": "Light through objects: subsurface scattering by the profile and by a random walk, a thin wax slab before the jade ball, one three times as thick between the lamp and two touching jade pieces (one medium), milk glass and a paper screen (thin translucency). A lamp behind the row shines through what lets it.",
   "camera": {
     "position": [
       -0.02,
@@ -451,56 +451,6 @@
             0.3,
             0.3
           ]
-        }
-      }
-    },
-    {
-      "name": "leaf",
-      "description": "A card with the image of a leaf, cut out by its opacity (tools/make_texture_cards.py): its veins show against the lamp",
-      "form": {
-        "type": "mesh",
-        "name": "leaf_card.obj",
-        "fit": 1
-      },
-      "placement": {
-        "scale": 0.8,
-        "rotation": [
-          0,
-          -8,
-          14
-        ],
-        "translation": [
-          0.1,
-          -0.12,
-          -0.45
-        ]
-      },
-      "material": {
-        "type": "translucent",
-        "color": {
-          "linear-srgb": [
-            0.5,
-            0.5,
-            0.5
-          ]
-        }
-      },
-      "materials": {
-        "leaf": {
-          "type": "translucent",
-          "color": {
-            "linear-srgb": [
-              0.5,
-              0.5,
-              0.5
-            ]
-          },
-          "translucency": 0.6,
-          "channels": {
-            "diffusion": {
-              "texture": "potted_plant_02_leaves_diff_1k.jpg"
-            }
-          }
         }
       }
     }

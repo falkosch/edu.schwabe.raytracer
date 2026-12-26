@@ -711,18 +711,20 @@ namespace raytracer::test {
     TEST_METHOD(roughGlassPassesAndReflectsAllTheLightAroundIt) {
       // White furnace: a thin pane of rough clear glass in a uniform white sky shows the sky, what its faces reflect
       // and transmit (and reflect totally inside) adding up, with the multiple scattering between the microfacets
-      // compensated
-      const auto render = [](const bool withPane) {
+      // compensated; under a film of the index 2 too, which reflects and transmits by its interference
+      const auto render = [](const bool withPane, const Float film = Zero<Float>(),
+                             const Float roughness = static_cast<Float>(0.7), const ASizeT superSampling = 3) {
         Scene scene{};
         setUpEmpty(scene, One<RGBS>());
         if (withPane) {
-          auto pane = glossyWall(One<Float>(), Zero<Float>(), static_cast<Float>(0.7));
+          auto pane = glossyWall(One<Float>(), Zero<Float>(), roughness);
           pane->rotate(Float3(Zero<Float>(), static_cast<Float>(30), Zero<Float>()));
           pane->setTransmittanceShader(
               std::make_unique<Resources::ConstMaterialShader>(zeroW(Float4(static_cast<Float>(1e6)))));
           pane->setRefractionEtaShader(std::make_unique<Resources::ConstMaterialShader>(
               RefractionIndices::refractionEta(RefractionIndices::Vacuum, RefractionIndices::Glass)
           ));
+          pane->setFilm(std::make_unique<Resources::ConstMaterialShader>(Float4(film)), Two<Float>());
           scene.getSceneObjects().push_back(std::move(pane));
         } else {
           scene.getSceneObjects().push_back(panel(
@@ -733,9 +735,87 @@ namespace raytracer::test {
         RaytraceParameters parameters{};
         parameters.glossySamples = 64;
         parameters.maxTraceDepth = 16;
-        return rgbSum(renderWallCenter(scene, parameters, 3));
+        return rgbSum(renderWallCenter(scene, parameters, superSampling));
       };
-      Assert::AreEqual(One<Float>(), render(true) / render(false), static_cast<Float>(0.03), L"the sky", LINE_INFO());
+      const auto sky = render(false);
+      Assert::AreEqual(One<Float>(), render(true) / sky, static_cast<Float>(0.03), L"the sky", LINE_INFO());
+      // (the compensation is the bare interface's: at a roughness of 0.7 a film loses 3 to 6 % of the light)
+      for (const auto film : floatArray({70, 200, 400})) {
+        Assert::AreEqual(
+            One<Float>(), render(true, film, static_cast<Float>(0.3), 31) / sky, static_cast<Float>(0.03),
+            L"under a film", LINE_INFO()
+        );
+      }
+    }
+
+    TEST_METHOD(whiteMilkGlassUnderAFilmReflectsAtMostTheLightAroundIt) {
+      // White furnace: a slab whose white diffusion takes all that its surface lets pass, under a film that reflects up
+      // to a third: the diffuse base gets and gives back what the film leaves, not what the bare glass would
+      const auto render = [](const Float tilt, const Float film, const bool withSlab) {
+        Scene scene{};
+        setUpEmpty(scene, One<RGBS>(), One<RGBS>());
+        if (withSlab) {
+          auto slab = glossyWall(One<Float>(), Zero<Float>(), Zero<Float>());
+          slab->rotate(Float3(Zero<Float>(), tilt, Zero<Float>()));
+          slab->setDiffusionShader(std::make_unique<Resources::ConstMaterialShader>(zeroW(One<Float4>())));
+          slab->setTransmittanceShader(
+              std::make_unique<Resources::ConstMaterialShader>(zeroW(Float4(static_cast<Float>(1e6)))));
+          slab->setRefractionEtaShader(std::make_unique<Resources::ConstMaterialShader>(
+              RefractionIndices::refractionEta(RefractionIndices::Vacuum, RefractionIndices::Glass)
+          ));
+          slab->setFilm(
+              std::make_unique<Resources::ConstMaterialShader>(Float4(film)), static_cast<Float>(2.3)
+          );
+          scene.getSceneObjects().push_back(std::move(slab));
+        } else {
+          scene.getSceneObjects().push_back(panel(
+              Float3(static_cast<Float>(0.1)), Float3(static_cast<Float>(50), Zero<Float>(), Zero<Float>()),
+              Zero<Float4>()
+          ));
+        }
+        return rgbSum(renderWallCenter(scene, RaytraceParameters{}, 3));
+      };
+      const auto sky = render(Zero<Float>(), Zero<Float>(), false);
+      for (const auto film : floatArray({0, 60, 350})) {
+        for (const auto tilt : floatArray({0, 60})) {
+          Assert::AreEqual(
+              One<Float>(), render(tilt, film, true) / sky, static_cast<Float>(0.015), L"all the light", LINE_INFO()
+          );
+        }
+      }
+    }
+
+    TEST_METHOD(aFilmColoursWhatItLetsThrough) {
+      // a glowing white wall behind a pane of air, a film of the index 2.4 on both of its faces: half a wave of green
+      // thick it lets green pass and holds red and blue back, a quarter of a wave it holds all back, green the most:
+      // (1 - R) / (1 + R) of the two faces, R = ((2.4^2 - 1) / (2.4^2 + 1))^2
+      const auto render = [](const Float thickness) {
+        Scene scene{};
+        setUpEmpty(scene);
+        scene.getSceneObjects().push_back(panel(
+            Float3(Two<Float>(), Two<Float>(), static_cast<Float>(0.001)),
+            Float3(Zero<Float>(), Zero<Float>(), NegativeTwo<Float>()), Zero<Float4>(), zeroW(One<Float4>())
+        ));
+        auto pane = glossyWall(One<Float>(), Zero<Float>(), Zero<Float>());
+        pane->setTransmittanceShader(
+            std::make_unique<Resources::ConstMaterialShader>(zeroW(Float4(static_cast<Float>(1e6))))
+        );
+        pane->setRefractionEtaShader(std::make_unique<Resources::ConstMaterialShader>(
+            RefractionIndices::refractionEta(RefractionIndices::Vacuum, RefractionIndices::Vacuum)
+        ));
+        pane->setFilm(std::make_unique<Resources::ConstMaterialShader>(Float4(thickness)), static_cast<Float>(2.4));
+        scene.getSceneObjects().push_back(std::move(pane));
+        RaytraceParameters parameters{};
+        parameters.maxTraceDepth = 24;
+        return renderWallCenter(scene, parameters, 3);
+      };
+      const auto open = render(Zero<Float>());
+      const auto half = render(static_cast<Float>(550.0 / 2.0 / 2.4)) / open;
+      Assert::IsTrue(y(half) > static_cast<Float>(0.9), L"green passes", LINE_INFO());
+      Assert::IsTrue(x(half) < y(half) - static_cast<Float>(0.03), L"red less", LINE_INFO());
+      Assert::IsTrue(z(half) < y(half) - static_cast<Float>(0.1), L"blue less", LINE_INFO());
+      const auto quarter = render(static_cast<Float>(550.0 / 4.0 / 2.4)) / open;
+      Assert::AreEqual(static_cast<Float>(0.338), y(quarter), static_cast<Float>(0.02), L"green held back", LINE_INFO());
     }
 
     TEST_METHOD(transmissionSharesWhatTheLobeLeavesWithTheDiffusion) {

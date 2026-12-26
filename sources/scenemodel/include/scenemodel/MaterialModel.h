@@ -28,6 +28,7 @@ namespace scenemodel
     //   Emissive:   emittance color, roughness 1; the compiler scales the emittance (an override's too) by
     //               `brightness`
     //   Translucent: diffusion color, roughness 1, translucency `translucency` (grey)
+    //   Dielectric with a `filmThickness` above 0: film 1, which the compiler (an override's too) scales by it
     // and zero elsewhere. The refraction indices go from vacuum into the ior (1: vacuum, opaque materials ignore it);
     // a dielectric's at the d line (587.6 nm), around which a named `glass` or an `abbeNumber` disperses it.
     // Where the material scatters (a subsurface channel), `subsurfaceMethod` and `anisotropy` tell how.
@@ -65,6 +66,11 @@ namespace scenemodel
         // numbers disperse more: crown glass 64, flint 36), 0 for none
         std::optional<raytracer::spectral::Glass> glass;
         Float abbeNumber{Zero<Float>()};
+        // Dielectric: a thin film on its surface, whose two sides' light interferes (oil on water; a soap bubble is a
+        // sphere of an ior of 1 with a film of water): its thickness in nanometres (0: none), which the film channel's
+        // values multiply (an image or noise: bands of colour), and its refraction index
+        Float filmThickness{Zero<Float>()};
+        Float filmIor{static_cast<Float>(1.33)};
 
         // The largest anisotropy either way
         static constexpr auto MaxAnisotropy = static_cast<Float>(1);
@@ -95,6 +101,9 @@ namespace scenemodel
         // Abbe number, and where the Abbe number lies at or below the least the ior allows:
         // Dispersion::leastAbbeNumber, which the explorer and the reader keep it above)
         [[nodiscard]] raytracer::spectral::Dispersion dispersion() const noexcept;
+
+        // Whether a thin film covers it: a Dielectric with a film thickness above 0
+        [[nodiscard]] bool filmed() const noexcept;
 
         // The absorption lengths per linear sRGB channel (the light falls to 1/e over them): the absorption distance
         // over -ln of the absorption colour's channel, kept within MinTransmission and 1 - MinTransmission

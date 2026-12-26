@@ -73,6 +73,11 @@ The tests check the lobes through the interface (`lobe_checks.h`): the samples' 
   `RefractionIndices::refractionEta`; 1 for a total internal reflection. The overloads of an incident direction and a
   (microfacet) normal, or of the cosine alone, decide on the total reflection themselves; one of 8 cosines takes a pair
   of index ratios per lane (a dispersive interface at a context's 8 wavelengths: some lanes may reflect totally)
+- `filmReflectance()` (`film_reflectance.h`) -- the reflectance of a dielectric interface under a thin film without
+  absorption, unpolarized, 8 wavelengths at once: the light that the film's two sides reflect interferes. Airy's sum in
+  real numbers (the characteristic matrix of a layer, Born and Wolf 1.6): one cosine and one division per polarisation;
+  the bare interface at a thickness of 0, 1 for a total reflection; a film of an index below both media's lets light
+  tunnel through (the hyperbolic cosine). Within 2e-4 of the complex sum in double precision
 - `conductorReflectance()` (`conductor_reflectance.h`) -- a conductor's reflectance from vacuum by the exact Fresnel
   equations of its complex index n + ik (unpolarized, Born and Wolf's real form as pbrt's FrConductor), a wavelength per
   lane: the measured metals' tables

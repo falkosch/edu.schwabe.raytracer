@@ -1127,6 +1127,15 @@
           "description": "Dielectric: a named glass that disperses by its Sellmeier equation (crown N-BK7, flint F2, dense flint SF11, water, diamond); its index at the d line in place of the ior"
         },
         "abbeNumber": {"type": "number", "exclusiveMinimum": 0, "description": "Dielectric without a glass: the Abbe number (n_d - 1) / (n_F - n_C) of a Cauchy dispersion around the ior (crown glass 64, flint 36), above the least the ior allows, where an index from 380 to 780 nm would fall to 0 (0.22 for an ior of 1.5); no dispersion without it"},
+        "film": {
+          "description": "Dielectric: a thin film on its surface, whose two sides' light interferes: colours by the film's thickness and the angle (oil on water; a soap bubble is a sphere of the ior 1 with a film of water). The film channel's values multiply its thickness",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "ior": {"type": "number", "exclusiveMinimum": 0, "default": 1.33, "description": "The film's refraction index: soap water 1.33, oil 1.45 to 1.5"},
+            "thickness": {"type": "number", "minimum": 0, "default": 0, "description": "In nanometres (0: no film): a few hundred for clear colours, pale pinks and greens above 1000"}
+          }
+        },
         "absorption": {
           "description": "Dielectric: the colour white light has after the distance inside (white: clear glass, the default). Deprecated: a number or [r, g, b], the absorption lengths per linear sRGB channel (the largest becomes the distance)",
           "oneOf": [
@@ -1188,7 +1197,8 @@
             "transmittance": {"$ref": "#/$defs/channel"},
             "emittance": {"$ref": "#/$defs/channel"},
             "subsurface": {"$ref": "#/$defs/channel"},
-            "translucency": {"$ref": "#/$defs/channel"}
+            "translucency": {"$ref": "#/$defs/channel"},
+            "film": {"$ref": "#/$defs/channel"}
           }
         }
       }

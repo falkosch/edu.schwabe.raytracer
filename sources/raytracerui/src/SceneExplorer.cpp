@@ -189,7 +189,7 @@ namespace raytracerui
         };
         constexpr std::array ChannelNames{
             "Diffusion", "Reflectance", "Specular", "Roughness", "Transmittance", "Emittance", "Subsurface",
-            "Translucency"
+            "Translucency", "Film"
         };
         constexpr std::array FaceLabels{"-x", "+x", "-y", "+y", "-z", "+z"};
         constexpr float Degrees = 180.f / 3.14159265f;
@@ -2945,7 +2945,7 @@ namespace raytracerui
         // refraction of 1), unless an override gives it one
         const auto hasSpecularLobe =
             material.channelOverride(MaterialChannel::Specular) || material.channelOverride(MaterialChannel::Roughness)
-            || (material.type == MaterialType::Dielectric ? material.effectiveIor() != One<Float>()
+            || (material.type == MaterialType::Dielectric ? material.effectiveIor() != One<Float>() || material.filmed()
                 : material.type == MaterialType::Metal || material.specular > Zero<Float>());
         if ((material.type == MaterialType::Plastic || material.type == MaterialType::Metal
              || material.type == MaterialType::Dielectric || material.type == MaterialType::Subsurface)
@@ -3030,6 +3030,22 @@ namespace raytracerui
                     "Abbe number", material.abbeNumber, 0.1f, leastAbbeNumber(material.ior), FLT_MAX, "%.2f",
                     "(n_d - 1) / (n_F - n_C): smaller numbers disperse more (crown glass 64, flint 36, diamond 55, "
                     "water 56), down to where an index of the visible range would fall to 0 (0.22 for an index of 1.5)",
+                    ImGuiSliderFlags_AlwaysClamp
+                );
+            }
+            changed |= dragRow(
+                "Film thickness", material.filmThickness, 1.f, 0.f, FLT_MAX, "%.0f nm",
+                "A thin film on the surface, whose two sides' light interferes: colours by its thickness and the angle "
+                "(0: none; a few hundred nm: clear colours; above 1000 nm: pale pinks and greens). The film channel's "
+                "values multiply it: an image or noise gives bands",
+                ImGuiSliderFlags_AlwaysClamp
+            );
+            if (material.filmed())
+            {
+                changed |= dragRow(
+                    "Film's index", material.filmIor, 0.005f, 0.001f, FLT_MAX, "%.3f",
+                    "The film's index of refraction: soap water 1.33 (a bubble: an object of the index 1), oil 1.45 to "
+                    "1.5. An index that one of the surface's sides has doesn't show",
                     ImGuiSliderFlags_AlwaysClamp
                 );
             }
@@ -3119,6 +3135,11 @@ namespace raytracerui
             for (auto index = Zero<ASizeT>(); index < MaterialChannelCount; ++index)
             {
                 const auto channel = static_cast<MaterialChannel>(index);
+                // the film's thickness has no film to vary
+                if (channel == MaterialChannel::Film && !material.filmed())
+                {
+                    continue;
+                }
                 auto& overridden = material.channelOverride(channel);
                 if (const auto summary = channelText(overridden ? *overridden : material.typeChannel(channel));
                     !groupNode(ChannelNames[index], overridden ? summary : summary + " (the type's)"))
@@ -3127,7 +3148,9 @@ namespace raytracerui
                 }
                 if (overridden)
                 {
-                    changed |= drawChannel(*overridden, channel == MaterialChannel::Roughness);
+                    changed |= drawChannel(
+                        *overridden, channel == MaterialChannel::Roughness || channel == MaterialChannel::Film
+                    );
                     propertyRow("");
                     if (ImGui::Button("Use the type's"))
                     {

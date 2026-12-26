@@ -2033,6 +2033,48 @@ namespace raytracer::test {
       Assert::AreEqual(Zero<Float>(), shadowed, static_cast<Float>(1e-6), L"a hard shadow", LINE_INFO());
     }
 
+    TEST_METHOD(aFilmTakesItsReflectionFromAShadowRayAtEachFace) {
+      // the shadow ray through the middle of a glass sphere under a film of index 2, a quarter of 550 nm thick: each
+      // face lets what the film reflects of each wavelength at normal incidence pass
+      const auto pointLightAbove = [] {
+        auto light = std::make_unique<LightInfo>();
+        light->position = Float4(Zero<Float>(), Two<Float>(), Zero<Float>(), One<Float>());
+        light->emittance = One<RGBS>();
+        return light;
+      };
+      const auto index = Two<Float>();
+      const auto glass = [index](const Float thickness) {
+        auto object = occluder(std::make_unique<Sphere>(), Half<Float3>(), Zero<Float3>(),
+                               zeroW(Float4(static_cast<Float>(1e6))));
+        object->setRefractionEtaShader(std::make_unique<Resources::ConstMaterialShader>(
+            RefractionIndices::refractionEta(RefractionIndices::Vacuum, RefractionIndices::Glass)
+        ));
+        if (thickness > Zero<Float>()) {
+          object->setFilm(std::make_unique<Resources::ConstMaterialShader>(Float4(thickness)), index);
+        }
+        return object;
+      };
+      const auto thickness = static_cast<Float>(550.0 / 8.0);
+      const auto open = floorLighting(nothing(), pointLightAbove()).diffuse;
+      const auto filmed = floorLighting(glass(thickness), pointLightAbove()).diffuse;
+
+      const Scene scene{};
+      const auto context = scene.createSpectralContext(spectral::LAMBDA_MIN + Half<Float>() * spectral::LAMBDA_RANGE);
+      const auto eta = RefractionIndices::refractionEta(RefractionIndices::Vacuum, RefractionIndices::Glass);
+      const auto reflectance = brdf::SpecularFresnel::dielectricInterface(One<spectral::SpectralVector>(), eta)
+                                   .filmed(brdf::ThinFilm::of(index, thickness, context.wavelengths))
+                                   .reflectance(One<Float4>());
+      const auto white = context.fromRGB(zeroW(One<Float4>())).data;
+      const auto expected = horizontalSum(white * sqr(One<Float8>() - reflectance)) / horizontalSum(white);
+      Assert::IsTrue(expected < static_cast<Float>(0.75), L"the film reflects more than glass", LINE_INFO());
+      Assert::AreEqual(expected, filmed / open, static_cast<Float>(2e-3), L"entry and exit", LINE_INFO());
+      Assert::AreEqual(
+          static_cast<Float>(0.96 * 0.96),
+          floorLighting(glass(NegativeOne<Float>()), pointLightAbove()).diffuse / open, static_cast<Float>(2e-3),
+          L"no film", LINE_INFO()
+      );
+    }
+
     TEST_METHOD(absorbingGlassSphereDimsAlongTheChord) {
       // absorption length 1 along the chord of length 1 (the sphere's diameter): exp(-1), with white upsampled to about
       // 1 per wavelength

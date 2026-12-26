@@ -85,7 +85,7 @@ MessageLoopBasedUI (abstract, Windows message loop)
   brightness, a translucent one's translucency, a dielectric's dispersion (none, by its Abbe number or a named glass:
   the glass's index and Abbe number as readouts in place of the index's and the Abbe number's drags; with an Abbe
   number, each of the two drags bounded by the other where Cauchy's law keeps every visible index above 0, typed
-  values clamped too), its absorption
+  values clamped too), its film's thickness in nanometres and, with one, the film's index and channel, its absorption
   colour (`colorRows`) and distance, its
   cloudiness with its colour above 0, the scattering distance and tint (`colorRows`), the scattering method where it
   scatters and the anisotropy with a random walk; sliders span a parameter's whole valid range, and a row that can't
@@ -240,14 +240,17 @@ and glass under an image of a sky became today's Outdoors.
   (relief) and a softbox
 - `scattering` (`scenes/scattering.json`) -- light through objects, a lamp behind the row: jade by the reflectance
   profile and by a random walk, a thin wax slab half before the jade ball, whose shadow shows in it, two touching jade
-  pieces (one scattering group) and, between them and the lamp, a wax slab three times as thick, milk glass, a paper
-  screen with a sphere's shadow from behind and a leaf (thin translucency with its image, cut out: `leaf_card.obj`), its
-  veins against the lamp
-- `dispersion` (`scenes/dispersion.json`) -- two equilateral prisms lying on their sides at their least deviation, of
-  crown glass (N-BK7) and dense flint (SF11), each before a white slit (an emissive bar behind the prisms and above the
-  camera's view, which the prism bends down into it): the slits seen through them as rainbows, red at the top, violet at
-  the bottom, the flint's much wider; the checkered floor through the flint prism with coloured fringes. The white bars
-  on the prisms' faces are the slits' reflections, their shadows are straight (no caustics)
+  pieces (one scattering group) and, between them and the lamp, a wax slab three times as thick, milk glass and a paper
+  screen with a sphere's shadow from behind (thin translucency)
+- `dispersion` (`scenes/dispersion.json`) -- white light taken apart by glass and by thin films. At the left two prisms at
+  their least deviation before the same white slit, dense flint (SF11) over crown glass (N-BK7): a wide rainbow and a
+  narrow one. At the right a prism of SF11 as a spectroscope before four slits one above the other: a glowing filament
+  (a band), a white LED (a band with a gap), mercury and neon (lines). The slits are emissive bars beside the view. In
+  the middle a soap bubble (a sphere of the ior 1 under a film of water, thinner at its top: `soap_film.png`) and a dark
+  puddle under a film of oil (`oil_film.png`); in front a diamond, a ball and a crystal column of flint before small
+  lights. No light source but glowing objects: two windows out of view, one above the back that the puddle mirrors, one
+  above the camera for the bubble. The puddle's water absorbs what enters it: a ray inside glass or water meets back
+  faces only, so it wouldn't find the floor there. Shadows are straight (no caustics)
 
 ### Light Color
 

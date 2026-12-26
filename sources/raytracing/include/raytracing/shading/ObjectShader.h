@@ -6,6 +6,7 @@
 #include "SpectralContext.h"
 #include "SurfaceShading.h"
 #include "TextureTransformInfo.h"
+#include "brdf/ThinFilm.h"
 #include "spectral/Dispersion.h"
 
 #include <memory>
@@ -96,6 +97,10 @@ namespace raytracer
             // How a dielectric's refraction index varies with the wavelength around the refractionEta channel's (none:
             // one index at every wavelength)
             spectral::Dispersion dispersion;
+            // A thin film on a dielectric's surface: its thickness (nanometres, the sample's x; none where it is 0 or
+            // below) and its refraction index. May be null: none
+            std::unique_ptr<const MaterialShader> filmThickness;
+            Float filmIndex{One<Float>()};
             // what the ObjectShader prepares of the channels above as it takes the material (ignored where it is given)
             PreparedChannels prepared;
         };
@@ -157,6 +162,11 @@ namespace raytracer
         [[nodiscard]] const spectral::Dispersion& getDispersion() const noexcept;
         void setDispersion(const spectral::Dispersion& value) noexcept;
 
+        // The thin film on its own material's surface (Material::filmThickness): its thickness in nanometres and its index
+        [[nodiscard]] const MaterialShader* getFilmThicknessShader() const noexcept;
+        void setFilm(std::unique_ptr<const MaterialShader> thickness, Float index) noexcept;
+        [[nodiscard]] Float getFilmIndex() const noexcept;
+
         // The objects that share the scattering medium of one of its materials (0: its own, from 1: those its form's
         // operands name, FacetIntersection::material; its own beyond them), itself among them; nullptr where it
         // scatters alone. Setting the operand materials keeps the groups of those that stay.
@@ -214,6 +224,12 @@ namespace raytracer
         [[nodiscard]] spectral::Spectrum absorptionLengthsAt(
             const FacetIntersection& intersection, const SpectralContext& spectralContext
         ) const noexcept;
+
+        // The thin film at the intersection at the context's wavelengths (none where the material has none or its
+        // thickness is 0 there). Apart from shade(): only a transmissive surface asks for it, a camera ray's hit and a
+        // shadow ray's alike (a film in every hit's SurfaceShading took the Cornell box 2 % more CPU time)
+        [[nodiscard]] std::optional<brdf::ThinFilm>
+        filmAt(const FacetIntersection& intersection, const SpectralContext& spectralContext) const noexcept;
 
         // Whether any of its materials may let light through: a transmittance channel other than a constant without
         // absorption lengths (none in x, y, z). A shadow ray's occluder that can't blocks it without a sample.

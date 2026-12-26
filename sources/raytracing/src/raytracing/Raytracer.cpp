@@ -2098,6 +2098,14 @@ namespace raytracer
                       brdf.surface.reflectance.data, brdf.surface.specular.data, brdf.surface.specularEdge.data
                   )
                 : brdf::SpecularFresnel::opaque(brdf.surface.reflectance.data, brdf.surface.specular.data);
+        // a thin film on the dielectric: what its two sides reflect interferes (a film doesn't bend the rays)
+        if (transmissive)
+        {
+            if (const auto film = objectShader.filmAt(brdf.intersection, *raytrace.spectralContext))
+            {
+                brdf.fresnel = brdf.fresnel.filmed(*film);
+            }
+        }
         brdf.reflectanceCoefficient = brdf.fresnel.reflectance(abs(brdf.intersection.smoothedNdotI));
         const auto maxDistance = raytrace.rayCast.maxDistance - brdf.viewDistance;
 

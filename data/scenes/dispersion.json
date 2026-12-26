@@ -1,64 +1,235 @@
 {
   "$schema": "scene.schema.json",
   "name": "Dispersion",
-  "description": "Two glass prisms lying side by side, each at its least deviation for the camera's view of it, show a white slit above them that the camera doesn't see directly: crown glass N-BK7 (Abbe number 64) spreads its slit's light over 2 degrees into a narrow rainbow, dense flint SF11 (26) over 14 into a wide one, red at the top and violet at the bottom (the shorter waves refract more and show the slit lower, towards the refracting edge). The slits are emissive bars along the prisms' axes, curved as seen through the prisms from the side; the white bars are their reflections in the prisms' faces. A softbox lights the floor and gives the prisms their highlights; their shadows are straight (no caustics)",
-  "camera": {"position": [0, 0, 3.6], "lookAt": [0, 0, 0], "fieldOfView": 35},
+  "description": "White light taken apart, by glass and by thin films. At the left two prisms before the same white slit, which stands beside the view and which they bend into it: dense flint SF11 (Abbe number 26) draws it out into a wide rainbow, crown glass N-BK7 (64) under it into a narrow one. At the right a prism as a spectroscope, before four slits one above the other: a glowing filament (a band from red to violet), a white LED (a band with a gap between its blue and its phosphor), a mercury lamp (violet, green and yellow lines) and a neon tube (a green one, orange and red ones). In the middle no glass at all: a soap bubble, a skin of water thinner at its top, and oil on a puddle, whose two sides' light interferes: a colour is a thickness. In front a diamond, a ball of flint and a crystal column before small white lights, which they show as sparks of single colours. No rainbow falls on the floor (no caustics)",
+  "camera": {"position": [0, 1.3, 3.9], "lookAt": [0, -0.2, 0], "fieldOfView": 38},
   "background": {"color": {"linear-srgb": [0, 0, 0]}},
-  "lights": [
-    {
-      "name": "softbox",
-      "description": "In front, above on the left: the prisms' highlights",
-      "type": "sphere",
-      "position": [-1.5, 1.2, 3],
-      "radius": 0.2,
-      "color": {"illuminant": "D65"},
-      "brightness": 3
-    }
-  ],
+  "lights": [],
   "objects": [
     {
-      "name": "floor",
+      "name": "asphalt",
       "form": "plane",
       "placement": {"rotation": [-90, 0, 0], "translation": [0, -0.9, 0]},
       "material": {
         "type": "matte",
-        "color": {"linear-srgb": [0.3, 0.3, 0.3]},
-        "channels": {"diffusion": {"texture": "checker"}}
-      }
+        "color": {"linear-srgb": [0.05, 0.05, 0.05]},
+        "channels": {
+          "diffusion": {"product": [{"noise": "perlin", "octaves": 8}, {"linear-srgb": [0.12, 0.12, 0.12]}]}
+        }
+      },
+      "textureTransform": {"scale": 18}
     },
     {
-      "name": "back wall",
-      "form": "plane",
-      "placement": {"translation": [0, 0, -7]},
-      "material": {"type": "matte", "color": {"linear-srgb": [0.3, 0.3, 0.3]}}
+      "name": "window",
+      "description": "Above the view: what the puddle mirrors, and the bubble at its rim. It lights the scene through the diffuse rays",
+      "form": "box",
+      "placement": {"scale": [2.1, 0.9, 0.01], "rotation": [8, 0, 0], "translation": [0, 2, -2.3]},
+      "material": {"type": "emissive", "color": {"illuminant": "D65"}, "brightness": 2.4}
     },
     {
-      "name": "crown prism",
-      "description": "N-BK7: the slit 39 degrees above the camera's view of it",
-      "form": "triangular-prism",
-      "placement": {"scale": [0.45, 0.35, 0.45], "rotation": [0, 72.91, 90], "translation": [-0.55, 0, 0]},
-      "material": {"type": "dielectric", "roughness": 0, "glass": "bk7"}
+      "name": "window above the camera",
+      "description": "What the bubble mirrors in its middle, upright on its front and upside down on its back",
+      "form": "box",
+      "placement": {"scale": [2.2, 1.3, 0.01], "rotation": [-55, 0, 0], "translation": [0, 3.9, 2.9]},
+      "material": {"type": "emissive", "color": {"illuminant": "D65"}, "brightness": 2}
     },
     {
       "name": "flint prism",
-      "description": "SF11: the slit 67 degrees above the camera's view of it",
+      "description": "SF11 at its least deviation, 69 degrees; leaning back, across the view",
       "form": "triangular-prism",
-      "placement": {"scale": [0.45, 0.35, 0.45], "rotation": [0, 179.05, 90], "translation": [0.55, 0, 0]},
+      "placement": {"scale": [0.42, 0.27, 0.42], "rotation": [-13.07, -42.95, 8.99], "translation": [-1, 0.62, -0.15]},
       "material": {"type": "dielectric", "roughness": 0, "glass": "sf11"}
     },
     {
-      "name": "crown slit",
-      "description": "Where the crown prism shows it, out of the camera's view",
+      "name": "flint prism's slit",
+      "description": "Beside the view, where the prism shows it",
       "form": "box",
-      "placement": {"scale": [0.97, 0.025, 0.025], "translation": [-1.53, 3.5046, -4.9596]},
-      "material": {"type": "emissive", "color": {"illuminant": "D65"}, "brightness": 8}
+      "placement": {
+        "scale": [0.015, 0.34666, 0.015],
+        "rotation": [-9.53, 0, 0],
+        "translation": [-2.38906, 0.56145, -0.4987]
+      },
+      "material": {"type": "emissive", "color": {"illuminant": "D65"}, "brightness": 12}
     },
     {
-      "name": "flint slit",
-      "description": "Where the flint prism shows it, out of the camera's view",
+      "name": "flint prism's plate",
+      "form": "cylinder",
+      "placement": {"scale": [0.336, 0.016, 0.336], "rotation": [-9.53, 0, 0], "translation": [-1, 0.334, -0.10198]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.03, 0.03, 0.03]}}
+    },
+    {
+      "name": "crown prism",
+      "description": "N-BK7 at its least deviation, 39 degrees: the same slit as far behind it",
+      "form": "triangular-prism",
+      "placement": {"scale": [0.42, 0.27, 0.42], "rotation": [-32.6, -53.86, 27.31], "translation": [-1, 0, 0.02]},
+      "material": {"type": "dielectric", "roughness": 0, "glass": "bk7"}
+    },
+    {
+      "name": "crown prism's slit",
+      "description": "Beside the view, where the prism shows it",
       "form": "box",
-      "placement": {"scale": [0.625, 0.03, 0.03], "translation": [0.975, 2.2431, -1.2661]},
+      "placement": {
+        "scale": [0.015, 0.35973, 0.015],
+        "rotation": [-18.52, 0, 0],
+        "translation": [-2.15182, -0.34543, -1.01098]
+      },
       "material": {"type": "emissive", "color": {"illuminant": "D65"}, "brightness": 12}
+    },
+    {
+      "name": "crown prism's plate",
+      "form": "cylinder",
+      "placement": {"scale": [0.336, 0.016, 0.336], "rotation": [-18.52, 0, 0], "translation": [-1, -0.27498, 0.11213]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.03, 0.03, 0.03]}}
+    },
+    {
+      "name": "left stand",
+      "form": "cylinder",
+      "placement": {"scale": [0.28, 0.295, 0.28], "translation": [-1, -0.605, 0.0929]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.03, 0.03, 0.03]}}
+    },
+    {
+      "name": "spectroscope",
+      "description": "SF11 before four slits one above the other; its right face shows them again, mirrored inside",
+      "form": "triangular-prism",
+      "placement": {"scale": [0.5, 0.58, 0.5], "rotation": [-19.18, 42.27, -13.17], "translation": [1, 0.31, -0.05]},
+      "material": {"type": "dielectric", "roughness": 0, "glass": "sf11"}
+    },
+    {
+      "name": "slit, glowing filament",
+      "description": "Beside the view, where the prism shows it",
+      "form": "box",
+      "placement": {
+        "scale": [0.009, 0.16026, 0.009],
+        "rotation": [-14.07, 0, 0],
+        "translation": [2.82101, 0.78214, -0.63823]
+      },
+      "material": {"type": "emissive", "color": {"blackbody": 3000}, "brightness": 12}
+    },
+    {
+      "name": "slit, white LED",
+      "form": "box",
+      "placement": {
+        "scale": [0.009, 0.16026, 0.009],
+        "rotation": [-14.07, 0, 0],
+        "translation": [2.82101, 0.39351, -0.54083]
+      },
+      "material": {"type": "emissive", "color": {"lamp": "LED-B5"}, "brightness": 12}
+    },
+    {
+      "name": "slit, mercury lamp",
+      "form": "box",
+      "placement": {
+        "scale": [0.009, 0.16026, 0.009],
+        "rotation": [-14.07, 0, 0],
+        "translation": [2.82101, 0.00487, -0.44342]
+      },
+      "material": {"type": "emissive", "color": {"lamp": "mercury"}, "brightness": 12}
+    },
+    {
+      "name": "slit, neon tube",
+      "form": "box",
+      "placement": {
+        "scale": [0.009, 0.16026, 0.009],
+        "rotation": [-14.07, 0, 0],
+        "translation": [2.82101, -0.38377, -0.34602]
+      },
+      "material": {"type": "emissive", "color": {"lamp": "neon"}, "brightness": 12}
+    },
+    {
+      "name": "spectroscope's plate",
+      "form": "cylinder",
+      "placement": {"scale": [0.4, 0.016, 0.4], "rotation": [-14.07, 0, 0], "translation": [1, -0.272, 0.09587]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.03, 0.03, 0.03]}}
+    },
+    {
+      "name": "right stand",
+      "form": "cylinder",
+      "placement": {"scale": [0.33, 0.295, 0.33], "translation": [1, -0.605, 0.1066]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.03, 0.03, 0.03]}}
+    },
+    {
+      "name": "soap bubble",
+      "description": "Air in a film of soap water, 80 nm thick at its top and 850 at its bottom, where it drains to (soap_film.png)",
+      "form": "sphere",
+      "placement": {"scale": 0.42, "translation": [0, 0.42, -0.1]},
+      "material": {
+        "type": "dielectric",
+        "roughness": 0,
+        "ior": 1,
+        "film": {"ior": 1.33, "thickness": 850},
+        "channels": {"film": {"texture": "soap_film.png", "linear": true}}
+      }
+    },
+    {
+      "name": "oil puddle",
+      "description": "Dark water under a film of oil, up to 480 nm thick in its middle and none at its edge (oil_film.png)",
+      "form": "cylinder",
+      "placement": {"scale": [0.56, 0.012, 0.37], "translation": [0, -0.9, 0.88]},
+      "material": {
+        "type": "dielectric",
+        "roughness": 0,
+        "ior": 1.33,
+        "absorption": {"color": {"linear-srgb": [0.02, 0.02, 0.02]}, "distance": 0.004},
+        "film": {"ior": 1.47, "thickness": 480},
+        "channels": {"film": {"texture": "oil_film.png", "linear": true, "wrap": "clamp"}}
+      }
+    },
+    {
+      "name": "diamond",
+      "description": "A round brilliant with 57 facets and its girdle",
+      "form": {"type": "mesh", "name": "diamond.obj"},
+      "placement": {"scale": 0.26, "rotation": [24, 10, 0], "translation": [-0.86, -0.7, 0.78]},
+      "material": {"type": "dielectric", "roughness": 0, "glass": "diamond"}
+    },
+    {
+      "name": "glass ball",
+      "description": "Flint F2",
+      "form": "sphere",
+      "placement": {"scale": 0.15, "translation": [0.72, -0.75, 0.95]},
+      "material": {"type": "dielectric", "roughness": 0, "glass": "f2"}
+    },
+    {
+      "name": "crystal column",
+      "description": "Flint F2",
+      "form": {"type": "mesh", "name": "crystal.obj"},
+      "placement": {"scale": 0.3, "rotation": [0, 14, 0], "translation": [1, -0.9, 0.62], "anchor": "bottom"},
+      "material": {"type": "dielectric", "roughness": 0, "glass": "f2"}
+    },
+    {
+      "name": "small light 1",
+      "form": "sphere",
+      "placement": {"scale": 0.014, "translation": [-1.02, -0.76, 0.45]},
+      "material": {"type": "emissive", "color": {"blackbody": 5000}, "brightness": 12}
+    },
+    {
+      "name": "small light 2",
+      "form": "sphere",
+      "placement": {"scale": 0.014, "translation": [-0.86, -0.6, 0.45]},
+      "material": {"type": "emissive", "color": {"blackbody": 5000}, "brightness": 12}
+    },
+    {
+      "name": "small light 3",
+      "form": "sphere",
+      "placement": {"scale": 0.014, "translation": [-0.7, -0.8, 0.45]},
+      "material": {"type": "emissive", "color": {"blackbody": 5000}, "brightness": 12}
+    },
+    {
+      "name": "small light 4",
+      "form": "sphere",
+      "placement": {"scale": 0.014, "translation": [0.66, -0.8, 0.7]},
+      "material": {"type": "emissive", "color": {"blackbody": 5000}, "brightness": 12}
+    },
+    {
+      "name": "small light 5",
+      "form": "sphere",
+      "placement": {"scale": 0.014, "translation": [0.82, -0.7, 0.5]},
+      "material": {"type": "emissive", "color": {"blackbody": 5000}, "brightness": 12}
+    },
+    {
+      "name": "small light 6",
+      "form": "sphere",
+      "placement": {"scale": 0.014, "translation": [1.14, -0.74, 0.38]},
+      "material": {"type": "emissive", "color": {"blackbody": 5000}, "brightness": 12}
     }
   ]
 }

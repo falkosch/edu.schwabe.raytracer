@@ -13,6 +13,7 @@
 #include "shading/SpecularAlbedo.h"
 #include "shading/VisibleNormalSampler.h"
 #include "shading/conductor_reflectance.h"
+#include "shading/film_reflectance.h"
 #include "shading/fresnel_reflectance.h"
 #include "shading/ggx.h"
 #include "shading/henyey_greenstein.h"

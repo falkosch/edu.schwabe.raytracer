@@ -127,7 +127,8 @@ reflections by VNDF importance sampling (Heitz 2018), rough refraction (Walter e
 reflectance for highlights and reflections (measured metals by their complex refraction indices, F82-tint), multiple
 scattering compensation (Turquin 2019), a diffuse base coupled to the specular lobe above it, Beer-Lambert absorption,
 dispersion (a dielectric's index per wavelength: named glasses by their Sellmeier equations, others by an Abbe number;
-a refraction whose wavelengths spread apart by more than a pixel splits into groups of them),
+a refraction whose wavelengths spread apart by more than a pixel splits into groups of them), thin films on
+dielectrics (oil on water, soap bubbles: the interference of the light that a film's two sides reflect, per wavelength),
 point, sphere and box lights (soft shadows; box lights by their exact form factor; their highlights on rough surfaces by
 multiple importance sampling of shadow and glossy rays), images on box, disc, tube and form lights (a screen, a slide:
 each shadow ray carries the image's colour at its point; an image that is dark but for small bright parts takes half
@@ -179,8 +180,9 @@ View transform: spectrum -> XYZ -> sRGB-linear -> AgX (display-encoded, no extra
   flat-array tree
   (`KDTreeRoot`); the scene's follows moved objects (`DynamicKDTree`), a mesh's deformations (`Mesh::deform`)
 - **Shading**: SceneShader (per-light Lambert diffuse + GGX specular, inverse-square falloff, shadows with a cache,
-  through transmissive objects and soft for sphere, box and directional lights), ObjectShader (9 material channels:
-  diffusion, reflectance, specular, roughness, transmittance, refractionEta, emittance, subsurface, translucency),
+  through transmissive objects and soft for sphere, box and directional lights), ObjectShader (10 material channels:
+  diffusion, reflectance, specular, roughness, transmittance, refractionEta, emittance, subsurface, translucency, a
+  film's thickness),
   concrete shaders (Const,
   HDRImage, Environment with five projections, Sky, IntersectionNormal, MultiplyByConst, Concatenating,
   NoiseGeneratorMap, BoxFaces)
@@ -203,15 +205,15 @@ Win32+OpenGL+ImGui application. Predefined scenes (dropdown, or `--scene=<id>`; 
 file), in groups of related ones: the reference scenes Cornell Box (default) and Studio (a glass dragon, metals, two
 softboxes); the showcases Interior (a dark living room with a glass front to a forest, lit by the sky through the glass,
 a fire and lamps) and Halloween (with fog); geometry: Forms, Meshes, Procedural; materials: Materials & Noise, Textures,
-Scattering, Dispersion (prisms of crown and flint glass: a white slit seen through them as rainbows); light color: Light
-Colors, Color Rendering (lamps over measured colour patches: metamerism); light sources: Light Shapes, Light Textures
-(images and honeycombs on lights), Form Lights, Mesh Lights (fine meshes and a tube along a path as lights), Neon;
-spots: Spots, Spot Optics, Spot Projections, Spot Reflectors; photometric lights: Photometric, Luminaires (with a size);
-sky and air: Outdoors (a terrace with a sundial under a physical sky with its sun), Fog Shapes (fogs in the shape of CSG
-forms and a mesh). All but Procedural and Meshes (built in code) are scene files in `data/scenes`; none has an ambient
-light. Measurements name scenes as they were called then: Lighting is Light Colors now, Shading is Textures, Showcase is
-Studio, Lamps is Color Rendering, Clear Sky is part of Outdoors. Opening a scene moves the view to its camera, R resets
-it there.
+Scattering, Dispersion (prisms, a spectroscope, cut stones, and thin films: a soap bubble, oil on a puddle); light
+color: Light Colors, Color Rendering (lamps over measured colour patches: metamerism); light sources: Light Shapes,
+Light Textures (images and honeycombs on lights), Form Lights, Mesh Lights (fine meshes and a tube along a path as
+lights), Neon; spots: Spots, Spot Optics, Spot Projections, Spot Reflectors; photometric lights: Photometric,
+Luminaires (with a size); sky and air: Outdoors (a terrace with a sundial under a physical sky with its sun), Fog Shapes
+(fogs in the shape of CSG forms and a mesh). All but Procedural and Meshes (built in code) are scene files in
+`data/scenes`; none has an ambient light. Measurements name scenes as they were called then: Lighting is Light Colors
+now, Shading is Textures, Showcase is Studio, Lamps is Color Rendering, Clear Sky is part of Outdoors. Opening a scene
+moves the view to its camera, R resets it there.
 `--exit-after-render` renders without showing a window and exits once the image is saved as `ray-traced.png`;
 `--save-hdr=<file>` saves that image also scene-referred (PFM, Radiance HDR or OpenEXR, by the extension),
 `--save-spectral=<file>.exr` its spectra (8 bins of 50 nm, the spectral OpenEXR layout of Fichet et al. 2021);
@@ -413,7 +415,8 @@ done, besides the three renders above:
 
 - Profile the app with several scenes that run the changed code: the catalog scenes whose lights, objects or materials
   take it (`SceneCatalog.cpp`; e.g. Color Rendering for lamp spectra, Spot Reflectors for mirrored spot hulls, Scattering
-  for subsurface scattering, Form Lights for form lights, Dispersion for dispersive glass, Halloween and Fog Shapes
+  for subsurface scattering, Form Lights for form lights, Dispersion for dispersive glass and films, Halloween and Fog
+  Shapes
   for fog), previews and full renders,
   besides the three check scenes. A
   sampling profile of a release build with debug information (`/Z7` and `/DEBUG` patched into a throwaway build
@@ -461,7 +464,9 @@ measured spectra (`data/spectra/*.csv`: the CIE's 14 test colour samples of CIE 
 D55 and D75 of CIE 015:2018, DOIs 10.25039/CIE.DS.qewfb3kp and 10.25039/CIE.DS.9fvcmrk4, all under CC BY-SA 4.0, named
 in each file's header) are in the repository too. A model is an OBJ file with its MTL file beside it in `meshes/`
 and its materials' images in `textures/` (colour, roughness, normal map, opacity) (`tools/make_interior_models.py` writes the Interior scene's from Poly
-Haven's CC0 assets, in Blender; the README credits them; `tools/make_texture_cards.py` the leaf cards with the potted
+Haven's CC0 assets, in Blender; the README credits them; `tools/make_dispersion_models.py` the Dispersion
+scene's cut stones and its films' thickness as images (`soap_film.png`, `oil_film.png`);
+`tools/make_texture_cards.py` the leaf cards with the potted
 plant's images and the relief slab with its generated normal map). The UI executable must be run from or with access to the
 `data/` directory.
 

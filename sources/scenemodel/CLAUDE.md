@@ -213,7 +213,9 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   F2, SF11, water or diamond), whose index replaces `ior` (`effectiveIor()`: the refraction eta, the specular channel's
   F0; picking a glass sets `ior` to it too), or by an `abbeNumber` around its `ior`, above the least that keeps every
   index from 380 to 780 nm above 0 (`Dispersion::leastAbbeNumber`: 0.22 for an ior of 1.5; at or below it
-  `dispersion()` gives none); neither by default, and the other types don't disperse
+  `dispersion()` gives none); neither by default, and the other types don't disperse. A dielectric may have a thin film
+  (`filmed()`: `filmThickness` in nanometres above 0, `filmIor`, 1.33 by default), its thickness times the film channel
+  (an image or noise: `ObjectShader::setFilm`); a soap bubble is a sphere of the ior 1 with a film
 
 ## Scene files (`scene_json.h`, `scene_file.h`)
 
@@ -246,6 +248,7 @@ material's `"metal"` (metal: `"copper"`, `"gold"`, `"aluminium"`, `"iron"`, `"si
 `"brightness"` (emissive, written where it isn't 1), `"glass"` (dielectric: `"bk7"`, `"f2"`, `"sf11"`, `"water"`,
 `"diamond"`; its `"ior"` is the glass's index where the key is missing, and written only where it differs) and
 `"abbeNumber"` (dielectric, above 0 and, without a glass, above the least its ior allows; written where it is),
+`"film"` (dielectric: `{"ior": 1.33, "thickness": nm}`, written where the thickness is above 0),
 `"method"` (`"profile"`, `"randomWalk"`) and `"anisotropy"` (written where it scatters and they aren't the defaults).
 Its `"absorption"` is `{"color": ..., "distance": above 0}` (a dielectric's, left out for clear glass, also read as that
 without the key), its `"scattering"` `{"color": ..., "distance": 0 or more}` (the tint; written where it scatters). A

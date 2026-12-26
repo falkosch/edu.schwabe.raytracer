@@ -195,6 +195,7 @@ set(SOURCES
         src/raytracing/shading/fog/scatter_in_fog.cpp
         src/raytracing/shading/brdf/apply_brdf.cpp
         src/raytracing/shading/brdf/SpecularFresnel.cpp
+        src/raytracing/shading/brdf/ThinFilm.cpp
         src/raytracing/shading/color/color_matrix.cpp
         src/raytracing/shading/color/primaries.cpp
         src/raytracing/shading/color/view_transform.cpp
@@ -434,6 +435,7 @@ set(HEADERS
         include/raytracing/shading/fog/scatter_in_fog.h
         include/raytracing/shading/brdf/apply_brdf.h
         include/raytracing/shading/brdf/SpecularFresnel.h
+        include/raytracing/shading/brdf/ThinFilm.h
         include/raytracing/shading/color/color_matrix.h
         include/raytracing/shading/color/primaries.h
         include/raytracing/shading/color/view_transform.h

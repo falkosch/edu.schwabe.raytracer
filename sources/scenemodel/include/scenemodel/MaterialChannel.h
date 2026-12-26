@@ -19,7 +19,9 @@ namespace scenemodel
         Subsurface,
         // the share of the diffuse light that a thin surface sends to its other side
         Translucency,
+        // the share of a dielectric's film thickness (MaterialModel::filmThickness): where the film is how thick
+        Film,
     };
 
-    inline constexpr ASizeT MaterialChannelCount = 8;
+    inline constexpr ASizeT MaterialChannelCount = 9;
 }

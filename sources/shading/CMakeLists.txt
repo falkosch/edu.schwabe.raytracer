@@ -13,6 +13,7 @@ set(SOURCES
         src/shading/SpecularAlbedo.cpp
         src/shading/VisibleNormalSampler.cpp
         src/shading/conductor_reflectance.cpp
+        src/shading/film_reflectance.cpp
         src/shading/fresnel_reflectance.cpp
         src/shading/ggx.cpp
         src/shading/power_heuristic.cpp
@@ -37,6 +38,7 @@ set(HEADERS
         include/shading/SpecularAlbedo.h
         include/shading/VisibleNormalSampler.h
         include/shading/conductor_reflectance.h
+        include/shading/film_reflectance.h
         include/shading/fresnel_reflectance.h
         include/shading/ggx.h
         include/shading/power_heuristic.h

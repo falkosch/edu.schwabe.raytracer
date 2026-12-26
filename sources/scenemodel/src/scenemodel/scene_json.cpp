@@ -130,6 +130,7 @@ namespace scenemodel
             Named{MaterialChannel::Specular, "specular"}, Named{MaterialChannel::Roughness, "roughness"},
             Named{MaterialChannel::Transmittance, "transmittance"}, Named{MaterialChannel::Emittance, "emittance"},
             Named{MaterialChannel::Subsurface, "subsurface"}, Named{MaterialChannel::Translucency, "translucency"},
+            Named{MaterialChannel::Film, "film"},
         };
 
         constexpr std::array NoiseKinds{Named{NoiseKind::Perlin, "perlin"}, Named{NoiseKind::Simplex, "simplex"}};
@@ -857,7 +858,7 @@ namespace scenemodel
                 }
                 keys(
                     *found,
-                    {"type", "color", "metal", "specular", "roughness", "ior", "glass", "abbeNumber", "absorption",
+                    {"type", "color", "metal", "specular", "roughness", "ior", "glass", "abbeNumber", "film", "absorption",
                      "scattering", "translucency", "method", "anisotropy", "cloudiness", "brightness", "channels"}
                 );
                 field(*found, "type", [&](const auto& v) { material.type = enumeration(v, MaterialTypes); });
@@ -886,6 +887,17 @@ namespace scenemodel
                     {
                         fail(std::format("expected a number above {:g} for the ior {:g}", least, material.ior));
                     }
+                });
+                field(*found, "film", [&](const auto& v)
+                {
+                    const auto* film = object(v);
+                    if (!film)
+                    {
+                        return;
+                    }
+                    keys(*film, {"ior", "thickness"});
+                    field(*film, "ior", [&](const auto& n) { material.filmIor = positive(n); });
+                    field(*film, "thickness", [&](const auto& t) { material.filmThickness = nonNegative(t); });
                 });
                 field(*found, "absorption", [&](const auto& v)
                 {
@@ -941,7 +953,7 @@ namespace scenemodel
                     keys(
                         *channels,
                         {"diffusion", "reflectance", "specular", "roughness", "transmittance", "emittance", "subsurface",
-                         "translucency"}
+                         "translucency", "film"}
                     );
                     for (const auto& [channel, name] : MaterialChannels)
                     {
@@ -2324,6 +2336,13 @@ namespace scenemodel
             if (material.type == MaterialType::Dielectric && material.abbeNumber > Zero<Float>())
             {
                 object["abbeNumber"] = number(material.abbeNumber);
+            }
+            if (material.filmed())
+            {
+                json::object film;
+                film["ior"] = number(material.filmIor);
+                film["thickness"] = number(material.filmThickness);
+                object["film"] = std::move(film);
             }
             // clear glass (the default) has no absorption
             if (material.type == MaterialType::Dielectric

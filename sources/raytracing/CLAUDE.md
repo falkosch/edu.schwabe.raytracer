@@ -59,7 +59,7 @@ physical one, became one scene, a terrace under the physical sky.
    its light and colour (its first pass compares the pixels without that dither, and its taps don't reach over what
    lies in front of a surface, see 10)
 4. KD-tree traversal finds nearest geometry intersection
-5. `ObjectShader::shade()` evaluates 9 material channels, upsamples RGB to `Spectrum` by Jakob and Hanika's sigmoid
+5. `ObjectShader::shade()` evaluates 9 material channels (the tenth, a film's thickness, is `filmAt`'s), upsamples RGB to `Spectrum` by Jakob and Hanika's sigmoid
    spectra (2019: S(c0 t^2 + c1 t + c2), t the wavelength over the visible range; `spectral::SigmoidTable`, three tables
    of 64^3 nodes by the largest channel, fitted to the renderer's own CMFs and D65 in 0.07 s on their first use, as the
    scene's materials are set or at the first render; `RGBUpsampling.h` with the context's `upsampling`): smooth, within
@@ -1192,9 +1192,10 @@ Traversers (template on intersection type):
   `LightInfo`s light the scene by light sampling: the emittance of any other object (meshes, emissive textures, boxes
   without a box light) makes it glow where it is seen, and it lights other surfaces only through their diffuse rays
   (`diffuseSamples`) and reflections
-- `ObjectShader` -- per-object: 9 `MaterialShader` slots (diffusion, reflectance, specular, roughness,
+- `ObjectShader` -- per-object: 10 `MaterialShader` slots (diffusion, reflectance, specular, roughness,
   transmittance, refractionEta, emittance, subsurface, the mean free paths of subsurface scattering, and
-  translucency, a thin surface's share of diffuse light to its other side; the last two may be null: none;
+  translucency, a thin surface's share of diffuse light to its other side, and a film's thickness in nanometres; the
+  last three may be null: none;
   `ObjectShader::Material`, with the subsurface method, the walk's anisotropy and the dispersion) + texture transform,
   its scattering group, and the materials that operands of its CSG form name (`setOperandMaterials`): every channel is
   sampled from the hit's material
@@ -1405,7 +1406,14 @@ Traversers (template on intersection type):
   tables). `multipleScattering()` compensates what the
   single-scattering lobe loses between its microfacets (Turquin 2019, a factor at the view direction: 1 + F0 (1 - E_1)
   / E_1, or 1 / (E_R + E_T) for both lobes of a dielectric interface; a white furnace keeps all the light),
-  `directionalAlbedo()` and `averageAlbedo()` include it
+  `directionalAlbedo()` and `averageAlbedo()` include it.
+  A dielectric interface may lie under a thin film (`filmed(ThinFilm)`, dispersive or not; `ObjectShader::filmAt`: the
+  thickness channel at the hit and the film's index, asked for at transmissive hits only, the shadow rays' too): the
+  reflectances are `shading::filmReflectance`'s then, per wavelength as a dispersive interface's, in highlights,
+  reflections and refractions alike; a film doesn't bend the rays. The albedo tables know none: the albedos are the
+  bare interface's plus what the film reflects more of a smooth surface at that cosine, or over the hemisphere (exact
+  for smooth ones; a white furnace of rough filmed glass keeps its light within about 1 % up to a roughness of 0.5 and loses
+  3 to 6 % at 0.7). A film on every glass takes 7 % more CPU time in a scene of nothing else
 - `applyBRDF()` (`apply_brdf.h`) -- the radiance of a hit from its `BRDFParameters`; the diffuse part is Lambert's
   BRDF, the diffusion / pi times the direct irradiance (a white surface under light from all directions reflects
   that light's radiance); the reflected and transmitted light come weighed by the specular lobe's Fresnel. Under a
