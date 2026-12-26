@@ -318,7 +318,8 @@ the README's gallery and the documentation alike:
 
 After each step the new pictures are looked at together, before the next one starts.
 
-1. The ambient light out, new names and ids, the list in groups, Studio, the merged Outdoors, new baselines.
+1. **Done** (see *Step 1*). The ambient light out, new names and ids, the list in groups, Studio, the merged Outdoors,
+   new baselines.
 2. Scenes that only need arranging: Light Colors, Light Shapes, Luminaires, Light Textures, Spot Reflectors, Spot
    Projections, Spot Optics, Fog Shapes, Color Rendering, Textures, Scattering.
 3. The falloff of the glow, then Form Lights and Mesh Lights.
@@ -334,3 +335,28 @@ After each step the new pictures are looked at together, before the next one sta
 3. **Names**: Lighting becomes Light Colors, Shading becomes Textures, Lamps becomes Color Rendering.
 4. **No labels** in the comparison scenes: their arrangement has to explain them, the names are in the explorer and the
    README.
+
+## Step 1: no ambient light, names, groups, Outdoors (2026-12-26)
+
+- **Ambient light**: out of all scene files, `procedural_scene.cpp`, `meshes_scene.cpp` and `make_interior_scene.py`.
+  No light was turned up in exchange: with the haze gone, Halloween, Spots and Photometric have more contrast, and the
+  Cornell box (14 % darker) keeps its look. Procedural is 4.6 % darker, Meshes 0.3 %. The check scenes trace the same
+  rays as before.
+- **Groups**: `SceneEntry::group`, `sceneCombo` (all 26 scenes with their nine headings fit without scrolling).
+  `SceneCatalog_test` holds that each group is in one piece, that each scene's file calls it as the dropdown does and
+  that none has an ambient light; `scene_combo_test` picks from the list with the test engine.
+- **Outdoors**: a terrace above the sea instead of the five objects (`tools/make_outdoors_scene.py`, 212 objects, 0.9 s
+  and 9 s of CPU time as a preview, Clear Sky 4.5 s). Its counter-render is the same scene at another hour: at 9:00 the
+  shadows are short and lie on the other side, at 18:06 the light is orange. The sundial is right: seen from above, the
+  shadow's edge lies on the 9 and the 15 o'clock line at these hours, off by the equation of time (3.5 minutes that
+  day).
+- `clear-sky.json` is gone; `sunny_sky.hdr` stays for two tests.
+- README: the new names and ids only. Its pictures and the gallery's order come with step 7.
+
+New baselines of the check scenes (previews, MSVC release, SHA-1 of the PNG):
+
+| Scene          | Image          | Before         |
+|----------------|----------------|----------------|
+| `cornell-box`  | `d2a3af4c918d` | `e8976416204b` |
+| `light-colors` | `1227f2f441f7` | `35ff93da1b3d` |
+| `studio`       | `300b62fa899e` | `1cb7eaf534de` |
