@@ -320,7 +320,7 @@ After each step the new pictures are looked at together, before the next one sta
 
 1. **Done** (see *Step 1*). The ambient light out, new names and ids, the list in groups, Studio, the merged Outdoors,
    new baselines.
-2. Scenes that only need arranging: Light Colors, Light Shapes, Luminaires, Light Textures, Spot Reflectors, Spot
+2. **Done** (see *Step 2*). Scenes that only need arranging: Light Colors, Light Shapes, Luminaires, Light Textures, Spot Reflectors, Spot
    Projections, Spot Optics, Fog Shapes, Color Rendering, Textures, Scattering.
 3. The falloff of the glow, then Form Lights and Mesh Lights.
 4. Thin films, then Dispersion.
@@ -360,3 +360,53 @@ New baselines of the check scenes (previews, MSVC release, SHA-1 of the PNG):
 | `cornell-box`  | `d2a3af4c918d` | `e8976416204b` |
 | `light-colors` | `1227f2f441f7` | `35ff93da1b3d` |
 | `studio`       | `300b62fa899e` | `1cb7eaf534de` |
+
+## Step 2: the scenes that only needed arranging (2026-12-26)
+
+Each picture: before (without the ambient light), now, and the counter-render, the same scene with its subject taken out
+(white lights, points in place of the shapes, no openings, no images; black hulls, no gobos and mirrors, no lenses and
+gels, no shaped fogs; one lamp for all niches, no textures, matte in place of scattering).
+
+![Light Colors, Light Shapes, Luminaires, Light Textures](scene-catalog-review/step2-1.jpg)
+![Spot Reflectors, Spot Projections, Spot Optics, Fog Shapes](scene-catalog-review/step2-2.jpg)
+![Color Rendering, Textures, Scattering](scene-catalog-review/step2-3.jpg)
+
+Where a scene differs from its design above, and why:
+
+- **Light Shapes**: six bays instead of five (a small and a large sphere), two rows seen from above, so that the shadows
+  are seen whole. The disc and the panel glow from both sides: the light on the floor is then the others'.
+- **Luminaires**: a chrome ball mirrors the lamps instead of a polished plate, whose mirror images lie outside the bay
+  from this camera. The panel shows its dark back.
+- **Spot Reflectors**: seen from above, so the openings aren't looked into; the beams show in the haze instead. The
+  mirrors reflect 60 %, not 90: with 90 % all of the pool is as bright as its middle, and a cone's looks like a
+  pyramid's. The two still look much alike, as the pyramid's squares blur into each other. The beams of the curved hulls
+  aren't noisy, the fog's estimate stays as it is.
+- **Spot Projections**: a side table under the leaves instead of a figure (a white rabbit there looked translucent: the
+  spot was too bright and its light between the objects too noisy), no water ripples (nothing in the gallery to throw
+  them on). `leaves` and `sunset` come from `tools/make_gobos.py`.
+- **Light Textures**: no honeycomb on the slide of leaves. A narrow one projects the picture onto a page, but in
+  streaks, and leaves the panel black for the camera. The stars throw no shadows that can be told apart: each has a
+  thirteenth of the light.
+- **Textures**: the land and sea of the globe's map as roughness instead of fingerprints, for which there is no image;
+  six pairs, so two boxes instead of three for the transform. The leaf card and the slab come from
+  `tools/make_texture_cards.py`.
+- **Scattering**: the thick wax slab stands between the lamp and the two jade pieces instead of beside the thin one: it
+  glows in a deeper yellow, and the jade before it is darker.
+- **Color Rendering**: the objects' shadows fall on each other and the floor, not on the patches: what shades a patch
+  from the lamp above it hides it from the camera too.
+
+CPU time of a preview (seconds, single runs beside other renders). Rule 8 holds for two of the eleven; the haze and the
+fogs' own lights are what Spot Reflectors, Spot Optics and Fog Shapes gained:
+
+| Scene            | Before | Now  | Scene              | Before | Now  |
+|------------------|--------|------|--------------------|--------|------|
+| Light Colors     | 4.1    | 6.5  | Spot Optics        | 3.7    | 10.2 |
+| Light Shapes     | 6.7    | 9.5  | Fog Shapes         | 14.0   | 31.1 |
+| Luminaires       | 26.0   | 12.7 | Color Rendering    | 18.3   | 22.8 |
+| Light Textures   | 19.5   | 12.0 | Textures           | 5.3    | 10.1 |
+| Spot Reflectors  | 17.2   | 41.5 | Scattering         | 6.4    | 8.0  |
+| Spot Projections | 5.7    | 8.0  |                    |        |      |
+
+New baseline of the check scene `light-colors`: `cdc13679311a` (before `1227f2f441f7`); `cornell-box` and `studio` as in
+step 1. Light Colors, Light Textures, Spot Projections, Textures and Scattering are byte-identical with MSVC and
+clang-cl. All 77 tests of `raytracerui` and 289 of `scenemodel` pass; no code changed.
