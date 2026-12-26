@@ -1,6 +1,7 @@
 #include "fog_test_scenes.h"
 
 #include <raytracing/common/float_array.h>
+#include <raytracing/common/spread_direction.h>
 #include <raytracing/common/StatisticsCookie.h>
 #include <raytracing/geometry/forms/Box.h>
 #include <raytracing/geometry/forms/RoundCone.h>
@@ -173,6 +174,42 @@ namespace raytracer::test
             return lights;
         }
 
+        // A spot whose hull reflects 0.8 of the light, a cone or between rectangles
+        static LightInfo mirroredSpot(const bool rectangles)
+        {
+            auto light = spot(0.1, rectangles);
+            light.spot->buildHull(zeroW(Float4(static_cast<Float>(0.8))));
+            return light;
+        }
+
+        // The light as the fog's samples are picked, of the emittance 1 at each wavelength
+        static std::vector<FogLight> fogLightsOf(const LightInfo& light)
+        {
+            std::vector<FogLight> fogLights;
+            spectral::Spectrum emittance{};
+            emittance.data = One<spectral::SpectralVector>();
+            FogLight::add(light, 0, emittance, emittance, fogLights);
+            return fogLights;
+        }
+
+        // The fluence per emittance at the point that the picks go by: 0 outside the fog light's bounds
+        static double estimatedFluence(const FogLight& fogLight, const Float4& point)
+        {
+            // (a short ray from the point on, away from the light's center)
+            const auto away = point - fogLight.center;
+            const auto ray = Ray(point, normalize3(away));
+            auto from = Zero<Float>();
+            auto to = static_cast<Float>(1e-3);
+            if (!fogLight.clip(ray, from, to))
+            {
+                return 0.0;
+            }
+            // (the power is summed over the 8 wavelengths)
+            return static_cast<double>(
+                fogLight.power * x1(fogLight.sharesAt(ray, Zero<Float8>())) / (dot3(away, away) + fogLight.sizeSquared)
+            ) / 8;
+        }
+
         // The irradiance per emittance of a surface at the point, by the scene shader with many shadow rays
         static double irradiance(const LightInfo& light, const Float4& point, const Float4& normal)
         {
@@ -247,8 +284,7 @@ namespace raytracer::test
         {
             for (const auto rectangles : {false, true})
             {
-                auto light = spot(0.1, rectangles);
-                light.spot->buildHull(zeroW(Float4(static_cast<Float>(0.8))));
+                const auto light = mirroredSpot(rectangles);
                 const auto point = pointOf(0.5, -0.5, 0.4);
                 const auto normal = normalize3(light.position - point);
                 const auto expected = irradiance(light, point, normal);
@@ -277,10 +313,7 @@ namespace raytracer::test
             // that its bounds leave
             for (auto [name, light] : allLights())
             {
-                std::vector<FogLight> fogLights;
-                spectral::Spectrum emittance{};
-                emittance.data = One<spectral::SpectralVector>();
-                FogLight::add(light, 0, emittance, emittance, fogLights);
+                const auto fogLights = fogLightsOf(light);
                 Assert::AreEqual(One<ASizeT>(), fogLights.size(), name.c_str(), LINE_INFO());
                 auto inside = 0;
                 auto lit = 0;
@@ -327,10 +360,7 @@ namespace raytracer::test
             geometry.shutterHalfSize = zeroW(pointOf(0.1, 0.1, 0));
             geometry.length = static_cast<Float>(0.4);
             spot.spot = geometry;
-            std::vector<FogLight> fogLights;
-            spectral::Spectrum emittance{};
-            emittance.data = One<spectral::SpectralVector>();
-            FogLight::add(spot, 0, emittance, emittance, fogLights);
+            const auto fogLights = fogLightsOf(spot);
             // (the spot shines down)
             const auto across = Ray(pointOf(0, -4, 0), directionOf(1, 0, 0));
             const auto middle = mean(spot, false, across.origin, 2048);
@@ -354,33 +384,84 @@ namespace raytracer::test
 
         TEST_METHOD(thePowerIsAboutTheLight)
         {
-            // far away, the power per the squared distance from the fog light's center is the fluence within a factor
-            // of two (the picks go by it)
-            for (auto [name, light] : allLights())
+            // along its axis, the power per the squared distance from the fog light's center is the fluence within a
+            // factor of three (the picks go by it), of a mirrored hull's bounces too
+            auto lights = allLights();
+            lights.emplace_back(L"mirrored hull", mirroredSpot(false));
+            lights.emplace_back(L"mirrored pyramid", mirroredSpot(true));
+            for (const auto& [name, light] : lights)
             {
-                std::vector<FogLight> fogLights;
-                spectral::Spectrum emittance{};
-                emittance.data = One<spectral::SpectralVector>();
-                FogLight::add(light, 0, emittance, emittance, fogLights);
-                const auto& fogLight = fogLights[0];
-                // (the power is summed over the 8 wavelengths)
-                constexpr auto white = 0.125;
-                const auto axis = light.isSpot() ? light.spot->axis
-                    : light.isShape()            ? light.shape->axis
-                    : fogLight.frontOnly         ? fogLight.axis
-                                                 : directionOf(0.4, -1, 0.3);
-                const auto point = light.position + axis * Float4(static_cast<Float>(6));
-                const auto found = mean(light, false, point, 512);
-                const auto distance = length3(point - fogLight.center);
-                const auto toPoint = Ray(point - axis, axis);
-                const auto estimated = static_cast<double>(
-                    fogLight.power * x1(fogLight.sharesAt(toPoint, One<Float8>()))
-                    / (sqr(distance) + fogLight.sizeSquared)
-                ) * white;
-                Assert::IsTrue(
-                    estimated > 0.3 * found && estimated < 3 * found,
-                    (name + L" " + std::to_wstring(estimated) + L" for " + std::to_wstring(found)).c_str(), LINE_INFO()
+                for (const auto& fogLight : fogLightsOf(light))
+                {
+                    const auto axis = light.isSpot() ? light.spot->axis
+                        : light.isShape()            ? light.shape->axis
+                        : fogLight.frontOnly         ? fogLight.axis
+                                                     : directionOf(0.4, -1, 0.3);
+                    const auto point = light.position + axis * Float4(static_cast<Float>(6));
+                    const auto found = mean(light, fogLight.traced, point, 4096);
+                    if (fogLight.traced && light.spot->mirrorImages())
+                    {
+                        // (all bounces of a short pyramid come as mirror images)
+                        Assert::AreEqual(0.0, found, name.c_str(), LINE_INFO());
+                        continue;
+                    }
+                    const auto estimated = estimatedFluence(fogLight, point);
+                    Assert::IsTrue(
+                        estimated > found / 3 && estimated < 3 * found,
+                        (name + L" " + std::to_wstring(estimated) + L" for " + std::to_wstring(found)).c_str(),
+                        LINE_INFO()
+                    );
+                }
+            }
+        }
+
+        TEST_METHOD(theEstimatedLightInAllDirectionsIsAboutTheLight)
+        {
+            // Over a sphere around the light: from far away its power, close to it its size too. A spot's cone within a
+            // factor of three, the others' light nearly exact far away
+            auto lights = allLights();
+            lights.emplace_back(L"mirrored hull", mirroredSpot(false));
+            lights.emplace_back(L"mirrored pyramid", mirroredSpot(true));
+            for (const auto& [name, light] : lights)
+            {
+                const auto fogLight = fogLightsOf(light).front();
+                const auto spot = light.isSpot();
+                const auto radius = static_cast<double>(
+                    light.isForm()      ? light.form->boundingRadius
+                        : light.isShape() ? light.shape->boundingRadius()
+                        : light.isBox()   ? length3(light.halfExtents)
+                                          : light.radius
                 );
+                const auto check = [&](const double distance, const double least, const double most)
+                {
+                    constexpr auto Directions = static_cast<ASizeT>(200);
+                    auto found = 0.0;
+                    auto estimated = 0.0;
+                    for (auto index = Zero<ASizeT>(); index < Directions; ++index)
+                    {
+                        const auto point = light.position
+                            + spreadDirection(index, Directions) * Float4(static_cast<Float>(distance));
+                        found += mean(light, false, point, 64);
+                        estimated += estimatedFluence(fogLight, point);
+                    }
+                    const auto ratio = estimated / found;
+                    Assert::IsTrue(
+                        ratio > least && ratio < most,
+                        (name + L" at " + std::to_wstring(distance) + L": " + std::to_wstring(ratio)).c_str(),
+                        LINE_INFO()
+                    );
+                };
+                if (spot)
+                {
+                    check(1.0, 1.0 / 3.0, 3.0);
+                    check(10.0, 1.0 / 3.0, 3.0);
+                    continue;
+                }
+                check(20.0, 0.9, 1.05);
+                if (radius > 0.0)
+                {
+                    check(1.5 * radius, 0.55, 1.3);
+                }
             }
         }
     };

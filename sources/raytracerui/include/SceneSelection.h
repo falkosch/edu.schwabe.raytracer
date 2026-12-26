@@ -8,8 +8,8 @@ namespace raytracerui
 {
     using namespace vectorization;
 
-    // The light, object or portal selected in the scene explorer, by its index in the scene model; Light and Object
-    // mode drag it (Light mode the portals too)
+    // The light, object, portal or fog selected in the scene explorer, by its index in the scene model; Light and
+    // Object mode drag it (Light mode the portals too, Object mode the fogs)
     struct SceneSelection
     {
         SelectionKind kind{SelectionKind::None};

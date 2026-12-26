@@ -69,6 +69,11 @@ namespace raytracer
         updateModelMatrix();
     }
 
+    const TransformInfo& ObjectGeometry::getTransform() const noexcept
+    {
+        return transformInfo;
+    }
+
     void ObjectGeometry::updateModelMatrix() noexcept
     {
         const MFloat4x4 tModelMatrix = transformMatrix(transformInfo);

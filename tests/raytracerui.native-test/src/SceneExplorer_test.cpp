@@ -1203,14 +1203,16 @@ namespace raytracerui::test
                 ctx->ItemInputValue(fog("Softness/##value"), 0.25f);
                 IM_CHECK(fogs()[0].softness == static_cast<Float>(0.25));
 
-                // a form in place of the ellipsoid: its scale and its rows, without the size and the softness
+                // a form in place of the ellipsoid: its scale and its rows, without the size
                 IM_CHECK(!ctx->ItemExists(fog("Scale/##value/$$0")));
                 ctx->ItemClick(fog("Shape/##value"));
                 ctx->ItemClick("//$FOCUSED/Form");
                 IM_CHECK(fogs()[0].shape == raytracer::FogShape::Form);
                 IM_CHECK(counted.scene.getFog()->hasForm(0));
                 IM_CHECK(!ctx->ItemExists(fog("Size/##value/$$0")));
-                IM_CHECK(!ctx->ItemExists(fog("Softness/##value")));
+                IM_CHECK(counted.scene.getFog()->volume(0).isSoftEdged());
+                ctx->ItemInputValue(fog("Softness/##value"), 0.5f);
+                IM_CHECK(fogs()[0].softness == Half<Float>());
                 ctx->ItemInputValue(fog("Scale/##value/$$0"), 3.f);
                 IM_CHECK(x(fogs()[0].scale) == static_cast<Float>(3));
                 IM_CHECK(ctx->ItemExists(fog("Form/Operation/##value")));
@@ -1232,11 +1234,16 @@ namespace raytracerui::test
 
                 ctx->ItemClick(ctx->GetID("Add fog", list));
                 IM_CHECK(fogs().size() == 2);
+                // a click on a fog's label selects it; the selection stays with it as the one before goes
+                ctx->ItemClick(ctx->GetID("$$1/###fog", list));
+                IM_CHECK((session.selection == SceneSelection{SelectionKind::Fog, 1}));
                 ctx->ItemClick(fog("Remove"));
+                IM_CHECK((session.selection == SceneSelection{SelectionKind::Fog, 0}));
                 IM_CHECK(fogs().size() == 1);
                 IM_CHECK(fogs()[0].name.empty());
                 IM_CHECK(counted.scene.getFog()->count() == 1);
                 ctx->ItemClick(fog("Remove"));
+                IM_CHECK(session.selection == SceneSelection{});
                 IM_CHECK(fogs().empty());
                 IM_CHECK(counted.scene.getFog() == nullptr);
             });

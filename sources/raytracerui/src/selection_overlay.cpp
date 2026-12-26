@@ -321,6 +321,32 @@ namespace raytracerui
         }
     }
 
+    namespace
+    {
+        // The handles at the fogs' middles, which the cursor picks them by: every one faintly, the hovered one and the
+        // selection highlighted
+        void drawFogHandles(
+            ImDrawList& drawList, const SceneSession& session, const SceneSelection& hovered,
+            const ScreenProjection& projection
+        )
+        {
+            const auto& fogs = session.model().fogs;
+            for (auto index = Zero<ASizeT>(); index < fogs.size(); ++index)
+            {
+                const auto handle = fogHandle(fogs[index], projection);
+                if (!handle || !projection.mayShow(*handle))
+                {
+                    continue;
+                }
+                const auto item = SceneSelection{SelectionKind::Fog, index};
+                const auto highlighted = item == session.selection || item == hovered;
+                drawBox(drawList, *handle, projection,
+                        item == session.selection ? ActiveColor : highlighted ? HoverColor : FaintColor,
+                        highlighted ? HighlightThickness : FaintThickness);
+            }
+        }
+    }
+
     void drawSelectionOverlay(
         ImDrawList& drawList, const SceneSession& session, const SceneSelection& hovered, const InteractionMode mode,
         const ScreenProjection& projection
@@ -336,10 +362,10 @@ namespace raytracerui
         // the faint boxes of the others that may show, the nearest first
         const auto& model = session.model();
         std::vector<std::pair<Float, primitives::AxisAlignedBoundingBox>> faint;
-        const auto addFaint = [&](const ASizeT index, const std::optional<primitives::AxisAlignedBoundingBox>& box)
+        const auto addFaint = [&](const SceneSelection& item,
+                                  const std::optional<primitives::AxisAlignedBoundingBox>& box)
         {
-            if (const auto item = SceneSelection{kind, index};
-                box && item != session.selection && item != hovered && projection.mayShow(*box))
+            if (box && item != session.selection && item != hovered && projection.mayShow(*box))
             {
                 faint.emplace_back(projection.depth(primitives::center(*box)), *box);
             }
@@ -351,7 +377,7 @@ namespace raytracerui
             {
                 const auto glowingObject =
                     index < glowingObjects.size() ? glowingObjects[index] : scenemodel::CompiledObjectInfo{};
-                addFaint(index, lightBox(model.lights[index], glowingObject, projection));
+                addFaint({kind, index}, lightBox(model.lights[index], glowingObject, projection));
             }
         }
         else
@@ -359,7 +385,13 @@ namespace raytracerui
             const auto objects = session.objectInfos();
             for (auto index = Zero<ASizeT>(); index < std::min(model.objects.size(), objects.size()); ++index)
             {
-                addFaint(index, objectBox(objects[index]));
+                addFaint({kind, index}, objectBox(objects[index]));
+            }
+            // Object mode takes the fogs too
+            const auto volumes = session.fogInfos();
+            for (auto index = Zero<ASizeT>(); index < std::min(model.fogs.size(), volumes.size()); ++index)
+            {
+                addFaint({SelectionKind::Fog, index}, fogBox(model.fogs[index], volumes[index]));
             }
         }
         std::ranges::sort(faint, {}, &std::pair<Float, primitives::AxisAlignedBoundingBox>::first);
@@ -372,7 +404,11 @@ namespace raytracerui
             drawBox(drawList, box, projection, FaintColor, FaintThickness);
         }
 
-        if (hovered.kind == kind && hovered != session.selection)
+        const auto isShown = [kind](const SceneSelection& item)
+        {
+            return item.kind == kind || (kind == SelectionKind::Object && item.kind == SelectionKind::Fog);
+        };
+        if (isShown(hovered) && hovered != session.selection)
         {
             if (const auto box = selectionBox(session, hovered, projection))
             {
@@ -380,7 +416,7 @@ namespace raytracerui
             }
             drawLightBeam(drawList, session, hovered, projection, HoverColor);
         }
-        if (session.selection.kind == kind)
+        if (isShown(session.selection))
         {
             if (const auto box = selectionBox(session, session.selection, projection))
             {
@@ -391,6 +427,10 @@ namespace raytracerui
         if (kind == SelectionKind::Light)
         {
             drawPortals(drawList, session, hovered, projection);
+        }
+        else
+        {
+            drawFogHandles(drawList, session, hovered, projection);
         }
     }
 }

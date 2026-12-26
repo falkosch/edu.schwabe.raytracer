@@ -2,12 +2,15 @@
 #include "../../../stdafx.h"
 
 #include "raytracing/common/StatisticsCookie.h"
+#include "raytracing/shading/EnvironmentPortals.h"
+#include "raytracing/shading/PortalView.h"
 #include "raytracing/shading/Raytrace.h"
 #include "raytracing/shading/SceneShader.h"
 #include "raytracing/shading/SpectralContext.h"
 #include "raytracing/shading/fog/FogCache.h"
 #include "raytracing/shading/fog/FogWay.h"
 #include "raytracing/shading/fog/LightFluence.h"
+#include "raytracing/shading/fog/PortalShafts.h"
 #include "raytracing/shading/fog/PrimaryFog.h"
 #include "raytracing/shading/shaders/EnvironmentLight.h"
 
@@ -19,6 +22,7 @@
 #include <bit>
 #include <cmath>
 #include <limits>
+#include <optional>
 
 namespace raytracer
 {
@@ -27,12 +31,30 @@ namespace raytracer
         // The fog's sample sequences, apart from the hits': the place on the ray and its light, the points of the
         // lights, the pick among them
         constexpr UInt_32 WaySeed = 0x9000u;
+        constexpr UInt_32 PickSeed = 0x9003u;
         constexpr UInt_32 LightPointSeed = 0x9001u;
         constexpr UInt_32 LightPickSeed = 0x9002u;
 
         // The golden ratio's fraction: the sub-samples of a pixel shift their places on the ray by it, so that any
         // number of them in a row spreads evenly
         constexpr auto GoldenFraction = static_cast<Float>(0.6180339887);
+
+        // The share of the environment's samples that go through the portals a point sees, and at most how much of the
+        // other light's samples per the likely ones' look for the sun where no portal lets it in. The rest finds what
+        // comes through openings without portals
+        constexpr auto PortalShare = static_cast<Float>(0.875);
+        constexpr auto DoubtfulShare = static_cast<Float>(0.125);
+
+        // How many of the diffuse rays look for the light in the fog, per the share of light that the fog on their way
+        // scatters
+        constexpr auto DiffuseRaysShare = static_cast<Float>(2);
+
+        // How many lights a diffuse ray takes into its choice
+        constexpr auto DiffuseRaysLights = 2;
+
+        // A glowing object's halo shows from this share of the visibility cutoff on, and whole from twice that on: far
+        // below a step of the image's 256
+        constexpr auto GlowCutoff = static_cast<Float>(0.25);
 
         // The largest place within a stratum
         constexpr auto BelowOne = static_cast<Float>(0.99999994);
@@ -77,10 +99,11 @@ namespace raytracer
             }
 
             // The environment's direction for the point in the lane, one of 8 by how the fog there scatters its light:
-            // the light from there per density of that pick is the fluence
+            // the light from there per density of that pick is the fluence. brightness: about the light from each per
+            // its density
             [[nodiscard]] Float4 pickDirection(
-                const Float3x8& candidates, const Float8& candidateDensities, const ASizeT lane, const Float pick,
-                Float& perDensity
+                const Float3x8& candidates, const Float8& candidateDensities, const Float8& brightness,
+                const ASizeT lane, const Float pick, Float& perDensity
             ) const noexcept
             {
                 auto weights = Zero<Float8>();
@@ -90,7 +113,7 @@ namespace raytracer
                     weights += Float8(densities[index][lane] * context.meanAlbedos[index])
                         * henyeyGreenstein(cosines, Float8(fog.volume(index).anisotropy));
                 }
-                weights = select(candidateDensities > Zero<Float8>(), weights, Zero<Float8>());
+                weights = select(candidateDensities > Zero<Float8>(), weights * brightness, Zero<Float8>());
                 const auto sum = horizontalSum(weights);
                 auto left = pick * sum;
                 auto picked = argmax(weights);
@@ -206,6 +229,40 @@ namespace raytracer
             UInt4_32 pointOffset;
             UInt_32 pickSeed;
 
+            // 8 of the environment's directions at a point that may see portals: through these, as often as their share
+            // says (by pick, in [0, 1)), or by its brightness. A direction through a portal counts among the former
+            // alone, any other one (and one among the environment's peaks, which the portals' tables leave out) among
+            // the latter, so that the light stays what it is without portals. brightness: the environment's towards
+            // them per their density. (Counted in both kinds by the density of the mixture, as the surfaces' samples
+            // are, the few directions of the latter kind through a window competed with 7 brighter ones that the walls
+            // hide: rarely picked, they were specks a hundred times too bright.)
+            [[nodiscard]] static Float3x8 directionsWithPortals(
+                const EnvironmentLight& environment, const EnvironmentPortals& portals, const Float4& point,
+                const Float8& xiX, const Float8& xiY, const Float pick, Float8& densities, Float8& brightness
+            ) noexcept
+            {
+                const PortalView view(portals, blend<false, false, false, true>(point, One<Float4>()));
+                if (!(view.share() > Zero<Float>()))
+                {
+                    return environment.sampleDirections(xiX, xiY, densities);
+                }
+                if (pick < PortalShare)
+                {
+                    const auto directions = view.sample(xiX, xiY, densities);
+                    densities *= Float8(PortalShare);
+                    brightness = select(
+                        densities > Zero<Float8>(), environment.restDensity(directions) / densities, Zero<Float8>()
+                    );
+                    return directions;
+                }
+                const auto directions = environment.sampleDirections(xiX, xiY, densities);
+                densities *= Float8(One<Float>() - PortalShare);
+                const auto throughPortals = (view.density(directions) > Zero<Float8>())
+                    & (environment.restDensity(directions) > Zero<Float8>());
+                brightness = select(throughPortals, Zero<Float8>(), One<Float8>());
+                return directions;
+            }
+
             // The fluence that the light sends to the point in the lane, without shadows and fog, from one of its
             // points; false for none
             [[nodiscard]] bool arrives(
@@ -220,15 +277,27 @@ namespace raytracer
                 {
                     const auto& environment = *scene.environment();
                     Float8 densities;
-                    const auto candidates = environment.sampleDirections(xiX, xiY, densities);
+                    auto brightness = One<Float8>();
+                    const auto candidates = light.portals
+                        ? directionsWithPortals(
+                              environment, *light.portals, convert<Float4>(aos(scatter.points, lane)), xiX, xiY,
+                              y(pick), densities, brightness
+                          )
+                        : environment.sampleDirections(xiX, xiY, densities);
                     Float perDensity;
-                    direction = scatter.pickDirection(candidates, densities, lane, x(pick), perDensity);
+                    direction = scatter.pickDirection(candidates, densities, brightness, lane, x(pick), perDensity);
                     distance = std::numeric_limits<Float>::max();
                     fluence = scene.sampleBackground(direction, context).data * spectral::SpectralVector(perDensity);
                     return perDensity > Zero<Float>();
                 }
 
-                const auto& lightInfo = *scene.getLights()[light.index];
+                // (a glowing object that is no light: beyond the environment's index)
+                const auto firstGlow = scene.getLights().size() + One<ASizeT>();
+                const auto glows = light.index >= firstGlow;
+                const auto& lightInfo =
+                    glows ? *scene.getGlows()[light.index - firstGlow] : *scene.getLights()[light.index];
+                const auto& emittance =
+                    glows ? context.fog.glowEmittance[light.index - firstGlow] : context.lightEmittance[light.index];
                 const auto point = blend<false, false, false, true>(
                     convert<Float4>(aos(scatter.points, lane)), One<Float4>()
                 );
@@ -243,7 +312,7 @@ namespace raytracer
                 }
                 direction = sample.direction;
                 distance = sample.distance;
-                fluence = context.lightEmittance[light.index].data * spectral::SpectralVector(sample.factor);
+                fluence = emittance.data * spectral::SpectralVector(sample.factor);
                 if (sample.colored)
                 {
                     fluence *= SceneShader::colourShare(sample.color, context);
@@ -258,6 +327,61 @@ namespace raytracer
                 }
                 return true;
             }
+        };
+    }
+
+    namespace
+    {
+        // The lights that a diffuse ray takes, by about how much they bring (systematic sampling): DiffuseRaysLights of
+        // them on the mean, however many there are
+        class LightPicks
+        {
+        public:
+            LightPicks(
+                const FogLightLanes& lightsIn, const Ray& rayIn, const FogWay::Segments& segmentsIn, const Float random
+            ) noexcept
+                : lights(lightsIn), ray(rayIn), segments(segmentsIn), reached(random)
+            {
+                for (auto first = Zero<ASizeT>(); first < lights.size(); first += Float8::SIZE)
+                {
+                    total += horizontalSum(lights.brings(first, ray, segments));
+                }
+            }
+
+            // In the lights' order: what the index-th counts for, 0 for one that isn't taken
+            [[nodiscard]] Float take(const ASizeT index) noexcept
+            {
+                if (index % Float8::SIZE == Zero<ASizeT>())
+                {
+                    brings = lights.brings(index, ray, segments);
+                }
+                if (lights[index].distant)
+                {
+                    return One<Float>();
+                }
+                const auto share = clamp(
+                    static_cast<Float>(DiffuseRaysLights) * brings[index % Float8::SIZE] / total, LeastShare,
+                    One<Float>()
+                );
+                reached += share;
+                if (reached < One<Float>())
+                {
+                    return Zero<Float>();
+                }
+                reached -= One<Float>();
+                return One<Float>() / share;
+            }
+
+        private:
+            // (what a light brings is a guess: a spot's beam isn't seen in it)
+            static constexpr auto LeastShare = static_cast<Float>(0.1);
+
+            const FogLightLanes& lights;
+            const Ray& ray;
+            const FogWay::Segments& segments;
+            Float reached;
+            Float total{};
+            Float8 brings;
         };
     }
 
@@ -288,26 +412,88 @@ namespace raytracer
         }
         result.expected = context.fog.ambientBrightness * meanAlbedo * (One<Float>() - way.smoothTransmittance());
         result.light = context.ambient * (albedo * spectral::SpectralVector(One<Float>() - result.transmittance));
+        // A diffuse ray, one of many: the fog's light on the surface that it left. It takes one sample, and the more
+        // rarely the less its fog could scatter
+        auto scale = One<Float>();
         if (raytrace.diffuseBounce)
         {
-            return result;
+            const auto share = DiffuseRaysShare * meanAlbedo * (One<Float>() - way.smoothTransmittance());
+            if (!(x(sequencePoint2D(deriveSeed(raytrace.seed, WaySeed), Zero<ASizeT>())) < share))
+            {
+                return result;
+            }
+            scale = std::max(One<Float>() / share, One<Float>());
         }
 
         auto& rows = cache.rows;
         rows.clear();
         auto total = Zero<Float>();
+        auto doubtful = Zero<Float>();
         const auto segments = way.segments();
-        for (const auto& light : context.fog.lights)
+        // (a diffuse ray's sample may be off: there are many)
+        const auto dense = raytrace.diffuseBounce ? Zero<Float>() : way.denseness();
+        const auto& sceneLights = context.fog.lights;
+        // which lights a diffuse ray takes
+        std::optional<LightPicks> picks;
+        if (raytrace.diffuseBounce)
         {
-            const auto& row = rows.emplace_back(light, fog, way, segments, ray, context.fog.meanAlbedos);
+            picks.emplace(
+                sceneLights, ray, segments,
+                x(sequencePoint2D(deriveSeed(raytrace.seed, PickSeed), Zero<ASizeT>()))
+            );
+        }
+        for (auto index = Zero<ASizeT>(); index < sceneLights.size(); ++index)
+        {
+            const auto& light = sceneLights[index];
+            const auto picked = picks ? picks->take(index) : One<Float>();
+            if (!(picked > Zero<Float>()))
+            {
+                continue;
+            }
+            const auto isSun = light.portals && !light.environment;
+            auto& row = isSun
+                ? rows.emplace_back(
+                      light, fog, way,
+                      PortalShafts(*light.portals, light.axis, light.spread, ray, way.from(), way.to()), ray,
+                      context.fog.meanAlbedos, dense
+                  )
+                : rows.emplace_back(light, fog, way, segments, ray, context.fog.meanAlbedos, dense);
+            if (picks)
+            {
+                row.fade(picked);
+            }
             result.expected += row.expected;
             if (row.sum > Zero<Float>())
             {
                 total += row.sum;
+                doubtful += row.doubtfulSum;
             }
             else
             {
                 rows.pop_back();
+            }
+        }
+        // The glowing objects that are no lights: a row for those whose halo may show in the pixel, coming in by and by
+        // so that no edge shows
+        const auto& glows = context.fog.glows;
+        const auto least = GlowCutoff * visibilityCutoff * static_cast<Float>(Float8::SIZE);
+        for (auto first = Zero<ASizeT>(); first < glows.size(); first += Float8::SIZE)
+        {
+            const auto shows = glows.brings(first, ray, segments) * Float8(raytrace.importance / least);
+            for (auto lanes = isNegative(shows > One<Float8>()); lanes != 0; lanes &= lanes - 1)
+            {
+                const auto lane = static_cast<ASizeT>(std::countr_zero(static_cast<UInt_32>(lanes)));
+                auto& row = rows.emplace_back(
+                    glows[first + lane], fog, way, segments, ray, context.fog.meanAlbedos, dense
+                );
+                row.fade(std::min(shows[lane] - One<Float>(), One<Float>()));
+                if (!(row.sum > Zero<Float>()))
+                {
+                    rows.pop_back();
+                    continue;
+                }
+                result.expected += row.expected;
+                total += row.sum;
             }
         }
         if (rows.empty())
@@ -327,10 +513,25 @@ namespace raytracer
                 {
                     const auto [distances, steps] = row.middles(first);
                     const ScatterPoints points(fog, context.fog, way, ray, distances);
-                    scattered.add(points, lights, steps, first, Float8::SIZE, false, result.light);
+                    scattered.add(
+                        points, lights, steps * Float8(row.part * scale), first, Float8::SIZE, false, result.light
+                    );
                 }
             }
             return result;
+        }
+
+        // (a branch: few scenes have portals. Where no light is likely, the doubtful one stays as it is)
+        if (doubtful > Zero<Float>() && total > doubtful)
+        {
+            const auto most = DoubtfulShare * (total - doubtful);
+            const auto limit = std::min(most / doubtful, One<Float>());
+            total = Zero<Float>();
+            for (auto& row : rows)
+            {
+                row.limitDoubtful(row.doubtfulSum * limit);
+                total += row.sum;
+            }
         }
 
         const auto shift = fraction(
@@ -338,20 +539,24 @@ namespace raytracer
                           : x(sequencePoint2D(deriveSeed(raytrace.strataSeed, WaySeed), Zero<ASizeT>())))
             + GoldenFraction * static_cast<Float>(raytrace.stratum)
         );
-        // a ray whose fog doesn't show takes its samples as rarely as it would show, and as much more of their light
+        // A ray whose fog doesn't show takes its samples as rarely as it would show, and as much more of their light.
+        // (From half the cutoff on: the rows' light is about what comes, in a dark haze its noise shows sooner than a
+        // surface's.)
         const auto shown = total / static_cast<Float>(Float8::SIZE) * raytrace.importance;
-        auto scale = One<Float>();
-        if (shown < visibilityCutoff)
+        const auto cutoff = Half<Float>() * visibilityCutoff;
+        if (shown < cutoff)
         {
-            const auto share = shown / visibilityCutoff;
+            const auto share = shown / cutoff;
             if (!(y(sequencePoint2D(deriveSeed(raytrace.seed, WaySeed), Zero<ASizeT>())) < share))
             {
                 return result;
             }
-            scale = One<Float>() / share;
+            scale /= share;
         }
 
-        const auto samples = SceneShader::areaLightSamples(maxSamples, raytrace.visibilityIndex);
+        const auto samples = SceneShader::areaLightSamples(
+            raytrace.diffuseBounce ? One<ASizeT>() : maxSamples, raytrace.visibilityIndex
+        );
         const auto perSample = total / static_cast<Float>(samples);
         const ScatteredLight scattered(scene, raytrace, samples, cache, statistics);
         // the samples at even distances over the rows' weights side by side: one walk over them
@@ -380,7 +585,7 @@ namespace raytracer
                     ++stratum;
                 }
                 variables[lane] = clamp(left / strata[stratum], Zero<Float>(), BelowOne);
-                weights[lane] = scale * perSample / strata[stratum];
+                weights[lane] = scale * rows[row].part * perSample / strata[stratum];
                 lights[lane] = rows[row].light;
                 lanes.set(lane, rows[row], stratum);
             }

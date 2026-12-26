@@ -391,7 +391,7 @@ namespace scenemodel::test
                     R"({"fog": [{"shape": "form", "form": {"type": "disc"}}]})",
                     R"({"fog": [{"shape": "form", "form": "torus", "scale": 0}]})",
                     R"({"fog": [{"shape": "form", "form": "torus", "size": 1}]})",
-                    R"({"fog": [{"shape": "form", "form": "torus", "softness": 1}]})",
+                    R"({"fog": [{"shape": "form", "form": "torus", "softness": 2}]})",
                     R"({"fog": [{"shape": "box", "form": "torus"}]})",
                     R"({"fog": [{"scale": 2}]})",
                     R"({"fog": [{"falloffHeight": -1}]})",

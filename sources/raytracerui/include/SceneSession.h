@@ -86,6 +86,10 @@ namespace raytracerui
         [[nodiscard]] std::vector<scenemodel::CompiledObjectInfo> lightInfos() const;
         [[nodiscard]] scenemodel::CompiledObjectInfo lightInfo(ASizeT index) const;
 
+        // The bounds of the model's fogs, as compiled last (infinite where they have none); any thread
+        [[nodiscard]] std::vector<scenemodel::CompiledObjectInfo> fogInfos() const;
+        [[nodiscard]] scenemodel::CompiledObjectInfo fogInfo(ASizeT index) const;
+
         // How bright the environment background lights a white surface facing up, without shadows, as compiled last (0
         // without an environment); any thread
         [[nodiscard]] Float environmentLight() const;
@@ -102,21 +106,27 @@ namespace raytracerui
         void addLight(scenemodel::LightModel light);
         void addObject(scenemodel::ObjectModel object);
 
-        // Puts a copy of the selected light or object (named "<name> copy") after it, selects and commits it; false
-        // without a selection
+        // Puts a copy of the selected light, object, portal or fog (named "<name> copy") after it, selects and commits
+        // it; false without a selection
         bool duplicateSelection();
 
-        // Removes the selected light or object and commits; the selection moves on to the one after it (before it at
-        // the end of the list). False without a selection.
+        // Removes what is selected and commits; the selection moves on to the one after it (before it at the end of
+        // the list). False without a selection.
         bool removeSelection();
 
         SceneSelection selection{};
+
+        // Whether the selection names a light, object, portal or fog of the model
+        [[nodiscard]] bool hasSelection() const noexcept;
 
         // The selected light, else the last one (what Light mode drags); nullopt without lights
         [[nodiscard]] std::optional<ASizeT> draggedLight() const noexcept;
 
         // The selected portal (which Light mode drags in place of a light); nullopt where the selection is none
         [[nodiscard]] std::optional<ASizeT> draggedPortal() const noexcept;
+
+        // The selected fog (which Object mode drags in place of an object); nullopt where the selection is none
+        [[nodiscard]] std::optional<ASizeT> draggedFog() const noexcept;
 
         // The selected object, else the last one (what Object mode drags); nullopt without objects
         [[nodiscard]] std::optional<ASizeT> draggedObject() const noexcept;
@@ -145,7 +155,5 @@ namespace raytracerui
         // Hands the model and the balancers to the work queue
         void submit();
 
-        // Whether the selection names a light or object of the model
-        [[nodiscard]] bool hasSelection() const noexcept;
     };
 }

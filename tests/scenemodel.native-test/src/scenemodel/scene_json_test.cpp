@@ -467,10 +467,10 @@ namespace scenemodel::test
             assertError(R"({"fog": [{"shape": "form", "form": "torus", "scale": 0}]})", "fog[0].scale: ");
             assertError(R"({"fog": [{"shape": "form", "form": "torus", "size": 1}]})",
                         "fog[0]: 'size' needs a 'shape': 'box' or 'ellipsoid'");
-            assertError(R"({"fog": [{"shape": "form", "form": "torus", "softness": 1}]})", "fog[0]: 'softness' needs");
             assertError(R"({"fog": [{"shape": "box", "form": "torus"}]})", "fog[0]: 'form' needs a 'shape': 'form'");
             assertError(R"({"fog": [{"scale": 2}]})", "fog[0]: 'scale' needs a 'shape': 'form'");
-            assertError(R"({"fog": [{"softness": 1}]})", "fog[0]: 'softness' needs a 'shape': 'box' or 'ellipsoid'");
+            assertError(R"({"fog": [{"softness": 1}]})",
+                        "fog[0]: 'softness' needs a 'shape': 'box', 'ellipsoid' or 'form'");
             assertError(R"({"fog": [{"shape": "box", "size": [1, 0, 1]}]})", "fog[0].size: expected sizes above 0");
             assertError(R"({"fog": [{"shape": "box", "softness": 2}]})", "fog[0].softness: ");
             assertError(R"({"fog": [{"falloffHeight": -1}]})",
@@ -520,13 +520,14 @@ namespace scenemodel::test
             Assert::IsTrue(writeSceneJson(without).find("fog") == std::string::npos, L"no fog", LINE_INFO());
         }
 
-        // A fog's form, CSG forms with their operands too, and its scale; the size and the softness of a box aren't
+        // A fog's form, CSG forms with their operands too, and its scale and softness; the size of a box isn't
         // written with it, nor a form with a box
         TEST_METHOD(readsAndWritesAFogsForm)
         {
             const auto scene = readOk(
                 R"({"fog": [{"shape": "form", "position": [0, 1, 2], "scale": 2, "form": {"type": "csg", "operands": [)"
-                R"({"form": "box"}, {"form": "sphere", "placement": {"scale": 0.8}}]}}, {"shape": "form", "form": "torus"}]})"
+                R"({"form": "box"}, {"form": "sphere", "placement": {"scale": 0.8}}]}}, )"
+                R"({"shape": "form", "form": "torus", "softness": 0.5}]})"
             );
             Assert::AreEqual(Two<ASizeT>(), scene.fogs.size(), L"two fogs", LINE_INFO());
             const auto& csg = scene.fogs[0];
@@ -535,12 +536,13 @@ namespace scenemodel::test
             Assert::AreEqual(Two<ASizeT>(), csg.form.operands.size(), L"its operands", LINE_INFO());
             Assert::IsTrue(allTrue(csg.scale == Two<Float3>()), L"one scale for all axes", LINE_INFO());
             Assert::IsTrue(scene.fogs[1].form == FormModel::of(FormKind::Torus), L"a torus", LINE_INFO());
+            Assert::AreEqual(Half<Float>(), scene.fogs[1].softness, L"its softness", LINE_INFO());
             const auto text = writeSceneJson(scene);
             Assert::IsTrue(readOk(text) == scene, wide(text).c_str(), LINE_INFO());
 
             auto hidden = scene;
-            hidden.fogs[0].softness = One<Float>();
-            Assert::IsTrue(writeSceneJson(hidden).find("softness") == std::string::npos, L"no softness", LINE_INFO());
+            hidden.fogs[0].size = Two<Float3>();
+            Assert::IsTrue(writeSceneJson(hidden).find("size") == std::string::npos, L"no size", LINE_INFO());
             hidden.fogs.resize(1);
             hidden.fogs[0].shape = raytracer::FogShape::Box;
             const auto box = writeSceneJson(hidden);

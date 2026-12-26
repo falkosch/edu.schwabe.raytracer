@@ -3,10 +3,14 @@
 
 #include "raytracing/shading/fog/FogVolumeLanes.h"
 
+#include <algorithm>
+#include <limits>
+
 namespace raytracer
 {
     FogSpans::FogSpans() noexcept
-        : count(), opticalDepth(), froms(Uninitialized{}), tos(Uninitialized{}), depthsBefore(Uninitialized{})
+        : count(), opticalDepth(), froms(Uninitialized{}), tos(Uninitialized{}), depthsBefore(Uninitialized{}),
+          lastLength(), lastShare(One<Float>())
     {
     }
 
@@ -17,7 +21,18 @@ namespace raytracer
             froms[count] = from;
             tos[count] = to;
             ++count;
+            lastLength = to - from;
+            return;
         }
+        constexpr auto Last = Capacity - 1;
+        tos[Last] = to;
+        lastLength += to - from;
+        lastShare = lastLength / std::max(to - froms[Last], std::numeric_limits<Float>::min());
+    }
+
+    Float8 FogSpans::sharesFrom(const Float8::VectorBoolType& reachedLast) const noexcept
+    {
+        return select(reachedLast, Float8(lastShare), One<Float8>());
     }
 
     void FogSpans::measure(
@@ -39,7 +54,8 @@ namespace raytracer
             for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane)
             {
                 depthsBefore[first + lane] = opticalDepth;
-                opticalDepth += depths[lane];
+                // (only a full list's last part may have a share below 1)
+                opticalDepth += first + lane == Capacity - 1 ? depths[lane] * lastShare : depths[lane];
             }
         }
     }
@@ -64,14 +80,14 @@ namespace raytracer
         return tos[index];
     }
 
-    Float8::VectorBoolType FogSpans::contain(const Float8& distances) const noexcept
+    Float8 FogSpans::sharesAt(const Float8& distances) const noexcept
     {
         auto contained = distances < distances;
         for (auto index = Zero<ASizeT>(); index < count; ++index)
         {
             contained = contained | ((distances >= Float8(froms[index])) & (distances <= Float8(tos[index])));
         }
-        return contained;
+        return select(contained, sharesFrom(distances >= Float8(froms[count - One<ASizeT>()])), Zero<Float8>());
     }
 
     Float8 FogSpans::opticalDepthsTo(
@@ -90,7 +106,10 @@ namespace raytracer
             before = select(reached, Float8(depthsBefore[index]), before);
         }
         stretch.to = min(stretch.to, distances);
-        return before + volume.opticalDepths(originHeights, directionHeights, stretch);
+        return multiplyAdd(
+            volume.opticalDepths(originHeights, directionHeights, stretch),
+            sharesFrom(distances >= Float8(froms[count - One<ASizeT>()])), before
+        );
     }
 
     Float8 FogSpans::distancesAt(
@@ -107,7 +126,11 @@ namespace raytracer
             before = select(reached, Float8(depthsBefore[index]), before);
         }
         return min(
-            volume.distancesAt(originHeights, directionHeights, stretch.from, depths - before), stretch.to
+            volume.distancesAt(
+                originHeights, directionHeights, stretch.from,
+                (depths - before) / sharesFrom(depths >= Float8(depthsBefore[count - One<ASizeT>()]))
+            ),
+            stretch.to
         );
     }
 }

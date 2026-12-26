@@ -388,6 +388,16 @@ namespace raytracer
         return fog.get();
     }
 
+    void SceneShader::setGlows(GlowList value) noexcept
+    {
+        glows = std::move(value);
+    }
+
+    const SceneShader::GlowList& SceneShader::getGlows() const noexcept
+    {
+        return glows;
+    }
+
     void SceneShader::measureEnvironment()
     {
         // twice what a surface facing up and one facing down get: exact for an even radiance (pi for 4 pi)
@@ -488,7 +498,8 @@ namespace raytracer
             const auto reference = contextAt(
                 spectral::LAMBDA_MIN + Half<Float>() * spectral::DELTA_LAMBDA, spectral::DELTA_LAMBDA, {}
             );
-            context.fog = FogContext(*fog, context, reference, lights, environmentFluence);
+            context.fog =
+                FogContext(*fog, context, reference, lights, glows, environmentFluence, environmentPortals);
         }
         return context;
     }

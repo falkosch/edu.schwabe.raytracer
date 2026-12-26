@@ -58,6 +58,7 @@ set(SOURCES
         src/raytracing/scene/Camera_test.cpp
         src/raytracing/scene/Resources_test.cpp
         src/raytracing/scene/SceneObject_test.cpp
+        src/raytracing/scene/object_glows_test.cpp
         src/raytracing/AdaptiveRounds_test.cpp
         src/raytracing/ImageTiles_test.cpp
         src/raytracing/RenderProgress_test.cpp
@@ -80,6 +81,7 @@ set(SOURCES
         src/raytracing/shading/PointLightTree_test.cpp
         src/raytracing/shading/SceneShader_test.cpp
         src/raytracing/shading/SpectralContext_test.cpp
+        src/raytracing/shading/LightParts_test.cpp
         src/raytracing/shading/PortalView_test.cpp
         src/raytracing/shading/RayCone_test.cpp
         src/raytracing/shading/SphereLightCap_test.cpp
@@ -96,7 +98,9 @@ set(SOURCES
         src/raytracing/shading/fog/Fog_test.cpp
         src/raytracing/shading/fog/FogRow_test.cpp
         src/raytracing/shading/fog/FogWay_test.cpp
+        src/raytracing/shading/fog/FormDepth_test.cpp
         src/raytracing/shading/fog/LightFluence_test.cpp
+        src/raytracing/shading/fog/PortalShafts_test.cpp
         src/raytracing/shading/fog/WispNoise_test.cpp
         src/raytracing/shading/fog/scatter_in_fog_test.cpp
         src/raytracing/shading/brdf/apply_brdf_test.cpp

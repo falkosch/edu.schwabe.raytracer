@@ -98,6 +98,36 @@ namespace raytracer::test {
       );
     }
 
+    // A point in the air sees all of the portal, below it too, and how much of all directions that is
+    TEST_METHOD(aPointInTheAirHasNoHorizon) {
+      const auto window = ceilingPortal(static_cast<Float>(0.3), static_cast<Float>(-0.2), One<Float>(), Half<Float>());
+      const auto portals = EnvironmentPortals(std::span(&window, 1));
+      for (const auto height : {0.0, 1.0, 1.5}) {
+        const auto point = Float4(static_cast<Float>(0.2), static_cast<Float>(height), Zero<Float>(), One<Float>());
+        const auto view = PortalView(portals, point);
+        Assert::IsTrue(view.share() > Zero<Float>(), L"sees it", LINE_INFO());
+        Assert::AreEqual(1.0, integratedDensity(view), 0.01, L"its density", LINE_INFO());
+        // the solid angle: the samples' mean of 1 per density
+        const auto offset = sequenceOffset2D(11u);
+        auto solidAngle = 0.0;
+        constexpr auto Samples = ASizeT{4096};
+        for (auto first = Zero<ASizeT>(); first < Samples; first += 8) {
+          Float8 xiX, xiY, densities;
+          sequencePoints2D(offset, first, xiX, xiY);
+          [[maybe_unused]] const auto directions = view.sample(xiX, xiY, densities);
+          solidAngle += static_cast<double>(horizontalSum(One<Float8>() / densities)) / Samples;
+        }
+        const auto seen = static_cast<double>(portals.seenShares(Float3x8(convert<Float3>(point)))[0]);
+        const auto expected = solidAngle / (4.0 * Pi<double>());
+        Assert::AreEqual(expected, seen, 0.15 * expected, L"its share", LINE_INFO());
+      }
+      const auto outside = Float4(Zero<Float>(), static_cast<Float>(3), Zero<Float>(), One<Float>());
+      Assert::AreEqual(Zero<Float>(), PortalView(portals, outside).share(), L"behind it", LINE_INFO());
+      Assert::AreEqual(
+          One<Float>(), portals.seenShares(Float3x8(convert<Float3>(outside)))[0], L"outside", LINE_INFO()
+      );
+    }
+
     TEST_METHOD(theSamplesPassThePortalWithTheirDensities) {
       const auto portal = ceilingPortal(static_cast<Float>(0.3), static_cast<Float>(-0.2), One<Float>(), Half<Float>());
       const auto portals = EnvironmentPortals(std::span(&portal, 1));

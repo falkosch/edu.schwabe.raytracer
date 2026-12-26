@@ -1,5 +1,6 @@
 #pragma once
 
+#include "CompiledFogForm.h"
 #include "CompiledObjectInfo.h"
 #include "GlowingForm.h"
 #include "NoiseKind.h"
@@ -14,6 +15,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -58,6 +60,12 @@ namespace scenemodel
         [[nodiscard]] std::vector<CompiledObjectInfo> lightInfos() const;
 
         [[nodiscard]] CompiledObjectInfo lightInfo(ASizeT index) const;
+
+        // The bounds of the model's fogs, by index (infinite: everywhere or all behind a plane; not compiled where a
+        // fog's form is no solid); safe to call from any thread
+        [[nodiscard]] std::vector<CompiledObjectInfo> fogInfos() const;
+
+        [[nodiscard]] CompiledObjectInfo fogInfo(ASizeT index) const;
 
         // How bright the environment background as applied last lights a white surface facing up (+y), without shadows:
         // the luminance of its irradiance over pi, in the units of the lights' brightness; 0 without an environment.
@@ -113,6 +121,16 @@ namespace scenemodel
         // The indices the fogs' measured colours hold
         std::vector<UInt_32> fogSpectra;
 
+        // The fogs' forms
+        std::vector<CompiledFogForm> fogForms;
+
+        // By the model's objects: the light that a scene's fog takes from those that glow (raytracer::objectGlows);
+        // empty without fog
+        std::vector<raytracer::SceneShader::GlowList> objectGlows;
+
+        // The fogs' bounds as they were compiled, which publishInfos hands on
+        std::vector<CompiledObjectInfo> fogBounds;
+
         // How a channel takes a colour picked as a measured spectrum: not at all (as its colour under D65), as a
         // reflectance (the diffusion, reflectance, specular and translucency channels) or as light (the emittance: D65
         // through it)
@@ -128,6 +146,7 @@ namespace scenemodel
         mutable std::mutex infosMutex;
         std::vector<CompiledObjectInfo> infos;
         std::vector<CompiledObjectInfo> emitterInfos;
+        std::vector<CompiledObjectInfo> volumeInfos;
         Float environmentBrightness{};
 
         void rebuild(const SceneModel& model);
@@ -201,9 +220,15 @@ namespace scenemodel
         void setAmbientLight(const AmbientLightModel& ambient);
         // The scene's fogs (SceneShader::setFog): their colours as reflectances, measured ones as colour spectra
         void setFogs(const std::vector<FogModel>& fogs);
+        // The glowing objects' light for the fog (SceneShader::setGlows): of all of them where there is a fog now and
+        // was none before, else of those that changed (their indices)
+        void updateGlows(std::span<const ASizeT> changed);
         // A fog's form, the resources' for a mesh; none where it isn't a solid (a mesh that isn't closed or is missing, a
         // disc)
         [[nodiscard]] std::shared_ptr<const raytracer::Form> fogForm(const FogModel& fog) const;
+        // The fog's volume with its form, and its depths where the edge is soft: from the fogs before if one of them
+        // has the same (a fog that is dragged keeps its own)
+        void setFogForm(const FogModel& fog, raytracer::FogVolume& volume);
 
         // The channel's shader; the shaders it samples without owning them go to inner. Where the use takes a measured
         // spectrum, the channel's (a constant's, or a product's constant factors' together) goes to spectrum: alone,

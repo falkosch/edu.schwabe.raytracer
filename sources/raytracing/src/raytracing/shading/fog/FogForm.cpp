@@ -3,13 +3,15 @@
 
 #include "raytracing/geometry/forms/Form.h"
 #include "raytracing/geometry/forms/SpanList.h"
+#include "raytracing/shading/fog/FogVolumeLanes.h"
+#include "raytracing/shading/fog/FormDepth.h"
 
 namespace raytracer
 {
     namespace
     {
-        // How often a ray looks on beyond the spans that the form's list could hold
-        constexpr ASizeT MaxLooks = FogSpans::Capacity;
+        // How often a ray looks on beyond the spans that the form's list could hold (16 each time)
+        constexpr ASizeT MaxLooks = 64;
 
         // How much larger than the form's bounds its box is: a ray must not miss the form by the box's rounding
         constexpr auto BoxMargin = static_cast<Float>(1.0001);
@@ -23,11 +25,27 @@ namespace raytracer
             axes.row0 / xxxx(volume.halfExtents), axes.row1 / yyyy(volume.halfExtents),
             axes.row2 / zzzz(volume.halfExtents), OneW<Float4>()
         );
+        if (volume.isSoftEdged())
+        {
+            depth = volume.formDepth;
+            edgeRate = One<Float>() / volume.softness;
+        }
+    }
+
+    Float8 FogForm::edgeShares(const Float3x8& points) const noexcept
+    {
+        const auto offsets = points - Float3x8(convert<Float3>(center));
+        const auto inForm = Float3x8(
+            dot(offsets, Float3x8(convert<Float3>(toForm.row0))), dot(offsets, Float3x8(convert<Float3>(toForm.row1))),
+            dot(offsets, Float3x8(convert<Float3>(toForm.row2)))
+        );
+        return FogVolumeLanes::softEdge(depth->at(inForm) * Float8(edgeRate));
     }
 
     FogVolume FogForm::boxOf(const FogVolume& volume) const noexcept
     {
         auto box = volume;
+        // (the form's own soft edge is edgeShares')
         box.softness = Zero<Float>();
         if (form->isInfinite())
         {
@@ -70,8 +88,7 @@ namespace raytracer
             }
             // a branch: few rays cross a form so often. The next look takes what goes on from there as a part of its
             // own
-            if (!(spans.knownUntil < reach - begin) || !(spans.knownUntil > Zero<Float>())
-                || spansOut.count == FogSpans::Capacity)
+            if (!(spans.knownUntil < reach - begin) || !(spans.knownUntil > Zero<Float>()))
             {
                 return;
             }

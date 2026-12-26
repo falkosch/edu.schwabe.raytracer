@@ -786,6 +786,22 @@ namespace raytracerui
             return;
         }
 
+        if (kind == SelectionKind::Fog && index < model.fogs.size())
+        {
+            const auto& fog = model.fogs[index];
+            ImGui::Text("Fog:    %s", nameOf(fog.name));
+            ImGui::Text("1/e:    over %.3f", fog.distance);
+            if (const auto info = session->fogInfo(index); info.compiled)
+            {
+                boundsRows(info);
+            }
+            else
+            {
+                ImGui::TextDisabled("Not in the scene (its form is no solid)");
+            }
+            return;
+        }
+
         if (kind == SelectionKind::Light && index < model.lights.size())
         {
             // in the order of scenemodel::LightType (a type without a name would end the app: at() throws, and

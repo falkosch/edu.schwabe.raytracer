@@ -3,6 +3,7 @@
 #include "ConvexEmitter.h"
 #include "FacetEmitter.h"
 #include "FacetTreeEmitter.h"
+#include "LightParts.h"
 #include "TubeEmitter.h"
 
 #include "../geometry/forms/Form.h"
@@ -50,6 +51,10 @@ namespace raytracer
         // The area of a convex solid that sends as much light: its own without the part of its light that the form
         // itself is in the way of, a disc's front
         Float emittingArea;
+
+        // The parts of a form whose light doesn't come from about its middle: of rings, meshes and CSG forms, and of
+        // long convex ones. None for the others
+        LightParts parts;
 
         // The form as a light's shape, or none for one that can't be: a plane, a CSG form that isn't finite or whose
         // facets don't stand for its surface

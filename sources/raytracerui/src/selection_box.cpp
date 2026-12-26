@@ -11,6 +11,20 @@ namespace raytracerui
         }
     }
 
+    std::optional<primitives::AxisAlignedBoundingBox>
+    standInBox(const Float3& point, const ScreenProjection& projection) noexcept
+    {
+        const auto center = toPoint(point);
+        const auto depth = projection.depth(center);
+        if (!(depth > Zero<Float>()))
+        {
+            return std::nullopt;
+        }
+        const auto half = Half<Float>() * PointLightBoxPixels * projection.pixelSize(depth);
+        const auto extent = Float4(half, half, half, Zero<Float>());
+        return primitives::AxisAlignedBoundingBox(center - extent, center + extent);
+    }
+
     std::optional<primitives::AxisAlignedBoundingBox> objectBox(const scenemodel::CompiledObjectInfo& object) noexcept
     {
         if (!object.compiled || object.infinite)
@@ -25,28 +39,15 @@ namespace raytracerui
         const ScreenProjection& projection
     ) noexcept
     {
-        // a cube around the point that shows PointLightBoxPixels wide
-        const auto standIn = [&](const Float3& point) -> std::optional<primitives::AxisAlignedBoundingBox>
-        {
-            const auto center = toPoint(point);
-            const auto depth = projection.depth(center);
-            if (!(depth > Zero<Float>()))
-            {
-                return std::nullopt;
-            }
-            const auto half = Half<Float>() * PointLightBoxPixels * projection.pixelSize(depth);
-            const auto extent = Float4(half, half, half, Zero<Float>());
-            return primitives::AxisAlignedBoundingBox(center - extent, center + extent);
-        };
         switch (light.type)
         {
         case scenemodel::LightType::Point:
-            return standIn(light.position);
+            return standInBox(light.position, projection);
         case scenemodel::LightType::Photometric:
             // its opening's glowing object, or a point without one
-            return glowingObject.compiled ? objectBox(glowingObject) : standIn(light.position);
+            return glowingObject.compiled ? objectBox(glowingObject) : standInBox(light.position, projection);
         case scenemodel::LightType::Directional:
-            return light.anchor ? standIn(*light.anchor) : std::nullopt;
+            return light.anchor ? standInBox(*light.anchor, projection) : std::nullopt;
         case scenemodel::LightType::Sphere:
         case scenemodel::LightType::Box:
         case scenemodel::LightType::Spot:
@@ -57,6 +58,18 @@ namespace raytracerui
         default:
             return std::nullopt;
         }
+    }
+
+    std::optional<primitives::AxisAlignedBoundingBox>
+    fogBox(const scenemodel::FogModel& fog, const scenemodel::CompiledObjectInfo& volume) noexcept
+    {
+        return fog.shape != raytracer::FogShape::Everywhere ? objectBox(volume) : std::nullopt;
+    }
+
+    std::optional<primitives::AxisAlignedBoundingBox>
+    fogHandle(const scenemodel::FogModel& fog, const ScreenProjection& projection) noexcept
+    {
+        return fog.shape != raytracer::FogShape::Everywhere ? standInBox(fog.position, projection) : std::nullopt;
     }
 
     bool showsPortals(const scenemodel::SceneModel& model) noexcept
@@ -119,6 +132,10 @@ namespace raytracerui
         if (item.kind == SelectionKind::Light && item.index < model.lights.size())
         {
             return lightBox(model.lights[item.index], session.lightInfo(item.index), projection);
+        }
+        if (item.kind == SelectionKind::Fog && item.index < model.fogs.size())
+        {
+            return fogBox(model.fogs[item.index], session.fogInfo(item.index));
         }
         return std::nullopt;
     }

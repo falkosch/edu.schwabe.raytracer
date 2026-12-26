@@ -138,6 +138,9 @@ namespace raytracer
         [[nodiscard]] const MaterialShader* getEmittanceShader() const noexcept;
         void setEmittanceShader(std::unique_ptr<const MaterialShader> value) noexcept;
 
+        // The spectrum of its own material's emittance (setMaterial)
+        [[nodiscard]] const ChannelSpectrum& getEmittanceSpectrum() const noexcept;
+
         [[nodiscard]] const MaterialShader* getSubsurfaceShader() const noexcept;
         void setSubsurfaceShader(std::unique_ptr<const MaterialShader> value) noexcept;
 

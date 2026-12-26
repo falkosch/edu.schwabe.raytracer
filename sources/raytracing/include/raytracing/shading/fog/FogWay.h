@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Fog.h"
+#include "PortalShafts.h"
 
 #include "raytracing/common/LaneBlocks.h"
 
@@ -44,13 +45,19 @@ namespace raytracer
         [[nodiscard]] Float from() const noexcept;
         [[nodiscard]] Float to() const noexcept;
 
-        [[nodiscard]] Segments segments() const noexcept;
+        // The segments, cut also at the bounds of a light's parts of the ray (none without any)
+        [[nodiscard]] Segments segments(const PortalShafts* shafts = nullptr) const noexcept;
 
         // What the fog lets pass of the light from the ray's end
         [[nodiscard]] Float transmittance() const noexcept;
 
         // The share of a volume in the optical depth
         [[nodiscard]] Float shareOf(ASizeT index) const noexcept;
+
+        // How far the fog along the ray is a dense one, whose side away from a light lies in its own shadow: 1 where the
+        // ray crosses a volume with bounds that are far for its density, else by the ray's own optical depth, from 0
+        // to 1 by and by (what goes by it must have no edges where the fog has none)
+        [[nodiscard]] Float denseness() const noexcept;
 
         // What the fog lets pass from the 8 distances along the ray to its origin
         [[nodiscard]] Float8 transmittances(const Float8& distances) const noexcept;
@@ -97,8 +104,8 @@ namespace raytracer
         // and wisps
         [[nodiscard]] Float8 opticalDepths(const Float8& distances, UInt_32 evenedOut) const noexcept;
 
-        // Which of the 8 distances lie in the volume
-        [[nodiscard]] Float8::VectorBoolType within(ASizeT index, const Float8& distances) const noexcept;
+        // How much of the volume's density counts at the 8 distances: 1 within it, 0 outside (FogSpans::sharesAt)
+        [[nodiscard]] Float8 within(ASizeT index, const Float8& distances) const noexcept;
 
         // The 8 distances' points
         [[nodiscard]] Float3x8 points(const Float8& distances) const noexcept;

@@ -82,7 +82,8 @@ are noisy).
   an image or a physical sky (Hosek and Wilkie 2012) with its sun lights the scene, indoors through portals in the
   windows (Bitterli et al. 2015's rectified coordinates)
 * Fog: haze, ground mist with wisps, steam in a box, an ellipsoid or any solid form (CSG forms, closed meshes), in which
-  every light's beam, halo and shadows show
+  every light's beam, halo and shadows show, the halos of glowing objects too, and whose light falls on the surfaces
+  around it
   (single scattering, sampled by Kulla and Fajardo 2012's equi-angular distances)
 
 ## Getting started
@@ -168,7 +169,7 @@ Most parameters are exposed in ImGui panels. Toggle them with the function keys:
   material type and parameters, channel overrides (constants, textures of `data/textures`, noise, normals, products)
   and texture transform. *Add light*, *Add object* (in the middle of the view), *Duplicate*, *Delete*; *Use current
   view* stores the view as the scene's camera; *Open*, *Reload* and *Save* scene files (`data/scenes/*.json`). Object
-  and Light mode drag what it selects
+  and Light mode drag what it selects (Object mode a fog too)
 
 ### Mouse and movement
 
@@ -176,9 +177,9 @@ Most parameters are exposed in ImGui panels. Toggle them with the function keys:
 * **Space / C** — move up / down
 * **Right-mouse drag** — depends on interaction mode (set in F3 or via `1`/`2`/`3`):
     * `1` Camera — rotate view
-    * `2` Object — translate the object selected in the scene explorer (F5), else the last one, on Z
+    * `2` Object — translate the object or fog selected in the scene explorer (F5), else the last object, on Z
     * `3` Light — translate the selected light, else the last one, on Z, with its glowing sphere or box
-* **Left-mouse drag** (Object mode only) — scale the selected object, else the last one
+* **Left-mouse drag** (Object mode only) — scale the selected object or fog, else the last object
 
 ### Keyboard shortcuts
 

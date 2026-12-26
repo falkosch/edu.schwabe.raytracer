@@ -28,6 +28,37 @@ namespace raytracerui
         const auto picksLights = mode == InteractionMode::Light;
         const auto picksObjects = mode == InteractionMode::Object;
 
+        // whether the box shows under the cursor
+        const auto isOver = [&](const std::optional<primitives::AxisAlignedBoundingBox>& box)
+        {
+            const auto bounds = box ? projection.windowBounds(*box) : std::nullopt;
+            return bounds && allTrue(window >= bounds->first) && allTrue(window <= bounds->second);
+        };
+
+        if (picksObjects)
+        {
+            // the handles at the fogs' middles, the nearest one under the cursor
+            auto nearest = std::numeric_limits<Float>::max();
+            auto picked = SceneSelection{};
+            for (auto index = Zero<ASizeT>(); index < model.fogs.size(); ++index)
+            {
+                const auto handle = fogHandle(model.fogs[index], projection);
+                if (!isOver(handle))
+                {
+                    continue;
+                }
+                if (const auto depth = projection.depth(primitives::center(*handle)); depth < nearest)
+                {
+                    nearest = depth;
+                    picked = {SelectionKind::Fog, index};
+                }
+            }
+            if (picked.kind != SelectionKind::None)
+            {
+                return picked;
+            }
+        }
+
         if (picksLights)
         {
             // the boxes of point lights, of photometric lights without an opening (those with one by their glowing
@@ -44,10 +75,7 @@ namespace raytracerui
                 {
                     continue;
                 }
-                const auto box = lightBox(light, {}, projection);
-                if (const auto bounds = box ? projection.windowBounds(*box) : std::nullopt;
-                    !bounds || x(window) < x(bounds->first) || x(window) > x(bounds->second)
-                    || y(window) < y(bounds->first) || y(window) > y(bounds->second))
+                if (!isOver(lightBox(light, {}, projection)))
                 {
                     continue;
                 }
@@ -97,6 +125,33 @@ namespace raytracerui
                 {
                     nearest = *distance;
                     picked = {SelectionKind::Portal, index};
+                }
+            }
+            return picked;
+        }
+
+        // Object mode: where the image shows no object, the fog whose box the cursor's ray meets first
+        if (picksObjects && !model.fogs.empty())
+        {
+            const auto [from, through] = projection.rayThrough(window);
+            const auto ray = primitives::Ray(from, through - from);
+            const auto volumes = session.fogInfos();
+            auto nearest = std::numeric_limits<Float>::max();
+            auto picked = SceneSelection{};
+            for (auto index = Zero<ASizeT>(); index < std::min(model.fogs.size(), volumes.size()); ++index)
+            {
+                const auto box = fogBox(model.fogs[index], volumes[index]);
+                if (!box)
+                {
+                    continue;
+                }
+                // from the near plane on (1): the camera may be inside
+                const auto crossed = primitives::crossings(ray, *box);
+                const auto enter = std::max(x(crossed), One<Float>());
+                if (enter <= y(crossed) && enter < nearest)
+                {
+                    nearest = enter;
+                    picked = {SelectionKind::Fog, index};
                 }
             }
             return picked;

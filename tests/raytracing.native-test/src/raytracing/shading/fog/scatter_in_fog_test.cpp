@@ -5,6 +5,7 @@
 #include <raytracing/geometry/forms/Box.h>
 #include <raytracing/geometry/forms/Disc.h>
 #include <raytracing/geometry/forms/Sphere.h>
+#include <raytracing/scene/object_glows.h>
 #include <raytracing/shading/Raytrace.h>
 #include <raytracing/shading/fog/FogCache.h>
 #include <raytracing/shading/fog/LightFluence.h>
@@ -61,6 +62,12 @@ namespace raytracer::test
                     scene.getLights().push_back(std::make_unique<LightInfo>(light));
                 }
                 scene.setFog(fogs);
+                update();
+            }
+
+            // After changes to the scene
+            void update()
+            {
                 context = std::make_unique<SpectralContext>(
                     scene.createSpectralContext(spectral::LAMBDA_MIN + Half<Float>() * spectral::LAMBDA_RANGE)
                 );
@@ -68,20 +75,23 @@ namespace raytracer::test
 
             // The light that the fog scatters towards the ray's origin, per white light's, as each of many pixels has
             // it
-            [[nodiscard]] std::vector<double>
-            pixels(const Ray& ray, const double distance, const ASizeT samples, const int count) const
+            // diffuse: as one of a surface's diffuse rays
+            [[nodiscard]] std::vector<double> pixels(
+                const Ray& ray, const double distance, const ASizeT samples, const int count, const bool diffuse = false
+            ) const
             {
                 const auto white = context->fromRGB(zeroW(One<Float4>()));
                 const auto perWhite = 1.0 / static_cast<double>(horizontalSum(white.data));
                 std::vector<double> lights;
-                FogCache cache(scene.getLights().size() + 1);
+                FogCache cache(scene.getLights().size() + 1 + scene.getGlows().size());
                 StatisticsCookie statistics{};
                 for (auto pixel = 0; pixel < count; ++pixel)
                 {
-                    const auto raytrace = Raytrace(
+                    auto raytrace = Raytrace(
                         RayCast(ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(1000)), nullptr, 0,
                         One<Float>(), context.get(), deriveSeed(UInt_32{17}, static_cast<UInt_32>(pixel))
                     );
+                    raytrace.diffuseBounce = diffuse;
                     const auto result = scatterInFog(
                         scene, raytrace, static_cast<Float>(distance), samples, static_cast<Float>(1e-6), cache,
                         statistics
@@ -97,9 +107,11 @@ namespace raytracer::test
 
             // Their mean
             [[nodiscard]] double
-            scattered(const Ray& ray, const double distance, const ASizeT samples, const int count) const
+            scattered(
+                const Ray& ray, const double distance, const ASizeT samples, const int count, const bool diffuse = false
+            ) const
             {
-                const auto lights = pixels(ray, distance, samples, count);
+                const auto lights = pixels(ray, distance, samples, count, diffuse);
                 return std::accumulate(lights.begin(), lights.end(), 0.0) / count;
             }
         };
@@ -296,6 +308,112 @@ namespace raytracer::test
             }
         }
 
+        // Portals change where the samples look, not the light: an uneven environment's and a sun's, with a portal that
+        // much of their light comes through and much doesn't
+        TEST_METHOD(portalsLeaveTheLightAsItIs)
+        {
+            auto image = HDRImage(Size2(16, 8));
+            for (auto index = Zero<ASizeT>(); index < 128; ++index)
+            {
+                // brighter towards the top and to one side
+                const auto bright = static_cast<Float>(index < 64 ? 2 : 0.3) + static_cast<Float>(index % 16 / 8);
+                store(Float4(bright), image.getData() + index);
+            }
+            auto sun = white(pointOf(0, 0, 0));
+            sun.direction = directionOf(0.3, 1, 0.2);
+            sun.setAngularRadius(static_cast<Float>(0.01));
+            const auto window = EnvironmentPortal(
+                pointOf(0, 2, 0), OneX<Float4>(), OneZ<Float4>(), static_cast<Float>(0.8), static_cast<Float>(0.6)
+            );
+            const auto ray = Ray(pointOf(-3, 1, -0.3), directionOf(1, -0.1, 0.1));
+            for (const auto isSun : {false, true})
+            {
+                const auto lightWith = [&](const bool portal)
+                {
+                    // (the disc hides a part of the sky; an endless fog would hide all of it)
+                    Setting setting(
+                        isSun ? std::vector{sun} : std::vector<LightInfo>{}, {cloud(FogShape::Box, 4, 0)},
+                        pointOf(0.8, 2.2, 0), static_cast<Float>(0.7)
+                    );
+                    if (!isSun)
+                    {
+                        setting.scene.setBackgroundShader(std::make_unique<EnvironmentShader>(
+                            image, EnvironmentProjection::LatitudeLongitude
+                        ));
+                    }
+                    if (portal)
+                    {
+                        setting.scene.setEnvironmentPortals(std::span(&window, 1));
+                    }
+                    setting.update();
+                    return setting.scattered(ray, 6, 8, 4096);
+                };
+                const auto expected = lightWith(false);
+                Assert::IsTrue(expected > 1e-3, L"there is light", LINE_INFO());
+                Assert::AreEqual(
+                    1.0, lightWith(true) / expected, 0.03, isSun ? L"the sun's" : L"the environment's", LINE_INFO()
+                );
+            }
+        }
+
+        // A glowing object that is no light has the halo of a sphere light as bright
+        TEST_METHOD(aGlowingObjectHasAHalo)
+        {
+            constexpr auto Radius = 0.2;
+            constexpr auto Radiance = 5.0;
+            SceneObject ball("ball");
+            ball.setForm(std::make_unique<Sphere>());
+            ball.scale(Float3(static_cast<Float>(Radius)));
+            ball.translate(Float3(Zero<Float>(), One<Float>(), Zero<Float>()));
+            ball.setEmittanceShader(
+                std::make_unique<Resources::ConstMaterialShader>(zeroW(Float4(static_cast<Float>(Radiance))))
+            );
+            auto light = white(pointOf(0, 1, 0));
+            light.radius = static_cast<Float>(Radius);
+            light.emittance = static_cast<Float>(Radiance * std::numbers::pi * Radius * Radius) * One<RGBS>();
+            const Setting sphere({light}, {mist(6)});
+            Setting glowing({}, {mist(6)});
+            glowing.scene.setGlows(objectGlows(ball, {}));
+            glowing.update();
+            Assert::AreEqual(One<ASizeT>(), glowing.context->fog.glows.size(), L"one glow", LINE_INFO());
+            for (const auto beside : {0.3, 1.0})
+            {
+                const auto ray = Ray(pointOf(-2, 1 + beside, 0), directionOf(1, 0, 0));
+                const auto expected = sphere.scattered(ray, 5, 32, 256);
+                Assert::AreEqual(1.0, glowing.scattered(ray, 5, 8, 1024) / expected, 0.03, L"the halo", LINE_INFO());
+            }
+            // a halo that no pixel shows takes no samples
+            ball.setEmittanceShader(
+                std::make_unique<Resources::ConstMaterialShader>(zeroW(Float4(static_cast<Float>(1e-7))))
+            );
+            glowing.scene.setGlows(objectGlows(ball, {}));
+            glowing.update();
+            const auto ray = Ray(pointOf(-2, 2, 0), directionOf(1, 0, 0));
+            Assert::AreEqual(0.0, glowing.scattered(ray, 5, 8, 16), L"too dim", LINE_INFO());
+        }
+
+        // The diffuse rays, one sample each of a few of the lights, find the same light on the mean
+        TEST_METHOD(diffuseRaysFindTheSameLight)
+        {
+            std::vector<LightInfo> lights;
+            for (auto index = 0; index < 10; ++index)
+            {
+                auto light = white(pointOf(-2 + 0.45 * index, 1.5 + 0.1 * (index % 3), 0.5 - 0.2 * (index % 4)));
+                light.emittance = static_cast<Float>(0.3 + index % 4) * One<RGBS>();
+                lights.push_back(light);
+            }
+            auto sun = white(pointOf(0, 0, 0));
+            sun.direction = directionOf(0.3, 1, 0.2);
+            lights.push_back(sun);
+            const Setting setting(lights, {mist(5), cloud(FogShape::Box, 1, 0.3)});
+            const auto ray = Ray(pointOf(-3, 1.1, -0.3), directionOf(1, 0, 0));
+            const auto expected = setting.scattered(ray, 6, 64, 256);
+            Assert::AreEqual(1.0, setting.scattered(ray, 6, 8, 40000, true) / expected, 0.03, L"the mean", LINE_INFO());
+            // without samples too: each light it takes at the middles of its strata
+            const auto even = setting.scattered(ray, 6, 0, 1);
+            Assert::AreEqual(1.0, setting.scattered(ray, 6, 0, 20000, true) / even, 0.03, L"unsampled", LINE_INFO());
+        }
+
         TEST_METHOD(aSmallDenseFogInAHazeIsNoSpeckle)
         {
             // a ball of half a unit in a thin haze 40 deep: each pixel's 8 samples find about the light of many
@@ -379,7 +497,7 @@ namespace raytracer::test
                     spectral::LAMBDA_MIN + (static_cast<Float>(index) + Half<Float>()) * Step, Two<Float>() * Step
                 );
                 // (all but one of its lines are weak)
-                const auto& lamp = context.fog.lights.back();
+                const auto& lamp = context.fog.lights[context.fog.lights.size() - One<ASizeT>()];
                 dark += lamp.power < static_cast<Float>(0.1) * lamp.brightness;
                 const auto raytrace = Raytrace(
                     RayCast(ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(1000)), nullptr, 0,

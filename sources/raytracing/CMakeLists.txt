@@ -32,6 +32,7 @@ set(SOURCES
         src/raytracing/common/Tools.cpp
         src/raytracing/common/clamp_texels.cpp
         src/raytracing/common/interval_of.cpp
+        src/raytracing/common/spread_direction.cpp
         src/raytracing/common/load_coded_image.cpp
         src/raytracing/common/load_exr.cpp
         src/raytracing/common/load_jpeg.cpp
@@ -129,6 +130,7 @@ set(SOURCES
         src/raytracing/scene/Resources.cpp
         src/raytracing/scene/Scene.cpp
         src/raytracing/scene/SceneObject.cpp
+        src/raytracing/scene/object_glows.cpp
         src/raytracing/shading/BoxLightFaces.cpp
         src/raytracing/shading/EmitterSPD.cpp
         src/raytracing/shading/EnvironmentPortal.cpp
@@ -172,17 +174,21 @@ set(SOURCES
         src/raytracing/shading/TextureTransformInfo.cpp
         src/raytracing/shading/beer_lambert_transmittance.cpp
         src/raytracing/shading/half_angle_sum.cpp
+        src/raytracing/shading/LightParts.cpp
         src/raytracing/shading/fog/Fog.cpp
         src/raytracing/shading/fog/FogCache.cpp
         src/raytracing/shading/fog/FogContext.cpp
         src/raytracing/shading/fog/FogForm.cpp
         src/raytracing/shading/fog/FogLight.cpp
+        src/raytracing/shading/fog/FogLightLanes.cpp
         src/raytracing/shading/fog/FogRow.cpp
         src/raytracing/shading/fog/FogScattering.cpp
         src/raytracing/shading/fog/FogSpans.cpp
         src/raytracing/shading/fog/FogVolume.cpp
         src/raytracing/shading/fog/FogVolumeLanes.cpp
         src/raytracing/shading/fog/FogWay.cpp
+        src/raytracing/shading/fog/FormDepth.cpp
+        src/raytracing/shading/fog/PortalShafts.cpp
         src/raytracing/shading/fog/LightFluence.cpp
         src/raytracing/shading/fog/PrimaryFog.cpp
         src/raytracing/shading/fog/WispNoise.cpp
@@ -245,6 +251,7 @@ set(HEADERS
         include/raytracing/common/EXRPixelType.h
         include/raytracing/common/float_array.h
         include/raytracing/common/interval_of.h
+        include/raytracing/common/spread_direction.h
         include/raytracing/shading/weigh_facets_by_image.h
         include/raytracing/common/LaneBlocks.h
         include/raytracing/common/FootprintLookups.h
@@ -375,6 +382,7 @@ set(HEADERS
         include/raytracing/scene/Resources.h
         include/raytracing/scene/Scene.h
         include/raytracing/scene/SceneObject.h
+        include/raytracing/scene/object_glows.h
         include/raytracing/shading/BoxLightFaces.h
         include/raytracing/shading/EmitterKind.h
         include/raytracing/shading/EmitterSPD.h
@@ -404,11 +412,13 @@ set(HEADERS
         include/raytracing/shading/TextureTransformInfo.h
         include/raytracing/shading/beer_lambert_transmittance.h
         include/raytracing/shading/half_angle_sum.h
+        include/raytracing/shading/LightParts.h
         include/raytracing/shading/fog/Fog.h
         include/raytracing/shading/fog/FogCache.h
         include/raytracing/shading/fog/FogContext.h
         include/raytracing/shading/fog/FogForm.h
         include/raytracing/shading/fog/FogLight.h
+        include/raytracing/shading/fog/FogLightLanes.h
         include/raytracing/shading/fog/FogRow.h
         include/raytracing/shading/fog/FogScattering.h
         include/raytracing/shading/fog/FogShape.h
@@ -417,6 +427,7 @@ set(HEADERS
         include/raytracing/shading/fog/FogVolume.h
         include/raytracing/shading/fog/FogVolumeLanes.h
         include/raytracing/shading/fog/FogWay.h
+        include/raytracing/shading/fog/FormDepth.h
         include/raytracing/shading/fog/LightFluence.h
         include/raytracing/shading/fog/PrimaryFog.h
         include/raytracing/shading/fog/WispNoise.h

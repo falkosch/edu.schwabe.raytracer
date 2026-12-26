@@ -2141,6 +2141,73 @@ namespace scenemodel::test
             Assert::IsNull(scene.getFog(), L"none again", LINE_INFO());
         }
 
+        // Glowing objects give the fog their light, while there is any; the glow follows the object
+        TEST_METHOD(glowingObjectsLightTheFog)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            ObjectModel ember;
+            ember.form = FormModel::of(FormKind::Sphere);
+            ember.material.type = MaterialType::Emissive;
+            ember.material.brightness = Two<Float>();
+            ObjectModel stone;
+            stone.form = FormModel::of(FormKind::Box);
+            stone.placement.translation = Float3(static_cast<Float>(5));
+            model.objects = {ember, stone};
+            compiler.apply(model);
+            Assert::IsTrue(scene.getGlows().empty(), L"no fog", LINE_INFO());
+
+            model.fogs.emplace_back();
+            compiler.apply(model);
+            Assert::AreEqual(One<ASizeT>(), scene.getGlows().size(), L"the ember", LINE_INFO());
+            model.objects[0].placement.translation = Float3(static_cast<Float>(2));
+            compiler.apply(model);
+            Assert::AreEqual(Two<Float>(), x(scene.getGlows().front()->position), L"moved", LINE_INFO());
+            model.objects[0].material.brightness = Zero<Float>();
+            compiler.apply(model);
+            Assert::IsTrue(scene.getGlows().empty(), L"dark", LINE_INFO());
+            model.objects[0].material.brightness = One<Float>();
+            model.objects.push_back(ember);
+            compiler.apply(model);
+            Assert::AreEqual(Two<ASizeT>(), scene.getGlows().size(), L"both, rebuilt", LINE_INFO());
+            model.fogs.clear();
+            compiler.apply(model);
+            Assert::IsTrue(scene.getGlows().empty(), L"no fog again", LINE_INFO());
+        }
+
+        // The bounds that the UI outlines, and a form's depths where its edge is soft, kept while the form stays
+        TEST_METHOD(tellsTheFogsBoundsAndKeepsTheirForms)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            FogModel ring;
+            ring.shape = raytracer::FogShape::Form;
+            ring.form = FormModel::of(FormKind::Torus);
+            ring.position = OneX<Float3>();
+            ring.softness = Half<Float>();
+            model.fogs = {FogModel{}, ring};
+            compiler.apply(model);
+            const auto infos = compiler.fogInfos();
+            Assert::AreEqual(Two<ASizeT>(), infos.size(), L"both", LINE_INFO());
+            Assert::IsTrue(infos[0].compiled && infos[0].infinite, L"everywhere", LINE_INFO());
+            Assert::IsTrue(infos[1].compiled && !infos[1].infinite, L"the ring", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), x(infos[1].boundsMin), static_cast<Float>(1e-3), L"from", LINE_INFO());
+            Assert::AreEqual(Two<Float>(), x(infos[1].boundsMax), static_cast<Float>(1e-3), L"to", LINE_INFO());
+
+            const auto depth = scene.getFog()->volume(1).formDepth;
+            Assert::IsTrue(scene.getFog()->volume(1).isSoftEdged() && depth, L"soft", LINE_INFO());
+            model.fogs[1].position = OneY<Float3>();
+            compiler.apply(model);
+            Assert::IsTrue(scene.getFog()->volume(1).formDepth == depth, L"kept", LINE_INFO());
+            model.fogs[1].softness = Zero<Float>();
+            compiler.apply(model);
+            Assert::IsFalse(scene.getFog()->volume(1).isSoftEdged(), L"hard", LINE_INFO());
+        }
+
         TEST_METHOD(aFogsFormIsCompiledInItsPlace)
         {
             auto scene = makeScene();

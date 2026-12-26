@@ -416,12 +416,22 @@ namespace raytracerui
 
         case DragTypes::Scale:
             {
-                // the explorer's selected object, else the last one, scaled in the scene model
-                if (const auto index = session->draggedObject())
+                // the explorer's selected object, else the last one, scaled in the scene model; a selected fog instead
+                // never down to nothing: a scale of 0 has no inverse
+                const auto factor =
+                    std::max((x(delta) + y(delta)) * MOUSE_SENSITIVITY + One<Float>(), static_cast<Float>(0.1));
+                if (const auto fogIndex = session->draggedFog())
                 {
-                    // never down to nothing: a scale of 0 has no inverse
-                    const auto factor =
-                        std::max((x(delta) + y(delta)) * MOUSE_SENSITIVITY + One<Float>(), static_cast<Float>(0.1));
+                    // (one that is everywhere has no size)
+                    if (auto& fog = session->edit().fogs[*fogIndex]; fog.shape != raytracer::FogShape::Everywhere)
+                    {
+                        (fog.shape == raytracer::FogShape::Form ? fog.scale : fog.size) *= Float3(factor);
+                        session->commit();
+                        triggerRaytracing(true);
+                    }
+                }
+                else if (const auto index = session->draggedObject())
+                {
                     session->edit().objects[*index].placement.scale *= Float3(factor);
                     session->commit();
                     triggerRaytracing(true);
@@ -459,8 +469,18 @@ namespace raytracerui
 
         case DragTypes::Object:
             {
-                // the explorer's selected object, else the last one, moved along z
-                if (const auto index = session->draggedObject())
+                // the explorer's selected object, else the last one, moved along z; a selected fog instead (one that
+                // is everywhere has no place)
+                if (const auto fogIndex = session->draggedFog())
+                {
+                    if (auto& fog = session->edit().fogs[*fogIndex]; fog.shape != raytracer::FogShape::Everywhere)
+                    {
+                        fog.position[2] += (x(delta) - y(delta)) * MOUSE_SENSITIVITY;
+                        session->commit();
+                        triggerRaytracing(true);
+                    }
+                }
+                else if (const auto index = session->draggedObject())
                 {
                     session->edit().objects[*index].placement.translation[2] += (x(delta) - y(delta)) * MOUSE_SENSITIVITY;
                     session->commit();

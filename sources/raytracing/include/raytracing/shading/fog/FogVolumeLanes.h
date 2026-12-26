@@ -66,6 +66,10 @@ namespace raytracer
         // What the height leaves of the density at 8 heights (y)
         [[nodiscard]] Float8 heightShares(const Float8& heights) const noexcept;
 
+        // What a soft edge leaves at 8 depths into its volume, per the part that it thins out over: from 0 at the
+        // bounds to 1 where the soft part ends, level at both
+        [[nodiscard]] static Float8 softEdge(const Float8& depths) noexcept;
+
         // What the soft edge leaves at 8 points inside the volumes
         [[nodiscard]] Float8 edgeShares(const Float3x8& points) const noexcept;
 

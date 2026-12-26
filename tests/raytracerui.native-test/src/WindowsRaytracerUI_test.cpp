@@ -287,5 +287,45 @@ namespace raytracerui::test
             Assert::IsFalse(fixture.session.model().lights[0].anchor.has_value(), L"no anchor, nothing moves",
                             LINE_INFO());
         }
+
+        // With a fog selected, Object mode's right-drag moves it along z and the left-drag scales it (a box's size, a
+        // form's scale); one that is everywhere stays, and the objects with it
+        TEST_METHOD(dragsMoveAndScaleTheSelectedFog)
+        {
+            enterDataDirectory();
+            WindowFixture fixture;
+            fixture.ui->setMode(InteractionMode::Object);
+            auto& fogs = fixture.session.edit().fogs;
+            fogs.emplace_back();
+            fogs[0].shape = raytracer::FogShape::Box;
+            fogs[0].size = One<Float3>();
+            fixture.session.selection = {SelectionKind::Fog, 0};
+
+            const auto drag = [&fixture](const UINT down, const UINT up)
+            {
+                fixture.send(down, fixture.rightX() - 10, fixture.middleY());
+                fixture.send(WM_MOUSEMOVE, fixture.rightX(), fixture.middleY());
+                fixture.send(up, fixture.rightX(), fixture.middleY());
+            };
+            const auto tolerance = static_cast<Float>(1e-5);
+            const auto& fog = fixture.session.model().fogs[0];
+            drag(WM_RBUTTONDOWN, WM_RBUTTONUP);
+            Assert::AreEqual(static_cast<Float>(0.2), fog.position[2], tolerance, L"moved", LINE_INFO());
+            drag(WM_LBUTTONDOWN, WM_LBUTTONUP);
+            Assert::AreEqual(static_cast<Float>(1.2), fog.size[0], tolerance, L"scaled", LINE_INFO());
+            Assert::AreEqual(One<Float>(), fog.scale[0], tolerance, L"not the form's scale", LINE_INFO());
+            fixture.session.edit().fogs[0].shape = raytracer::FogShape::Form;
+            drag(WM_LBUTTONDOWN, WM_LBUTTONUP);
+            Assert::AreEqual(static_cast<Float>(1.2), fog.scale[0], tolerance, L"a form's scale", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(1.2), fog.size[0], tolerance, L"not the size", LINE_INFO());
+
+            fixture.session.edit().fogs[0].shape = raytracer::FogShape::Everywhere;
+            const auto before = fixture.session.model();
+            drag(WM_RBUTTONDOWN, WM_RBUTTONUP);
+            drag(WM_LBUTTONDOWN, WM_LBUTTONUP);
+            Assert::IsTrue(before.fogs[0] == fixture.session.model().fogs[0], L"everywhere: it stays", LINE_INFO());
+            Assert::AreEqual(before.objects[0].placement.scale[0],
+                             fixture.session.model().objects[0].placement.scale[0], L"the ball stays", LINE_INFO());
+        }
     };
 }

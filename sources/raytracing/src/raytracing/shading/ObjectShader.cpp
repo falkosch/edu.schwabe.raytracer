@@ -150,6 +150,11 @@ namespace raytracer
         return material.emittance.get();
     }
 
+    const ObjectShader::ChannelSpectrum& ObjectShader::getEmittanceSpectrum() const noexcept
+    {
+        return material.emittanceSpectrum;
+    }
+
     void ObjectShader::setEmittanceShader(std::unique_ptr<const MaterialShader> value) noexcept
     {
         material.emittance = std::move(value);

@@ -66,6 +66,11 @@ namespace raytracer
         [[nodiscard]] bool empty() const noexcept;
         [[nodiscard]] ASizeT size() const noexcept;
 
+        // About the share of all directions that lead from 8 points in the air through the portals, within some 15 % of
+        // a portal's solid angle in front of it; 1 for a point behind any of them, which PortalView
+        // takes as outside of the room
+        [[nodiscard]] Float8 seenShares(const Float3x8& points) const noexcept;
+
         // The portals' centers, edge directions, normals and half sizes, one portal per lane (zeros beyond the last)
         LaneBlocks<MaxPortals> centerX, centerY, centerZ;
         LaneBlocks<MaxPortals> axisUX, axisUY, axisUZ;

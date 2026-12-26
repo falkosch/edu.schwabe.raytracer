@@ -139,6 +139,32 @@ namespace raytracer
         }
     }
 
+    Float8 EnvironmentPortals::seenShares(const Float3x8& points) const noexcept
+    {
+        // A rectangle's solid angle far away is its area times the depth per the cubed distance. Near it, the area adds
+        // to both so that the middle of its plane sees half of all directions, to the depth the less the farther away
+        constexpr auto NearDistance = static_cast<Float>(0.25);
+        constexpr auto NearDepth = static_cast<Float>(0.785398163397448);
+        auto solidAngles = Zero<Float8>();
+        auto outside = Zero<Float8>() > Zero<Float8>();
+        // portal by portal (a room has few), 8 points each
+        for (auto index = Zero<ASizeT>(); index < count; ++index)
+        {
+            const auto local = points - Float3x8(Float3(centerX[index], centerY[index], centerZ[index]));
+            const auto depths = dot(local, Float3(normalX[index], normalY[index], normalZ[index]));
+            const auto area = static_cast<Float>(4) * halfWidths[index] * halfHeights[index];
+            const auto nearSquared = NearDistance * area;
+            const auto squared = dot(local, local) + Float8(nearSquared);
+            const auto perCubed = One<Float8>() / (squared * sqrt(squared));
+            const auto root = vectorization::sqrt(area);
+            const auto reach = Float8(NearDepth * root * nearSquared * Half<Float>() * root) * perCubed;
+            solidAngles += Float8(area) * (max(depths, Zero<Float8>()) + reach) * perCubed;
+            outside = outside | (depths < Zero<Float8>());
+        }
+        const auto shares = min(solidAngles * Float8(static_cast<Float>(0.25) * ReciprocalPi<Float>()), One<Float8>());
+        return select(outside, One<Float8>(), shares);
+    }
+
     bool EnvironmentPortals::hasTables() const noexcept
     {
         return !tableSums.empty();

@@ -98,6 +98,18 @@ namespace raytracer
     }
 
     PortalView::PortalView(const EnvironmentPortals& portalsIn, const Float4& point, const Float4& normal) noexcept
+        : PortalView(portalsIn, point, normal, Zero<Float>())
+    {
+    }
+
+    PortalView::PortalView(const EnvironmentPortals& portalsIn, const Float4& point) noexcept
+        : PortalView(portalsIn, point, Zero<Float4>(), One<Float>())
+    {
+    }
+
+    PortalView::PortalView(
+        const EnvironmentPortals& portalsIn, const Float4& point, const Float4& normal, const Float allowance
+    ) noexcept
         : PortalView()
     {
         portals = &portalsIn;
@@ -171,7 +183,7 @@ namespace raytracer
             // they are (its quotient, infinite or no number, isn't taken).
             const auto slopeX = dot(axisU, towards);
             const auto slopeY = dot(axisV, towards);
-            const auto level = dot(portalNormal, towards);
+            const auto level = dot(portalNormal, towards) - Float8(allowance);
             const auto mostX = max(slopeX * wholeLowX, slopeX * wholeHighX);
             const auto mostY = max(slopeY * wholeLowY, slopeY * wholeHighY);
             const auto boundX = (level - mostY) / slopeX;

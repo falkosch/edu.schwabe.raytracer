@@ -47,6 +47,7 @@ set(HEADERS
         include/scenemodel/ChannelModel.h
         include/scenemodel/Color.h
         include/scenemodel/ColorSpace.h
+        include/scenemodel/CompiledFogForm.h
         include/scenemodel/CompiledObjectInfo.h
         include/scenemodel/FogModel.h
         include/scenemodel/FormKind.h

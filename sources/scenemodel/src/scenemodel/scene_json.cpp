@@ -1916,7 +1916,7 @@ namespace scenemodel
                          std::tuple{"position", isBounded, "'box', 'ellipsoid' or 'form'"},
                          std::tuple{"rotation", isBounded, "'box', 'ellipsoid' or 'form'"},
                          std::tuple{"size", isBounded && !isForm, "'box' or 'ellipsoid'"},
-                         std::tuple{"softness", isBounded && !isForm, "'box' or 'ellipsoid'"},
+                         std::tuple{"softness", isBounded, "'box', 'ellipsoid' or 'form'"},
                          std::tuple{"form", isForm, "'form'"}, std::tuple{"scale", isForm, "'form'"}
                      })
                 {
@@ -3026,10 +3026,10 @@ namespace scenemodel
                 else
                 {
                     object["size"] = broadcastNumbers(fog.size);
-                    if (fog.softness != defaults.softness)
-                    {
-                        object["softness"] = number(fog.softness);
-                    }
+                }
+                if (fog.softness != defaults.softness)
+                {
+                    object["softness"] = number(fog.softness);
                 }
             }
             if (fog.falloffHeight != defaults.falloffHeight)

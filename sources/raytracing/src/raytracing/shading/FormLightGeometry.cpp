@@ -1,11 +1,15 @@
 #include "raytracing/shading/FormLightGeometry.h"
 #include "../../stdafx.h"
 
+#include "raytracing/common/spread_direction.h"
 #include "raytracing/shading/LightInfo.h"
 #include "raytracing/shading/SpotLightPatch.h"
 
+#include <algorithm>
 #include <cmath>
+#include <span>
 #include <utility>
+#include <vector>
 
 namespace raytracer
 {
@@ -31,17 +35,6 @@ namespace raytracer
                 Ray(oneW(origin), zeroW(direction)), cullingOrientationToMask(cullingOrientation), Zero<Size2>(),
                 Infinity<Float>()
             );
-        }
-
-        // Directions even over the sphere (Fibonacci's lattice)
-        Float4 spreadDirection(const ASizeT index, const ASizeT count) noexcept
-        {
-            const auto height =
-                One<Float>() - (Two<Float>() * static_cast<Float>(index) + One<Float>()) / static_cast<Float>(count);
-            const auto radius = std::sqrt(One<Float>() - sqr(height));
-            const auto turn =
-                fract(static_cast<Float>(index) * static_cast<Float>(0.61803399)) * Two<Float>() * Pi<Float>();
-            return Float4(radius * std::cos(turn), height, radius * std::sin(turn), Zero<Float>());
         }
 
         // The mean of the form's outlines over all directions, times 4
@@ -170,6 +163,60 @@ namespace raytracer
         }
     }
 
+    namespace
+    {
+        // The points that stand for a ring's surface
+        constexpr ASizeT RingPoints = 512;
+
+        // sides: half the form's extents along its axes, in the world
+        [[nodiscard]] LightParts partsOf(const FormLightGeometry& geometry, const std::span<const Float4, 3> sides)
+        {
+            std::vector<Float4> points;
+            std::vector<Float> areas;
+            const auto add = [&](const FacetEmitter::Facet& facet)
+            {
+                if (facet.area > Zero<Float>())
+                {
+                    points.push_back(
+                        facet.corner + (facet.firstEdge + facet.secondEdge) * Float4(static_cast<Float>(1.0 / 3.0))
+                    );
+                    areas.push_back(facet.area);
+                }
+            };
+            if (geometry.convex())
+            {
+                return LightParts::along(sides[0], sides[1], sides[2]);
+            }
+            if (const auto* const facets = std::get_if<FacetEmitter>(&geometry.emitter))
+            {
+                std::ranges::for_each(facets->facets, add);
+            }
+            else if (const auto* const tree = std::get_if<FacetTreeEmitter>(&geometry.emitter))
+            {
+                for (auto place = Zero<ASizeT>(); place < tree->facetPlaces(); ++place)
+                {
+                    add(tree->facetAt(place));
+                }
+            }
+            else
+            {
+                const auto offset = sequenceOffset2D(Zero<UInt_32>());
+                for (auto first = Zero<ASizeT>(); first < RingPoints; first += Float8::SIZE)
+                {
+                    Float8 xiX, xiY;
+                    sequencePoints2D(offset, first, xiX, xiY);
+                    const auto surface = std::get<TubeEmitter>(geometry.emitter).surfacePoints(xiX, xiY);
+                    for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane)
+                    {
+                        points.push_back(zeroW(geometry.model * convert<Float4>(aos(surface.points, lane))));
+                        areas.push_back(surface.areas[lane]);
+                    }
+                }
+            }
+            return LightParts::of(points, areas);
+        }
+    }
+
     std::optional<FormLightGeometry>
     FormLightGeometry::of(std::shared_ptr<const Form> form, const MFloat4x4& model)
     {
@@ -233,6 +280,7 @@ namespace raytracer
         geometry.emittingArea = convexEmitter     ? convexArea(geometry, *convexEmitter)
             : facetDepth > Zero<Float>() ? shownArea(geometry)
                                          : escapingArea(geometry);
+        geometry.parts = partsOf(geometry, sides);
         return geometry;
     }
 

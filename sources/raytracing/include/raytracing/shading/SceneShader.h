@@ -114,6 +114,12 @@ namespace raytracer
         void setFog(std::span<const FogVolume> volumes);
         [[nodiscard]] const Fog* getFog() const noexcept;
 
+        // The glowing objects that are no lights, as form lights (objectGlows): the fog scatters their light, so that
+        // they have halos. Nothing else takes them: they light the surfaces through the diffuse rays that find them
+        using GlowList = std::vector<std::shared_ptr<const LightInfo>>;
+        void setGlows(GlowList value) noexcept;
+        [[nodiscard]] const GlowList& getGlows() const noexcept;
+
         // What of the light of the light in the direction reaches a point in the air, per wavelength: shadows and
         // transmissive objects on the way up to the distance, not the fog (Fog::transmittances, 8 rays at a time).
         // lightIndex: the light's slot of the shadow cache
@@ -299,6 +305,7 @@ namespace raytracer
 
         // null without fog: a branch for every ray of the scenes that have none
         std::shared_ptr<const Fog> fog;
+        GlowList glows;
         // the luminance of the environment's radiance over all directions, for the fog's picks; 0 without fog or
         // environment
         Float environmentFluence{};

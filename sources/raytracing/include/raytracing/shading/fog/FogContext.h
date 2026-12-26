@@ -1,6 +1,7 @@
 #pragma once
 
 #include "FogLight.h"
+#include "FogLightLanes.h"
 
 #include "../spectral/spectrum.h"
 
@@ -13,6 +14,7 @@ namespace raytracer
 {
     using namespace vectorization;
 
+    class EnvironmentPortals;
     class Fog;
     struct SpectralContext;
 
@@ -25,7 +27,12 @@ namespace raytracer
         std::vector<Float> meanAlbedos;
 
         // the lights that aren't dark, and the environment where it lights the scene
-        std::vector<FogLight> lights;
+        FogLightLanes lights;
+
+        // the glowing objects that are no lights (SceneShader::getGlows), whose indices follow the environment's, and
+        // their emitted spectra, in the scene's order
+        FogLightLanes glows;
+        std::vector<spectral::Spectrum, AlignedAllocator<spectral::Spectrum>> glowEmittance;
 
         // the ambient light at the reference's wavelengths, summed over them
         Float ambientBrightness{};
@@ -36,10 +43,13 @@ namespace raytracer
         // same for all of a frame's, its tents as wide as they get, so that they hold every lamp's lines (it may have
         // no lights: it is asked for their spectra). What a pixel's light is expected to be (FogScattering::expected)
         // goes by it, alike at any wavelengths.
-        // environmentFluence: the luminance of the environment's radiance over all directions, 0 without one
+        // environmentFluence: the luminance of the environment's radiance over all directions, 0 without one;
+        // portals: the environment's (they outlive the context)
         FogContext(
             const Fog& fog, const SpectralContext& context, const SpectralContext& reference,
-            const std::vector<std::unique_ptr<LightInfo>>& sceneLights, Float environmentFluence
+            const std::vector<std::unique_ptr<LightInfo>>& sceneLights,
+            const std::vector<std::shared_ptr<const LightInfo>>& sceneGlows, Float environmentFluence,
+            const EnvironmentPortals& portals
         );
     };
 }

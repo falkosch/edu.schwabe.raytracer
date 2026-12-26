@@ -4,6 +4,8 @@
 #include <raytracing/geometry/forms/Plane.h>
 #include <raytracing/geometry/forms/csg/CSGLayer.h>
 #include <raytracing/geometry/forms/meshes/Mesh.h>
+#include <raytracing/shading/fog/FogWay.h>
+#include <raytracing/shading/fog/FormDepth.h>
 
 #include <algorithm>
 #include <cmath>
@@ -81,6 +83,56 @@ namespace raytracer::test
                 Assert::IsTrue(worst < 0.05, std::to_wstring(worst).c_str(), LINE_INFO());
                 Assert::AreEqual(0.0, sum / count, 1e-3, L"the bias", LINE_INFO());
             }
+        }
+
+        // The box around a volume: all of the fog's points lie in it, and some near each of its sides; none for one that
+        // is everywhere or in an infinite form
+        TEST_METHOD(boundsAreAroundTheFog)
+        {
+            Assert::IsFalse(mist(1).bounds().has_value(), L"everywhere", LINE_INFO());
+            Assert::IsFalse(formCloud(std::make_shared<const Plane>(), 1).bounds().has_value(), L"a half-space",
+                            LINE_INFO());
+            Assert::IsFalse(formCloud(nullptr, 1).bounds().has_value(), L"no form", LINE_INFO());
+            const auto box = cloud(FogShape::Box, 1, 0);
+            const auto ellipsoid = cloud(FogShape::Ellipsoid, 1, 0);
+            for (const auto& volume : {box, ellipsoid})
+            {
+                const auto bounds = volume.bounds();
+                Assert::IsTrue(bounds.has_value(), L"bounded", LINE_INFO());
+                auto least = Float4(std::numeric_limits<Float>::max());
+                auto most = -least;
+                constexpr auto Steps = 60;
+                for (auto i = 0; i < Steps * Steps * Steps; ++i)
+                {
+                    const auto place = Float4(
+                        static_cast<Float>(i % Steps), static_cast<Float>(i / Steps % Steps),
+                        static_cast<Float>(i / Steps / Steps), Zero<Float>()
+                    ) / Float4(static_cast<Float>(Steps - 1)) * Two<Float4>() - One<Float4>();
+                    const auto point =
+                        oneW(volume.center + volume.orientation * zeroW(place * volume.halfExtents)
+                             * Float4(static_cast<Float>(0.9999)));
+                    if (densityAt(volume, point) > 0.0)
+                    {
+                        least = min(least, point);
+                        most = max(most, point);
+                    }
+                }
+                Assert::IsTrue(allTrue3(bounds->minimum <= least) && allTrue3(bounds->maximum >= most), L"all in it",
+                               LINE_INFO());
+                Assert::IsTrue(
+                    allTrue3(least - bounds->minimum < Float4(static_cast<Float>(0.05)))
+                        && allTrue3(bounds->maximum - most < Float4(static_cast<Float>(0.05))),
+                    L"close to it", LINE_INFO()
+                );
+            }
+            // a form's is the box's from -1 to 1 it fills, with a margin for the rays' rounding
+            const auto formBounds = formCloud(std::make_shared<const Box>(), 1).bounds();
+            const auto same = box.bounds();
+            Assert::IsTrue(
+                allTrue3(abs(formBounds->minimum - same->minimum) < Float4(static_cast<Float>(1e-3)))
+                    && allTrue3(abs(formBounds->maximum - same->maximum) < Float4(static_cast<Float>(1e-3))),
+                L"a form's", LINE_INFO()
+            );
         }
 
         // that the two fogs let the same pass
@@ -184,9 +236,8 @@ namespace raytracer::test
                 row.halfExtents = zeroW(One<Float4>());
                 const Fog fog(std::vector{row});
                 const auto ray = Ray(pointOf(-1, 0, 0), directionOf(1, 0, 0));
-                const auto counted = std::min(balls, static_cast<int>(FogSpans::Capacity));
                 Assert::AreEqual(
-                    std::exp(-0.5 * counted / 20),
+                    std::exp(-0.5 * balls / 20),
                     static_cast<double>(fog.transmittance(ray, static_cast<Float>(100))), 1e-4,
                     std::to_wstring(balls).c_str(), LINE_INFO()
                 );
@@ -196,6 +247,91 @@ namespace raytracer::test
                     1e-4, L"to the fourth", LINE_INFO()
                 );
             }
+        }
+
+        // A form's soft edge: a sphere's is an ellipsoid's, a cube's the box's
+        TEST_METHOD(aFormsSoftEdgeIsTheShapes)
+        {
+            const std::vector<std::pair<FogShape, std::shared_ptr<const Form>>> shapes{
+                {FogShape::Ellipsoid, std::make_shared<const Sphere>()}, {FogShape::Box, std::make_shared<const Box>()}
+            };
+            const auto rays = someRays(300, 2);
+            for (const auto& [shape, form] : shapes)
+            {
+                for (const auto softness : {0.3, 1.0})
+                {
+                    auto soft = formCloud(form, 1);
+                    soft.softness = static_cast<Float>(softness);
+                    Assert::IsFalse(soft.isSoftEdged(), L"without its depths", LINE_INFO());
+                    soft.formDepth = std::make_shared<const FormDepth>(form);
+                    Assert::IsTrue(soft.isSoftEdged() && soft.isUneven(), L"with them", LINE_INFO());
+                    const Fog fog(std::vector{soft});
+                    const Fog expected(std::vector{cloud(shape, 1, softness)});
+                    for (const auto& ray : rays)
+                    {
+                        const auto distance = static_cast<Float>(5);
+                        Assert::AreEqual(
+                            static_cast<double>(expected.transmittance(ray, distance)),
+                            static_cast<double>(fog.transmittance(ray, distance)), 0.01, L"the light", LINE_INFO()
+                        );
+                    }
+                }
+            }
+        }
+
+        // Without the wisps, their fog is the even one's; a soft edge stays
+        TEST_METHOD(smoothTransmittancesLeaveTheWispsOut)
+        {
+            auto even = std::vector{groundMist(3, 1, 0), cloud(FogShape::Box, 1, 0.5), formCloud(hollowBox(), 2)};
+            auto wispy = even;
+            for (auto& volume : wispy)
+            {
+                volume.wisps = static_cast<Float>(0.8);
+                volume.wispSize = Half<Float>();
+            }
+            const Fog evenFog(even);
+            const Fog wispyFog(wispy);
+            const auto rays = someRays(64, 2);
+            for (auto first = Zero<ASizeT>(); first < rays.size(); first += Float8::SIZE)
+            {
+                Float3x8 origins;
+                Float3x8 directions;
+                for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane)
+                {
+                    const auto& ray = rays[first + lane];
+                    origins.soaX[lane] = x(ray.origin);
+                    origins.soaY[lane] = y(ray.origin);
+                    origins.soaZ[lane] = z(ray.origin);
+                    directions.soaX[lane] = x(ray.direction);
+                    directions.soaY[lane] = y(ray.direction);
+                    directions.soaZ[lane] = z(ray.direction);
+                }
+                const auto distances = Float8(static_cast<Float>(4));
+                const auto expected = evenFog.transmittances(origins, directions, distances);
+                const auto smooth = wispyFog.smoothTransmittances(origins, directions, distances);
+                Assert::IsTrue(
+                    allTrue(abs(expected - smooth) <= Float8(static_cast<Float>(1e-6))), L"even", LINE_INFO()
+                );
+            }
+        }
+
+        // Fogs without bounds are as thick as they are long: only those with a middle have a depth across
+        TEST_METHOD(knowsHowThickItsVolumesAre)
+        {
+            const Fog fog(std::vector{mist(3), cloud(FogShape::Box, 2, 0), groundMist(3, 1, 0)});
+            Assert::AreEqual(Zero<Float>(), fog.depthAcross(0), L"everywhere", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(0.7), fog.depthAcross(1), static_cast<Float>(1e-6), L"a box", LINE_INFO()
+            );
+            const auto across = Ray(pointOf(-20, 1, -0.4), directionOf(1, 0, 0));
+            Assert::AreEqual(
+                Zero<Float>(), FogWay(Fog(std::vector{mist(100)}), across, One<Float>()).denseness(), L"thin",
+                LINE_INFO()
+            );
+            const Fog dense(std::vector{mist(1)});
+            Assert::AreEqual(
+                One<Float>(), FogWay(dense, across, static_cast<Float>(3)).denseness(), L"dense", LINE_INFO()
+            );
         }
 
         TEST_METHOD(eightRaysPassWhatEachDoes)
@@ -259,6 +395,55 @@ namespace raytracer::test
             Assert::AreEqual(1.0, mean, 0.04, L"the mean", LINE_INFO());
             const auto deviation = std::sqrt(squares / count - mean * mean);
             Assert::IsTrue(deviation > 0.3 && deviation < 0.6, std::to_wstring(deviation).c_str(), LINE_INFO());
+        }
+
+        TEST_METHOD(wispsPassWhatTheirDepthDoesOnAverage)
+        {
+            // rays from 1 to 100 wisps long, each many times beside itself: other shifts of the places on it
+            for (const auto wisps : {1.0, 3.0, 10.0, 30.0, 100.0})
+            {
+                for (const auto depth : {1.0, 2.0})
+                {
+                    auto wispy = mist(wisps / depth);
+                    wispy.wisps = One<Float>();
+                    wispy.wispSize = One<Float>();
+                    const Fog fog(std::vector{wispy});
+                    const auto distance = static_cast<Float>(wisps);
+                    const auto parts = static_cast<ASizeT>(8 * wisps) + 32;
+                    auto expected = 0.0;
+                    auto passed = 0.0;
+                    for (const auto& ray : someRays(400, 20))
+                    {
+                        const auto origin = Float3x8(convert<Float3>(ray.origin));
+                        const auto direction = Float3x8(convert<Float3>(ray.direction));
+                        const auto step = distance / static_cast<Float>(8 * parts);
+                        auto sum = 0.0;
+                        for (auto part = Zero<ASizeT>(); part < parts; ++part)
+                        {
+                            const auto places = (Float8(static_cast<Float>(8 * part))
+                                + Float8(
+                                    static_cast<Float>(0.5), static_cast<Float>(1.5), static_cast<Float>(2.5),
+                                    static_cast<Float>(3.5), static_cast<Float>(4.5), static_cast<Float>(5.5),
+                                    static_cast<Float>(6.5), static_cast<Float>(7.5)
+                                )) * Float8(step);
+                            sum += static_cast<double>(
+                                horizontalSum(fog.unevenShares(0, multiplyAdd(direction, places, origin)))
+                            );
+                        }
+                        expected += std::exp(-depth * sum / static_cast<double>(8 * parts));
+                        for (auto beside = 0; beside < 32; ++beside)
+                        {
+                            const auto moved = ray.origin
+                                + Float4(static_cast<Float>(1e-4) * static_cast<Float>(beside)) * OneX<Float4>();
+                            passed += static_cast<double>(fog.transmittance(Ray(moved, ray.direction), distance)) / 32;
+                        }
+                    }
+                    const auto label = std::to_wstring(wisps) + L" wisps, depth " + std::to_wstring(depth) + L": "
+                        + std::to_wstring(passed / expected);
+                    Logger::WriteMessage((label + L"\n").c_str());
+                    Assert::AreEqual(1.0, passed / expected, 0.01, label.c_str(), LINE_INFO());
+                }
+            }
         }
 
         TEST_METHOD(distancesAtInvertTheOpticalDepth)

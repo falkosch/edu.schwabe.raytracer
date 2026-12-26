@@ -160,8 +160,8 @@ the hits of diffuse rays, adaptive sampling of noisy pixels, textures, environme
 maps filtered over each ray's footprint (mip levels, ray cones, up to 16 lookups along a long footprint), an
 edge-avoiding a-trous denoiser guided by
 normals, depths and albedos, fog (volumes of air that scatter the lights' light once: beams, halos and shadow shafts
-of every light type, even or with a height falloff, soft edges and wisps, everywhere, in a box, an ellipsoid or any
-solid form, CSG forms and closed meshes among them).
+of every light type and of glowing objects, its light on surfaces too, even or with a height falloff, soft edges and
+wisps, everywhere, in a box, an ellipsoid or any solid form, CSG forms and closed meshes among them).
 View transform: spectrum -> XYZ -> sRGB-linear -> AgX (display-encoded, no extra sRGB encoding).
 - **Scene**: Scene, SceneObject, Camera, Resources (OFF and OBJ mesh loading, HDR/PPM/PNG/JPEG textures)
 - **Forms**: Sphere, Box, Plane, Disc, CappedCone (cylinder, cone), RoundCone (capsule), RoundBox, RoundedCylinder,
@@ -219,14 +219,15 @@ Runtime-configurable: KD-tree balancer, trace depth, super-sampling, tile size, 
 (Camera/Object/Light), display mode (image/timing/depth/spectral: each render keeps all four, a switch repaints
 without rendering, Save As saves the shown one). ImGui panels toggled via F1-F5; F5 is the scene explorer
 (camera, background, ambient light, fog, lights and objects with their materials edited live, lights and objects added,
-duplicated and deleted, scene files opened, reloaded and saved; its selection is what Light and Object mode drag).
+duplicated and deleted, scene files opened, reloaded and saved; its selection is what Light and Object mode drag, a
+fog in Object mode).
 Object and Light mode outline every object's or light's box over the image, the hovered one and the selection
 highlighted; a left click selects the object or light under the cursor, by the render's pass index map (point lights and
 directional lights' anchors by a box of 20 pixels around them; Light mode the background's portals too, by their
-rectangles). Camera mode leaves objects and lights alone. The
-Metrics panel shows the selection's faces, bounds and KD-tree. Renders that take longer than half a second (by the
-average of the last ones) show their tiles while they run, over the dimmed previous image (Progressive display in
-`sources/raytracerui/CLAUDE.md`).
+rectangles, Object mode the fogs, by a box at their middle or their bounds). Camera mode leaves objects and lights
+alone. The Metrics panel shows the selection's faces, bounds and KD-tree. Renders that take longer than half a second
+(by the average of the last ones) show their tiles while they run, over the dimmed previous image (Progressive display
+in `sources/raytracerui/CLAUDE.md`).
 
 ### logging (`sources/logging/`)
 

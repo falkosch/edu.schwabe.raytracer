@@ -354,7 +354,7 @@
           "distance": {"type": "number", "exclusiveMinimum": 0, "default": 10, "description": "The way over which the light falls to 1/e (37 %) in it: the shorter, the denser"},
           "color": {"$ref": "#/$defs/color", "description": "The share of the light it takes that it scatters, as a surface's colour: white mist (the default), dark smoke"},
           "anisotropy": {"type": "number", "exclusiveMinimum": -1, "exclusiveMaximum": 1, "default": 0, "description": "Where it scatters the light to (Henyey and Greenstein's mean cosine): 0 evenly, above it forwards (mist, about 0.5 to 0.9), below it back"},
-          "shape": {"enum": ["everywhere", "box", "ellipsoid", "form"], "default": "everywhere", "description": "What bounds it. It is never inside objects, so everywhere is all the space they leave free. The position and the rotation need a box, an ellipsoid or a form, the size and the softness a box or an ellipsoid, the form and the scale the shape form"},
+          "shape": {"enum": ["everywhere", "box", "ellipsoid", "form"], "default": "everywhere", "description": "What bounds it. It is never inside objects, so everywhere is all the space they leave free. The position, the rotation and the softness need a box, an ellipsoid or a form, the size a box or an ellipsoid, the form and the scale the shape form"},
           "position": {"$ref": "#/$defs/vector3", "default": [0, 0, 0], "description": "The middle of the box or the ellipsoid, the origin of the form"},
           "rotation": {"$ref": "#/$defs/vector3", "default": [0, 0, 0], "description": "Degrees about x, y and z, as objects rotate"},
           "size": {
@@ -365,10 +365,10 @@
               {"type": "array", "items": {"type": "number", "exclusiveMinimum": 0}, "minItems": 3, "maxItems": 3}
             ]
           },
-          "softness": {"type": "number", "minimum": 0, "maximum": 1, "default": 0, "description": "How far it thins out towards its bounds, as a share of the way to its middle: 0 a hard edge, 1 from the middle on"},
+          "softness": {"type": "number", "minimum": 0, "maximum": 1, "default": 0, "description": "How far it thins out towards its bounds, as a share of the way to its middle, a form's of its deepest point's depth: 0 a hard edge, 1 from the middle on. No effect on an infinite form (a plane)"},
           "form": {
             "$ref": "#/$defs/form",
-            "description": "The solid it fills, with a hard edge: a CSG form or layer, a closed mesh or any other form but the disc (a plane's is the half-space behind it). Its operands' materials have no effect",
+            "description": "The solid it fills: a CSG form or layer, a closed mesh or any other form but the disc (a plane's is the half-space behind it). Its operands' materials have no effect",
             "not": {
               "anyOf": [
                 {"const": "disc"},
@@ -392,11 +392,11 @@
         },
         "allOf": [
           {
-            "if": {"anyOf": [{"required": ["position"]}, {"required": ["rotation"]}]},
+            "if": {"anyOf": [{"required": ["position"]}, {"required": ["rotation"]}, {"required": ["softness"]}]},
             "then": {"required": ["shape"], "properties": {"shape": {"enum": ["box", "ellipsoid", "form"]}}}
           },
           {
-            "if": {"anyOf": [{"required": ["size"]}, {"required": ["softness"]}]},
+            "if": {"required": ["size"]},
             "then": {"required": ["shape"], "properties": {"shape": {"enum": ["box", "ellipsoid"]}}}
           },
           {

@@ -252,6 +252,16 @@ namespace raytracerui
         return worker->compiler.lightInfo(index);
     }
 
+    std::vector<scenemodel::CompiledObjectInfo> SceneSession::fogInfos() const
+    {
+        return worker->compiler.fogInfos();
+    }
+
+    scenemodel::CompiledObjectInfo SceneSession::fogInfo(const ASizeT index) const
+    {
+        return worker->compiler.fogInfo(index);
+    }
+
     Float SceneSession::environmentLight() const
     {
         return worker->compiler.environmentLight();
@@ -310,28 +320,32 @@ namespace raytracerui
             }
             return item;
         };
-        const auto at = selection.index + One<ASizeT>();
-        if (selection.kind == SelectionKind::Portal)
+        const auto duplicateIn = [this, &copyOf](auto& items)
         {
-            // a portal numbers no light or object anew: the layout stays
-            auto& portals = current.background.portals;
-            portals.insert(portals.begin() + static_cast<std::ptrdiff_t>(at), copyOf(portals[selection.index]));
+            const auto at = selection.index + One<ASizeT>();
+            items.insert(items.begin() + static_cast<std::ptrdiff_t>(at), copyOf(items[selection.index]));
             selection.index = at;
-            commit();
-            return true;
-        }
-        if (selection.kind == SelectionKind::Light)
+        };
+        switch (selection.kind)
         {
-            current.lights.insert(current.lights.begin() + static_cast<std::ptrdiff_t>(at),
-                                  copyOf(current.lights[selection.index]));
+        case SelectionKind::Portal:
+            // a portal or a fog numbers no light or object anew: the layout stays
+            duplicateIn(current.background.portals);
+            break;
+        case SelectionKind::Fog:
+            duplicateIn(current.fogs);
+            break;
+        case SelectionKind::Light:
+            duplicateIn(current.lights);
+            ++layouts;
+            break;
+        case SelectionKind::Object:
+        case SelectionKind::None:
+        default:
+            duplicateIn(current.objects);
+            ++layouts;
+            break;
         }
-        else
-        {
-            current.objects.insert(current.objects.begin() + static_cast<std::ptrdiff_t>(at),
-                                   copyOf(current.objects[selection.index]));
-        }
-        selection.index = at;
-        ++layouts;
         commit();
         return true;
     }
@@ -352,21 +366,25 @@ namespace raytracerui
             }
             selection.index = std::min(selection.index, items.size() - One<ASizeT>());
         };
-        if (selection.kind == SelectionKind::Portal)
+        switch (selection.kind)
         {
+        case SelectionKind::Portal:
             removeFrom(current.background.portals);
-            commit();
-            return true;
-        }
-        if (selection.kind == SelectionKind::Light)
-        {
+            break;
+        case SelectionKind::Fog:
+            removeFrom(current.fogs);
+            break;
+        case SelectionKind::Light:
             removeFrom(current.lights);
-        }
-        else
-        {
+            ++layouts;
+            break;
+        case SelectionKind::Object:
+        case SelectionKind::None:
+        default:
             removeFrom(current.objects);
+            ++layouts;
+            break;
         }
-        ++layouts;
         commit();
         return true;
     }
@@ -430,12 +448,22 @@ namespace raytracerui
     {
         return (selection.kind == SelectionKind::Light && selection.index < current.lights.size())
             || (selection.kind == SelectionKind::Object && selection.index < current.objects.size())
-            || (selection.kind == SelectionKind::Portal && selection.index < current.background.portals.size());
+            || (selection.kind == SelectionKind::Portal && selection.index < current.background.portals.size())
+            || (selection.kind == SelectionKind::Fog && selection.index < current.fogs.size());
     }
 
     std::optional<ASizeT> SceneSession::draggedPortal() const noexcept
     {
         if (selection.kind == SelectionKind::Portal && selection.index < current.background.portals.size())
+        {
+            return selection.index;
+        }
+        return std::nullopt;
+    }
+
+    std::optional<ASizeT> SceneSession::draggedFog() const noexcept
+    {
+        if (selection.kind == SelectionKind::Fog && selection.index < current.fogs.size())
         {
             return selection.index;
         }

@@ -28,11 +28,16 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   `AmbientLightModel`, `FogModel`s, `LightModel`s, `ObjectModel`s
 - `FogModel` -- air that dims what lies behind it and in which the lights' beams and halos show: a name, the distance
   over which the light falls to 1/e, a colour (the share it scatters: white mist, dark smoke), the anisotropy, a shape
-  (everywhere, a box or an ellipsoid by its middle, rotation in degrees and whole sizes, with a softness towards its
-  bounds, or a `FormModel` by its middle, rotation and scale: any solid, `SceneCompiler::fogForm`; a mesh that isn't
-  closed gives none, with a warning), a falloff height above a base height (ground mist) and wisps (their strength, size and seed). The compiler
+  (everywhere, a box or an ellipsoid by its middle, rotation in degrees and whole sizes, or a `FormModel` by its
+  middle, rotation and scale: any solid, `SceneCompiler::fogForm`; a mesh that isn't closed gives none, with a
+  warning; all but everywhere with a softness towards their bounds, which a form without bounds ignores), a falloff
+  height above a base height (ground mist) and wisps (their strength, size and seed). The compiler
   gives them to `SceneShader::setFog` in place (`SceneCompiler::setFogs`; a measured colour as a colour spectrum,
-  `fogSpectra`; the first `raytracer::Fog::MaxVolumes` = 8, with a warning beyond); a change never rebuilds the scene
+  `fogSpectra`; the first `raytracer::Fog::MaxVolumes` = 8, with a warning beyond); a change never rebuilds the scene.
+  It keeps the fogs' forms while they stay (`fogForms`, a `CompiledFogForm`: the form and, for a soft edge, the table
+  of its depths), tells their bounds (`fogInfos`, `fogInfo`: infinite for one without) and gives the glowing objects
+  that are no lights to the fog as such (`updateGlows`, `SceneShader::setGlows`: after a rebuild and for the changed
+  objects, only while the scene has a fog)
 - The sky's sun stands where the planet puts it, not where it is set: the latitude, the day of the year, the local
   mean solar time (the planet's turn, 12 when the mean sun culminates), the planet's axial tilt (0 to 180 degrees,
   the Earth's 23.44) and where north lies in the scene (0 towards -z, 90 towards +x). `sun_position.h`
@@ -248,8 +253,8 @@ inside theirs). An image's or a sky's background may have `"portals"` beside it,
 written where it isn't 0); with a `"color"` they are an error, and a model's portals aren't written for one. The
 scene's `"fog"` is a list of `{"name", "distance", "color", "anisotropy", "shape": "everywhere" | "box" | "ellipsoid"
 | "form", "position", "rotation", "size", "softness", "form", "scale", "falloffHeight", "baseHeight", "wisps",
-"wispSize", "wispSeed"}`, all optional but a form shape's `"form"` (as an object's, not a disc); the size and softness
-need a box or an ellipsoid, the form and scale the shape `"form"`, the position and rotation any of the three (an error
+"wispSize", "wispSeed"}`, all optional but a form shape's `"form"` (as an object's, not a disc); the size needs a box
+or an ellipsoid, the form and scale the shape `"form"`, the position, rotation and softness any of the three (an error
 without).
 Deprecated and still read: both as a number or `[r, g, b]` of lengths, whose largest becomes the distance, with the
 absorption color exp(-distance / length) (0 for a length of 0; without a length above 0 black after 1) or the tint

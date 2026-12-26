@@ -44,6 +44,20 @@ namespace raytracer
         LaneBlocks<MaxStrata> weights;
         Float sum{};
 
+        // The strata of a distant light that lie in no shaft of a portal (bits), and their part of the sum: a light that
+        // probably doesn't reach them (PortalShafts)
+        UInt_32 doubtful{};
+        Float doubtfulSum{};
+
+        // How much of its light counts (fade)
+        Float part{One<Float>()};
+
+        // Takes a part of the light, in the weights and in what is expected: the samples' light has to take it too
+        void fade(Float partIn) noexcept;
+
+        // Limits the doubtful strata's part of the sum
+        void limitDoubtful(Float most) noexcept;
+
         // the sum for the light's brightness in place of its power (FogScattering::expected)
         Float expected{};
 
@@ -72,10 +86,17 @@ namespace raytracer
         };
 
         // The row of the light for the ray, whose way through the fog is given with its segments; albedos: each
-        // volume's mean share of scattered light
+        // volume's mean share of scattered light; dense: how much the fog on the light's way to the strata counts for
+        // their weights (FogWay::denseness), 0 without it, which is several times faster
         FogRow(
             const FogLight& light, const Fog& fog, const FogWay& way, const FogWay::Segments& segments, const Ray& ray,
-            std::span<const Float> albedos
+            std::span<const Float> albedos, Float dense
+        ) noexcept;
+
+        // The same with the segments cut at the shafts of the light's portals
+        FogRow(
+            const FogLight& light, const Fog& fog, const FogWay& way, const PortalShafts& shafts, const Ray& ray,
+            std::span<const Float> albedos, Float dense
         ) noexcept;
 
         // The middles of 8 strata, from the first on (a multiple of 8)
@@ -87,6 +108,11 @@ namespace raytracer
         LaneBlocks<MaxStrata> scales;
         LaneBlocks<MaxStrata> firsts;
         LaneBlocks<MaxStrata> ranges;
+
+        FogRow(
+            const FogLight& light, const Fog& fog, const FogWay& way, const FogWay::Segments& segments,
+            const PortalShafts* shafts, const Ray& ray, std::span<const Float> albedos, Float dense
+        ) noexcept;
 
         // How many strata each of the segments takes, by the light that they bring, about: none one without any
         [[nodiscard]] static std::array<ASizeT, FogWay::Segments::Capacity>

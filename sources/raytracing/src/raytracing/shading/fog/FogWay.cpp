@@ -13,6 +13,10 @@ namespace raytracer
         // along rays that go on for more than so many of its falloff heights
         constexpr auto ThinnedOut = static_cast<Float>(1e-3);
         constexpr auto ThinningHeights = static_cast<Float>(8);
+
+        // Fog is dense from the second of these optical depths on, and thin up to the first
+        constexpr auto ThinFog = static_cast<Float>(0.25);
+        constexpr auto DenseFog = static_cast<Float>(1);
     }
 
     // (unevenShares, unevenDepths and formSpans stay as they are: only the volumes in unevenVolumes and crossedForms
@@ -120,15 +124,15 @@ namespace raytracer
         return end;
     }
 
-    FogWay::Segments FogWay::segments() const noexcept
+    FogWay::Segments FogWay::segments(const PortalShafts* const shafts) const noexcept
     {
-        // where the volumes begin (1) and end (-1) along the ray's part with fog
+        // where the volumes begin (1) and end (-1) along the ray's part with fog, and the cuts (0)
         struct Bound
         {
             Float distance;
             int step;
         };
-        std::array<Bound, 2 * Fog::MaxVolumes * FogSpans::Capacity> bounds;
+        std::array<Bound, 2 * Fog::MaxVolumes * FogSpans::Capacity + 2 * PortalShafts::Capacity> bounds;
         auto boundsCount = Zero<ASizeT>();
         const auto add = [&](const Float from, const Float to, const Float reach)
         {
@@ -155,6 +159,21 @@ namespace raytracer
             for (auto span = Zero<ASizeT>(); span < spans.count; ++span)
             {
                 add(spans.fromOf(span), spans.toOf(span), reaches[index]);
+            }
+        }
+
+        // (a branch: few lights have shafts)
+        if (shafts)
+        {
+            for (auto part = Zero<ASizeT>(); part < shafts->count; ++part)
+            {
+                for (const auto distance : {shafts->froms[part], shafts->tos[part]})
+                {
+                    if (distance > begin && distance < end)
+                    {
+                        bounds[boundsCount++] = {distance, 0};
+                    }
+                }
             }
         }
 
@@ -200,6 +219,19 @@ namespace raytracer
     Float FogWay::transmittance() const noexcept
     {
         return passing;
+    }
+
+    Float FogWay::denseness() const noexcept
+    {
+        for (auto index = Zero<ASizeT>(); index < fog->count(); ++index)
+        {
+            if (shares[index] > Zero<Float>() && fog->depthAcross(index) > DenseFog)
+            {
+                return One<Float>();
+            }
+        }
+        const auto depth = -std::log(std::max(smoothPassing, std::numeric_limits<Float>::min()));
+        return clamp((depth - ThinFog) / (DenseFog - ThinFog), Zero<Float>(), One<Float>());
     }
 
     Float FogWay::shareOf(const ASizeT index) const noexcept
@@ -261,11 +293,14 @@ namespace raytracer
         return ((crossedForms >> index) & One<UInt_32>()) != Zero<UInt_32>();
     }
 
-    Float8::VectorBoolType FogWay::within(const ASizeT index, const Float8& distances) const noexcept
+    Float8 FogWay::within(const ASizeT index, const Float8& distances) const noexcept
     {
         return crossesForm(index)
-            ? formSpans[index].contain(distances)
-            : (distances >= Float8(stretches.from[index])) & (distances <= Float8(stretches.to[index]));
+            ? formSpans[index].sharesAt(distances)
+            : select(
+                  (distances >= Float8(stretches.from[index])) & (distances <= Float8(stretches.to[index])),
+                  One<Float8>(), Zero<Float8>()
+              );
     }
 
     Float8 FogWay::smoothDensities(const ASizeT index, const Float8& distances) const noexcept
@@ -274,11 +309,11 @@ namespace raytracer
         const auto inside = within(index, distances);
         auto densities = lanes.extinctions
             * lanes.heightShares(multiplyAdd(Float8(y(ray.direction)), distances, Float8(y(ray.origin))));
-        if (lanes.softEdged)
+        if (fog->volume(index).isSoftEdged())
         {
-            densities *= lanes.edgeShares(points(distances));
+            densities *= fog->edgeShares(index, points(distances));
         }
-        return select(inside, densities, Zero<Float8>());
+        return select(inside > Zero<Float8>(), densities * inside, Zero<Float8>());
     }
 
     Float8 FogWay::densities(const ASizeT index, const Float8& distances) const noexcept
@@ -292,6 +327,6 @@ namespace raytracer
         const auto densities = lanes.extinctions
             * lanes.heightShares(multiplyAdd(Float8(y(ray.direction)), distances, Float8(y(ray.origin))))
             * fog->unevenShares(index, points(distances));
-        return select(inside, densities, Zero<Float8>());
+        return select(inside > Zero<Float8>(), densities * inside, Zero<Float8>());
     }
 }

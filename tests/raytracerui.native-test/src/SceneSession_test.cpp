@@ -165,6 +165,45 @@ namespace raytracerui::test
             Assert::AreEqual(ASizeT{2}, session.model().lights.size(), L"the lights stay", LINE_INFO());
         }
 
+        // A selected fog: duplicated and removed like the lights and objects, which keep their numbers, and what Object
+        // mode drags; its bounds come from the compiler
+        TEST_METHOD(aSelectedFogIsDuplicatedAndRemoved)
+        {
+            enterDataDirectory();
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            WorkSlot slot;
+            SceneSession session{scene, resources, slot.queue()};
+            FogModel steam;
+            steam.name = "steam";
+            steam.shape = raytracer::FogShape::Box;
+            steam.position = Float3(One<Float>());
+            session.edit().fogs.push_back(steam);
+            session.commit();
+            slot.run();
+            Assert::AreEqual(ASizeT{1}, session.fogInfos().size(), L"its bounds", LINE_INFO());
+            Assert::IsTrue(session.fogInfo(0).compiled && !session.fogInfo(0).infinite, L"a box", LINE_INFO());
+            Assert::IsTrue(allTrue(session.fogInfo(0).boundsMin == Zero<Float3>()), L"from 0", LINE_INFO());
+            Assert::IsTrue(allTrue(session.fogInfo(0).boundsMax == Float3(Two<Float>())), L"to 2", LINE_INFO());
+            Assert::IsFalse(session.fogInfo(1).compiled, L"no second fog", LINE_INFO());
+
+            Assert::IsFalse(session.draggedFog().has_value(), L"none selected", LINE_INFO());
+            Assert::IsFalse(session.hasSelection(), L"nothing selected", LINE_INFO());
+            session.selection = {SelectionKind::Fog, 0};
+            const auto layout = session.layout();
+            Assert::IsTrue(session.hasSelection(), L"selected", LINE_INFO());
+            Assert::AreEqual(ASizeT{0}, *session.draggedFog(), L"the selected fog", LINE_INFO());
+            Assert::IsTrue(session.duplicateSelection(), L"duplicated", LINE_INFO());
+            Assert::AreEqual(std::string{"steam copy"}, session.model().fogs[1].name, L"the copy", LINE_INFO());
+            Assert::IsTrue(session.selection == SceneSelection{SelectionKind::Fog, 1}, L"selected", LINE_INFO());
+            Assert::IsTrue(session.removeSelection(), L"removed", LINE_INFO());
+            Assert::IsTrue(session.selection == SceneSelection{SelectionKind::Fog, 0}, L"the one before", LINE_INFO());
+            Assert::IsTrue(session.removeSelection(), L"removed", LINE_INFO());
+            Assert::IsTrue(session.model().fogs.empty(), L"no fog left", LINE_INFO());
+            Assert::IsTrue(session.selection == SceneSelection{}, L"nothing selected", LINE_INFO());
+            Assert::AreEqual(layout, session.layout(), L"the same layout", LINE_INFO());
+        }
+
         // The layout counts the edits that number lights or objects anew; the compiled one follows with the work
         TEST_METHOD(layoutCountsTheEditsThatNumberLightsOrObjectsAnew)
         {

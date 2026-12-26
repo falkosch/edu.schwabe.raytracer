@@ -2,15 +2,18 @@
 
 #include "FogShape.h"
 
+#include <primitives.h>
 #include <vectorization.h>
 
 #include <memory>
+#include <optional>
 
 namespace raytracer
 {
     using namespace vectorization;
 
     class Form;
+    class FormDepth;
 
     // A volume of fog (Fog, SceneShader::setFog): air that takes light away from the rays through it and scatters the
     // lights' light towards them. It has no surface and casts no hard shadow. Where volumes overlap, their fogs add up.
@@ -45,9 +48,13 @@ namespace raytracer
         // FogShape::Form: a solid (Form::isSolid), infinite ones too; only its spans count, no material. Null else
         std::shared_ptr<const Form> form;
 
-        // A box or an ellipsoid (a form has a hard edge): how far the fog thins out towards the bounds, as a share of
-        // the half sizes: 0 for a hard edge, 1 from the middle on
+        // How far the fog thins out towards the bounds, as a share of the half sizes, of a form as a share of its
+        // deepest point's depth: 0 for a hard edge, 1 from the middle on
         Float softness;
+
+        // What a form with a soft edge needs to know of its depth (FormDepth, of the same form): without it, and for
+        // an infinite form, which has no middle, the edge is hard
+        std::shared_ptr<const FormDepth> formDepth;
 
         // Ground mist: from the base height (y) upwards the density falls to 1/e over each falloffHeight, below it
         // stays full; 0 for fog alike at every height
@@ -66,7 +73,14 @@ namespace raytracer
         // Whether there is any fog in it: a finite distance above 0 and a volume (a form that is a solid)
         [[nodiscard]] bool isVisible() const noexcept;
 
+        // Whether it has a soft edge: some softness, and a middle to thin out from
+        [[nodiscard]] bool isSoftEdged() const noexcept;
+
         // Whether its density follows no closed form along a ray: a soft edge or wisps
         [[nodiscard]] bool isUneven() const noexcept;
+
+        // The box around it in the world; nullopt where it has no bounds: everywhere, or in an infinite form (all
+        // behind a plane), or where it has no form
+        [[nodiscard]] std::optional<primitives::AxisAlignedBoundingBox> bounds() const noexcept;
     };
 }

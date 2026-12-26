@@ -18,6 +18,7 @@
 #include <raytracing/geometry/forms/csg/csg_facets.h>
 #include <raytracing/geometry/partitioning/treebalancer/ObjectSAHKDTreeBalancer.h>
 #include <raytracing/geometry/partitioning/treetraverser/WideKDTreeTraverser.h>
+#include <raytracing/scene/object_glows.h>
 #include <raytracing/common/noise/SimplexNoiseGenerator.h>
 #include <raytracing/shading/shaders/ColorSpectrumBackgroundShader.h>
 #include <raytracing/shading/shaders/ConcatenatingShader.h>
@@ -36,6 +37,7 @@
 #include <functional>
 #include <numeric>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -595,6 +597,7 @@ namespace scenemodel
             std::vector<SceneObject*> moved;
             // whether an object's bounds or material changed: the objects of one scattering medium may be others now
             auto regroup = false;
+            std::vector<ASizeT> changed;
             for (auto index = Zero<ASizeT>(); index < model.objects.size(); ++index)
             {
                 if (!objects[index])
@@ -603,6 +606,10 @@ namespace scenemodel
                 }
                 const auto& object = model.objects[index];
                 const auto& previous = applied->objects[index];
+                if (object != previous)
+                {
+                    changed.push_back(index);
+                }
                 if (object.placement != previous.placement)
                 {
                     placeObject(*objects[index], object);
@@ -641,6 +648,7 @@ namespace scenemodel
             {
                 setFogs(model.fogs);
             }
+            updateGlows(changed);
             if (!moved.empty())
             {
                 scene->updateSceneGraph(moved);
@@ -678,10 +686,24 @@ namespace scenemodel
         return index < emitterInfos.size() ? emitterInfos[index] : CompiledObjectInfo{};
     }
 
+    std::vector<CompiledObjectInfo> SceneCompiler::fogInfos() const
+    {
+        std::lock_guard lock(infosMutex);
+        return volumeInfos;
+    }
+
+    CompiledObjectInfo SceneCompiler::fogInfo(const ASizeT index) const
+    {
+        std::lock_guard lock(infosMutex);
+        return index < volumeInfos.size() ? volumeInfos[index] : CompiledObjectInfo{};
+    }
+
     void SceneCompiler::rebuild(const SceneModel& model)
     {
         auto& sceneObjects = scene->getSceneObjects();
         auto& sceneLights = scene->getLights();
+        scene->setGlows({});
+        objectGlows.clear();
         sceneObjects.clear();
         sceneLights.clear();
         // after the objects that sample them
@@ -698,6 +720,8 @@ namespace scenemodel
         ambientSpectra.clear();
         backgroundSpectra.clear();
         fogSpectra.clear();
+        // (the resources may give up their meshes)
+        fogForms.clear();
         scene->clearColorSpectra();
         // nothing points at a mesh any more; from here to finishBuild the scene fetches all it uses
         resources->startBuild();
@@ -756,6 +780,7 @@ namespace scenemodel
 
         scene->buildSceneGraph();
         updateScatteringGroups(model);
+        updateGlows({});
         // what neither this scene nor the one before it fetched
         resources->finishBuild();
     }
@@ -1570,11 +1595,39 @@ namespace scenemodel
         return nullptr;
     }
 
+    void SceneCompiler::setFogForm(const FogModel& fog, FogVolume& volume)
+    {
+        auto found = std::ranges::find(fogForms, fog.form, &CompiledFogForm::model);
+        if (found == fogForms.end())
+        {
+            found = fogForms.insert(found, CompiledFogForm{fog.form, fogForm(fog), nullptr});
+        }
+        volume.form = found->form;
+        if (fog.softness > Zero<Float>() && volume.form && !volume.form->isInfinite())
+        {
+            if (!found->depth)
+            {
+                found->depth = std::make_shared<const FormDepth>(volume.form);
+            }
+            volume.formDepth = found->depth;
+        }
+    }
+
     void SceneCompiler::setFogs(const std::vector<FogModel>& fogs)
     {
         std::vector<FogVolume> volumes;
         std::vector<UInt_32> held;
         volumes.reserve(fogs.size());
+        fogBounds.clear();
+        fogBounds.reserve(fogs.size());
+        // the forms that no fog has any more
+        std::erase_if(fogForms, [&fogs](const CompiledFogForm& compiled)
+        {
+            return std::ranges::none_of(fogs, [&compiled](const FogModel& fog)
+            {
+                return fog.shape == FogShape::Form && fog.form == compiled.model;
+            });
+        });
         auto visible = Zero<ASizeT>();
         for (const auto& fog : fogs)
         {
@@ -1594,7 +1647,7 @@ namespace scenemodel
             volume.softness = fog.softness;
             if (fog.shape == FogShape::Form)
             {
-                volume.form = fogForm(fog);
+                setFogForm(fog, volume);
                 volume.halfExtents = volume.form
                     ? convert<Float4>(abs(fittedScale(fog.form, *volume.form, fog.scale)), Zero<Float>())
                     : Zero<Float4>();
@@ -1605,6 +1658,18 @@ namespace scenemodel
             volume.wispSize = fog.wispSize;
             volume.wispSeed = static_cast<UInt_32>(fog.wispSeed);
             visible += volume.isVisible() ? One<ASizeT>() : Zero<ASizeT>();
+            CompiledObjectInfo info;
+            info.compiled = fog.shape != FogShape::Form || volume.form;
+            if (const auto bounds = volume.bounds())
+            {
+                info.boundsMin = convert<Float3>(bounds->minimum);
+                info.boundsMax = convert<Float3>(bounds->maximum);
+            }
+            else
+            {
+                info.infinite = info.compiled;
+            }
+            fogBounds.push_back(std::move(info));
             volumes.push_back(volume);
         }
         if (visible > Fog::MaxVolumes)
@@ -1617,6 +1682,49 @@ namespace scenemodel
         }
         scene->setFog(volumes);
         holdSpectra(fogSpectra, std::move(held));
+    }
+
+    void SceneCompiler::updateGlows(const std::span<const ASizeT> changed)
+    {
+        if (!scene->getFog())
+        {
+            if (!objectGlows.empty())
+            {
+                objectGlows.clear();
+                scene->setGlows({});
+            }
+            return;
+        }
+        const auto update = [this](const ASizeT index)
+        {
+            if (objects[index])
+            {
+                objectGlows[index] =
+                    raytracer::objectGlows(*objects[index], scene->getColorSpectra(), objectGlows[index]);
+            }
+        };
+        if (objectGlows.size() != objects.size())
+        {
+            objectGlows.assign(objects.size(), {});
+            for (auto index = Zero<ASizeT>(); index < objects.size(); ++index)
+            {
+                update(index);
+            }
+        }
+        else if (changed.empty())
+        {
+            return;
+        }
+        else
+        {
+            std::ranges::for_each(changed, update);
+        }
+        SceneShader::GlowList glows;
+        for (const auto& object : objectGlows)
+        {
+            glows.insert(glows.end(), object.begin(), object.end());
+        }
+        scene->setGlows(std::move(glows));
     }
 
     Float SceneCompiler::environmentLight() const
@@ -1880,5 +1988,6 @@ namespace scenemodel
         std::lock_guard lock(infosMutex);
         infos = std::move(compiled);
         emitterInfos = std::move(compiledEmitters);
+        volumeInfos = fogBounds;
     }
 }

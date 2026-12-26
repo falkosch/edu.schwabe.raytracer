@@ -30,7 +30,11 @@ MessageLoopBasedUI (abstract, Windows message loop)
   `scenemodel/pass_index.h`, used only while the model keeps the frame's layout; sphere, box, spot, disc, tube and form
   lights and photometric lights with an opening by their glowing objects) or to the box of a point light, of a
   photometric light without an opening or of a directional light's anchor (the
-  nearest first, before the image), by the mode: Object mode objects, Light mode lights, Camera mode none. Light
+  nearest first, before the image), by the mode: Object mode objects and fogs, Light mode lights, Camera mode none. A
+  fog (`SelectionKind::Fog`) has no surface in the image: Object mode picks it by the handle at its middle
+  (`fogHandle`, a cube 20 pixels wide), the nearest one before anything in the image, and where the image shows no
+  object by its box (`fogBox`, the compiler's `fogInfos`), the first that the cursor's ray meets; one that is
+  everywhere can't be picked in the window, only in the explorer. Light
   mode picks a background's portals too (`SelectionKind::Portal`, the image's or the sky's; a colour's don't
   count), which the image doesn't show: where the cursor points at no light, the first rectangle its ray passes
   through (`ScreenProjection::rayThrough`, `portalCrossing`), from either side.
@@ -41,11 +45,11 @@ MessageLoopBasedUI (abstract, Windows message loop)
   directional light's anchor; none for directional lights without one), `drawSelectionOverlay` draws the edges of the
   mode's objects or lights into ImGui's background draw list (behind the panels): every one faintly (the nearest first,
   up to 60000 vertices: the OpenGL 2 backend doesn't split draw lists beyond 16-bit indices), the hovered one light
-  blue, the selection orange, a hovered or selected spotlight with its beam (the shutter in its tilted plane, the barn
-  doors' opening, and at the target's distance the outlines of the field and the beam, through a lens as its focus has
-  them), a directional light with its direction (an arrow of 80 pixels from where the light comes from to its anchor);
-  in Light mode the portals' rectangles too (`portalCorners`), a hovered or selected one with a line from its
-  middle to the side it faces, the room's (`portalNormal`); nothing in Camera mode
+  blue, the selection orange, in Object mode the fogs' boxes and handles too, a hovered or selected spotlight with its
+  beam (the shutter in its tilted plane, the barn doors' opening, and at the target's distance the outlines of the field
+  and the beam, through a lens as its focus has them), a directional light with its direction (an arrow of 80 pixels
+  from where the light comes from to its anchor); in Light mode the portals' rectangles too (`portalCorners`), a hovered
+  or selected one with a line from its middle to the side it faces, the room's (`portalNormal`); nothing in Camera mode
 - `SceneExplorer` -- the F5 panel: one tree in a table of two columns (the labels in a resizable column fitted to the
   longest label at a material's depth, the values filling the rest). The scene's notes, environment (camera: position,
   look-at point, field of view, *Use current view*, *Back to it*; ambient light; background color and brightness,
@@ -56,8 +60,10 @@ MessageLoopBasedUI (abstract, Windows message loop)
   look-at point; a click on a portal's label selects it, *Duplicate* and *Delete* take it, and a portal picked in
   the window opens its node)), the fogs (*Fog*: each with its name, distance, colour, anisotropy, shape, falloff height
   and wisps, and what these bring: a box's or an ellipsoid's position, rotation, size and softness, a form's position,
-  rotation, scale and the form itself (an operand's rows, without materials), the base height, the wisps' size and
-  seed; *Remove* and *Add fog*; the window neither shows nor picks them), then the lights and objects,
+  rotation, scale, softness (hidden for a form without bounds) and the form itself (an operand's rows, without
+  materials), the base height, the wisps' size and
+  seed; *Remove* and *Add fog*; a click on a fog's label selects it, *Duplicate* and *Delete* take it, and a fog picked
+  in the window opens its node), then the lights and objects,
   each a
   node whose children are its properties: a light's name, notes, type, position or direction (and a directional light's
   anchor), a spot's target, emitter, shutter, roll, length, beam and field angles (editable where both outlines have one
@@ -394,11 +400,13 @@ within 0.2 %). The explorer edits it, Save keeps it.
 - **Q**: cycle culling; **E**: cycle the display mode (image/timing/depth/spectral, without rendering again); **R**:
   reset the camera to the scene's
 - **G/H**: halve / double the tile size (1 to 128 pixels); **J/K**: super-sampling; **T**: toggle fast preview
-- **1/2/3**: interaction mode (Camera/Object/Light; Object mode's right-drag moves the explorer's selected object, else
-  the last one, along z, its left-drag scales it; Light mode's right-drag moves the selected light, else the last one,
+- **1/2/3**: interaction mode (Camera/Object/Light; Object mode's right-drag moves the explorer's selected object or
+  fog, else the last object, along z, its left-drag scales it (a fog that is everywhere has no place and no size: a
+  drag does nothing); Light mode's right-drag moves the selected light, else the last one,
   along z with its glowing object, a directional light's anchor, or the selected portal; all three edit the scene
   model and commit it, `SceneSession`); **Enter**: full-quality render (at least `FULL_RENDER_SUPER_SAMPLING`)
-- **Hover / left click**: Object mode outlines every object's box, Light mode every light's and every portal's
+- **Hover / left click**: Object mode outlines every object's and every fog's box, Light mode every light's and every
+  portal's
   rectangle; the one under the cursor
   is highlighted, a click (the cursor moved at most 3 pixels, `CLICK_TOLERANCE`; further, Object mode's left-drag
   scales) selects it, or nothing, as the explorer's selection (its node opens). Camera mode neither outlines, hovers nor

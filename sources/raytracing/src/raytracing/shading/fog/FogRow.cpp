@@ -4,6 +4,7 @@
 #include <shading/henyey_greenstein.h>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <limits>
 
@@ -14,6 +15,9 @@ namespace raytracer
         // The least a stratum counts, per the row's mean: the light and the density at its middle may be less than
         // elsewhere in it (a light's bounds are rough, wisps and soft edges)
         constexpr auto LeastWeight = static_cast<Float>(0.05);
+
+        // A light's part is at least so far off for its light, per the squared distance of the nearest one
+        constexpr auto PartShare = static_cast<Float>(1e-3);
 
         // Below this optical depth, the strata by the transmittance are even in the distance
         constexpr auto ThinDepth = static_cast<Float>(1e-3);
@@ -96,7 +100,54 @@ namespace raytracer
 
     FogRow::FogRow(
         const FogLight& lightIn, const Fog& fog, const FogWay& way, const FogWay::Segments& segments, const Ray& ray,
-        const std::span<const Float> albedos
+        const std::span<const Float> albedos, const Float dense
+    ) noexcept
+        : FogRow(lightIn, fog, way, segments, nullptr, ray, albedos, dense)
+    {
+    }
+
+    FogRow::FogRow(
+        const FogLight& lightIn, const Fog& fog, const FogWay& way, const PortalShafts& shafts, const Ray& ray,
+        const std::span<const Float> albedos, const Float dense
+    ) noexcept
+        : FogRow(lightIn, fog, way, way.segments(&shafts), &shafts, ray, albedos, dense)
+    {
+    }
+
+    void FogRow::fade(const Float partIn) noexcept
+    {
+        part = partIn;
+        for (auto first = Zero<ASizeT>(); first < strata; first += Float8::SIZE)
+        {
+            weights.block(first) *= Float8(partIn);
+        }
+        sum *= partIn;
+        doubtfulSum *= partIn;
+        expected *= partIn;
+    }
+
+    void FogRow::limitDoubtful(const Float most) noexcept
+    {
+        if (!(doubtfulSum > most))
+        {
+            return;
+        }
+        const auto factor = most / doubtfulSum;
+        sum = Zero<Float>();
+        for (auto stratum = Zero<ASizeT>(); stratum < strata; ++stratum)
+        {
+            if (((doubtful >> stratum) & One<UInt_32>()) != Zero<UInt_32>())
+            {
+                weights[stratum] *= factor;
+            }
+            sum += weights[stratum];
+        }
+        doubtfulSum = most;
+    }
+
+    FogRow::FogRow(
+        const FogLight& lightIn, const Fog& fog, const FogWay& way, const FogWay::Segments& segments,
+        const PortalShafts* const shafts, const Ray& ray, const std::span<const Float> albedos, const Float dense
     ) noexcept
         : light(&lightIn), weights(Uninitialized{}), begins(Uninitialized{}), scales(Uninitialized{}),
           firsts(Uninitialized{}), ranges(Uninitialized{})
@@ -108,14 +159,34 @@ namespace raytracer
             return;
         }
 
-        // The point of the ray nearest to the light's center, and how far off that is
-        const auto toCenter = zeroW(lightIn.center - ray.origin);
+        // The point of the ray nearest to the light's center, or to that of its parts that sends the most to the ray,
+        // and how far off that is
+        auto toCenter = zeroW(lightIn.center - ray.origin);
+        auto sizeSquared = lightIn.sizeSquared;
+        Float8 partsNearest;
+        Float8 partsSquared;
+        const auto hasParts = lightIn.parts.count > One<ASizeT>();
+        if (hasParts)
+        {
+            const auto& parts = lightIn.parts;
+            const auto direction = Float3x8(convert<Float3>(ray.direction));
+            const auto toParts = parts.centers + Float3x8(convert<Float3>(toCenter));
+            partsNearest = dot(toParts, direction);
+            const auto across = toParts - direction * partsNearest;
+            partsSquared = dot(across, across) + parts.sizesSquared;
+            const auto beyond = partsNearest - clamp(partsNearest, Float8(from), Float8(to));
+            const auto sends =
+                parts.shares / max(multiplyAdd(beyond, beyond, partsSquared), Float8(Epsilon<Float>()));
+            const auto most = argmax(sends);
+            toCenter = convert<Float4>(aos(toParts, most));
+            sizeSquared = parts.sizesSquared[most];
+        }
         const auto nearest = lightIn.distant ? Zero<Float>() : dot3(toCenter, ray.direction);
         const auto across = toCenter - ray.direction * Float4(nearest);
         const auto distanceSquared = dot3(across, across);
         // (a ray through a point light: its light is as strong as wished near it, but not endless)
         const auto offset = std::max(
-            vectorization::sqrt(distanceSquared + lightIn.sizeSquared), (to - from) * static_cast<Float>(1e-5)
+            vectorization::sqrt(distanceSquared + sizeSquared), (to - from) * static_cast<Float>(1e-5)
         );
 
         // The segments where the light reaches: where the variable counts from, its first value and range over each,
@@ -188,19 +259,46 @@ namespace raytracer
         };
         // (an environment's light comes from all directions: scattered evenly)
         const auto distantCosines = Float8(dot3(ray.direction, lightIn.axis));
+        // In a dense fog the strata go by the fog on the light's way to them too: it costs a ray to the light per
+        // stratum, and in a thin one it is about the same for all (not the environment's, whose light comes from
+        // everywhere)
+        const auto takesWay = dense > Zero<Float>() && !lightIn.environment;
         auto total = Zero<Float>();
         for (auto first = Zero<ASizeT>(); first < strata; first += Float8::SIZE)
         {
             const auto places = middles(first);
             auto cosines = distantCosines;
             auto sent = One<Float8>();
-            if (!lightIn.distant)
+            if (shafts)
+            {
+                doubtful |= static_cast<UInt_32>(isNegative(!shafts->contain(places.distances))) << first;
+            }
+            else if (lightIn.environment && lightIn.portals)
+            {
+                sent = lightIn.sharesAt(ray, places.distances);
+            }
+            else if (!lightIn.distant)
             {
                 // the light goes on towards the ray's origin: the cosine between its way and the one back along the ray
                 const auto along = places.distances - Float8(nearest);
                 const auto fromCenter = along * along + Float8(distanceSquared);
                 cosines = -along / vectorization::sqrt(max(fromCenter, Float8(Epsilon<Float>())));
-                sent = lightIn.sharesAt(ray, places.distances) / multiplyAdd(along, along, Float8(sqr(offset)));
+                if (hasParts)
+                {
+                    // (part by part, the places in lanes)
+                    sent = Zero<Float8>();
+                    for (auto index = Zero<ASizeT>(); index < lightIn.parts.count; ++index)
+                    {
+                        const auto alongPart = places.distances - Float8(partsNearest[index]);
+                        const auto least = max(Float8(partsSquared[index]), Float8(sqr(offset) * PartShare));
+                        sent += Float8(lightIn.parts.shares[index]) / multiplyAdd(alongPart, alongPart, least);
+                    }
+                }
+                else
+                {
+                    sent = One<Float8>() / multiplyAdd(along, along, Float8(sqr(offset)));
+                }
+                sent *= lightIn.sharesAt(ray, places.distances);
             }
             auto scattered = Zero<Float8>();
             for (auto index = Zero<ASizeT>(); index < fog.count(); ++index)
@@ -208,7 +306,23 @@ namespace raytracer
                 scattered += way.smoothDensities(index, places.distances) * Float8(albedos[index])
                     * henyeyGreenstein(cosines, Float8(fog.volume(index).anisotropy));
             }
-            const auto brings = scattered * way.smoothTransmittances(places.distances) * sent * places.steps;
+            auto brings = scattered * way.smoothTransmittances(places.distances) * sent * places.steps;
+            if (takesWay)
+            {
+                const auto points = multiplyAdd(
+                    Float3x8(convert<Float3>(ray.direction)), places.distances, Float3x8(convert<Float3>(ray.origin))
+                );
+                auto towards = Float3x8(convert<Float3>(lightIn.axis));
+                auto distances = Float8(std::numeric_limits<Float>::max());
+                if (!lightIn.distant)
+                {
+                    towards = Float3x8(convert<Float3>(lightIn.center)) - points;
+                    distances = sqrt(max(dot(towards, towards), Float8(std::numeric_limits<Float>::min())));
+                    towards = towards / distances;
+                }
+                const auto passed = fog.smoothTransmittances(points, towards, distances);
+                brings *= multiplyAdd(passed - One<Float8>(), Float8(dense), One<Float8>());
+            }
             weights.block(first) = select(brings > Zero<Float8>(), brings, Zero<Float8>());
             total += horizontalSum(weights.block(first));
         }
@@ -223,6 +337,10 @@ namespace raytracer
         {
             weights.block(first) = max(weights.block(first), least) * Float8(lightIn.power);
             sum += horizontalSum(weights.block(first));
+        }
+        for (auto lanes = doubtful; lanes != Zero<UInt_32>(); lanes &= lanes - One<UInt_32>())
+        {
+            doubtfulSum += weights[static_cast<ASizeT>(std::countr_zero(lanes))];
         }
     }
 }

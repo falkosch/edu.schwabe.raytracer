@@ -626,15 +626,6 @@ namespace raytracerui
             );
         }
 
-        // The selected light or object, if the selection names one
-        [[nodiscard]] bool hasSelection(const SceneSession& session) noexcept
-        {
-            const auto& [kind, index] = session.selection;
-            return (kind == SelectionKind::Light && index < session.model().lights.size())
-                || (kind == SelectionKind::Object && index < session.model().objects.size())
-                || (kind == SelectionKind::Portal && index < session.model().background.portals.size());
-        }
-
         // A new light of the type at the place: a softbox facing down for a box light, a directional light from
         // above the camera, anchored at the place
         [[nodiscard]] LightModel newLight(const LightType type, const Float3& place, const CameraModel& camera)
@@ -1670,6 +1661,59 @@ namespace raytracerui
             return changed;
         }
 
+        // A group node (groupNode) that a click on its label selects, as a light's or an object's; revealed opens it and
+        // scrolls there where it is the selection, shown is the selection the explorer has shown
+        [[nodiscard]] bool selectableNode(
+            const char* label, const std::string& summary, const SceneSelection& item, SceneSelection& selection,
+            SceneSelection& shown, const bool revealed
+        )
+        {
+            const auto selected = selection == item;
+            if (selected && revealed)
+            {
+                ImGui::SetNextItemOpen(true);
+            }
+            ImGui::TableNextRow();
+            ImGui::TableSetColumnIndex(0);
+            ImGui::AlignTextToFramePadding();
+            const auto open = ImGui::TreeNodeEx(
+                label,
+                ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAllColumns
+                    | (selected ? ImGuiTreeNodeFlags_Selected : ImGuiTreeNodeFlags_None)
+            );
+            if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen())
+            {
+                selection = item;
+                shown = item;
+            }
+            if (selected && revealed)
+            {
+                ImGui::SetScrollHereY(0.25f);
+            }
+            ImGui::TableSetColumnIndex(1);
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextDisabled("%s", summary.c_str());
+            return open;
+        }
+
+        // The selection after the item was removed from its list: it stays with what it named, or goes with it
+        void followRemoval(const SceneSelection& removed, SceneSelection& selection, SceneSelection& shown) noexcept
+        {
+            if (selection.kind != removed.kind)
+            {
+                return;
+            }
+            if (selection.index == removed.index)
+            {
+                selection = {};
+            }
+            else if (selection.index > removed.index)
+            {
+                --selection.index;
+            }
+            shown = selection;
+        }
+
         // The rows of a background's portals: each one's name, middle, rotation and size, a button that removes it,
         // and one that adds another (the added one given). A click on a portal's label selects it (Light mode
         // outlines and drags it); a selection made elsewhere (reveal) opens its node and scrolls there, and
@@ -1694,35 +1738,9 @@ namespace raytracerui
                     auto& portal = portals[index];
                     ImGui::PushID(static_cast<int>(index));
                     const auto title = portal.name.empty() ? std::format("Portal {}", index + 1) : portal.name;
-                    const auto item = SceneSelection{SelectionKind::Portal, index};
-                    const auto selected = selection == item;
-                    if (selected && revealed)
-                    {
-                        ImGui::SetNextItemOpen(true);
-                    }
-                    // a group node (groupNode) that a click on its label selects, as a light's or an object's
-                    ImGui::TableNextRow();
-                    ImGui::TableSetColumnIndex(0);
-                    ImGui::AlignTextToFramePadding();
-                    const auto open = ImGui::TreeNodeEx(
-                        (title + "###portal").c_str(),
-                        ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_OpenOnArrow
-                            | ImGuiTreeNodeFlags_SpanAllColumns
-                            | (selected ? ImGuiTreeNodeFlags_Selected : ImGuiTreeNodeFlags_None)
-                    );
-                    if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen())
-                    {
-                        selection = item;
-                        shown = item;
-                    }
-                    if (selected && revealed)
-                    {
-                        ImGui::SetScrollHereY(0.25f);
-                    }
-                    ImGui::TableSetColumnIndex(1);
-                    ImGui::AlignTextToFramePadding();
-                    ImGui::TextDisabled("%s", std::format("{:g} x {:g}", x(portal.size), y(portal.size)).c_str());
-                    if (open)
+                    if (selectableNode((title + "###portal").c_str(),
+                                       std::format("{:g} x {:g}", x(portal.size), y(portal.size)),
+                                       {SelectionKind::Portal, index}, selection, shown, revealed))
                     {
                         changed |= nameRow(portal.name, "");
                         changed |= dragRow(
@@ -1754,19 +1772,7 @@ namespace raytracerui
                 {
                     portals.erase(portals.begin() + static_cast<std::ptrdiff_t>(*removed));
                     changed = true;
-                    // the selection stays with its portal, or goes with it
-                    if (selection.kind == SelectionKind::Portal)
-                    {
-                        if (selection.index == *removed)
-                        {
-                            selection = {};
-                        }
-                        else if (selection.index > *removed)
-                        {
-                            --selection.index;
-                        }
-                        shown = selection;
-                    }
+                    followRemoval({SelectionKind::Portal, *removed}, selection, shown);
                 }
                 propertyRow("", "A portal shows nothing and blocks nothing: the points in front of it send more of "
                                 "the background's shadow rays through it, which lowers the noise in a room lit "
@@ -1784,8 +1790,9 @@ namespace raytracerui
         }
 
         // The rows of a fog; the values without an effect are left out (the place of one that is everywhere, the base
-        // height without a falloff, the wisps' size without wisps); formNode: the rows of its form
-        bool fogRows(FogModel& fog, const std::function<bool(FormModel&)>& formNode)
+        // height without a falloff, the wisps' size without wisps, the softness of a form without an end); formNode:
+        // the rows of its form
+        bool fogRows(FogModel& fog, const std::function<bool(FormModel&)>& formNode, const CompiledObjectInfo& info)
         {
             auto changed = nameRow(fog.name, "");
             if (dragRow("Distance", fog.distance, std::max(0.0005f, static_cast<float>(fog.distance) * 0.01f), FLT_MIN,
@@ -1834,10 +1841,13 @@ namespace raytracerui
                     fog.size = max(fog.size, Float3(static_cast<Float>(FLT_MIN)));
                     changed = true;
                 }
+            }
+            if (fog.shape != raytracer::FogShape::Everywhere && !info.infinite)
+            {
                 changed |= sliderRow(
                     "Softness", fog.softness, 0.f, 1.f, "%.2f",
-                    "How far the fog thins out towards its bounds, as a share of the way to its middle: 0 a hard edge, "
-                    "1 from the middle on"
+                    "How far the fog thins out towards its bounds, as a share of the way to its middle (of a form's "
+                    "deepest point): 0 a hard edge, 1 from the middle on"
                 );
             }
             changed |= dragRow(
@@ -1873,10 +1883,21 @@ namespace raytracerui
             return changed;
         }
 
-        // The rows of the scene's fogs, a button that removes each and one that adds another
-        bool fogListRows(std::vector<FogModel>& fogs, const std::function<bool(FormModel&)>& formNode)
+        // The rows of the scene's fogs, a button that removes each and one that adds another. A click on a fog's label
+        // selects it (Object mode outlines and drags it), a selection made elsewhere (reveal) opens its node, as the
+        // portals'
+        bool fogListRows(
+            std::vector<FogModel>& fogs, const std::function<bool(FormModel&)>& formNode,
+            const std::function<CompiledObjectInfo(ASizeT)>& infoOf, SceneSelection& selection, SceneSelection& shown,
+            const bool reveal
+        )
         {
             auto changed = false;
+            const auto revealed = reveal && selection.kind == SelectionKind::Fog && selection.index < fogs.size();
+            if (revealed)
+            {
+                ImGui::SetNextItemOpen(true);
+            }
             if (!groupNode(std::format("Fog ({})###fogs", fogs.size()).c_str(), "", ImGuiTreeNodeFlags_DefaultOpen))
             {
                 return changed;
@@ -1887,10 +1908,10 @@ namespace raytracerui
                 auto& fog = fogs[index];
                 ImGui::PushID(static_cast<int>(index));
                 const auto title = fog.name.empty() ? std::format("Fog {}", index + 1) : fog.name;
-                if (groupNode((title + "###fog").c_str(), std::format("1/e over {:g}", fog.distance),
-                              ImGuiTreeNodeFlags_DefaultOpen))
+                if (selectableNode((title + "###fog").c_str(), std::format("1/e over {:g}", fog.distance),
+                                   {SelectionKind::Fog, index}, selection, shown, revealed))
                 {
-                    changed |= fogRows(fog, formNode);
+                    changed |= fogRows(fog, formNode, infoOf(index));
                     propertyRow("");
                     if (ImGui::Button("Remove"))
                     {
@@ -1904,6 +1925,7 @@ namespace raytracerui
             {
                 fogs.erase(fogs.begin() + static_cast<std::ptrdiff_t>(*removed));
                 changed = true;
+                followRemoval({SelectionKind::Fog, *removed}, selection, shown);
             }
             propertyRow("", "Fog dims what lies behind it, and the lights' beams, shadows and halos show in it. Fogs "
                             "that overlap add up; at most 8 count");
@@ -2123,12 +2145,12 @@ namespace raytracerui
             ImGui::EndPopup();
         }
         sameLineIfFits(buttonWidth("Duplicate"));
-        ImGui::BeginDisabled(!hasSelection(session));
+        ImGui::BeginDisabled(!session.hasSelection());
         if (ImGui::Button("Duplicate"))
         {
             changed |= session.duplicateSelection();
         }
-        tooltip("A copy of the selected light, object or portal, after it");
+        tooltip("A copy of the selected light, object, portal or fog, after it");
         sameLineIfFits(buttonWidth("Delete"));
         if (ImGui::Button("Delete"))
         {
@@ -2140,9 +2162,9 @@ namespace raytracerui
 
     SceneExplorer::Changes SceneExplorer::drawEnvironment(SceneSession& session, const View& view, const bool reveal)
     {
-        // a portal selected elsewhere: its nodes open down to it
+        // a portal or a fog selected elsewhere: its nodes open down to it
         const auto revealsPortal = reveal && session.selection.kind == SelectionKind::Portal;
-        if (revealsPortal)
+        if (revealsPortal || (reveal && session.selection.kind == SelectionKind::Fog))
         {
             ImGui::SetNextItemOpen(true);
         }
@@ -2323,7 +2345,10 @@ namespace raytracerui
         const auto fogChanged = fogListRows(model.fogs, [this](FormModel& form)
         {
             return drawForm(form, FormUse::Fog, CompiledObjectInfo{}, MaterialModel{});
-        });
+        }, [&session](const ASizeT index)
+        {
+            return session.fogInfo(index);
+        }, session.selection, shownSelection, reveal);
         if (ambientChanged || backgroundChanged || fogChanged)
         {
             session.commit();

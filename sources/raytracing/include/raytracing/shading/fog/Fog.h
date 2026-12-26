@@ -6,6 +6,8 @@
 #include "FogVolumeLanes.h"
 #include "WispNoise.h"
 
+#include "raytracing/common/LaneBlocks.h"
+
 #include <primitives.h>
 #include <vectorization.h>
 
@@ -46,6 +48,10 @@ namespace raytracer
         [[nodiscard]] const FogVolumeLanes& volumeLanes() const noexcept;
         [[nodiscard]] const FogVolumeLanes& lanesOf(ASizeT index) const noexcept;
 
+        // The optical depth across a volume with bounds, about: along the shortest of its axes, or as high as it is
+        // before it thins out. 0 without bounds
+        [[nodiscard]] Float depthAcross(ASizeT index) const noexcept;
+
         // Whether the volume has a form; its parts of the ray then, with their optical depths, no farther than the
         // reach. The lanes have the box around it.
         [[nodiscard]] bool hasForm(ASizeT index) const noexcept;
@@ -58,11 +64,21 @@ namespace raytracer
         [[nodiscard]] Float8
         transmittances(const Float3x8& origins, const Float3x8& directions, const Float8& distances) const noexcept;
 
+        // The same with the wisps evened out: without their noise, and faster, as few volumes need places of the rays
+        [[nodiscard]] Float8 smoothTransmittances(
+            const Float3x8& origins, const Float3x8& directions, const Float8& distances
+        ) const noexcept;
+
+        // What the soft edge leaves of a volume's density at 8 points inside it
+        [[nodiscard]] Float8 edgeShares(ASizeT index, const Float3x8& points) const noexcept;
+
         // What the soft edge and the wisps make of a volume's density at 8 points inside it (1 on average for wisps)
         [[nodiscard]] Float8 unevenShares(ASizeT index, const Float3x8& points) const noexcept;
 
         // Those shares along the part of the ray in the volume, a lane for each of UnevenPoints equal parts of the
-        // optical depth without them
+        // optical depth without them. With wisps a little more than at their points: as much as lets the light pass
+        // that the ray's own depth does, on average over the points' shifts (e^-x of a depth that is off either way is
+        // too much on average)
         [[nodiscard]] Float8
         unevenShares(ASizeT index, const Ray& ray, Float from, Float opticalDepth) const noexcept;
         [[nodiscard]] Float8 unevenShares(ASizeT index, const Ray& ray, const FogSpans& spans) const noexcept;
@@ -75,15 +91,27 @@ namespace raytracer
         std::array<std::unique_ptr<const WispNoise>, MaxVolumes> noises;
         // the volumes' forms, null without
         std::array<std::unique_ptr<const FogForm>, MaxVolumes> forms;
+        LaneBlocks<MaxVolumes> depthsAcross;
         // whether any volume has a soft edge, wisps or a form: more than its lane's closed form
         bool special{};
 
+        // The transmittances with the wisps or without
+        template <bool WithWisps>
+        [[nodiscard]] Float8
+        passing(const Float3x8& origins, const Float3x8& directions, const Float8& distances) const noexcept;
+
         // The volume's optical depth along the ray where its lane's isn't all of it: a volume with a form (its lane's
         // is the box's, which ends at the distance `to`), with a soft edge or with wisps
+        template <bool WithWisps>
         [[nodiscard]] Float
         specialDepth(ASizeT index, const Ray& ray, Float from, Float to, Float opticalDepth) const noexcept;
 
-        // The optical depths of the 8 places that unevenShares takes along a ray in the volume
-        [[nodiscard]] Float8 unevenPlaces(ASizeT index, const Ray& ray, Float opticalDepth) const noexcept;
+        // The optical depths of the 8 places that unevenShares takes along a ray in the volume, shifted for the wisps
+        // or the middles, and the shares there
+        [[nodiscard]] Float8
+        unevenPlaces(ASizeT index, const Ray& ray, Float opticalDepth, bool shifted) const noexcept;
+        [[nodiscard]] Float8 unevenSharesAt(
+            ASizeT index, const Ray& ray, const Float8& distances, Float opticalDepth
+        ) const noexcept;
     };
 }

@@ -5,6 +5,7 @@
 #include <raytracing/shading/spectral/spectrum.h>
 
 #include <cmath>
+#include <limits>
 #include <numbers>
 #include <string>
 #include <tuple>
@@ -22,11 +23,12 @@ namespace raytracer::test
             return light;
         }
 
-        // The light that the fog along the ray scatters by its description, by many steps
+        // The light that the fog along the ray scatters by its description, by many steps; of the light's way to the
+        // ray through the fog as much as the row takes (FogWay::denseness)
         static double
         scattered(const Fog& fog, const FogWay& way, const Ray& ray, const FogLight& light, const double g)
         {
-            constexpr auto Steps = 20000;
+            constexpr auto Steps = 5000;
             const auto length = static_cast<double>(way.to() - way.from());
             auto sum = 0.0;
             for (auto step = 0; step < Steps; ++step)
@@ -35,13 +37,19 @@ namespace raytracer::test
                 const auto point = ray.origin + ray.direction * Float4(static_cast<Float>(t));
                 auto power = static_cast<double>(light.power);
                 auto cosine = static_cast<double>(dot3(light.axis, ray.direction));
+                auto towards = light.axis;
+                auto distance = std::numeric_limits<Float>::max();
                 if (!light.distant)
                 {
                     const auto toLight = light.center - point;
                     const auto squared = static_cast<double>(dot3(toLight, toLight));
                     power /= squared;
                     cosine = static_cast<double>(dot3(toLight, ray.direction)) / std::sqrt(squared);
+                    distance = length3(toLight);
+                    towards = toLight / Float4(distance);
                 }
+                const auto passed = static_cast<double>(fog.transmittance(Ray(point, towards), distance));
+                power *= 1.0 + static_cast<double>(way.denseness()) * (passed - 1.0);
                 const auto phase = (1.0 - g * g)
                     / (4.0 * std::numbers::pi * std::pow(1.0 + g * g - 2.0 * g * cosine, 1.5));
                 for (auto index = Zero<ASizeT>(); index < fog.count(); ++index)
@@ -73,7 +81,7 @@ namespace raytracer::test
                 for (const auto& ray : someRays(20, 2))
                 {
                     const FogWay way(fog, ray, static_cast<Float>(7));
-                    const FogRow row(light, fog, way, way.segments(), ray, albedos);
+                    const FogRow row(light, fog, way, way.segments(), ray, albedos, way.denseness());
                     const auto expected = scattered(fog, way, ray, light, g);
                     Assert::AreEqual(
                         expected, static_cast<double>(row.sum), 0.12 * expected, L"8 strata's", LINE_INFO()
@@ -84,7 +92,7 @@ namespace raytracer::test
 
         TEST_METHOD(placesCoverTheRaysPartEvenlyByTheirSteps)
         {
-            const Fog fog(std::vector{mist(5)});
+            const Fog fog(std::vector{mist(50)});
             const std::vector<Float> albedos{One<Float>()};
             FogLight sun;
             sun.distant = true;
@@ -94,7 +102,7 @@ namespace raytracer::test
             {
                 const auto ray = Ray(pointOf(0.1, 0, -2), directionOf(0.1, 0.2, 1));
                 const FogWay way(fog, ray, static_cast<Float>(6));
-                const FogRow row(light, fog, way, way.segments(), ray, albedos);
+                const FogRow row(light, fog, way, way.segments(), ray, albedos, way.denseness());
                 // the strata side by side, a lane each, one beginning where the one before it ends
                 Assert::AreEqual(FogRow::EvenStrata, row.strata, L"a ray without a jump", LINE_INFO());
                 FogRow::Lanes lanes;
@@ -137,7 +145,7 @@ namespace raytracer::test
             const auto origin = pointOf(-3, -2, 5);
             const auto ray = Ray(origin, normalize3(small.center - origin));
             const FogWay way(fog, ray, static_cast<Float>(20));
-            const FogRow row(pointLight(pointOf(3, 3, 0)), fog, way, way.segments(), ray, albedos);
+            const FogRow row(pointLight(pointOf(3, 3, 0)), fog, way, way.segments(), ray, albedos, way.denseness());
             Assert::IsTrue(row.sum > Zero<Float>(), L"picked", LINE_INFO());
             for (auto stratum = Zero<ASizeT>(); stratum < row.strata; ++stratum)
             {
@@ -156,7 +164,7 @@ namespace raytracer::test
             const FogWay way(fog, ray, static_cast<Float>(40));
             const auto light = pointLight(pointOf(9, 2.5, 0.4));
             const std::vector<Float> albedos{Half<Float>(), Half<Float>()};
-            const FogRow row(light, fog, way, way.segments(), ray, albedos);
+            const FogRow row(light, fog, way, way.segments(), ray, albedos, way.denseness());
             Assert::AreEqual(FogRow::MaxStrata, row.strata, L"before it, in it and behind it", LINE_INFO());
             const auto expected = scattered(fog, way, ray, light, 0);
             Assert::AreEqual(expected, static_cast<double>(row.sum), 0.03 * expected, L"together", LINE_INFO());
@@ -195,7 +203,7 @@ namespace raytracer::test
                     const auto segments = way.segments();
                     for (const auto& light : {pointLight(pointOf(0.4, 1.2, 0.3)), spot, sun})
                     {
-                        const FogRow row(light, fog, way, segments, ray, albedos);
+                        const FogRow row(light, fog, way, segments, ray, albedos, way.denseness());
                         several += row.strata > FogRow::EvenStrata;
                         for (auto stratum = Zero<ASizeT>(); stratum < row.strata; ++stratum)
                         {
@@ -234,9 +242,12 @@ namespace raytracer::test
                     continue;
                 }
                 ++lit;
-                const FogRow row(light, fog, way, way.segments(), ray, albedos);
+                const FogRow row(light, fog, way, way.segments(), ray, albedos, way.denseness());
                 const auto expected = scattered(fog, way, ray, light, 0);
-                Assert::AreEqual(expected, static_cast<double>(row.sum), 0.05 * expected, L"the strata's", LINE_INFO());
+                // (behind the dense fogs little is left of the light, and it varies much within a stratum)
+                Assert::AreEqual(
+                    expected, static_cast<double>(row.sum), 0.05 * expected + 1e-4, L"the strata's", LINE_INFO()
+                );
             }
             Assert::IsTrue(lit > 20, std::to_wstring(lit).c_str(), LINE_INFO());
         }

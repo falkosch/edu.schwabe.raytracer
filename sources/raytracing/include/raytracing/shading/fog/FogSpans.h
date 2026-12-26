@@ -15,7 +15,8 @@ namespace raytracer
     // its direction's (y), alike in every lane, the lanes the volume's in every lane.
     struct FogSpans
     {
-        // What lies beyond so many parts is left out
+        // The parts beyond so many are one with the last: from its beginning to the end of all, gaps included, with
+        // the density that they have on average there
         static constexpr ASizeT Capacity = 32;
 
         ASizeT count;
@@ -25,7 +26,7 @@ namespace raytracer
 
         FogSpans() noexcept;
 
-        // Adds a part beyond the last one, unless it is full
+        // Adds a part beyond the last one
         void add(Float from, Float to) noexcept;
 
         // Sets the optical depths, once all the parts are added
@@ -41,8 +42,9 @@ namespace raytracer
         [[nodiscard]] Float fromOf(ASizeT index) const noexcept;
         [[nodiscard]] Float toOf(ASizeT index) const noexcept;
 
-        // Which distances lie in one of the parts
-        [[nodiscard]] Float8::VectorBoolType contain(const Float8& distances) const noexcept;
+        // How much of the density counts at the distances: 1 in one of the parts, 0 outside them, the parts' share of
+        // the way where the last is several
+        [[nodiscard]] Float8 sharesAt(const Float8& distances) const noexcept;
 
         // The optical depths up to the distances
         [[nodiscard]] Float8 opticalDepthsTo(
@@ -61,5 +63,11 @@ namespace raytracer
         LaneBlocks<Capacity> tos;
         // the optical depth of the parts before each
         LaneBlocks<Capacity> depthsBefore;
+        // how long the parts in the last one are together, and per its length
+        Float lastLength;
+        Float lastShare;
+
+        // The last part's share where it is the one a lane has reached
+        [[nodiscard]] Float8 sharesFrom(const Float8::VectorBoolType& reachedLast) const noexcept;
     };
 }

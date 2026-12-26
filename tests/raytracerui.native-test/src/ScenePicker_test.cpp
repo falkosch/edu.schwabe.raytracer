@@ -267,6 +267,50 @@ namespace raytracerui::test
                            L"the window in the corner", LINE_INFO());
         }
 
+        // Object mode picks a fog, which the image doesn't show as a surface, by the handle at its middle before anything
+        // in the image, and by its box where the image shows no object; one that is everywhere has neither
+        TEST_METHOD(fogsPickByTheirHandlesAndBehindTheObjectsByTheirBoxes)
+        {
+            enterDataDirectory();
+            PickingFixture fixture;
+            const SceneSelection steam{SelectionKind::Fog, 1};
+            const SceneSelection cloud{SelectionKind::Fog, 2};
+            const auto ballAt = Float3(Zero<Float>(), static_cast<Float>(-0.3), Zero<Float>());
+            const auto ball = fixture.windowOf(ballAt);
+            auto& fogs = fixture.session.edit().fogs;
+            fogs.emplace_back();
+            FogModel around;
+            around.shape = raytracer::FogShape::Ellipsoid;
+            around.position = ballAt;
+            around.size = Float3(static_cast<Float>(1.2));
+            fogs.push_back(around);
+            FogModel large;
+            large.shape = raytracer::FogShape::Box;
+            large.position = Float3(static_cast<Float>(0.9), static_cast<Float>(0.9), NegativeOne<Float>());
+            large.size = Float3(static_cast<Float>(0.6));
+            fogs.push_back(large);
+            fixture.session.commit();
+            fixture.pending();
+
+            const auto beside = [](const Float2& window, const Float offset)
+            {
+                return window + Float2(offset, Zero<Float>());
+            };
+            Assert::IsTrue(fixture.pick(ball, InteractionMode::Object) == steam, L"the handle before the ball",
+                           LINE_INFO());
+            Assert::IsTrue(fixture.pick(beside(ball, static_cast<Float>(14)), InteractionMode::Object) == Ball,
+                           L"the ball beside the handle", LINE_INFO());
+            const auto air = fixture.windowOf(ballAt + Float3(static_cast<Float>(0.45), Zero<Float>(), Zero<Float>()));
+            Assert::IsTrue(fixture.pick(air, InteractionMode::Object) == steam, L"its box beside the ball",
+                           LINE_INFO());
+            const auto inCloud = fixture.windowOf(large.position + Float3(static_cast<Float>(-0.2)));
+            Assert::IsTrue(fixture.pick(inCloud, InteractionMode::Object) == cloud, L"the other's box", LINE_INFO());
+            Assert::IsTrue(fixture.pick(Float2(static_cast<Float>(5)), InteractionMode::Object) == Nothing,
+                           L"a fog that is everywhere picks nowhere", LINE_INFO());
+            Assert::IsTrue(fixture.pick(ball, InteractionMode::Light) == Nothing, L"Light mode", LINE_INFO());
+            Assert::IsTrue(fixture.pick(ball, InteractionMode::Camera) == Nothing, L"Camera mode", LINE_INFO());
+        }
+
         // An image rendered before lights or objects were numbered anew names others: it picks nothing until the
         // next image, while the point lights' boxes (from the model) still pick
         TEST_METHOD(imagesOfAnotherLayoutPickNothing)

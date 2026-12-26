@@ -193,6 +193,57 @@ namespace raytracerui::test
                            L"the corners' order", LINE_INFO());
         }
 
+        // Object mode outlines the fogs: the box and the handle at the middle, faintly or highlighted; none for a fog that
+        // is everywhere, nor in the other modes
+        TEST_METHOD(objectModeOutlinesTheFogs)
+        {
+            enterDataDirectory();
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            std::function<void()> pending;
+            SceneSession session{scene, resources, [&](std::function<void()> work) { pending = std::move(work); }};
+            session.open(OverlayScene, 0, true);
+            raytracer::Camera camera;
+            camera.setProjection(
+                static_cast<Float>(45), Float2(static_cast<Float>(200)), Float2(static_cast<Float>(0.01), Two<Float>())
+            );
+            camera.setViewMatrix(compileCamera(session.model().camera));
+            const auto projection = ScreenProjection{camera, Size2(200, 200)};
+            const SceneSelection nothing{};
+            const SceneSelection fog{SelectionKind::Fog, 0};
+
+            const auto lights = overlayVertices(session, nothing, InteractionMode::Light, projection);
+            const auto objects = overlayVertices(session, nothing, InteractionMode::Object, projection);
+            session.edit().fogs.emplace_back();
+            session.commit();
+            pending();
+            Assert::AreEqual(objects, overlayVertices(session, fog, InteractionMode::Object, projection),
+                             L"everywhere: no box", LINE_INFO());
+            Assert::IsFalse(selectionBox(session, fog, projection).has_value(), L"no bounds", LINE_INFO());
+
+            session.edit().fogs[0].shape = raytracer::FogShape::Ellipsoid;
+            session.edit().fogs[0].size = Half<Float3>();
+            session.commit();
+            pending();
+            const auto faint = overlayVertices(session, nothing, InteractionMode::Object, projection);
+            Assert::IsTrue(faint > objects, L"its box and its handle", LINE_INFO());
+            const auto hovered = overlayVertices(session, fog, InteractionMode::Object, projection);
+            Assert::IsTrue(hovered > objects, L"hovered", LINE_INFO());
+            session.selection = fog;
+            Assert::AreEqual(hovered, overlayVertices(session, nothing, InteractionMode::Object, projection),
+                             L"selected: the same", LINE_INFO());
+            Assert::AreEqual(hovered, overlayVertices(session, fog, InteractionMode::Object, projection),
+                             L"hovered and selected: once", LINE_INFO());
+            Assert::AreEqual(lights, overlayVertices(session, fog, InteractionMode::Light, projection),
+                             L"Light mode shows none", LINE_INFO());
+            Assert::AreEqual(0, overlayVertices(session, fog, InteractionMode::Camera, projection),
+                             L"Camera mode shows none", LINE_INFO());
+            const auto box = selectionBox(session, fog, projection);
+            Assert::IsTrue(box.has_value(), L"its bounds", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.25), x(box->maximum), static_cast<Float>(1e-6), L"half its size",
+                             LINE_INFO());
+        }
+
         // Many objects: the faint boxes stop before the draw list's 16-bit indices run out, the selection still shows
         TEST_METHOD(faintBoxesStayWithinTheDrawListsVertices)
         {

@@ -181,6 +181,12 @@ namespace raytracer
         return falling ? exp(-falloffRates * max(heights - baseHeights, Zero<Float8>())) : One<Float8>();
     }
 
+    Float8 FogVolumeLanes::softEdge(const Float8& depths) noexcept
+    {
+        const auto depth = clamp(depths, Zero<Float8>(), One<Float8>());
+        return depth * depth * negativeMultiplyAdd(Two<Float8>(), depth, Float8(static_cast<Float>(3)));
+    }
+
     Float8 FogVolumeLanes::edgeShares(const Float3x8& points) const noexcept
     {
         if (!softEdged)
@@ -190,9 +196,8 @@ namespace raytracer
         const auto point = inside(points - centers);
         const auto inBox = max(max(abs(point.soaX), abs(point.soaY)), abs(point.soaZ));
         const auto radius = select(ellipsoids > Zero<Float8>(), sqrt(dot(point, point)), inBox);
-        // from 0 at the bounds to 1 where the soft part ends, level at both
-        const auto depth = clamp((One<Float8>() - radius) * edgeRates, Zero<Float8>(), One<Float8>());
-        const auto shares = depth * depth * negativeMultiplyAdd(Two<Float8>(), depth, Float8(static_cast<Float>(3)));
-        return select(edgeRates > Zero<Float8>(), shares, One<Float8>());
+        return select(
+            edgeRates > Zero<Float8>(), softEdge((One<Float8>() - radius) * edgeRates), One<Float8>()
+        );
     }
 }

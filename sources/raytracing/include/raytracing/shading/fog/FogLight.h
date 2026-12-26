@@ -1,5 +1,7 @@
 #pragma once
 
+#include "raytracing/shading/LightParts.h"
+
 #include <primitives.h>
 #include <vectorization.h>
 
@@ -11,6 +13,7 @@ namespace raytracer
     using namespace primitives;
 
     struct LightInfo;
+    class EnvironmentPortals;
 
     namespace spectral
     {
@@ -32,8 +35,13 @@ namespace raytracer
         // the environment, whose index is the number of the scene's lights
         bool environment{};
 
-        // a directional light: the same from everywhere, from the direction axis
+        // the environment's portals, for it and the directional lights (its sun), which come into a room through them:
+        // null without any
+        const EnvironmentPortals* portals{};
+
+        // a directional light: the same from everywhere, from the direction axis, its cone's edge at the slope spread
         bool distant{};
+        Float spread{};
 
         // the point the light falls off from by the squared distance (a spot's lies behind its shutter, where its cone
         // comes together), what adds to it because the light has a size, and the light at the distance 1, summed over
@@ -41,6 +49,9 @@ namespace raytracer
         Float4 center;
         Float sizeSquared{};
         Float power{};
+
+        // The parts of a light whose light doesn't come from about its center: none for the others
+        LightParts parts;
 
         // The same at the wavelengths of FogContext's reference: alike in every spectral context, also in those whose
         // wavelengths miss a lamp's lines (their power is 0)
@@ -62,7 +73,8 @@ namespace raytracer
         [[nodiscard]] bool clip(const Ray& ray, Float& from, Float& to) const noexcept;
 
         // About the share of the light that reaches 8 points of the ray within those bounds: less towards a beam's
-        // edge, and to the side of a surface that glows from its front (by Lambert's cosine, 1 on the mean)
+        // edge, to the side of a surface that glows from its front (by Lambert's cosine, 1 on the mean), and in a room
+        // with portals, which the environment lights through these (not for the directional lights: PortalShafts)
         [[nodiscard]] Float8 sharesAt(const Ray& ray, const Float8& distances) const noexcept;
 
         // Adds the light with the index to the list: none for a dark one, two for a spot with a mirrored hull.

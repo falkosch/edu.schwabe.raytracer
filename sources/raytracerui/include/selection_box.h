@@ -14,8 +14,14 @@ namespace raytracerui
 {
     using namespace vectorization;
 
-    // How wide a point light's box (and a directional light's at its anchor) shows in the window, wherever it is
+    // How wide a point light's box (and a directional light's at its anchor, a fog's handle) shows in the window,
+    // wherever it is
     constexpr auto PointLightBoxPixels = static_cast<Float>(20);
+
+    // A cube that shows PointLightBoxPixels wide in the window around the point: what stands in for something there
+    // that doesn't show; nullopt behind the camera
+    [[nodiscard]] std::optional<primitives::AxisAlignedBoundingBox>
+    standInBox(const Float3& point, const ScreenProjection& projection) noexcept;
 
     // The box of an object (its bounds in the world, as compiled last); nullopt for planes (infinite) and objects that
     // weren't compiled
@@ -29,6 +35,14 @@ namespace raytracerui
         const scenemodel::LightModel& light, const scenemodel::CompiledObjectInfo& glowingObject,
         const ScreenProjection& projection
     ) noexcept;
+
+    // The box around a fog (its bounds in the world, as compiled last), or around the handle at its middle that the
+    // cursor picks it by (a stand-in: a fog has no surface); nullopt for fogs that are everywhere, which have no place,
+    // the box also for those without bounds (all behind a plane) or without a solid form
+    [[nodiscard]] std::optional<primitives::AxisAlignedBoundingBox>
+    fogBox(const scenemodel::FogModel& fog, const scenemodel::CompiledObjectInfo& volume) noexcept;
+    [[nodiscard]] std::optional<primitives::AxisAlignedBoundingBox>
+    fogHandle(const scenemodel::FogModel& fog, const ScreenProjection& projection) noexcept;
 
     // Whether the model's background takes portals (an environment image or a sky; a colour has none that count)
     [[nodiscard]] bool showsPortals(const scenemodel::SceneModel& model) noexcept;
@@ -44,8 +58,8 @@ namespace raytracerui
     [[nodiscard]] std::optional<Float>
     portalCrossing(const scenemodel::PortalModel& portal, const Float4& from, const Float4& through) noexcept;
 
-    // The box of the selected light or object, which the overlay draws; nullopt where it has none or names nothing of
-    // the session's model
+    // The box of the selected light, object or fog, which the overlay draws; nullopt where it has none or names nothing
+    // of the session's model
     [[nodiscard]] std::optional<primitives::AxisAlignedBoundingBox> selectionBox(
         const SceneSession& session, const SceneSelection& item, const ScreenProjection& projection
     );

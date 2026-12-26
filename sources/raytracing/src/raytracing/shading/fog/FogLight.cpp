@@ -1,12 +1,14 @@
 #include "raytracing/shading/fog/FogLight.h"
 #include "../../../stdafx.h"
 
+#include "raytracing/shading/EnvironmentPortals.h"
 #include "raytracing/shading/LightInfo.h"
 #include "raytracing/shading/spectral/spectrum.h"
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <numbers>
 
 namespace raytracer
 {
@@ -63,6 +65,17 @@ namespace raytracer
             const auto wide = spot.tilted() && spot.hasLens();
             fogLight.coneSlope = wide ? WideSlope : slope + softness;
             fogLight.coreSlope = wide ? WideSlope : slope - softness;
+            if (spot.honeycombSlope > Zero<Float>() && !spot.tilted())
+            {
+                // A honeycomb's square cells let nothing pass beyond their cut-off slope along either side, and ever
+                // less up to it: the light falls off from the axis on
+                const auto cutOff = std::numbers::sqrt2_v<Float> / spot.honeycombSlope;
+                if (cutOff < fogLight.coneSlope)
+                {
+                    fogLight.coneSlope = cutOff;
+                    fogLight.coreSlope = std::min(fogLight.coreSlope, Zero<Float>());
+                }
+            }
 
             // Along the axis, near the shutter, the light is the emitter's solid angle from there. Far away it is that
             // of the emitter's image in the shutter (through a lens its size per the share that the lens leaves of the
@@ -73,10 +86,10 @@ namespace raytracer
             const auto glow = spot.hasReflector() ? max3(spot.hullReflectance) : Zero<Float>();
             if (glow > Zero<Float>() && spot.mirrorImages())
             {
-                // the emitter's images in the walls about fill the opening
+                // the emitter and its images in the walls: at most they fill the opening
                 fogLight.center = light.position;
                 fogLight.sizeSquared = sqr(shutter);
-                fogLight.power = shutterArea * OneHalf<Float>() * (One<Float>() + glow);
+                fogLight.power = Half<Float>() * std::min(emitterArea * (One<Float>() + glow), shutterArea);
             }
             else if (!spot.pointEmitter() && emitterArea > shutterArea * sqr(image))
             {
@@ -98,13 +111,15 @@ namespace raytracer
             {
                 return;
             }
-            // what the hull's mirror sends out after its bounces: in front of the shutter, at most as if it glowed
-            // whole
+            // What the hull's mirror sends out after its bounces: in front of the shutter, at most as if it glowed
+            // whole. After those that come as mirror images only what these leave of the emitter's light
             fogLight.traced = true;
             fogLight.cone = false;
             fogLight.center = light.position;
             fogLight.sizeSquared = sqr(shutter);
-            fogLight.power = OneHalf<Float>() * shutterArea * glow;
+            fogLight.power = Half<Float>() * (spot.mirrorImages()
+                ? std::min(emitterArea * sqr(sqr(glow)), shutterArea)
+                : shutterArea * glow);
             if (fogLight.power > Zero<Float>())
             {
                 lights.push_back(fogLight);
@@ -126,20 +141,30 @@ namespace raytracer
             {
                 fogLight.distant = true;
                 fogLight.axis = light.direction;
+                fogLight.spread = light.angularRadius() > Zero<Float>()
+                    ? vectorization::sqrt(One<Float>() / sqr(light.angularRadiusCosine()) - One<Float>())
+                    : Zero<Float>();
                 fogLight.power = One<Float>();
             }
             else if (light.isForm())
             {
-                fogLight.sizeSquared = sqr(OneHalf<Float>() * light.form->boundingRadius);
+                fogLight.sizeSquared = sqr(Half<Float>() * light.form->boundingRadius);
                 fogLight.power = SeenShare * light.form->emittingArea;
+                fogLight.parts = light.form->parts;
             }
             else if (light.isShape())
             {
                 const auto& shape = *light.shape;
                 const auto tube = shape.kind == ShapeLightKind::Tube;
-                fogLight.sizeSquared = sqr(OneHalf<Float>() * shape.boundingRadius());
-                fogLight.power = (tube || shape.twoSided ? SeenShare : OneHalf<Float>()) * shape.emittingArea();
+                fogLight.sizeSquared = sqr(Half<Float>() * shape.boundingRadius());
+                fogLight.power = (tube || shape.twoSided ? SeenShare : Half<Float>()) * shape.emittingArea();
                 fogLight.frontOnly = !tube && !shape.twoSided;
+                const auto isDisc = shape.kind == ShapeLightKind::Disc;
+                fogLight.parts = LightParts::along(
+                    shape.tangentU * Float4(shape.radius),
+                    shape.tangentV * Float4(tube || isDisc ? shape.radius : shape.halfLength),
+                    shape.axis * Float4(tube ? shape.halfLength : Zero<Float>())
+                );
                 fogLight.opening = light.position;
                 fogLight.axis = shape.axis;
             }
@@ -168,13 +193,17 @@ namespace raytracer
                     }
                 }
                 fogLight.frontOnly = faces == One<ASizeT>();
-                fogLight.sizeSquared = OneHalf<Float>() * OneHalf<Float>() * dot3(half, half);
-                fogLight.power = (fogLight.frontOnly ? OneHalf<Float>() : SeenShare) * area;
+                const auto sides = transpose(light.orientation);
+                fogLight.parts = LightParts::along(
+                    sides.row0 * xxxx(half), sides.row1 * yyyy(half), sides.row2 * zzzz(half)
+                );
+                fogLight.sizeSquared = Half<Float>() * Half<Float>() * dot3(half, half);
+                fogLight.power = (fogLight.frontOnly ? Half<Float>() : SeenShare) * area;
             }
             else
             {
                 // a point light, or a sphere of its intensity
-                fogLight.sizeSquared = OneHalf<Float>() * sqr(light.radius);
+                fogLight.sizeSquared = Half<Float>() * sqr(light.radius);
                 fogLight.power = One<Float>();
             }
             if (fogLight.power > Zero<Float>())
@@ -279,6 +308,12 @@ namespace raytracer
     Float8 FogLight::sharesAt(const Ray& ray, const Float8& distances) const noexcept
     {
         // (branches: the same for all lanes)
+        if (environment && portals)
+        {
+            return portals->seenShares(multiplyAdd(
+                Float3x8(convert<Float3>(ray.direction)), distances, Float3x8(convert<Float3>(ray.origin))
+            ));
+        }
         if (!frontOnly)
         {
             return One<Float8>();

@@ -42,6 +42,9 @@ namespace raytracer
         // The portals from the point of a surface with the unit shading normal
         PortalView(const EnvironmentPortals& portals, const Float4& point, const Float4& normal) noexcept;
 
+        // The portals from a point in the air, which has no horizon
+        PortalView(const EnvironmentPortals& portals, const Float4& point) noexcept;
+
         // The share of the light's samples that go through the portals: EnvironmentPortals::sampleShare where the
         // point sees any, else 0
         [[nodiscard]] Float share() const noexcept;
@@ -72,6 +75,12 @@ namespace raytracer
         PortalValues areas, starts;
         // With tables: its rectangle in its table's cells (alpha and beta from -pi / 2 on, in cells), low and high
         PortalValues lowU, highU, lowV, highV;
+
+        // The parts of the portals towards which the directions' cosines to the normal are above -allowance: 0 for a
+        // surface's horizon, 1 with a normal of 0 for none
+        PortalView(
+            const EnvironmentPortals& portals, const Float4& point, const Float4& normal, Float allowance
+        ) noexcept;
 
         // The directions (tan alpha, tan beta, 1) of the portals with the indices in their frames, unit
         [[nodiscard]] Float3x8 directionsOf(const Int8& at, const Float8& alpha, const Float8& beta) const noexcept;
