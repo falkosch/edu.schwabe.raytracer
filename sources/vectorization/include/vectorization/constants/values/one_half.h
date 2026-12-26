@@ -3,6 +3,7 @@
 #include "vectorization/architecture.h"
 
 namespace vectorization {
+  // One and a half, 1.5 (a half is Half)
   template <typename T>
   [[nodiscard]] T OneHalf() noexcept;
 

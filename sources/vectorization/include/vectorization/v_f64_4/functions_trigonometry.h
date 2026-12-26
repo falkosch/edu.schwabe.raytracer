@@ -19,8 +19,9 @@ namespace vectorization {
   // magnitudes from 1e-300 to 1e300 (the tested range).
   v_f64_4 cbrt(const v_f64_4 &v) noexcept;
 
-  // The angle of the point (x, y) in (-pi, pi], lane-wise, with the arguments in the scalar atan2's order: 0 along +x,
-  // pi / 2 along +y. The point (0, 0) gives 0, and a negative zero counts as zero. Within 1e-15 of the exact angle.
+  // The angle of the point (x, y) in (-pi, pi], lane-wise: 0 along +x, pi / 2 along +y. x comes first, as in the
+  // library's scalar atan2, unlike std::atan2(y, x)! The point (0, 0) gives 0, and a negative zero counts as zero.
+  // Within 1e-15 of the exact angle.
   v_f64_4 atan2(const v_f64_4 &x, const v_f64_4 &y) noexcept;
 
   v_f64_4 sin(const v_f64_4 &v) noexcept;

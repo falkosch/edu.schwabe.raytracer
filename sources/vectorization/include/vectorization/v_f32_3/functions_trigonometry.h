@@ -10,7 +10,8 @@ namespace vectorization {
   v_f32_3 pow(const v_f32_3 &v, const v_f32_3 &exponent) noexcept;
   v_f32_3 pow(const v_f32_3 &v, v_f32_3::ValueType exponent) noexcept;
 
-  // The angle of the point (x, y) in (-pi, pi], component-wise, as v_f32_4's
+  // The angle of the point (x, y) in (-pi, pi], component-wise, as v_f32_4's: x comes first, unlike
+  // std::atan2(y, x)!
   v_f32_3 atan2(const v_f32_3 &x, const v_f32_3 &y) noexcept;
 
   v_f32_3 sin(const v_f32_3 &v) noexcept;

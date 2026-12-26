@@ -245,8 +245,10 @@ and the AVX level's width): one `transpose` converts all their lanes; those with
       value the scalar `pow` is twice as fast: the vector one pays with three or more lanes in use.
     - `cbrt(v)` (`v_f32_4` and `v_f32_8`) is the cube root of either sign, within 2e-7 for 0 and from 1e-24 to 1e28: a
       third of the bits and two of Halley's steps, at half the cost of `pow(v, 1 / 3)`.
-    - `atan2(x, y)` is the angle of the point (x, y) in (-pi, pi], in the scalar `atan2`'s argument order (Cephes'
-      `atanf` polynomial after one division, within 2e-7); (0, 0) gives 0, a negative zero counts as zero.
+    - `atan2(x, y)` is the angle of the point (x, y) in (-pi, pi] (Cephes' `atanf` polynomial after one division, within
+      2e-7); (0, 0) gives 0, a negative zero counts as zero. All of the library's `atan2`, scalar and vector, take x
+      first, unlike `std::atan2(y, x)`: swap the arguments when a call changes from one to the other. For the angle of
+      a slope y / x with x > 0, that is `atan2(One<Float8>(), slope)`.
 - `v_f64_4` and `v_f64_8` have `cbrt` (within 5e-16, relative, from 1e-300 to 1e300) and `atan2` (Cephes' `atan`, within
   1e-15) as well, with the same semantics. The other transcendentals of the float64 types fall back to scalar `<cmath>`.
 
