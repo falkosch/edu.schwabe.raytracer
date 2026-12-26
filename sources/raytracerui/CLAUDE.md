@@ -95,7 +95,7 @@ MessageLoopBasedUI (abstract, Windows message loop)
   but the plane, a CSG form's operands without materials there, a tube path's points dragged, added and removed
   with its radius; a box, disc, tube or form light's images (the files of `data/textures` or none: a box's per glowing
   face, with the mode, distribute or filter, and the image rotation) and a box, disc or tube light's honeycomb with
-  its cut-off angle; a photometric opening's height (an ellipsoid's size along the axis) and glow. A click on a
+  its cut-off angle; the falloff of the glow of these four towards the edge; a photometric opening's height (an ellipsoid's size along the axis) and glow. A click on a
   node's label selects and opens it,
   its arrow opens and closes it; a selection made by *Add light*, *Add object* (in the middle of the view, at the
   camera's look-at
@@ -276,11 +276,15 @@ and glass under an image of a sky became today's Outdoors.
   stars), each before the same card
 - `form-lights` (`scenes/form-lights.json`) -- a cabinet of 24 niches with a form light in each, every form but the
   plane, the box frame for the meshes, in the bottom row a lathe (a vase) and CSG forms (the death star, a box with a
-  hole, a CSG layer: a plate with 2 x 2 holes): its shadow of a ball on a stand on the niche's wall, its shape in a
-  chrome ball
-- `mesh-lights` (`scenes/mesh-lights.json`) -- fine meshes as lights in a dark room: a dragon of 100400 facets, a skull
-  of 15372 and a ghost of 8256, each lighting the floor, the wall and the balls beside it by a tree over its facets, and
-  a neon pulse line on the wall, a tube along a path (one light of seven strokes); 1.5 s as a preview
+  hole, a CSG layer: a plate with 2 x 2 holes). Each niche has an arrangement of its own that the form asks for: a
+  chess figure through the ring, a chain with the link in it, a rod through the box's hole, a spiky ball in the frame, a
+  teapot under the lampshade, silhouettes before the sphere, the screen and the prism, chrome balls before the box and
+  the plate. The flat-sided and CSG lights fall off towards their edges, so that their faces and holes show
+- `mesh-lights` (`scenes/mesh-lights.json`) -- fine meshes as lights, each on a stage of its own with what only a light
+  of its shape lights that way: a heptoroid (35840 facets) with rods through its seven holes, which throw no shadow, a
+  skull (15372) before brushed metal, a ghost (8256) whose hem lights the steps below it, a dragon (100400) in a cage;
+  above them a neon pulse line, a tube along a path (one light of seven strokes). The meshes' glow falls off towards
+  their edges, so that they show their relief
 - `neon` (`scenes/neon.json`) -- a neon sign of form lights (capsules, a capped torus, a link) over a wet floor, with
   chrome, brushed metal, lacquer and gold in front of it and a ring lamp that shows in their highlights
 

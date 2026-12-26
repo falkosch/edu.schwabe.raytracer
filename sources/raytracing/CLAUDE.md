@@ -965,7 +965,7 @@ Traversers (template on intersection type):
       `tableDensity`, `tableDirectionDensity`)
     - a form light with a surface: one image on its form by the form's own texture coordinates (a sphere's
       around its axis, an OBJ mesh's, a CSG form's operands'), repeated, the rotation a shift along u
-      (`FormLightGeometry::coordinatesAt`: a ray test per sample, from just before the point where the shadow
+      (`FormLightGeometry::surfaceAt`: a ray test per sample, from just before the point where the shadow
       ray ends; plain where it misses the form). Convex forms take the factor in `samplePatchLight` as disc
       lights do, the others in `sampleSurfaceLight` (the ratio estimator's lit share weighed by the factors, a
       tree's samples times them; no early stop in previews; without samples the factor where the ray to the
@@ -981,6 +981,19 @@ Traversers (template on intersection type):
       an image finer than the facets gains little. A cylinder mesh with two bright stripes of an eighth of its
       turn, 16 shadow rays (`SceneShader_test`): the squared error 0.42 of the form factors' with 400 facets,
       0.04 with the tree of 800. Other images, and lights without one, sample as before, byte for byte
+    - a light with a surface may glow brighter at its middle than at its edge (`LightSurface::falloff`, on box, disc,
+      tube and form lights): its radiance towards a direction at the angle theta to its normal is
+      L (n + 2) / 2 cos^n(theta), 0 an even glow, with the same power for every n (`falloffAt`), so that a mesh as a
+      light shows its relief. One more factor in `factorsAt`, by the form's smoothed normal (`surfaceAt`), in the
+      glowing object and in the densities for the glossy rays; `radianceBound()` is its (n + 2) / 2. What it costs is
+      the ray test per sample, so `factorsAt` is told which lanes are asked for (`takenLanes`: the hits of diffuse rays
+      sample one or two of a block's 8, and all 8 were tested: 118 s of CPU time for 107 with 24 such lights), and the
+      first shadow rays decide as for an even light (`onlyFallsOff`: no image, no honeycomb: a hidden light is hidden;
+      of one seen whole the first block's points tell the falloff's mean, a box light takes all its rays there; 107 s
+      to 96). A ray without a direction, a lane without a sample, meets nothing: as no number it went through all of
+      a mesh's facets, 20 times a preview's time. The noise between two seeds of the Mesh Lights and Form Lights
+      scenes in previews: 2.3 and 2.4 % even, 2.5 and 2.6 % with n = 1, 2.8 and 3.0 % with n = 2; their CPU time a
+      third and a sixth more with n = 1 on every light
     - a directional light (`LightInfo::direction`, a distant light like the sun: its emittance is its irradiance,
       without falloff) into its cone (`setAngularRadius`, which keeps the sine and cosine the hits take; uniform in
       solid angle), lighting from its direction; its

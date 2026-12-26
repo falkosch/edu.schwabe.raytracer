@@ -212,7 +212,7 @@ namespace raytracer
             const auto factors = light.surface->factorsAt(
                 light,
                 multiplyAdd(result.directions, result.distances, Float3x8(convert<Float3>(point - light.position))),
-                -result.directions
+                -result.directions, static_cast<UInt_32>(isNegative(result.weights > Zero<Float8>()))
             );
             result.weights *= factors.peaks;
             result.colors = factors.colors;

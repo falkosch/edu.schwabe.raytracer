@@ -552,7 +552,8 @@
               },
               "additionalProperties": false
             },
-            "honeycomb": {"$ref": "#/$defs/lightHoneycomb"}
+            "honeycomb": {"$ref": "#/$defs/lightHoneycomb"},
+            "falloff": {"$ref": "#/$defs/lightFalloff"}
           },
           "additionalProperties": false
         },
@@ -592,7 +593,8 @@
             "radius": {"type": "number", "exclusiveMinimum": 0, "default": 0.1},
             "twoSided": {"type": "boolean", "description": "Whether both sides glow", "default": false},
             "texture": {"$ref": "#/$defs/lightTexture", "description": "An image in the disc's square (u and v along its sides as seen from its front), whose colours colour the light"},
-            "honeycomb": {"$ref": "#/$defs/lightHoneycomb"}
+            "honeycomb": {"$ref": "#/$defs/lightHoneycomb"},
+            "falloff": {"$ref": "#/$defs/lightFalloff"}
           },
           "additionalProperties": false
         },
@@ -606,7 +608,8 @@
             "radius": {"type": "number", "exclusiveMinimum": 0, "default": 0.1},
             "length": {"type": "number", "minimum": 0, "description": "Along its axis", "default": 1},
             "texture": {"$ref": "#/$defs/lightTexture", "description": "An image around the tube's side (u around the axis, v along it; the caps glow plainly), whose colours colour the light"},
-            "honeycomb": {"$ref": "#/$defs/lightHoneycomb"}
+            "honeycomb": {"$ref": "#/$defs/lightHoneycomb"},
+            "falloff": {"$ref": "#/$defs/lightFalloff"}
           },
           "additionalProperties": false
         },
@@ -636,7 +639,8 @@
               "default": 1
             },
             "rotation": {"$ref": "#/$defs/vector3", "description": "Degrees about x, y and z, as objects rotate", "default": [0, 0, 0]},
-            "texture": {"$ref": "#/$defs/lightTexture", "description": "An image on the form by its texture coordinates (a sphere's around its axis, a mesh file's own), repeated, whose colours colour the light; its rotation shifts it around"}
+            "texture": {"$ref": "#/$defs/lightTexture", "description": "An image on the form by its texture coordinates (a sphere's around its axis, a mesh file's own), repeated, whose colours colour the light; its rotation shifts it around"},
+            "falloff": {"$ref": "#/$defs/lightFalloff"}
           },
           "additionalProperties": false
         },
@@ -750,6 +754,12 @@
       "type": "number",
       "exclusiveMinimum": 0,
       "exclusiveMaximum": 90
+    },
+    "lightFalloff": {
+      "description": "How the glow falls off towards the surface's edge as seen, brighter at its middle as a light bulb: the radiance goes with the cosine of the angle to the surface's normal to this power, and the light's power stays the same; 0 for an even glow",
+      "type": "number",
+      "minimum": 0,
+      "default": 0
     },
     "object": {
       "type": "object",

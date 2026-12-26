@@ -421,6 +421,8 @@ namespace scenemodel::test
                     R"({"lights": [{"type": "tube", "texture": {"image": "test_card", "rotation": "90"}}]})",
                     R"({"lights": [{"type": "point", "texture": {"image": "test_card"}}]})",
                     R"({"lights": [{"type": "sphere", "honeycomb": 30}]})",
+                    R"({"lights": [{"type": "disc", "falloff": -1}]})",
+                    R"({"lights": [{"type": "sphere", "falloff": 1}]})",
                     R"({"lights": [{"type": "point", "color": {"rgb": [1, 1, 1]}}]})",
                     R"({"lights": [{"type": "point", "color": {"srgb": "#ff80"}}]})",
                     R"({"lights": [{"type": "point", "color": {"illuminant": "F2"}}]})",

@@ -124,8 +124,8 @@ namespace raytracer
         }
     }
 
-    LightSurface::LightSurface(const Float most, const Float honeycombSlope) noexcept
-        : most(most), honeycombSlope(honeycombSlope), images(), scales(), bound(One<Float>()), colored(false),
+    LightSurface::LightSurface(const Float most, const Float honeycombSlope, const Float falloff) noexcept
+        : most(most), honeycombSlope(honeycombSlope), falloff(falloff), images(), scales(), bound(One<Float>()), colored(false),
           rotation(Zero<Float>()), rotationCosine(One<Float>()), rotationSine(Zero<Float>()),
           rotationTurns(Zero<Float>()),
           partStarts(), partRows(), partColumns(), rowOffsets(), cellOffsets(), densityOffsets(),
@@ -241,9 +241,20 @@ namespace raytracer
         return colored;
     }
 
+    bool LightSurface::onlyFallsOff() const noexcept
+    {
+        return !(honeycombSlope > Zero<Float>())
+            && std::ranges::none_of(images, [](const HDRImage* const image) { return image != nullptr; });
+    }
+
     Float LightSurface::radianceBound() const noexcept
     {
-        return bound;
+        return bound * multiplyAdd(falloff, Half<Float>(), One<Float>());
+    }
+
+    Float8 LightSurface::falloffAt(const Float8& cosines) const noexcept
+    {
+        return pow(max(cosines, Zero<Float8>()), falloff) * Float8(multiplyAdd(falloff, Half<Float>(), One<Float>()));
     }
 
     LightSurface::Places LightSurface::placesOf(
@@ -405,46 +416,59 @@ namespace raytracer
     }
 
     LightSurface::Factors LightSurface::factorsAt(
-        const LightInfo& light, const Float3x8& fromCenter, const Float3x8& towards
+        const LightInfo& light, const Float3x8& fromCenter, const Float3x8& towards, const UInt_32 lanes
     ) const noexcept
     {
         if (light.isForm())
         {
-            // a form light's image by the form's own texture coordinates, where a ray from just before the point
-            // meets it (the points one by one: a ray test each); plain where it misses the form (rounding at its
-            // outline)
+            // a form light's image by the form's own texture coordinates, and its falloff by the form's normal, where a
+            // ray from just before the point meets it (the points one by one: a ray test each); where it misses the
+            // form (rounding at its outline, seen edge-on) the image is plain and the falloff lets nothing through
             const auto* const image = images[0];
-            if (!image)
+            const auto fallsOff = falloff > Zero<Float>();
+            if (!image && !fallsOff)
             {
                 return {One<Float8>(), Float3x8(One<Float3>())};
             }
             const auto before = Float4(light.form->boundingRadius * FormPointOffset);
             Float3 texels[Lanes];
+            Float3 normals[Lanes];
             for (auto lane = Zero<ASizeT>(); lane < Lanes; ++lane)
             {
+                if ((lanes & (One<UInt_32>() << lane)) == Zero<UInt_32>())
+                {
+                    texels[lane] = One<Float3>();
+                    normals[lane] = Zero<Float3>();
+                    continue;
+                }
                 const auto toward = convert<Float4>(aos(towards, lane));
-                Float4 coordinates;
-                texels[lane] =
-                    light.form->coordinatesAt(
-                        convert<Float4>(aos(fromCenter, lane)) + toward * before, -toward, coordinates
+                const auto [coordinates, normal, found] =
+                    light.form->surfaceAt(convert<Float4>(aos(fromCenter, lane)) + toward * before, -toward);
+                texels[lane] = image && found
+                    ? convert<Float3>(
+                        valueAt(*image, x(coordinates), y(coordinates), TextureWrap::Repeat) * Float4(scales[0])
                     )
-                        ? convert<Float3>(
-                            valueAt(*image, x(coordinates), y(coordinates), TextureWrap::Repeat) * Float4(scales[0])
-                        )
-                        : One<Float3>();
+                    : One<Float3>();
+                normals[lane] = convert<Float3>(normal);
             }
+            const auto passed = fallsOff ? falloffAt(dot(Float3x8(normals), towards)) : One<Float8>();
             const Float3x8 channels(texels);
             const auto peaks = max(channels.soaX, max(channels.soaY, channels.soaZ));
             if (!colored)
             {
-                return {peaks, Float3x8(One<Float3>())};
+                return {peaks * passed, Float3x8(One<Float3>())};
             }
-            return {peaks, channels / max(peaks, Float8(std::numeric_limits<Float>::min()))};
+            return {peaks * passed, channels / max(peaks, Float8(std::numeric_limits<Float>::min()))};
         }
-        const auto places = placesOf(light, fromCenter, towards, honeycombSlope > Zero<Float>());
+        auto places = placesOf(light, fromCenter, towards, honeycombSlope > Zero<Float>());
         if (!places.known)
         {
             return {One<Float8>(), Float3x8(One<Float3>())};
+        }
+        if (falloff > Zero<Float>())
+        {
+            // (a flat surface that glows from both sides has one normal for the two)
+            places.passed *= falloffAt(abs(dot(places.normals, towards)));
         }
         // the image's texels one lane after the other (a gather)
         Float3 texels[Lanes];
@@ -786,7 +810,9 @@ namespace raytracer
 
     Float4 LightSurface::factorAt(const LightInfo& light, const Float4& fromCenter, const Float4& toward) const noexcept
     {
-        const auto factors = factorsAt(light, Float3x8(convert<Float3>(fromCenter)), Float3x8(convert<Float3>(toward)));
+        const auto factors = factorsAt(
+            light, Float3x8(convert<Float3>(fromCenter)), Float3x8(convert<Float3>(toward)), One<UInt_32>()
+        );
         return replaceComponent<VectorIndices::W>(
             zeroW(convert<Float4>(aos(factors.colors, Zero<ASizeT>()))), x1(factors.peaks)
         );

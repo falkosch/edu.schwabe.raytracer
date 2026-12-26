@@ -331,16 +331,27 @@ namespace raytracer
             / length;
     }
 
-    bool FormLightGeometry::coordinatesAt(
-        const Float4& fromCenter, const Float4& direction, Float4& coordinates
-    ) const noexcept
+    FormLightGeometry::SurfacePoint
+    FormLightGeometry::surfaceAt(const Float4& fromCenter, const Float4& direction) const noexcept
     {
+        // a lane without a sample has no direction: such a ray, no number once it is normalized, would meet every box of a
+        // mesh's tree and test all of its facets
+        const auto along = zeroW(inverseModel * zeroW(direction));
+        if (!(dot3(along, along) > Zero<Float>()))
+        {
+            return {Zero<Float4>(), Zero<Float4>(), false};
+        }
+        const auto inForm = normalize3(along);
         FacetIntersection hit{};
-        const auto found = form->findNearestIntersection(
-            formRay(inverseModel * zeroW(fromCenter), normalize3(zeroW(inverseModel * zeroW(direction)))), nullptr, hit
-        );
-        coordinates = hit.texCoords;
-        return found < Infinity<Float>();
+        if (!(form->findNearestIntersection(formRay(inverseModel * zeroW(fromCenter), inForm), nullptr, hit)
+              < Infinity<Float>()))
+        {
+            return {Zero<Float4>(), Zero<Float4>(), false};
+        }
+        // an open mesh glows from both sides: the normal of the one the ray meets
+        const auto normal = normalize3(zeroW(transposedInverseModel * zeroW(hit.smoothedNormal)));
+        const auto fromBehind = dot3v(hit.msSurfaceNormal, inForm) > Zero<Float4>();
+        return {hit.texCoords, select(fromBehind, -normal, normal), true};
     }
 
     bool FormLightGeometry::glowsAt(

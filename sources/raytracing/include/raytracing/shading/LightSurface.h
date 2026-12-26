@@ -10,8 +10,8 @@ namespace raytracer
 
     struct LightInfo;
 
-    // What a box, disc or tube light's glowing surface does to its radiance (LightInfo::surface): images on it, and a
-    // honeycomb grid in front of it.
+    // What a box, disc, tube or form light's glowing surface does to its radiance (LightInfo::surface): images on it, a
+    // honeycomb grid in front of it, and a falloff of its glow towards its edge as seen.
     // An image is a factor of the radiance per linear sRGB channel by the point, as a screen, a slide or a stained
     // panel has it. A box light has an
     // image per face (LightInfo::faceIndex; a rectangle's, a box without an extent along an axis, is that of its
@@ -33,6 +33,10 @@ namespace raytracer
     // does (SpotLightGeometry::honeycombSlope): by max(0, 1 - slope |tan_u|) * max(0, 1 - slope |tan_v|), the
     // direction's slopes along the face's sides against its normal (on a tube's side along and around its axis
     // against the normal there); it only takes light away.
+    // The falloff is a glow that is brighter where the surface faces the viewer, as a light bulb's middle: the radiance
+    // times (n + 2) / 2 cos^n of the angle to the surface's normal, n the falloff, which keeps the light's power for
+    // every n (0: Lambertian, as bright from everywhere). On a form light the normal is the form's smoothed one, on the
+    // side that is seen, found by the ray that finds its texture coordinates.
     // Points by the images' brightness (spreadByImages): a table of cells over the light's glowing parts (a box's
     // emitting faces, a disc's square, a tube's side and its two caps' squares), an image's texels (pooled to at most
     // MaxCells along a side) each weighed by its largest channel times its area, a plain part as one cell. samplePoints
@@ -72,7 +76,12 @@ namespace raytracer
         // beyond doesn't pass; 0 for none
         Float honeycombSlope;
 
-        explicit LightSurface(Float most = Infinity<Float>(), Float honeycombSlope = Zero<Float>()) noexcept;
+        // The exponent of the cosine by which the glow falls off towards the surface's edge as seen; 0 for an even glow
+        Float falloff;
+
+        explicit LightSurface(
+            Float most = Infinity<Float>(), Float honeycombSlope = Zero<Float>(), Float falloff = Zero<Float>()
+        ) noexcept;
 
         // The image of a face (the first for a disc or a tube), not owned: the resources', which outlive the light;
         // null for none
@@ -87,13 +96,23 @@ namespace raytracer
         // Whether any image's channels differ: the light's spectrum takes the factor's colour then
         [[nodiscard]] bool isColored() const noexcept;
 
-        // The most a factor's largest channel gets, at least 1 (a plain surface's)
+        // Whether only the falloff tells the surface's points apart (no image, no honeycomb): the factors of a few
+        // points give their mean then, and a light that is wholly hidden or seen needs no more shadow rays
+        [[nodiscard]] bool onlyFallsOff() const noexcept;
+
+        // The most a factor's largest channel gets, at least 1 (a plain surface's), with a falloff straight ahead
         [[nodiscard]] Float radianceBound() const noexcept;
 
+        // Every lane of factorsAt
+        static constexpr UInt_32 AllLanes = 0xff;
+
         // The factors at points of the light's glowing surface, relative to its position, for the light they send in
-        // the unit directions `towards`
-        [[nodiscard]] Factors
-        factorsAt(const LightInfo& light, const Float3x8& fromCenter, const Float3x8& towards) const noexcept;
+        // the unit directions `towards`. Only the lanes whose bits `lanes` has are asked for: a form light's points
+        // take a ray test each, and the hits of diffuse rays sample one or two of a block's (the others hold any
+        // factor)
+        [[nodiscard]] Factors factorsAt(
+            const LightInfo& light, const Float3x8& fromCenter, const Float3x8& towards, UInt_32 lanes = AllLanes
+        ) const noexcept;
 
         // The factor at one point: its colour (the largest channel 1), in w its largest channel
         [[nodiscard]] Float4
@@ -152,6 +171,9 @@ namespace raytracer
 
         [[nodiscard]] Places
         placesOf(const LightInfo& light, const Float3x8& fromCenter, const Float3x8& towards, bool grid) const noexcept;
+
+        // The falloff's factors by the cosines between the surface's normals and the directions the light leaves in
+        [[nodiscard]] Float8 falloffAt(const Float8& cosines) const noexcept;
 
         // An image's value (not scaled) at a part's texture coordinates, through the rotation
         [[nodiscard]] Float4 valueAt(const HDRImage& image, Float u, Float v, TextureWrap wrap) const noexcept;

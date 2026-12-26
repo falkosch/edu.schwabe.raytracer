@@ -95,11 +95,11 @@ namespace scenemodel
     // The image of a name in data/textures, or null where there is none: what a light's images come from
     using LightImageLookup = std::function<const raytracer::HDRImage*(const std::string&)>;
 
-    // What a box, disc or tube light's glowing surface does to its light (LightInfo::surface): its texture's images
-    // by the lookup (a box's per emitting face, a disc's or tube's one; in the mode distribute each per its mean over
-    // the surface it covers, a disc's over its disc, so that the light keeps its power; as a filter up to 1), and a box
-    // or disc light's honeycomb (the slope 1 / tan of its cut-off angle). Null where it has neither, also for images
-    // that the lookup doesn't find
+    // What a box, disc, tube or form light's glowing surface does to its light (LightInfo::surface): its texture's
+    // images by the lookup (a box's per emitting face, the others' one; in the mode distribute each per its mean over
+    // the surface it covers, a disc's over its disc, so that the light keeps its power; as a filter up to 1), the
+    // honeycomb of all but a form light (the slope 1 / tan of its cut-off angle) and the falloff. Null where it has none
+    // of them, also for images that the lookup doesn't find
     [[nodiscard]] std::shared_ptr<raytracer::LightSurface>
     compileLightSurface(const LightModel& light, const LightImageLookup& images);
 

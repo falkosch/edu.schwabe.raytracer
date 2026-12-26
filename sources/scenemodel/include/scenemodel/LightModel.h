@@ -98,6 +98,11 @@ namespace scenemodel
         // along and around its axis), in degrees; 0 for none. It only takes light away
         Float honeycomb{};
 
+        // Box, disc, tube and form lights: how the glow falls off towards the surface's edge as seen, a light bulb's:
+        // the radiance goes with the cosine of the angle to the surface's normal to this power, the light's power stays.
+        // 0 for an even glow
+        Float falloff{};
+
         static constexpr UInt_32 AllFaces = 0x3fu;
 
         // The bit of a box light's face: axis 0, 1, 2 (x, y, z), the positive or the negative side

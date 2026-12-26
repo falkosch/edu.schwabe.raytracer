@@ -160,6 +160,22 @@ namespace raytracer
         // the largest sample value below 1
         constexpr auto BelowOne = static_cast<Float>(0.99999994);
 
+        // The most a light's radiance gets per its emittance: a photometric opening's in its brightest direction, an
+        // image's brightest value, a falloff's straight ahead
+        [[nodiscard]] Float radianceBoundOf(const LightInfo& light) noexcept
+        {
+            return light.isPhotometric() ? light.photometric->radianceBound()
+                : light.surface          ? light.surface->radianceBound()
+                                         : One<Float>();
+        }
+
+        // The lanes of a block of samples that count: those with a weight, up to the number of samples left
+        [[nodiscard]] UInt_32 takenLanes(const Int_32 weighted, const ASizeT samplesLeft) noexcept
+        {
+            const auto lanes = static_cast<UInt_32>(weighted);
+            return samplesLeft < Float8::SIZE ? lanes & ((One<UInt_32>() << samplesLeft) - One<UInt_32>()) : lanes;
+        }
+
         // The density per area with which a light's table of its images' brightness gives a point of its surface
         // (The table's code isn't inlined into the samplers and densities that every area light's hit runs: inlined,
         // the Luminaires scene, which has no image, took 1.4 % more CPU time in paired runs)
@@ -1959,12 +1975,15 @@ namespace raytracer
         const auto byImages = lightSurface && lightSurface->spreadsByImages();
         const auto bothSides = byImages && lightSurface->glowsFromBothSides();
         // the rays taken: all, or the first ones where they agree (firstSamples) and give no highlight, whose BRDF
-        // varies over the light's points, nor an image, whose factor does
+        // varies over the light's points, nor an image, whose factor does (a falloff's too, but a hidden light is
+        // hidden)
+        const auto fallsOff = lightSurface && lightSurface->onlyFallsOff();
         auto agreement = ShadowAgreement();
         auto taken = samples;
         for (auto sample = Zero<ASizeT>(); sample < samples; ++sample)
         {
-            if (sample == firstSamples && sample > Zero<ASizeT>() && !glossy && !lightSurface && agreement.unanimous())
+            if (sample == firstSamples && sample > Zero<ASizeT>() && !glossy && agreement.unanimous()
+                && (!lightSurface || (fallsOff && !agreement.lit)))
             {
                 taken = sample;
                 break;
@@ -2169,9 +2188,7 @@ namespace raytracer
         const auto& radiance = spectralContext.lightEmittance[lightIndex];
         const auto radianceMax = spectral::spectralMax(radiance.data);
         // the most the light's radiance gets: its emittance, a photometric opening's by its brightest direction
-        const auto radianceBound = photometric ? radianceMax * photometric->radianceBound()
-            : lightSurface                          ? radianceMax * lightSurface->radianceBound()
-                                               : radianceMax;
+        const auto radianceBound = radianceMax * radianceBoundOf(light);
         if (!(patch.height > Zero<Float>()))
         {
             return;
@@ -2411,14 +2428,16 @@ namespace raytracer
             // the rays taken: all, or the first ones where they agree (firstSamples), where every point lights by its
             // irradiance alone: no highlight (its BRDF), gobo, honeycomb or mirror images (their transmissions and
             // bounces), which differ by the point. A photometric opening's radiance does too: its first rays decide
-            // where the first block's points send about the same towards the hit (EvenRadianceSpread)
+            // where the first block's points send about the same towards the hit (EvenRadianceSpread). A surface that
+            // only falls off towards its edge does so smoothly: the first block's points tell its mean
+            const auto fallsOff = lightSurface && lightSurface->onlyFallsOff();
             const auto uniform = !photometric && !lightSurface
                 && (!spot || (!spot->hasGobo() && !(spot->honeycombSlope > Zero<Float>()) && !mirrored));
             // an image's light may lie in a small part of it: half of the points by the images' brightness then (the
             // surface's table), half by the outline's area, each weighed by the density of the two together
             const auto byImages = lightSurface && lightSurface->spreadsByImages();
             const auto bothSides = byImages && lightSurface->glowsFromBothSides();
-            auto firstTaken = uniform ? firstSamples : Zero<ASizeT>();
+            auto firstTaken = uniform || fallsOff ? firstSamples : Zero<ASizeT>();
             auto agreement = ShadowAgreement();
             auto taken = samples;
             for (auto sample = Zero<ASizeT>(); sample < samples; ++sample)
@@ -2426,9 +2445,10 @@ namespace raytracer
                 if (sample == firstTaken && sample > Zero<ASizeT>() && !glossy && agreement.unanimous())
                 {
                     taken = sample;
-                    // a photometric opening seen whole: the block's other points bring their radiance towards the
-                    // hit as if their rays had reached it too, so the mean is that of the block's points
-                    if (photometric && agreement.lit)
+                    // a photometric opening or a falling off surface seen whole: the block's other points bring their
+                    // radiance towards the hit as if their rays had reached it too, so the mean is that of the
+                    // block's points
+                    if ((photometric || fallsOff) && agreement.lit)
                     {
                         for (auto rest = sample; rest < min(samples, Float3x8::SIZE_SOA); ++rest)
                         {
@@ -2523,7 +2543,7 @@ namespace raytracer
                     {
                         const auto factors = lightSurface->factorsAt(
                             light, pointDirections * shutterDistances + Float3x8(convert<Float3>(fromShutter)),
-                            -pointDirections
+                            -pointDirections, takenLanes(weighted, samples - sample)
                         );
                         passed = factors.peaks;
                         goboColors = factors.colors;
@@ -2829,8 +2849,10 @@ namespace raytracer
         auto weights = Zero<Float>();
         auto highlight = Zero<spectral::SpectralVector>();
         // the rays taken: all, or the first ones where they agree (firstSamples) and give no highlight, whose BRDF
-        // varies over the light's points. A tree of facets, whose light is the mean of what its points bring, takes
-        // the other points as the first ones were, without their rays.
+        // varies over the light's points. A tree of facets, whose light is the mean of what its points bring, and a
+        // surface that falls off towards its edge take the other points as the first ones were, without their rays,
+        // where these reached the light; a hidden light brings nothing, whatever its points.
+        const auto fallsOff = lightSurface && lightSurface->onlyFallsOff();
         auto agreement = ShadowAgreement();
         auto taken = samples;
         auto agreed = false;
@@ -2839,10 +2861,10 @@ namespace raytracer
         for (auto sample = Zero<ASizeT>(); sample < samples; ++sample)
         {
             // (an image's factors differ by the point: no early stop)
-            if (sample == firstSamples && sample > Zero<ASizeT>() && !glossy && !lightSurface
+            if (sample == firstSamples && sample > Zero<ASizeT>() && !glossy && (!lightSurface || fallsOff)
                 && agreement.unanimous())
             {
-                if (!view.estimated)
+                if (!agreement.lit || !(view.estimated || fallsOff))
                 {
                     taken = sample;
                     break;
@@ -2874,7 +2896,7 @@ namespace raytracer
                             pointDirections, pointDistances,
                             Float3x8(convert<Float3>(intersection.vertex - light.position))
                         ),
-                        -pointDirections
+                        -pointDirections, takenLanes(weighted, samples - sample)
                     );
                     surfacePeaks = factors.peaks;
                     surfaceColors = factors.colors;
@@ -3030,7 +3052,7 @@ namespace raytracer
             // sampleSurfaceLight's test whether to sample the light
             const auto bound = sampler.view->projectedSolidAngle;
             sampler.sampled = seenFromOutside && bound > Zero<Float>()
-                && !(bound * ReciprocalPi<Float>() * spectral::spectralMax(emittance.data)
+                && !(bound * ReciprocalPi<Float>() * (spectral::spectralMax(emittance.data) * radianceBoundOf(light))
                      < x(adaptedVisibilityCutoff));
             return sampler;
         }
@@ -3038,11 +3060,9 @@ namespace raytracer
         {
             sampler.patch.emplace(light, intersection.vertex, intersection.smoothedNormal);
             sampler.radiance = emittance;
-            // samplePatchLight's test whether to sample the light (a photometric opening by its brightest direction)
+            // samplePatchLight's test whether to sample the light
             const auto& patch = *sampler.patch;
-            const auto radianceMax = spectral::spectralMax(emittance.data);
-            const auto radianceBound =
-                light.isPhotometric() ? radianceMax * light.photometric->radianceBound() : radianceMax;
+            const auto radianceBound = spectral::spectralMax(emittance.data) * radianceBoundOf(light);
             sampler.sampled = seenFromOutside && patch.totalArea > Zero<Float>()
                 && !(patch.projectedSolidAngle * ReciprocalPi<Float>() * radianceBound
                      < x(adaptedVisibilityCutoff));
@@ -3091,7 +3111,8 @@ namespace raytracer
         // sampleBoxLight's test whether to sample the light
         const auto& faces = *sampler.faces;
         sampler.sampled = seenFromOutside && faces.area > Zero<Float>()
-            && !(faces.projectedSolidAngle * ReciprocalPi<Float>() * spectral::spectralMax(emittance.data)
+            && !(faces.projectedSolidAngle * ReciprocalPi<Float>()
+                     * (spectral::spectralMax(emittance.data) * radianceBoundOf(light))
                  < x(adaptedVisibilityCutoff));
         return sampler;
     }
@@ -3182,12 +3203,7 @@ namespace raytracer
         {
             return {false, Zero<Float>(), spectral::Spectrum::zero()};
         }
-        if (sampler.view)
-        {
-            return {true, sampler.sampled ? sampler.view->density(toPoint) : Zero<Float>(), sampler.radiance};
-        }
-        const auto& patch = *sampler.patch;
-        // a photometric opening's radiance towards the hit, as the shadow rays take it
+        // a photometric opening's or a surface's radiance towards the hit, as the shadow rays take it
         const auto radiance =
             light.isPhotometric()
                 ? sampler.radiance * spectral::SpectralVector(light.photometric->radianceFactor(-direction))
@@ -3197,6 +3213,11 @@ namespace raytracer
                         light, sampler.vertex + toPoint - light.position, -direction, *sampler.spectralContext
                     )
                 : sampler.radiance;
+        if (sampler.view)
+        {
+            return {true, sampler.sampled ? sampler.view->density(toPoint) : Zero<Float>(), radiance};
+        }
+        const auto& patch = *sampler.patch;
         // the density of the shadow rays' outline there: where the direction meets the outline's plane
         const auto cosine = -dot3(direction, patch.normal);
         if (!sampler.sampled || !(cosine > Zero<Float>()))

@@ -1,84 +1,357 @@
 {
   "$schema": "scene.schema.json",
   "name": "Mesh Lights",
-  "description": "Three fine meshes as lights in a dark room: a dragon of 100400 facets, a skull of 15372 and a ghost of 8256, each lighting the floor, the wall and the balls beside it by a tree over its facets, and over them a neon tube along a path, one light of seven strokes; the matte balls show their soft shadows, the chrome ball their shapes",
-  "camera": {"position": [0, 0.9, 5.2], "lookAt": [0, 0.35, 0], "fieldOfView": 35},
-  "background": {"color": {"linear-srgb": [0.01, 0.01, 0.012]}},
+  "description": "Four fine meshes as lights, each with something that only a light of its shape lights this way: rods through the holes of a heptoroid, a skull close to a wall, a ghost whose hem lights the steps below it, a dragon in a cage; over them a neon tube along a path, one light of seven strokes. The glow of each falls off towards its edge, as a light bulb's, so that the meshes show their relief",
+  "camera": {"position": [0, 4.3, 8.6], "lookAt": [0, 1.14, -0.9], "fieldOfView": 28.4},
+  "background": {"color": {"linear-srgb": [0.002, 0.002, 0.002]}},
   "lights": [
     {
-      "name": "dragon",
+      "name": "heptoroid",
+      "description": "35840 facets around seven holes: a rod through a hole is lit from all around",
       "type": "form",
-      "position": [-1.05, 0.45, -0.2],
-      "form": {"type": "mesh", "name": "dragon2", "fit": 2},
+      "form": {"type": "mesh", "name": "heptoroid", "fit": 2},
+      "position": [-1.15, 0.62, 0],
       "scale": 0.55,
-      "rotation": [0, 25, 0],
-      "color": {"hsv": [28, 0.7, 1]},
-      "brightness": 0.25
+      "rotation": [12, 0, 0],
+      "color": {"hsv": [285, 0.55, 1]},
+      "brightness": 0.26,
+      "falloff": 2
     },
     {
       "name": "skull",
+      "description": "15372 facets before brushed metal, whose highlights have its shape",
       "type": "form",
-      "position": [0.1, 0.42, -0.1],
       "form": {"type": "mesh", "name": "skull", "fit": 2},
-      "scale": 0.4,
-      "rotation": [0, -15, 0],
-      "color": {"hsv": [150, 0.55, 1]},
-      "brightness": 0.2
+      "position": [1.15, 0.62, -0.1],
+      "scale": 0.46,
+      "rotation": [0, -35, 0],
+      "color": {"hsv": [150, 0.5, 1]},
+      "brightness": 0.26,
+      "falloff": 2
     },
     {
       "name": "ghost",
+      "description": "8256 facets, whose hem lights the steps below it unevenly",
       "type": "form",
-      "position": [1.2, 0.5, -0.3],
       "form": {"type": "mesh", "name": "ghost", "fit": 2},
-      "scale": 0.45,
+      "position": [-1.15, 2.03, -2.32],
+      "scale": 0.46,
       "rotation": [0, -20, 0],
       "color": {"hsv": [215, 0.6, 1]},
-      "brightness": 0.25
+      "brightness": 0.26,
+      "falloff": 2
+    },
+    {
+      "name": "dragon",
+      "description": "100400 facets in a cage",
+      "type": "form",
+      "form": {"type": "mesh", "name": "dragon2", "fit": 2},
+      "position": [1.15, 1.62, -2.35],
+      "scale": 0.72,
+      "rotation": [0, 25, 0],
+      "color": {"hsv": [28, 0.7, 1]},
+      "brightness": 0.34,
+      "falloff": 2
     },
     {
       "name": "pulse",
-      "description": "A neon tube along a path on the wall: one light of seven strokes",
+      "description": "A neon tube along a path: one light of seven strokes",
       "type": "form",
-      "position": [0, 1.5, -1.1],
       "form": {
         "type": "tube-path",
-        "points": [[-1.5, 0, 0], [-0.6, 0, 0], [-0.4, 0.25, 0], [-0.2, -0.25, 0], [0, 0.45, 0], [0.2, -0.3, 0], [0.4, 0, 0], [1.5, 0, 0]],
-        "tubeRadius": 0.025
+        "points": [
+          [-1.5, 0, 0],
+          [-0.6, 0, 0],
+          [-0.4, 0.25, 0],
+          [-0.2, -0.2, 0],
+          [0, 0.4, 0],
+          [0.2, -0.25, 0],
+          [0.4, 0, 0],
+          [1.5, 0, 0]
+        ],
+        "tubeRadius": 0.02
       },
+      "position": [0, 2.9, -3.15],
       "color": {"lamp": "neon"},
-      "brightness": 0.12
+      "brightness": 0.05
     }
   ],
   "objects": [
     {
       "name": "floor",
       "form": "plane",
-      "placement": {"rotation": [-90, 0, 0]},
-      "material": {"type": "plastic", "color": {"linear-srgb": [0.5, 0.5, 0.5]}, "specular": 0.04, "roughness": 0.25}
+      "placement": {"rotation": [-90, 0, 0], "translation": [0, -0.02, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.05, 0.05, 0.05]}}
     },
     {
-      "name": "back wall",
-      "form": "plane",
-      "placement": {"translation": [0, 0, -1.2]},
+      "name": "stage 1",
+      "form": "box",
+      "placement": {"scale": [2.3, 0.6, 0.85], "translation": [0, -0.6, 0]},
       "material": {"type": "matte", "color": {"linear-srgb": [0.6, 0.6, 0.6]}}
     },
     {
-      "name": "matte ball, left",
-      "form": "sphere",
-      "placement": {"scale": 0.18, "translation": [-0.6, 0.18, 0.75]},
-      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+      "name": "stage's back 1",
+      "form": "box",
+      "placement": {"scale": [2.34, 0.725, 0.03], "translation": [0, 0.725, -0.88]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.42, 0.42, 0.42]}}
     },
     {
-      "name": "chrome ball",
-      "form": "sphere",
-      "placement": {"scale": 0.22, "translation": [0.75, 0.22, 0.8]},
-      "material": {"type": "metal", "color": {"linear-srgb": [0.9, 0.9, 0.9]}, "roughness": 0.02}
+      "name": "partition 1",
+      "form": "box",
+      "placement": {"scale": [0.025, 0.725, 0.85], "translation": [-2.3, 0.725, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.42, 0.42, 0.42]}}
     },
     {
-      "name": "matte ball, right",
-      "form": "sphere",
-      "placement": {"scale": 0.14, "translation": [1.1, 0.14, 1.2]},
-      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+      "name": "partition 2",
+      "form": "box",
+      "placement": {"scale": [0.025, 0.725, 0.85], "translation": [0, 0.725, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.42, 0.42, 0.42]}}
+    },
+    {
+      "name": "partition 3",
+      "form": "box",
+      "placement": {"scale": [0.025, 0.725, 0.85], "translation": [2.3, 0.725, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.42, 0.42, 0.42]}}
+    },
+    {
+      "name": "stage 2",
+      "form": "box",
+      "placement": {"scale": [2.3, 0.6, 0.85], "translation": [0, 0.5, -2.3]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.6, 0.6, 0.6]}}
+    },
+    {
+      "name": "stage's back 2",
+      "form": "box",
+      "placement": {"scale": [2.34, 0.725, 0.03], "translation": [0, 1.825, -3.18]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.42, 0.42, 0.42]}}
+    },
+    {
+      "name": "partition 4",
+      "form": "box",
+      "placement": {"scale": [0.025, 0.725, 0.85], "translation": [-2.3, 1.825, -2.3]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.42, 0.42, 0.42]}}
+    },
+    {
+      "name": "partition 5",
+      "form": "box",
+      "placement": {"scale": [0.025, 0.725, 0.85], "translation": [0, 1.825, -2.3]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.42, 0.42, 0.42]}}
+    },
+    {
+      "name": "partition 6",
+      "form": "box",
+      "placement": {"scale": [0.025, 0.725, 0.85], "translation": [2.3, 1.825, -2.3]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.42, 0.42, 0.42]}}
+    },
+    {
+      "name": "rod 1",
+      "form": "cylinder",
+      "placement": {"scale": [0.028, 0.62, 0.028], "translation": [-0.85268, 0, 0.14318], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.85, 0.85, 0.85]}}
+    },
+    {
+      "name": "rod 2",
+      "form": "cylinder",
+      "placement": {"scale": [0.028, 0.62, 0.028], "translation": [-1.07657, 0, 0.32173], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.85, 0.85, 0.85]}}
+    },
+    {
+      "name": "rod 3",
+      "form": "cylinder",
+      "placement": {"scale": [0.028, 0.62, 0.028], "translation": [-1.35575, 0, 0.258], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.85, 0.85, 0.85]}}
+    },
+    {
+      "name": "rod 4",
+      "form": "cylinder",
+      "placement": {"scale": [0.028, 0.62, 0.028], "translation": [-1.48, 0, 0], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.85, 0.85, 0.85]}}
+    },
+    {
+      "name": "rod 5",
+      "form": "cylinder",
+      "placement": {"scale": [0.028, 0.62, 0.028], "translation": [-1.35575, 0, -0.258], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.85, 0.85, 0.85]}}
+    },
+    {
+      "name": "rod 6",
+      "form": "cylinder",
+      "placement": {"scale": [0.028, 0.62, 0.028], "translation": [-1.07657, 0, -0.32173], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.85, 0.85, 0.85]}}
+    },
+    {
+      "name": "rod 7",
+      "form": "cylinder",
+      "placement": {"scale": [0.028, 0.62, 0.028], "translation": [-0.85268, 0, -0.14318], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.85, 0.85, 0.85]}}
+    },
+    {
+      "name": "brushed panel",
+      "form": "box",
+      "placement": {"scale": [0.95, 0.625, 0.015], "translation": [1.15, 0.625, -0.835]},
+      "material": {"type": "metal", "metal": "aluminium", "roughness": 0.22}
+    },
+    {
+      "name": "brushed plate",
+      "form": "box",
+      "placement": {"scale": [0.95, 0.015, 0.785], "translation": [1.15, 0.015, -0.035]},
+      "material": {"type": "metal", "metal": "aluminium", "roughness": 0.22}
+    },
+    {
+      "name": "step 1",
+      "form": "box",
+      "placement": {"scale": [0.8, 0.2, 0.12], "translation": [-1.15, 1.3, -2.83]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.6, 0.6, 0.6]}}
+    },
+    {
+      "name": "step 2",
+      "form": "box",
+      "placement": {"scale": [0.8, 0.16, 0.12], "translation": [-1.15, 1.26, -2.59]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.6, 0.6, 0.6]}}
+    },
+    {
+      "name": "step 3",
+      "form": "box",
+      "placement": {"scale": [0.8, 0.12, 0.12], "translation": [-1.15, 1.22, -2.35]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.6, 0.6, 0.6]}}
+    },
+    {
+      "name": "step 4",
+      "form": "box",
+      "placement": {"scale": [0.8, 0.08, 0.12], "translation": [-1.15, 1.18, -2.11]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.6, 0.6, 0.6]}}
+    },
+    {
+      "name": "step 5",
+      "form": "box",
+      "placement": {"scale": [0.8, 0.04, 0.12], "translation": [-1.15, 1.14, -1.87]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.6, 0.6, 0.6]}}
+    },
+    {
+      "name": "slat 1",
+      "form": "box",
+      "placement": {"scale": [0.9, 0.05, 0.025], "translation": [1.15, 1.15, -3]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.6, 0.6, 0.6]}}
+    },
+    {
+      "name": "slat 2",
+      "form": "box",
+      "placement": {"scale": [0.9, 0.05, 0.025], "translation": [1.15, 1.15, -2.83]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.6, 0.6, 0.6]}}
+    },
+    {
+      "name": "slat 3",
+      "form": "box",
+      "placement": {"scale": [0.9, 0.05, 0.025], "translation": [1.15, 1.15, -2.66]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.6, 0.6, 0.6]}}
+    },
+    {
+      "name": "slat 4",
+      "form": "box",
+      "placement": {"scale": [0.9, 0.05, 0.025], "translation": [1.15, 1.15, -2.49]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.6, 0.6, 0.6]}}
+    },
+    {
+      "name": "slat 5",
+      "form": "box",
+      "placement": {"scale": [0.9, 0.05, 0.025], "translation": [1.15, 1.15, -2.32]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.6, 0.6, 0.6]}}
+    },
+    {
+      "name": "slat 6",
+      "form": "box",
+      "placement": {"scale": [0.9, 0.05, 0.025], "translation": [1.15, 1.15, -2.15]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.6, 0.6, 0.6]}}
+    },
+    {
+      "name": "slat 7",
+      "form": "box",
+      "placement": {"scale": [0.9, 0.05, 0.025], "translation": [1.15, 1.15, -1.98]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.6, 0.6, 0.6]}}
+    },
+    {
+      "name": "slat 8",
+      "form": "box",
+      "placement": {"scale": [0.9, 0.05, 0.025], "translation": [1.15, 1.15, -1.81]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.6, 0.6, 0.6]}}
+    },
+    {
+      "name": "slat 9",
+      "form": "box",
+      "placement": {"scale": [0.9, 0.05, 0.025], "translation": [1.15, 1.15, -1.64]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.6, 0.6, 0.6]}}
+    },
+    {
+      "name": "bar 1",
+      "form": "cylinder",
+      "placement": {"scale": [0.016, 0.55, 0.016], "translation": [2.03865, 1.1, -2.14918], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.12, 0.12, 0.12]}}
+    },
+    {
+      "name": "bar 2",
+      "form": "cylinder",
+      "placement": {"scale": [0.016, 0.55, 0.016], "translation": [1.80054, 1.1, -1.85331], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.12, 0.12, 0.12]}}
+    },
+    {
+      "name": "bar 3",
+      "form": "cylinder",
+      "placement": {"scale": [0.016, 0.55, 0.016], "translation": [1.38811, 1.1, -1.68249], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.12, 0.12, 0.12]}}
+    },
+    {
+      "name": "bar 4",
+      "form": "cylinder",
+      "placement": {"scale": [0.016, 0.55, 0.016], "translation": [0.91189, 1.1, -1.68249], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.12, 0.12, 0.12]}}
+    },
+    {
+      "name": "bar 5",
+      "form": "cylinder",
+      "placement": {"scale": [0.016, 0.55, 0.016], "translation": [0.49946, 1.1, -1.85331], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.12, 0.12, 0.12]}}
+    },
+    {
+      "name": "bar 6",
+      "form": "cylinder",
+      "placement": {"scale": [0.016, 0.55, 0.016], "translation": [0.26135, 1.1, -2.14918], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.12, 0.12, 0.12]}}
+    },
+    {
+      "name": "bar 7",
+      "form": "cylinder",
+      "placement": {"scale": [0.016, 0.55, 0.016], "translation": [0.26135, 1.1, -2.49082], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.12, 0.12, 0.12]}}
+    },
+    {
+      "name": "bar 8",
+      "form": "cylinder",
+      "placement": {"scale": [0.016, 0.55, 0.016], "translation": [0.49946, 1.1, -2.78669], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.12, 0.12, 0.12]}}
+    },
+    {
+      "name": "bar 9",
+      "form": "cylinder",
+      "placement": {"scale": [0.016, 0.55, 0.016], "translation": [0.91189, 1.1, -2.95751], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.12, 0.12, 0.12]}}
+    },
+    {
+      "name": "bar 10",
+      "form": "cylinder",
+      "placement": {"scale": [0.016, 0.55, 0.016], "translation": [1.38811, 1.1, -2.95751], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.12, 0.12, 0.12]}}
+    },
+    {
+      "name": "bar 11",
+      "form": "cylinder",
+      "placement": {"scale": [0.016, 0.55, 0.016], "translation": [1.80054, 1.1, -2.78669], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.12, 0.12, 0.12]}}
+    },
+    {
+      "name": "bar 12",
+      "form": "cylinder",
+      "placement": {"scale": [0.016, 0.55, 0.016], "translation": [2.03865, 1.1, -2.49082], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.12, 0.12, 0.12]}}
     }
   ]
 }

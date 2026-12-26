@@ -1184,6 +1184,30 @@ namespace scenemodel::test
             Assert::IsTrue(compileLightSurface(point, images) == nullptr, L"other lights have none", LINE_INFO());
         }
 
+        TEST_METHOD(aLightsSurfaceHasItsFalloff)
+        {
+            const auto none = [](const std::string&) -> const raytracer::HDRImage* { return nullptr; };
+            for (const auto type : {LightType::Box, LightType::Disc, LightType::Tube, LightType::Form})
+            {
+                auto falling = light(type);
+                Assert::IsTrue(compileLightSurface(falling, none) == nullptr, L"an even glow", LINE_INFO());
+                falling.falloff = Two<Float>();
+                const auto surface = compileLightSurface(falling, none);
+                Assert::IsTrue(surface != nullptr, L"a falloff alone", LINE_INFO());
+                Assert::AreEqual(Two<Float>(), surface->falloff, L"as it is", LINE_INFO());
+                Assert::AreEqual(Zero<Float>(), surface->honeycombSlope, L"no honeycomb", LINE_INFO());
+                falling.falloff = NegativeOne<Float>();
+                Assert::IsTrue(compileLightSurface(falling, none) == nullptr, L"none below 0", LINE_INFO());
+            }
+            for (const auto type : {LightType::Point, LightType::Sphere, LightType::Spot, LightType::Photometric,
+                                    LightType::Directional})
+            {
+                auto other = light(type);
+                other.falloff = Two<Float>();
+                Assert::IsTrue(compileLightSurface(other, none) == nullptr, L"other lights have none", LINE_INFO());
+            }
+        }
+
         TEST_METHOD(honeycombSlopeIsTheCotangentOfItsCutoff)
         {
             auto model = light(LightType::Spot);

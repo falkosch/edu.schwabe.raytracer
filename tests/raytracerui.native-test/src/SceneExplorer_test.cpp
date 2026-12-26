@@ -513,10 +513,17 @@ namespace raytracerui::test
                 const auto scale = light().scale[0];
                 ctx->ItemDragWithDelta(ctx->GetID("Scale/##value/$$0", node), ImVec2(50.f, 0.f));
                 IM_CHECK(light().scale[0] > scale);
+                // its glow falls off towards its edge, by any exponent from 0 on
+                IM_CHECK(light().falloff == Zero<Float>());
+                ctx->ItemInputValue(ctx->GetID("Falloff/##value", node), 2.5f);
+                IM_CHECK(light().falloff == static_cast<Float>(2.5));
+                ctx->ItemInputValue(ctx->GetID("Falloff/##value", node), -1.f);
+                IM_CHECK(light().falloff == Zero<Float>());
 
-                // a sphere light takes its shape along
+                // a sphere light takes its shape along; its glow is even
                 ctx->ItemClick(ctx->GetID("Type/##value", node));
                 ctx->ItemClick("//$FOCUSED/Sphere");
+                IM_CHECK(!ctx->ItemExists(ctx->GetID("Falloff/##value", node)));
                 const auto radius = light().radius;
                 ctx->ItemClick(ctx->GetID("Type/##value", node));
                 ctx->ItemClick("//$FOCUSED/Form");

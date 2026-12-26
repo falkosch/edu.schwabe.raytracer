@@ -259,12 +259,12 @@ namespace raytracer::test {
     // and up to the samples shadow rays: diffuse and specular, averaged over the wavelengths and divided by the
     // average of upsampled white. With a lobe, the highlights are that lobe's (around the floor's normal +y, for
     // the view direction floorView()). firstRays is the area lights' first rays (areaLightFirstRays); shadowRays gets
-    // the shadow rays taken.
+    // the shadow rays taken; the seed picks their sample pattern.
     static FloorLighting floorLighting(
         std::unique_ptr<SceneObject> object, std::unique_ptr<LightInfo> light, const ASizeT samples = 16,
         const Float roughness = Half<Float>(), const Float F0 = Zero<Float>(), const ASizeT glossyRays = 0,
         const bool fromBelow = false, const Lobe *const lobe = nullptr, const ASizeT firstRays = 0,
-        ASizeT *const shadowRays = nullptr
+        ASizeT *const shadowRays = nullptr, const UInt_32 seed = 0
     ) {
       Scene scene{};
       scene.getSceneObjects().push_back(std::move(object));
@@ -281,7 +281,7 @@ namespace raytracer::test {
       );
       floor.reflectedDirection = Float4(Zero<Float>(), -y(direction), z(direction), Zero<Float>());
       floor.smoothedNdotI = Float4(dot3(floor.smoothedNormal, direction));
-      const Raytrace incident{
+      Raytrace incident{
           RayCast{
               Ray{Float4(
                       Zero<Float>(), fromBelow ? NegativeTwo<Float>() : Zero<Float>(), NegativeTwo<Float>(),
@@ -292,6 +292,7 @@ namespace raytracer::test {
           },
           nullptr, 0, One<Float>(), &context
       };
+      incident.strataSeed = seed;
       PerLightShadowCache::ShadowCacheType shadowCache(1);
       StatisticsCookie statistics{};
 
@@ -2359,6 +2360,139 @@ namespace raytracer::test {
           );
         }
       }
+    }
+
+    // The light with a glow that falls off towards its edge
+    static std::unique_ptr<LightInfo> fallingOff(std::unique_ptr<LightInfo> light, const double falloff) {
+      if (falloff > 0) {
+        light->surface =
+            std::make_shared<LightSurface>(Infinity<Float>(), Zero<Float>(), static_cast<Float>(falloff));
+      }
+      return light;
+    }
+
+    TEST_METHOD(aFallingOffDiscLightsAsItsIntegral) {
+      // straight below a disc's middle, c the cosine to its rim: pi (1 - c^(n + 2)) for the even disc's pi (1 - c^2)
+      const auto discLight = [] {
+        auto light = std::make_unique<LightInfo>();
+        light->position = Float4(Zero<Float>(), Zero<Float>(), Zero<Float>(), One<Float>());
+        light->emittance = One<RGBS>();
+        ShapeLightGeometry shape{};
+        shape.kind = ShapeLightKind::Disc;
+        shape.radius = One<Float>();
+        shape.axis = -OneY<Float4>();
+        shape.tangentU = OneX<Float4>();
+        shape.tangentV = cross3(shape.axis, shape.tangentU);
+        light->shape = shape;
+        return light;
+      };
+      const auto plain = static_cast<double>(floorLighting(nothing(), discLight()).diffuse);
+      for (const auto falloff : {0.5, 1.0, 2.0, 6.0}) {
+        const auto cosine = std::sqrt(0.5);
+        const auto expected = plain * (1.0 - std::pow(cosine, falloff + 2.0)) / (1.0 - cosine * cosine);
+        const auto lit = floorLighting(nothing(), fallingOff(discLight(), falloff), 1024).diffuse;
+        Assert::AreEqual(expected, static_cast<double>(lit), 0.01 * expected, L"the integral", LINE_INFO());
+      }
+    }
+
+    TEST_METHOD(aFallingOffSphereLightsAsTheEvenOne) {
+      // straight below a sphere the irradiance is the same whatever the falloff: what its edge loses, its middle gains
+      const auto sphere = std::make_shared<Sphere>();
+      const auto above = Float4(Zero<Float>(), One<Float>(), Zero<Float>(), One<Float>());
+      const auto scale = Float3(static_cast<Float>(0.8));
+      const auto plain = static_cast<double>(floorLighting(nothing(), formLight(sphere, above, scale), 1024).diffuse);
+      for (const auto falloff : {1.0, 2.0, 4.0}) {
+        const auto lit = floorLighting(nothing(), fallingOff(formLight(sphere, above, scale), falloff), 1024).diffuse;
+        Assert::AreEqual(plain, static_cast<double>(lit), 0.015 * plain, L"the same light", LINE_INFO());
+      }
+    }
+
+    TEST_METHOD(aFallingOffMeshLightsAsItsForm) {
+      // a cylinder by its outline and a mesh of 200 sides by the tree over its facets
+      std::vector<Float2> outline;
+      for (ASizeT side = 0; side < 200; ++side) {
+        const auto turn = 2.0 * std::numbers::pi * static_cast<double>(side) / 200.0;
+        outline.emplace_back(static_cast<Float>(std::cos(turn)), static_cast<Float>(std::sin(turn)));
+      }
+      const auto mesh = std::shared_ptr<const Form>(Mesh::buildLoftMesh(outline, outline));
+      const auto cylinder = std::make_shared<CappedCone>(One<Float>(), One<Float>());
+      const auto beside = Float4(static_cast<Float>(0.8), One<Float>(), static_cast<Float>(0.2), One<Float>());
+      const auto scale = Float3(static_cast<Float>(0.4));
+      for (const auto falloff : {1.0, 3.0}) {
+        const auto expected =
+            static_cast<double>(floorLighting(nothing(), fallingOff(formLight(cylinder, beside, scale), falloff), 4096)
+                                    .diffuse);
+        const auto even = static_cast<double>(floorLighting(nothing(), formLight(cylinder, beside, scale)).diffuse);
+        Assert::IsTrue(std::abs(expected - even) > 0.05 * even, L"the falloff counts there", LINE_INFO());
+        const auto lit = floorLighting(nothing(), fallingOff(formLight(mesh, beside, scale), falloff), 4096).diffuse;
+        Assert::AreEqual(expected, static_cast<double>(lit), 0.03 * expected, L"as its form", LINE_INFO());
+      }
+    }
+
+    TEST_METHOD(aFallingOffLightsFirstRaysDecideWhereTheyAgree) {
+      const auto beside = Float4(static_cast<Float>(0.3), One<Float>(), Zero<Float>(), One<Float>());
+      const auto scale = Float3(static_cast<Float>(0.3));
+      std::vector<Float2> outline;
+      for (ASizeT side = 0; side < 200; ++side) {
+        const auto turn = 2.0 * std::numbers::pi * static_cast<double>(side) / 200.0;
+        outline.emplace_back(static_cast<Float>(std::cos(turn)), static_cast<Float>(std::sin(turn)));
+      }
+      const auto mesh = std::shared_ptr<const Form>(Mesh::buildLoftMesh(outline, outline));
+      const std::shared_ptr<const Form> forms[] = {
+          std::make_shared<Sphere>(), std::make_shared<Torus>(static_cast<Float>(0.2)), std::make_shared<Box>(), mesh
+      };
+      for (const auto &form : forms) {
+        // (an outline's, a ring's, few facets' and a tree's samples)
+        const auto falling = fallingOff(formLight(form, beside, scale), 2);
+        const auto lit = [&](std::unique_ptr<SceneObject> object, const ASizeT firstRays, const UInt_32 seed,
+                             ASizeT &rays) {
+          return static_cast<double>(
+              floorLighting(
+                  std::move(object), std::make_unique<LightInfo>(*falling), 16, Half<Float>(), Zero<Float>(), 0, false,
+                  nullptr, firstRays, &rays, seed
+              )
+                  .diffuse
+          );
+        };
+        // seen whole: the first rays tell that they reach the light, the first block's points the falloff's mean (over
+        // 200 sample patterns: a single one's 8 points scatter by a tenth)
+        auto withAll = 0.0;
+        auto withFirst = 0.0;
+        ASizeT all{};
+        ASizeT first{};
+        for (UInt_32 seed = 0; seed < 200; ++seed) {
+          withAll += lit(nothing(), 0, seed, all);
+          withFirst += lit(nothing(), 4, seed, first);
+          Assert::IsTrue(all > 8, L"all rays", LINE_INFO());
+          Assert::IsTrue(first <= 4, L"the first rays", LINE_INFO());
+        }
+        Assert::AreEqual(withAll, withFirst, 0.02 * withAll, L"the same light on average", LINE_INFO());
+        // hidden: nothing, by the first rays
+        Assert::AreEqual(
+            0.0, lit(sphereOccluder(static_cast<Float>(0.45)), 4, 0, first), 0.0, L"hidden", LINE_INFO()
+        );
+        Assert::IsTrue(first <= 4, L"hidden: the first rays", LINE_INFO());
+      }
+    }
+
+    TEST_METHOD(lightPointDensityOfAFormLightTakesItsSurfacesFactor) {
+      // a ring, whose points the shadow rays take on its surface: the glossy rays see its falloff and its image too
+      const auto grey = zeroW(Float4(static_cast<Float>(0.25)));
+      const auto held = halves(grey, grey);
+      const auto ring = std::make_shared<Torus>(static_cast<Float>(0.3));
+      const auto above = Float4(Zero<Float>(), One<Float>(), Zero<Float>(), One<Float>());
+      const auto floor = floorPoint();
+      // the ring's lowest point at the middle of its tube, straight above the floor point beside it
+      auto beside = floor;
+      beside.vertex = Float4(static_cast<Float>(0.7), NegativeOne<Float>(), Zero<Float>(), One<Float>());
+      const auto toRing = Float4(Zero<Float>(), static_cast<Float>(1.7), Zero<Float>(), Zero<Float>());
+      const auto dimmed = densityAt(*texturedFormLight(ring, *held, above, One<Float3>()), beside, toRing);
+      Assert::IsTrue(dimmed.density.emits, L"on the ring", LINE_INFO());
+      Assert::AreEqual(
+          static_cast<Float>(0.25), dimmed.radiance, static_cast<Float>(1e-3), L"the image's value", LINE_INFO()
+      );
+      const auto straight = densityAt(*fallingOff(formLight(ring, above, One<Float3>()), 2), beside, toRing);
+      Assert::AreEqual(Two<Float>(), straight.radiance, static_cast<Float>(0.01), L"its brightest", LINE_INFO());
     }
 
     TEST_METHOD(aDiscLightWithAHalfBlackImageLightsFromItsBrightHalf) {

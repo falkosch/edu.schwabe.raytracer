@@ -1365,6 +1365,31 @@ namespace scenemodel::test
                            wide(plain).c_str(), LINE_INFO());
         }
 
+        TEST_METHOD(lightsKeepTheirFalloff)
+        {
+            const auto scene = readOk(R"({"lights": [
+                {"type": "box", "falloff": 1}, {"type": "disc", "falloff": 1.5}, {"type": "tube", "falloff": 2},
+                {"type": "form", "form": "torus", "falloff": 0.5}, {"type": "disc", "falloff": 0},
+                {"type": "tube"}]})");
+            const Float expected[] = {One<Float>(), static_cast<Float>(1.5), Two<Float>(), Half<Float>(), Zero<Float>(),
+                                      Zero<Float>()};
+            for (auto index = Zero<ASizeT>(); index < scene.lights.size(); ++index)
+            {
+                Assert::AreEqual(expected[index], scene.lights[index].falloff, L"its falloff", LINE_INFO());
+            }
+            const auto text = writeSceneJson(scene);
+            Assert::IsTrue(readOk(text) == scene, wide(text).c_str(), LINE_INFO());
+            Assert::IsTrue(text.find(R"("falloff": 1.5)") != std::string::npos, wide(text).c_str(), LINE_INFO());
+            Assert::IsTrue(text.find(R"("falloff": 0})") == std::string::npos, L"0 isn't written", LINE_INFO());
+            assertError(R"({"lights": [{"type": "sphere", "falloff": 1}]})", "lights[0]: unknown key 'falloff'");
+
+            // another light type's isn't written
+            auto point = SceneModel{};
+            point.lights.emplace_back();
+            point.lights[0].falloff = One<Float>();
+            Assert::IsTrue(writeSceneJson(point).find("falloff") == std::string::npos, L"a point's", LINE_INFO());
+        }
+
         TEST_METHOD(photometricLightsKeepTheirOpening)
         {
             const auto scene = readOk(R"({"lights": [

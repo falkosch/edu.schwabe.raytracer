@@ -74,9 +74,16 @@ namespace raytracer
         // The distance along one ray
         [[nodiscard]] Float distance(const Float4& fromCenter, const Float4& direction) const noexcept;
 
-        // The form's texture coordinates where one such ray meets it; false where it misses it
-        [[nodiscard]] bool
-        coordinatesAt(const Float4& fromCenter, const Float4& direction, Float4& coordinates) const noexcept;
+        // Where one such ray meets the form: its texture coordinates and its smoothed unit normal there in the world, on
+        // the side that the ray comes from; a normal of 0 where the ray misses it or has no direction
+        struct SurfacePoint
+        {
+            Float4 coordinates;
+            Float4 normal;
+            bool found;
+        };
+
+        [[nodiscard]] SurfacePoint surfaceAt(const Float4& fromCenter, const Float4& direction) const noexcept;
 
         // Whether the ray from a point (relative to its center) over the distance in the direction ends on its surface,
         // within the tolerance, where it glows towards the point

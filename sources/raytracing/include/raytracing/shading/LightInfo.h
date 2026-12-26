@@ -99,8 +99,9 @@ namespace raytracer
         // takes instead of gel's reflectance spectrum; gel is its colour under D65. Null for none
         std::shared_ptr<const spectral::CumulativeSpectrum> gelSpectrum;
 
-        // An image on a box, disc or tube light's glowing surface (not a photometric opening's): a factor of its
-        // radiance by the point, which the shadow rays' samples carry and its emitter object shows. Null for none
+        // Images on a box, disc, tube or form light's glowing surface (not a photometric opening's), a honeycomb in
+        // front of it or a falloff of its glow: a factor of its radiance by the point and the direction, which the
+        // shadow rays' samples carry and its emitter object shows. Null for none
         std::shared_ptr<const LightSurface> surface;
 
         // Its place among the scene's lights (SceneShader::getLights), set by who puts it there, so that a hit on its

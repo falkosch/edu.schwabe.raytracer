@@ -1081,6 +1081,20 @@ namespace raytracerui
             return changed;
         }
 
+        // How the glow of a light's surface falls off towards its edge
+        bool lightFalloffRow(Float& falloff)
+        {
+            if (!dragRow("Falloff", falloff, 0.02f, 0.f, FLT_MAX, "%.2f",
+                         "How the glow falls off towards the surface's edge as seen, brighter at its middle as a light "
+                         "bulb: the cosine of the angle to the surface's normal to this power. 0: an even glow. The "
+                         "light's power stays the same"))
+            {
+                return false;
+            }
+            falloff = max(falloff, Zero<Float>());
+            return true;
+        }
+
         // A spot's gobo
         bool spotFilterRows(SpotModel& spot, const std::vector<std::string>& gobos)
         {
@@ -2586,6 +2600,7 @@ namespace raytracerui
                 changed |= lightTextureRotationRow(light.texture.rotation, light.type == LightType::Tube);
             }
             changed |= lightHoneycombRows(light.honeycomb);
+            changed |= lightFalloffRow(light.falloff);
         }
         if (light.type == LightType::Form)
         {
@@ -2612,6 +2627,7 @@ namespace raytracerui
                 changed |= lightTextureModeRow(light.texture.mode);
                 changed |= lightTextureRotationRow(light.texture.rotation, true);
             }
+            changed |= lightFalloffRow(light.falloff);
         }
         if (light.type == LightType::Box)
         {
@@ -2662,6 +2678,7 @@ namespace raytracerui
                 changed |= lightTextureRotationRow(light.texture.rotation, false);
             }
             changed |= lightHoneycombRows(light.honeycomb);
+            changed |= lightFalloffRow(light.falloff);
         }
 
         noteRow(light.type == LightType::Directional

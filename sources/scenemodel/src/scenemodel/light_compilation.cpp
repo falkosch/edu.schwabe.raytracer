@@ -861,7 +861,9 @@ namespace scenemodel
             slope = x(cutoffCosines / cutoffSines);
         }
         const auto filter = light.texture.mode == LightTextureMode::Filter;
-        auto surface = std::make_shared<raytracer::LightSurface>(filter ? One<Float>() : Infinity<Float>(), slope);
+        const auto falloff = std::max(light.falloff, Zero<Float>());
+        auto surface =
+            std::make_shared<raytracer::LightSurface>(filter ? One<Float>() : Infinity<Float>(), slope, falloff);
         surface->setRotation(radians(light.texture.rotation));
         auto textured = false;
         const auto set = [&](const ASizeT index, const std::string& name)
@@ -895,7 +897,7 @@ namespace scenemodel
         {
             set(0, light.texture.image);
         }
-        if (!textured && !(slope > Zero<Float>()))
+        if (!textured && !(slope > Zero<Float>()) && !(falloff > Zero<Float>()))
         {
             return nullptr;
         }

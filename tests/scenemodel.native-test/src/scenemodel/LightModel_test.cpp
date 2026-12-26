@@ -341,7 +341,7 @@ namespace scenemodel::test
             }
         }
 
-        TEST_METHOD(differsByTextureAndHoneycomb)
+        TEST_METHOD(differsByTextureHoneycombAndFalloff)
         {
             {
                 auto changed = given();
@@ -367,6 +367,12 @@ namespace scenemodel::test
                 changed.honeycomb += One<Float>();
                 Assert::IsFalse(changed == given(), L"changed.honeycomb += One<Float>();", LINE_INFO());
                 Assert::IsTrue(changed != given(), L"changed.honeycomb += One<Float>();", LINE_INFO());
+            }
+            {
+                auto changed = given();
+                changed.falloff += One<Float>();
+                Assert::IsFalse(changed == given(), L"changed.falloff += One<Float>();", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.falloff += One<Float>();", LINE_INFO());
             }
         }
 

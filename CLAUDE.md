@@ -131,7 +131,8 @@ a refraction whose wavelengths spread apart by more than a pixel splits into gro
 point, sphere and box lights (soft shadows; box lights by their exact form factor; their highlights on rough surfaces by
 multiple importance sampling of shadow and glossy rays), images on box, disc, tube and form lights (a screen, a slide:
 each shadow ray carries the image's colour at its point; an image that is dark but for small bright parts takes half
-of the rays by its brightness) and a honeycomb on box, disc and tube lights (a softbox's grid), spot
+of the rays by its brightness), a honeycomb on box, disc and tube lights (a softbox's grid) and a glow that falls off
+towards the edge on box, disc, tube and form lights (a mesh as a light shows its relief), spot
 lights (an emitter behind a shutter in a black hull, the
 beam's soft edge from their sizes, a honeycomb, a lens, barn doors, a tilted shutter, a colour gel, a (coloured) gobo, a
 mirrored hull; their opening glowing by the direction, their housing optional), disc and tube lights (by their outlines'

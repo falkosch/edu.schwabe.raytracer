@@ -1604,7 +1604,7 @@ namespace scenemodel
                     keys(
                         *found,
                         {"name", "description", "type", "position", "color", "brightness", "gel", "size", "rotation",
-                         "faces", "texture", "honeycomb"}
+                         "faces", "texture", "honeycomb", "falloff"}
                     );
                     break;
                 case LightType::Directional:
@@ -1618,21 +1618,21 @@ namespace scenemodel
                     keys(
                         *found,
                         {"name", "description", "type", "position", "rotation", "radius", "twoSided", "color",
-                         "brightness", "gel", "texture", "honeycomb"}
+                         "brightness", "gel", "texture", "honeycomb", "falloff"}
                     );
                     break;
                 case LightType::Tube:
                     keys(
                         *found,
                         {"name", "description", "type", "position", "rotation", "radius", "length", "color",
-                         "brightness", "gel", "texture", "honeycomb"}
+                         "brightness", "gel", "texture", "honeycomb", "falloff"}
                     );
                     break;
                 case LightType::Form:
                     keys(
                         *found,
                         {"name", "description", "type", "position", "form", "scale", "rotation", "color", "brightness",
-                         "gel", "texture"}
+                         "gel", "texture", "falloff"}
                     );
                     if (!found->contains("form"))
                     {
@@ -1680,6 +1680,7 @@ namespace scenemodel
                         fail("expected an angle below 90 degrees");
                     }
                 });
+                field(*found, "falloff", [&](const auto& v) { light.falloff = nonNegative(v); });
                 field(*found, "target", [&](const auto& v) { light.target = vector3(v, false); });
                 field(*found, "roll", [&](const auto& v) { light.roll = number(v); });
                 field(*found, "emitter", [&](const auto& v) { light.spot.emitter = spotOutline(v, light.spot.emitter); });
@@ -2792,6 +2793,12 @@ namespace scenemodel
                 && light.honeycomb > Zero<Float>())
             {
                 object["honeycomb"] = number(light.honeycomb);
+            }
+            if ((light.type == LightType::Box || light.type == LightType::Disc || light.type == LightType::Tube
+                 || light.type == LightType::Form)
+                && light.falloff > Zero<Float>())
+            {
+                object["falloff"] = number(light.falloff);
             }
             if (light.type == LightType::Form)
             {

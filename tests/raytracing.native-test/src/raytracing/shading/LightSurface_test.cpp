@@ -4,6 +4,7 @@
 #include <raytracing/shading/LightSurface.h>
 
 #include <memory>
+#include <numbers>
 
 namespace raytracer::test {
   TEST_CLASS(LightSurfaceTest) {
@@ -429,6 +430,92 @@ namespace raytracer::test {
           static_cast<Float>((4 * 4 + 11 * 0.5) / 16), LightSurface::meanOf(image, false, Infinity<Float>()), tolerance,
           L"no number counts as black", LINE_INFO()
       );
+    }
+
+    // The light that a point of the surface sends in all directions, per a plain surface's: the mean of the factors
+    // over directions spread by the cosine to the normal
+    static double powerAt(const LightSurface &surface, const LightInfo &light, const Float4 &at, const Float4 &normal) {
+      constexpr ASizeT Heights = 512;
+      constexpr ASizeT Turns = 16;
+      const auto tangent = normalize3(cross3(normal, vectorization::abs(x(normal)) < Half<Float>() ? OneX<Float4>() : OneY<Float4>()));
+      const auto bitangent = cross3(normal, tangent);
+      auto sum = 0.0;
+      for (ASizeT height = 0; height < Heights; ++height) {
+        const auto squaredSine = (static_cast<double>(height) + 0.5) / static_cast<double>(Heights);
+        for (ASizeT turn = 0; turn < Turns; ++turn) {
+          const auto angle = 2.0 * std::numbers::pi * static_cast<double>(turn) / static_cast<double>(Turns);
+          const auto toward = tangent * Float4(static_cast<Float>(std::sqrt(squaredSine) * std::cos(angle)))
+              + bitangent * Float4(static_cast<Float>(std::sqrt(squaredSine) * std::sin(angle)))
+              + normal * Float4(static_cast<Float>(std::sqrt(1.0 - squaredSine)));
+          sum += static_cast<double>(w(surface.factorAt(light, at, toward)));
+        }
+      }
+      return sum / static_cast<double>(Heights * Turns);
+    }
+
+    TEST_METHOD(aFalloffKeepsTheLightsPower) {
+      LightInfo box;
+      box.halfExtents = One<Float4>();
+      LightInfo tube;
+      ShapeLightGeometry shape{};
+      shape.kind = ShapeLightKind::Tube;
+      shape.radius = Half<Float>();
+      shape.halfLength = One<Float>();
+      shape.axis = OneX<Float4>();
+      shape.tangentU = OneY<Float4>();
+      shape.tangentV = OneZ<Float4>();
+      tube.shape = shape;
+      // a stretched and turned sphere: at the point p of the sphere, with the normal of the inverse scale
+      LightInfo form;
+      const auto model = MFloat4x4(Two<Float4>() * OneX<Float4>(), OneY<Float4>(), Half<Float4>() * OneZ<Float4>(),
+                                   OneW<Float4>());
+      form.form = FormLightGeometry::of(std::make_shared<Sphere>(), model);
+      Assert::IsTrue(form.form.has_value(), L"a form light", LINE_INFO());
+      const auto onSphere = normalize3(point(0.3, 0.8, 0.4));
+      const auto onForm = point(0.6, 0.8, 0.2) / Float4(static_cast<Float>(std::sqrt(0.89)));
+      const struct {
+        const LightInfo &light;
+        Float4 at;
+        Float4 normal;
+        const wchar_t *name;
+      } places[] = {
+          {box, point(0.2, -1, 0.3), -OneY<Float4>(), L"a box's face"},
+          {tube, point(0.3, 0.3, 0.4), point(0, 0.6, 0.8), L"a tube's side"},
+          {tube, point(-1, 0.1, 0.2), -OneX<Float4>(), L"a tube's cap"},
+          {form, onForm, normalize3(onSphere * point(0.5, 1, 2)), L"a stretched sphere"},
+      };
+      for (const auto &place : places) {
+        for (const auto falloff : {0.5, 1.0, 2.0, 7.0}) {
+          const LightSurface surface(Infinity<Float>(), Zero<Float>(), static_cast<Float>(falloff));
+          Assert::AreEqual(1.0, powerAt(surface, place.light, place.at, place.normal), 0.005, place.name, LINE_INFO());
+          Assert::AreEqual(
+              static_cast<Float>(0.5 * falloff + 1), w(surface.factorAt(place.light, place.at, place.normal)),
+              static_cast<Float>(2e-3), place.name, LINE_INFO()
+          );
+          Assert::AreEqual(
+              static_cast<Float>(0.5 * falloff + 1), surface.radianceBound(), static_cast<Float>(1e-5), L"the most",
+              LINE_INFO()
+          );
+        }
+        // without one the surface is as bright from everywhere, exactly
+        const LightSurface even;
+        Assert::AreEqual(
+            One<Float>(), w(even.factorAt(place.light, place.at, normalize3(place.normal + point(0.3, 0.4, 0.5)))),
+            place.name, LINE_INFO()
+        );
+      }
+    }
+
+    TEST_METHOD(aDirectionOfNoLengthMeetsNoForm) {
+      // the lanes without a sample: as no number, such a ray would go through all of a mesh's facets
+      const auto geometry = FormLightGeometry::of(std::make_shared<Sphere>(), Identity<MFloat4x4>());
+      const auto [coordinates, normal, found] = geometry->surfaceAt(point(0, 2, 0), Zero<Float4>());
+      Assert::IsFalse(found, L"nothing", LINE_INFO());
+      Assert::IsTrue(allTrue(normal == Zero<Float4>()), L"no normal", LINE_INFO());
+      const auto met = geometry->surfaceAt(point(0, 2, 0), -OneY<Float4>());
+      Assert::IsTrue(met.found && y(met.normal) > static_cast<Float>(0.999), L"its top", LINE_INFO());
+      // from inside, the normal of the side the ray meets
+      Assert::IsTrue(y(geometry->surfaceAt(Zero<Float4>(), OneY<Float4>()).normal) < 0, L"its inside", LINE_INFO());
     }
 
     TEST_METHOD(itKnowsItsBoundAndWhetherItHasColours) {

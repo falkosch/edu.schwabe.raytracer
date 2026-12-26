@@ -83,6 +83,11 @@ namespace raytracer
             }
         };
         clear();
+        // (a falloff alone is about the same on every facet)
+        if (!surface.getImage(0))
+        {
+            return false;
+        }
 
         // each facet's mean factor, and their mean and their squares' mean over the facets' area
         std::vector<Float> factors(count, One<Float>());
