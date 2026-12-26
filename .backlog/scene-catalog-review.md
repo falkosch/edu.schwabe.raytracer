@@ -320,9 +320,9 @@ After each step the new pictures are looked at together, before the next one sta
 
 1. **Done** (see *Step 1*). The ambient light out, new names and ids, the list in groups, Studio, the merged Outdoors,
    new baselines.
-2. **Done** (see *Step 2*). Scenes that only need arranging: Light Colors, Light Shapes, Luminaires, Light Textures, Spot Reflectors, Spot
-   Projections, Spot Optics, Fog Shapes, Color Rendering, Textures, Scattering.
-3. The falloff of the glow, then Form Lights and Mesh Lights.
+2. **Done** (see *Step 2*). Scenes that only need arranging: Light Colors, Light Shapes, Luminaires, Light Textures,
+   Spot Reflectors, Spot Projections, Spot Optics, Fog Shapes, Color Rendering, Textures, Scattering.
+3. **Done** (see *Step 3*). The falloff of the glow, then Form Lights and Mesh Lights.
 4. Thin films, then Dispersion.
 5. The procedural city.
 6. The space station.
@@ -410,3 +410,58 @@ fogs' own lights are what Spot Reflectors, Spot Optics and Fog Shapes gained:
 New baseline of the check scene `light-colors`: `cdc13679311a` (before `1227f2f441f7`); `cornell-box` and `studio` as in
 step 1. Light Colors, Light Textures, Spot Projections, Textures and Scattering are byte-identical with MSVC and
 clang-cl. All 77 tests of `raytracerui` and 289 of `scenemodel` pass; no code changed.
+
+## Step 3: the falloff of the glow, Form Lights, Mesh Lights (2026-12-26)
+
+Each picture: before (without the ambient light), now, and the counter-render with point lights of the same power in
+place of the shapes.
+
+![Form Lights, Mesh Lights](scene-catalog-review/step3-1.jpg)
+
+The new Mesh Lights with a falloff of 0, 1 and 2:
+
+![The falloff 0, 1 and 2](scene-catalog-review/step3-2.jpg)
+
+**The falloff** (`LightSurface::falloff`, a light's `falloff` in the scene file and the explorer, for box, disc, tube
+and form lights) is built as designed: a factor per shadow ray, the same in the glowing object, in the glossy rays'
+weights and in the fog, the bound (n + 2) / 2. Tests: the power over all directions, a disc's irradiance against its
+integral, a sphere's (the same for every n straight below it), a fine mesh against its analytic form, the first rays'
+decision, the scene file, the schema and the explorer's row. On the way:
+
+- A lane without a sample asked for a ray without a direction, which as no number went through all facets of a mesh: the
+  first preview of Mesh Lights with a falloff was stopped after more than 1300 s of CPU time. Textured mesh lights had
+  the same path.
+- All 8 lanes of a block were asked for where a hit of a diffuse ray samples one or two (24 lights with a falloff: 118 s
+  of CPU time, now 107), and a light with a surface always took all its shadow rays, also where it is hidden (96 s).
+- Glossy rays that hit a textured ring or mesh light didn't see its image in their weights, and the cutoffs didn't know
+  the images' brightest values. Both are fixed; no catalog scene's picture changed by it.
+
+Where the scenes differ from their design above:
+
+- **Form Lights**: a spiky ball in the box frame and the skull beside the disc, whose light from the side shows its
+  sockets; nothing before the panel but the chair, `heptoroid` is a light in Mesh Lights now. The flat-sided and CSG
+  lights and Goursat's surface have a falloff of 1, so that their faces and holes show; the round ones look the same
+  with and without it.
+- **Mesh Lights**: rods through all seven holes of the heptoroid. They throw no shadow, where a point light throws a fan
+  of them. The skull stands before brushed metal instead of a wall: its light on a matte wall is too even for the
+  sockets to show. The falloff is 2 on the meshes and none on the pulse line, which lights nothing but the partitions'
+  edges.
+
+A preview's CPU time (seconds, single runs, scattering by about a tenth) and its noise between two seeds with one
+falloff on all lights:
+
+| Scene       | Before | Now      | Falloff 0    | Falloff 1    | Falloff 2    |
+|-------------|--------|----------|--------------|--------------|--------------|
+| Form Lights | 78     | 78 to 87 | 78 s, 2.4 %  | 89 s, 2.6 %  | 95 s, 3.0 %  |
+| Mesh Lights | 37     | 36 to 39 | 31 s, 2.3 %  | 41 s, 2.5 %  | 41 s, 2.8 %  |
+
+Full renders, where no light stops its shadow rays early, pay more: Mesh Lights 609 s of CPU time even and 972 s with a
+falloff of 2 on all lights, Form Lights 1047 s even and 1148 s as it is now. The ray test per sample could go for the
+meshes' lights, whose samples know their facet, if its smoothed normal were kept with it.
+
+Paired runs of scenes without a falloff against the state before (CPU time, one thread each): Cornell Box 1.004, Light
+Colors 0.997, Studio 0.991, Light Shapes 0.999, Light Textures 0.981, Neon 1.005 (standard errors 0.006 to 0.016). The
+check scenes and Light Textures keep their images (`cornell-box d2a3af4c918d`, `light-colors cdc13679311a`, `studio
+300b62fa899e`, `light-textures 5ad7475fd4f8`), and MSVC and clang-cl render the check scenes and the two new ones
+byte-identically (`form-lights 3031f2b8867c`, `mesh-lights 760e10b4bc1c`). All tests pass: `raytracing` 1392,
+`scenemodel` 291 (both in high precision too), `raytracerui` 77.
