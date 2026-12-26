@@ -1,5 +1,7 @@
 #include "vectorization_tests.h"
 
+#include <cmath>
+
 namespace vectorization::test {
   TEST_CLASS(v_f64_2_FunctionsTrigonometryTest) {
   public:
@@ -44,6 +46,19 @@ namespace vectorization::test {
       // 2^2 = 4, 3^2 = 9
       Assert::AreEqual(4.0, x(result2), 1e-10, L"pow(scalar) X mismatch", LINE_INFO());
       Assert::AreEqual(9.0, y(result2), 1e-10, L"pow(scalar) Y mismatch", LINE_INFO());
+    }
+
+    TEST_METHOD(atan2TakesXFirst) {
+      const auto diagonals = atan2(v_f64_2(1.0, -1.0), v_f64_2(1.0, 1.0));
+      Assert::AreEqual(Pi<Float_64>() * 0.25, x(diagonals), 1e-15, L"45 degrees", LINE_INFO());
+      Assert::AreEqual(Pi<Float_64>() * 0.75, y(diagonals), 1e-15, L"135 degrees", LINE_INFO());
+      const auto axes = atan2(v_f64_2(2.0, 0.0), v_f64_2(0.0, -3.0));
+      Assert::AreEqual(0.0, x(axes), L"+x", LINE_INFO());
+      Assert::AreEqual(-Pi<Float_64>() * 0.5, y(axes), 1e-15, L"-y", LINE_INFO());
+      const auto uneven = atan2(v_f64_2(-3.0, 0.1), v_f64_2(-0.5, 7.0));
+      Assert::AreEqual(std::atan2(-0.5, -3.0), x(uneven), 1e-15, L"std::atan2 takes y first", LINE_INFO());
+      Assert::AreEqual(std::atan2(7.0, 0.1), y(uneven), 1e-15, L"std::atan2 takes y first", LINE_INFO());
+      Assert::AreEqual(0.0, x(atan2(Zero<v_f64_2>(), Zero<v_f64_2>())), L"the origin", LINE_INFO());
     }
 
     TEST_METHOD(computesSincos) {

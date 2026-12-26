@@ -250,7 +250,8 @@ and the AVX level's width): one `transpose` converts all their lanes; those with
       first, unlike `std::atan2(y, x)`: swap the arguments when a call changes from one to the other. For the angle of
       a slope y / x with x > 0, that is `atan2(One<Float8>(), slope)`.
 - `v_f64_4` and `v_f64_8` have `cbrt` (within 5e-16, relative, from 1e-300 to 1e300) and `atan2` (Cephes' `atan`, within
-  1e-15) as well, with the same semantics. The other transcendentals of the float64 types fall back to scalar `<cmath>`.
+  1e-15; `v_f64_2` and `v_f64_3` too) as well, with the same semantics. The other transcendentals of the float64 types
+  fall back to scalar `<cmath>`.
 
 ### File naming and granularity
 
