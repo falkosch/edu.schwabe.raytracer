@@ -1,7 +1,4 @@
-# Volumetric fog: visible light beams, halos around lights, ground mist (done parts)
-
-Carved out of `.backlog/rendering-volumetric-fog.md`. What the fog leaves out (its light on surfaces, halos around
-glowing objects that are no lights) and a few follow-ups stay open there.
+# Volumetric fog: visible light beams, halos around lights, ground mist
 
 ## Motivation
 
@@ -290,3 +287,91 @@ jump, the strata's sums where fogs overlap, the brightest of many pixels' sample
 light over 16 contexts with a sodium lamp, the filter's outlines, a ray into the sky, a stopped render's tiles.
 `release`, `clang-release` and `high-precision` pass (raytracing 1366, scenemodel 287, raytracerui 66); MSVC and clang-cl
 render Fog Shapes byte-identical.
+
+## What the fog left out
+
+The eight points that stayed open after the parts above:
+
+- Whether the fog's light should come back to surfaces at all (the halo that lights its surroundings): diffuse rays
+  would need in-scattering at their hits' distances, at 16 to 256 rays per hit the most expensive place. Now they take
+  the ambient light's part alone.
+- Emissive objects that are no lights (Halloween's spider's and coffin's eyes) get no halo: they have no shadow rays.
+- The neon sign is one mesh light of 568 facets: a point of it is one of 8 candidates by what they bring, but its place
+  on the ray goes by the sign's middle (`FogLight::center`). Not measured by itself; equi-angular distances to the
+  nearest tube's axis could help where its halo is brightest.
+- The environment's light in a fog ignores the portals: a room lit by the sky through a window would have a noisy
+  shaft.
+- A fog in the shape of a form has a hard edge: a soft one needs the distance to the form's surface, which the forms
+  don't tell. A ray takes at most 32 parts of it, what lies beyond them is left out.
+- The picks along a ray know nothing of the fog between a point and the light: a dense fog's side away from the light
+  is noisier than its lit side (the samples near the lit side bring hundreds of times the others' light). The fog's
+  transmittance towards the lights at the strata's middles would tell, at the price of 8 to 16 more of them per light
+  and ray, which forms make expensive.
+- The transmittance of uneven fog by 8 places per ray is a little biased.
+- Fogs can't be selected or dragged in the window, only edited in the explorer.
+
+### Resolution
+
+All done 2026-12-26.
+
+- **Fogs selected and dragged in the window.** Object mode picks a fog by the handle at its middle, before anything in
+  the image, or by its bounds where the image shows no object; it outlines them, moves the selected one by the
+  right-drag and scales it by the left-drag. Fogs that are everywhere have no place: the explorer alone selects them.
+- **Portals.** The environment's directions in a fog go through the portals by the share of all directions they fill at
+  each point (`EnvironmentPortals::seenShares`), and the sun's strata are cut at the shafts that come in through them
+  (`PortalShafts`). A room in a haze behind a window (undenoised, root mean square of the 8-bit values' differences to a
+  render of many samples): 50.5 to 6.3, a room with sun 49.0 to 6.0, for 11 % more shadow rays.
+- **A form's soft edge**, by a table of 48^3 depths from the ends of the form's spans (`FormDepth`, at most 20 ms per
+  form). Fog Shapes with soft edges takes 16.2 s of CPU time for 15.7. Beyond 32 parts along a ray the rest counts as
+  one with the last: nothing is left out.
+- **Halos of glowing objects** that are no lights: form lights for the fog alone (`objectGlows`). Halloween has 15 such
+  objects; 1.1 +- 0.8 % more CPU time, 2.9 % before those too dim to show were skipped.
+- **The fog's light on surfaces.** The question was whether it is worth its cost: it is visible, the mean of the 8-bit
+  values goes from 53.2 to 55.0 in Halloween, 76.8 to 81.1 in Fog Shapes and 50.4 to 53.9 in a dense fog. With every
+  diffuse ray and all lights it took 37 % (Halloween) and 68 % (Fog Shapes) more CPU time. Each diffuse ray now takes
+  one sample of two lights, the more rarely the thinner its fog: about 6 and 14 %. The noise of denoised previews
+  between two seeds rises from 2.28 to 2.41 and from 0.78 to 0.99.
+- **The fog on the way from the light** counts for a stratum where the fog is dense enough to shade itself: a dense
+  fog's noise 2.32 to 0.63, Fog Shapes' 1.48 to 1.24. Fog Shapes takes 12 % more CPU time for it, Halloween, whose fogs
+  are thin, none.
+- **The neon sign's places on the ray** go by up to 8 centers of its light (`LightParts`) instead of its middle: the
+  noise by the sign 3.14 to 1.49, beside it 1.92 to 1.12, three long tubes 3.81 to 2.85.
+- **The bias of uneven fog's transmittance:** too bright by 0.8, 3.4 and 14 % at the depths 1, 2 and 4 (30 wisps along
+  the ray; 1.3, 5.2 and 22 % with 100). Half the variance of the depth comes off now: at most 0.6 % at the depths 1 and
+  2 (4 wasn't measured again).
+
+**A mistake found on the way:** eight places of `FogLight.cpp` took `OneHalf<Float>()`, which is 1.5, for a half. It
+gave the lights' powers and centers wrong, which only place the samples: more noise, no wrong light. A test now holds
+each light's estimate against its real light (`LightFluence_test`: over all directions from far away and close to it,
+and along its axis, a spot's within a factor of three, the others' far away within a tenth); 1.5 for any one of the
+eight halves fails it. It found three more: a mirrored hull between rectangles counted as if its whole opening glowed (5
+times its light along the axis, 28 times over all directions; now 0.4 and 2.3 times), its traced bounces nearly half as
+much again though all of a short one's come as mirror images (now a quarter), and a honeycomb didn't narrow its spot's
+cone (4.1 times, now 2.4). The bounces of a hull between discs are still counted evenly in front of it: right along the
+axis (1.2 times), 8 times too much over all directions. No scene of the catalog has such a spot in a fog: Fog Shapes and
+Halloween stay byte-identical.
+
+CPU time of all of it, new per old (paired runs on one thread each):
+
+| Scene       | Ratio           | Rounds |
+|-------------|-----------------|--------|
+| Halloween   | 1.077 +- 0.007  | 4      |
+| Fog Shapes  | 1.229 +- 0.006  | 6      |
+| Cornell box | 1.003 +- 0.004  | 12     |
+| Showcase    | 0.998 +- 0.005  | 12     |
+| Lighting    | 1.005 +- 0.006  | 12     |
+
+The Cornell box, Lighting and Showcase are byte-identical. Tests: picking, dragging and the explorer's rows for fogs;
+the portals' share of all directions against their solid angle, the shafts, the same light with and without a portal;
+forms' depths, soft edges, rays through many parts; the halo of a glowing ball against a sphere light's, the glows'
+upkeep; the diffuse rays' mean over eleven lights against all samples; the parts of a light; the wisps' transmittance
+against its mean. `release`, `clang-release` and `high-precision` pass (raytracing 1385, scenemodel 289, raytracerui 70,
+shading 99, primitives 132, vectorization 3790); MSVC and clang-cl render Fog Shapes and Halloween byte-identical.
+
+## Commits
+
+- `9825d4b6` feat: fog: haze, ground mist with wisps, steam and smoke that scatter the lights' light once, so that
+  beams, halos and shadow shafts show (the parts before *What the fog left out*)
+- `8eb58e09` feat: fog: its light falls on the surfaces around it, glowing objects have halos, rooms with portals are lit
+  through them, forms may have soft edges, and Object mode selects and drags fogs in the window (*What the fog left
+  out*)
