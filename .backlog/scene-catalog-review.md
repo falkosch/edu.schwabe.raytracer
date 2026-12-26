@@ -323,7 +323,7 @@ After each step the new pictures are looked at together, before the next one sta
 2. **Done** (see *Step 2*). Scenes that only need arranging: Light Colors, Light Shapes, Luminaires, Light Textures,
    Spot Reflectors, Spot Projections, Spot Optics, Fog Shapes, Color Rendering, Textures, Scattering.
 3. **Done** (see *Step 3*). The falloff of the glow, then Form Lights and Mesh Lights.
-4. Thin films, then Dispersion.
+4. **Done** (see *Step 4*). Thin films, then Dispersion; the leaf out of Scattering.
 5. The procedural city.
 6. The space station.
 7. README, screenshots, documentation.
@@ -465,3 +465,52 @@ check scenes and Light Textures keep their images (`cornell-box d2a3af4c918d`, `
 300b62fa899e`, `light-textures 5ad7475fd4f8`), and MSVC and clang-cl render the check scenes and the two new ones
 byte-identically (`form-lights 3031f2b8867c`, `mesh-lights 760e10b4bc1c`). All tests pass: `raytracing` 1392,
 `scenemodel` 291 (both in high precision too), `raytracerui` 77.
+
+## Step 4: thin films, Dispersion (2026-12-26)
+
+Before, now, and the counter-render: the same scene with glass that doesn't disperse and without the films.
+
+![Dispersion](scene-catalog-review/step4-1.jpg)
+
+Scattering before and now, without the leaf:
+
+![Scattering](scene-catalog-review/step4-2.jpg)
+
+**The films** (`shading::filmReflectance`, `SpecularFresnel::filmed`, `ObjectShader::filmAt`; a dielectric's `film` in the
+scene file, three rows in the explorer) are built as designed, with these differences:
+
+- The formula is the characteristic matrix of a layer (Born and Wolf 1.6), the same sum in real numbers: one cosine and
+  two divisions per wavelength, no phase shifts to keep track of, and it stays right where light tunnels through a film
+  of a lower index than both its sides'. Within 2e-4 of Airy's complex sum in double precision for 8 stacks from 0 to
+  2000 nm.
+- It is no third kind of lobe but a cover over the dielectric interface, dispersive or not. The albedos aren't the bare
+  interface's alone: what the film reflects more of a smooth surface is added, so that filmed milk glass reflects all
+  its light and no more (white furnace within 1.5 %). Rough filmed glass loses 3 to 6 % of the light at a roughness of
+  0.7, whose compensation is the bare interface's.
+- Shadow rays pass filmed glass by the film's reflectance too.
+- Belcour and Barla's paper couldn't be read: its PDF and its HAL page refuse automated access. Read instead: the glTF
+  extension KHR_materials_iridescence, which implements it, and Byrnes, *Multilayer optical calculations* (arXiv
+  1603.02720).
+
+**The scene** differs from its design above:
+
+- The prisms stand upright, leaning back across the view, and bend it sideways: lying, they looked up into the window
+  that the oil needs above the view. The slits of the spectroscope are one above the other, as planned.
+- The patch of oil lies on dark water, not on wet asphalt: a ray inside glass or water meets only faces it sees from
+  behind, so it passes a floor within the water. That was so before; clear water over a floor needs a gap under it.
+- It has no lights but glowing objects. The two windows are so large that the diffuse rays find them without noise, and
+  as box lights they took a third more CPU time.
+- The stones and the films' thickness come from `tools/make_dispersion_models.py`.
+
+A preview takes 8 s of CPU time for 5 before, a full render 139 s for 85: more than the rule allows, for four times as
+much glass (the counter-render's 5 s are the same scene without what it shows).
+
+Cost elsewhere: paired runs against the state before, Cornell Box 1.004, Studio 1.005, the old Dispersion scene 1.003
+(standard errors 0.004 to 0.005). Two things had cost more at first: the film's fields in every hit's shading data (2 %
+of the Cornell box), now asked for at transmissive hits only, and the lobe's share of the ambient light, worked out also
+where there is none (a tenth of a scene of filmed glass). A film on every glass of a scene now takes 7 % more CPU time.
+
+The images without films are byte-identical to step 3's (`cornell-box`, `light-colors`, `studio`, `form-lights`,
+`mesh-lights`, `light-textures`), and MSVC and clang-cl agree on the new ones (`dispersion 993440d4046e`, `scattering
+ae36a963c5d0`). All tests pass: `shading` 103, `raytracing` 1398, `scenemodel` 295 (all three in high precision too),
+`raytracerui` 77.
