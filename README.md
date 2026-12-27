@@ -9,6 +9,14 @@ wavelengths, GGX microfacet materials, light through glass, thin films, wax and 
 diffuse interreflection and a denoiser, and shows the image in an interactive Windows UI (Win32 + OpenGL + Dear ImGui).
 Private hobby and learning project, licensed under Creative Commons CC-BY-NC-SA.
 
+![Space Station](./docs/screenshots/space-station.png)
+
+**Space Station** (`space-station`): a corridor above the Earth's night side, with nobody in it. The low sun falls hard
+through the window, whose glass has a film against reflections; outside, the station's wing, the cities' lights and the
+planet's air, a shell of blue fog. Most of the lamps are off, a red beacon in a mirrored hull and an alarm lamp light
+the haze at the far end, a screen lights the wall with its image, and beside an open panel a wrench and drops of water
+drift. Rendered like Halloween below, at 1024 x 1024 with 5 x 5 samples per pixel, more where the pixels are noisy.
+
 ![Halloween](./docs/screenshots/halloween.png)
 
 **Halloween** (`halloween`): the Cornell box at night. A china bunny sits on a thin pedestal, bound in polished chains
