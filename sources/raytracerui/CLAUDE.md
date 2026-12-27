@@ -164,7 +164,7 @@ over its client area.
 code. The dropdown (`sceneCombo`, the groups' headings above their scenes) and `--scene=<id>` both use it. A new scene
 goes to its group, each group in one piece; the Cornell box stays the first, the default. Scenes are scene files unless
 they are generated: write new ones as JSON (the explorer's "Save As" writes any scene as one). What a scene is for and
-how it shows it: `.backlog/scene-catalog-review.md`.
+how it shows it: `.backlog/DONE/scene-catalog-review.md`.
 
 Measurements in the documentation and in comments name the scenes as they were called then: Lighting is Light Colors
 now, Shading is Textures, Showcase is Studio, Lamps is Color Rendering; Clear Sky and the Outdoors scene of chalk, gold

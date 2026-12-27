@@ -326,9 +326,9 @@ After each step the new pictures are looked at together, before the next one sta
 4. **Done** (see *Step 4*). Thin films, then Dispersion; the leaf out of Scattering.
 5. **Done** (see *Step 5*). The procedural city.
 6. **Done** (see *Step 6*). The space station.
-7. README, screenshots, documentation. The README is up to date with steps 1 to 5 (2026-12-27: every picture anew, the
-   gallery with Dispersion, Spot Projections, Outdoors and Fog Shapes too, still a selection); the space station's
-   picture is left, at its top.
+7. **Done.** README, screenshots, documentation: every picture anew (2026-12-27), the gallery with Dispersion, Spot
+   Projections, Outdoors and Fog Shapes too, still a selection; the space station's picture at its top, 1029 s at 1024 x
+   1024 with 5 x 5 samples per pixel, Halloween's below it.
 
 ## Decided (2026-12-26)
 
@@ -605,3 +605,40 @@ Previews without denoising, single runs:
 
 A better clamp could nearly halve this scene's time and take much of its grain away, but it changes the images of all
 scenes: an item of its own, `.backlog/rendering-irradiance-clamp.md`.
+
+## Commits
+
+- `903472f1` docs(backlog): scene catalog review: what each test scene is for and how it is to show it, no ambient
+  light, the list in groups, a space station as the new showcase
+- `44821414` feat: scenes without ambient light, listed in groups: Studio, Light Colors, Textures and Color Rendering by
+  their new names, Outdoors a terrace with a sundial under the physical sky in place of the two sky scenes
+- `c33c6523` docs(backlog): scene catalog review, step 1: the ambient light out, the names and groups, Outdoors and the
+  check scenes' new baselines
+- `be3ac55a` feat: eleven scenes rearranged around one subject each: colours that mix, shapes read from a grille's
+  shadow, luminaires with and without their size, projections in a gallery, fogs with lights of their own, textures in
+  pairs
+- `59a2f319` docs(backlog): scene catalog review, step 2: the scenes that only needed arranging, their counter-renders
+  and what they cost
+- `2faedf06` feat: a glow that falls off towards the edge on box, disc, tube and form lights, so that meshes as lights
+  show their relief; Form Lights with an arrangement of its own in every niche, Mesh Lights on stages, each with what
+  only a light of its shape lights that way
+- `d6d2d361` docs(backlog): scene catalog review, step 3: the falloff of the glow, Form Lights and Mesh Lights, their
+  counter-renders and what they cost
+- `c1d64edf` feat: thin films on dielectrics (oil on water, soap bubbles) by the interference of the light their two
+  sides reflect; Dispersion rebuilt with a spectroscope, cut stones, a soap bubble and oil on a puddle; the leaf out of
+  Scattering
+- `4b08730b` docs(backlog): scene catalog review, step 4: thin films and Dispersion, their counter-renders and what they
+  cost
+- `c320bd6e` feat: Procedural is a city at night that a seed generates, in a haze; fogs of many lights take rows only
+  for the lights that show
+- `4fedef78` docs: README: new screenshots of every scene without the ambient light, the gallery with Dispersion, Spot
+  Projections, Outdoors and Fog Shapes; its features, presets, options and controls brought up to date, credits for the
+  CIE's spectra and the sky model
+- `1abd91ff` docs(backlog): scene catalog review, step 5: the procedural city, its counter-render and what it costs; the
+  README up to date with steps 1 to 5
+- `e8a176d3` feat: Space Station, a new showcase: a corridor above the Earth's night side, lit by the low sun through
+  its window, a few lamps and red beacons in a haze; its models, images and scene written by scripts
+- `e293bc5d` docs(backlog): the irradiance records' holes beside small geometry as an item of their own: what the clamp
+  by the neighbours costs the space station, what was tried
+- `0810f14c` docs(backlog): scene catalog review, step 6: the space station, its counter-render and what it costs
+- `da604beb` docs: README: the Space Station at the top, at 1024 x 1024

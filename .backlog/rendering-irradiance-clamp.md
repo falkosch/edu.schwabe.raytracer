@@ -9,11 +9,12 @@ don't cover the pixels, not even at the finest grid of 4 pixels, so these trace 
 
 ## The cause
 
-`IrradianceCache::clampByNeighbours` limits each record's radius by its neighbours', `R_i <= R_j + |x_i - x_j|` (Krivanek
-et al. 2006), so that a record in a seam, whose rays pass through the other surface, can't spread: that light would leak
-out of corners. The least radius is 1.5 pixels of validity, 15 pixels at the accuracy of 0.1. So around a record with the
-least radius the others are valid by 1.5 pixels plus a tenth of their distance: they reach the finest grid's cap of 8
-pixels only 65 pixels away. Where gaps, frames or edges lie closer together than that, nothing between them does.
+`IrradianceCache::clampByNeighbours` limits each record's radius by its neighbours', `R_i <= R_j + |x_i - x_j|`
+(Krivanek et al. 2006), so that a record in a seam, whose rays pass through the other surface, can't spread: that light
+would leak out of corners. The least radius is 1.5 pixels of validity, 15 pixels at the accuracy of 0.1. So around a
+record with the least radius the others are valid by 1.5 pixels plus a tenth of their distance: they reach the finest
+grid's cap of 8 pixels only 65 pixels away. Where gaps, frames or edges lie closer together than that, nothing between
+them does.
 
 The station's records at its preview (512 x 512), those on the panels' wide faces:
 
@@ -31,13 +32,13 @@ The small radii aren't only in the gaps: the panels' own records beside a frame 
 Previews without denoising, single runs on a busy machine; the grain is the root mean square of what a Gaussian of 2
 pixels takes away, of 255, on a lower left panel, a lower right one and the floor:
 
-| Variant                                           | Station CPU | Records | Grain              | Interior CPU | Records |
-|---------------------------------------------------|-------------|---------|--------------------|--------------|---------|
-| as it is                                          | 131 s       | 13411   | 8.1 / 7.0 / 19.0   | 87 to 89 s   | 10329   |
-| no clamp                                          | 73 s        | 6633    | 5.9 / 2.6 / 13.6   | -            | -       |
-| the cap per the cosine to the ray (grazing views) | 130 s       | 13411   | 8.1 / 7.0 / 19.0   | 88 s         | 10329   |
-| neighbours behind the record's plane don't count  | 125 s       | 12895   | 7.4 / 6.2 / 16.0   | 84 s         | 9311    |
-| the same, only further behind it (a slope of 0.1) | 128 s       | 13197   | 8.0 / 6.3 / 18.3   | -            | -       |
+| Variant                                           | Station CPU | Records | Grain            | Interior    | Records |
+|---------------------------------------------------|-------------|---------|------------------|-------------|---------|
+| as it is                                          | 131 s       | 13411   | 8.1 / 7.0 / 19.0 | 87 to 89 s  | 10329   |
+| no clamp                                          | 73 s        | 6633    | 5.9 / 2.6 / 13.6 | -           | -       |
+| the cap per the cosine to the ray (grazing views) | 130 s       | 13411   | 8.1 / 7.0 / 19.0 | 88 s        | 10329   |
+| neighbours behind the record's plane don't count  | 125 s       | 12895   | 7.4 / 6.2 / 16.0 | 84 s        | 9311    |
+| the same, only further behind it (a slope of 0.1) | 128 s       | 13197   | 8.0 / 6.3 / 18.3 | -           | -       |
 
 The fourth skips a neighbour whose direction from the record lies more than a slope of 0.02 below its tangent plane,
 `dot(x_j - x_i, n_i) < -0.02 |x_i - x_j|`: what lies there can't be seen from the record. It is right by itself and took
