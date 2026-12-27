@@ -134,7 +134,7 @@ none; `previews.jpg` the Cornell box, Studio and Halloween). The user took the r
 - The station's preview takes less than Interior's did (94 s), but not less than Interior's takes now (71 s).
 - Some of the grain is left: the floor's and the panels' beside the frames.
 - Surfaces lit indirectly alone are about 10 % too dark in the station, before and after: not the clamp, see
-  `../rendering-irradiance-ray-limit.md`.
+  `rendering-irradiance-ray-limit.md`.
 
 Tests: `neighboursClampTheRadius`, `aLaterFramesRecordClampsTheEarlierOnes` (adjusted), `aGapBoundsOnlyWhatIsBesideIt`
 (new) in `IrradianceCache_test`.
