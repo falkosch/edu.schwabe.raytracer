@@ -13,6 +13,7 @@ namespace raytracerui
         constexpr std::array scenes{
             SceneEntry{"Reference", "cornell-box", "Cornell Box", "scenes/cornell-box.json", nullptr},
             SceneEntry{"Reference", "studio", "Studio", "scenes/studio.json", nullptr},
+            SceneEntry{"Showcases", "space-station", "Space Station", "scenes/space-station.json", nullptr},
             SceneEntry{"Showcases", "interior", "Interior", "scenes/interior.json", nullptr},
             SceneEntry{"Showcases", "halloween", "Halloween", "scenes/halloween.json", nullptr},
             SceneEntry{"Geometry", "forms", "Forms", "scenes/forms.json", nullptr},

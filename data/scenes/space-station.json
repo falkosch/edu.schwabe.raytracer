@@ -1,0 +1,1132 @@
+{
+  "$schema": "scene.schema.json",
+  "name": "Space Station",
+  "description": "A corridor above the Earth's night side: the low sun through the window, half of the lamps off, a panel open and its cables adrift, red beacons at the hatch, and nobody there. The window's coated glass, measured metals, a screen as a light, mirrored hulls, a haze that shows the beams, and the planet's air as a shell of blue fog",
+  "camera": {
+    "position": [
+      0.74,
+      1.12,
+      1.0
+    ],
+    "lookAt": [
+      -0.86,
+      1.14,
+      -2.4
+    ],
+    "fieldOfView": 72
+  },
+  "background": {
+    "color": {
+      "linear-srgb": [
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "fog": [
+    {
+      "name": "haze",
+      "distance": 70,
+      "anisotropy": 0.4,
+      "shape": "box",
+      "position": [
+        0,
+        1.2,
+        -1.7
+      ],
+      "size": [
+        2.4,
+        2.4,
+        6.6
+      ]
+    },
+    {
+      "name": "smoke",
+      "distance": 30,
+      "anisotropy": 0.3,
+      "shape": "box",
+      "position": [
+        1.1404,
+        1.2,
+        -7.4239
+      ],
+      "rotation": [
+        0.0,
+        -28.0,
+        0.0
+      ],
+      "size": [
+        2.4,
+        2.4,
+        4.3
+      ]
+    },
+    {
+      "name": "the planet's air",
+      "distance": 500,
+      "color": {
+        "linear-srgb": [
+          0.25,
+          0.5,
+          1.0
+        ]
+      },
+      "shape": "ellipsoid",
+      "position": [
+        -381.8178,
+        -896.4491,
+        -934.3951
+      ],
+      "size": 2044.0,
+      "softness": 0.02
+    }
+  ],
+  "lights": [
+    {
+      "name": "sun",
+      "description": "Through the window: hard patches on the panels",
+      "type": "directional",
+      "direction": [
+        -0.84,
+        -0.39,
+        0.43
+      ],
+      "angularRadius": 0.27,
+      "color": {
+        "blackbody": 5900
+      },
+      "brightness": 4.5,
+      "anchor": [
+        -3.2,
+        2.5,
+        -0.7
+      ]
+    },
+    {
+      "name": "lamp A1 right",
+      "type": "tube",
+      "position": [
+        0.9486,
+        2.1486,
+        0.85
+      ],
+      "rotation": [
+        -90.0,
+        0.0,
+        135.0
+      ],
+      "radius": 0.018,
+      "length": 0.6,
+      "color": {
+        "lamp": "LED-B5"
+      },
+      "brightness": 0.11199999999999999
+    },
+    {
+      "name": "lamp A3 left",
+      "type": "tube",
+      "position": [
+        -0.9486,
+        2.1486,
+        -2.65
+      ],
+      "rotation": [
+        -90.0,
+        0.0,
+        -135.0
+      ],
+      "radius": 0.018,
+      "length": 0.6,
+      "color": {
+        "lamp": "LED-B5"
+      },
+      "brightness": 0.17600000000000002
+    },
+    {
+      "name": "lamp B1 left",
+      "type": "tube",
+      "position": [
+        -0.3309,
+        2.1486,
+        -6.6772
+      ],
+      "rotation": [
+        -69.395,
+        19.3882,
+        -131.4428
+      ],
+      "radius": 0.018,
+      "length": 0.6,
+      "color": {
+        "lamp": "LED-B5"
+      },
+      "brightness": 0.08
+    },
+    {
+      "name": "beacon",
+      "description": "A lamp in a mirrored hull, sweeping the corridor's end",
+      "type": "spot",
+      "position": [
+        2.8174,
+        2.02,
+        -8.8313
+      ],
+      "target": [
+        0.6755,
+        0.2,
+        -7.6145
+      ],
+      "emitter": {
+        "shape": "disc",
+        "radius": 0.02
+      },
+      "shutter": {
+        "shape": "disc",
+        "radius": 0.06
+      },
+      "length": 0.09,
+      "housing": true,
+      "reflector": {
+        "linear-srgb": [
+          0.9,
+          0.9,
+          0.9
+        ]
+      },
+      "color": {
+        "band": {
+          "peak": 626,
+          "width": 18
+        }
+      },
+      "brightness": 0.6
+    },
+    {
+      "name": "alarm lamp",
+      "type": "sphere",
+      "position": [
+        1.5695,
+        2.16,
+        -9.5515
+      ],
+      "radius": 0.035,
+      "color": {
+        "band": {
+          "peak": 626,
+          "width": 18
+        }
+      },
+      "brightness": 0.16
+    },
+    {
+      "name": "next module",
+      "description": "A cold light behind the hatch's door",
+      "type": "box",
+      "position": [
+        3.1518,
+        1.75,
+        -10.0353
+      ],
+      "size": [
+        0.5,
+        0.04,
+        0.5
+      ],
+      "rotation": [
+        16.9604,
+        -22.617,
+        -38.4156
+      ],
+      "faces": [
+        "-y"
+      ],
+      "color": {
+        "blackbody": 9000
+      },
+      "brightness": 1.2
+    },
+    {
+      "name": "screen",
+      "description": "The state of the station: the image spreads the light",
+      "type": "box",
+      "position": [
+        0.88,
+        1.2,
+        -2.35
+      ],
+      "size": [
+        0.4,
+        0.25,
+        0.004
+      ],
+      "rotation": [
+        -8.0,
+        -21.1613,
+        0.0
+      ],
+      "faces": [
+        "+z"
+      ],
+      "texture": {
+        "faces": {
+          "+z": "station_screen.png"
+        }
+      },
+      "color": {
+        "illuminant": "D65"
+      },
+      "brightness": 0.004
+    }
+  ],
+  "objects": [
+    {
+      "name": "station",
+      "description": "White panels on dark frames, a rubber bellows where the corridor bends, a window, a hatch half open",
+      "form": {
+        "type": "mesh",
+        "name": "station_interior.obj",
+        "fit": 13.23278
+      },
+      "placement": {
+        "translation": [
+          1.1694,
+          1.2,
+          -4.8764
+        ]
+      },
+      "material": {
+        "type": "matte",
+        "color": {
+          "linear-srgb": [
+            0.5,
+            0.5,
+            0.5
+          ]
+        }
+      },
+      "materials": {
+        "alu": {
+          "type": "metal",
+          "metal": "aluminium",
+          "roughness": 0.26
+        },
+        "screw": {
+          "type": "metal",
+          "metal": "iron",
+          "roughness": 0.3
+        }
+      }
+    },
+    {
+      "name": "window pane",
+      "description": "Coated glass: a thin film, whose interference colours its reflections",
+      "form": {
+        "type": "mesh",
+        "name": "station_pane.obj",
+        "fit": 1.485
+      },
+      "placement": {
+        "rotation": [
+          0.0,
+          90.0,
+          0.0
+        ],
+        "translation": [
+          -1.518,
+          1.2,
+          -0.95
+        ]
+      },
+      "material": {
+        "type": "dielectric",
+        "roughness": 0,
+        "ior": 1.52,
+        "film": {
+          "ior": 1.38,
+          "thickness": 105
+        }
+      },
+      "materials": {
+        "glass": {
+          "type": "dielectric",
+          "roughness": 0,
+          "ior": 1.52,
+          "film": {
+            "ior": 1.38,
+            "thickness": 105
+          }
+        }
+      }
+    },
+    {
+      "name": "cables",
+      "form": {
+        "type": "mesh",
+        "name": "station_cables.obj",
+        "fit": 0.82133
+      },
+      "placement": {
+        "translation": [
+          -1.1313,
+          1.4727,
+          -2.7864
+        ]
+      },
+      "material": {
+        "type": "matte",
+        "color": {
+          "linear-srgb": [
+            0.5,
+            0.5,
+            0.5
+          ]
+        }
+      },
+      "materials": {
+        "alu": {
+          "type": "metal",
+          "metal": "aluminium",
+          "roughness": 0.26
+        },
+        "screw": {
+          "type": "metal",
+          "metal": "iron",
+          "roughness": 0.3
+        }
+      }
+    },
+    {
+      "name": "wrench",
+      "description": "Adrift in the sunlight",
+      "form": {
+        "type": "mesh",
+        "name": "station_wrench.obj",
+        "fit": 0.248
+      },
+      "placement": {
+        "rotation": [
+          26.7808,
+          -11.4997,
+          -24.2277
+        ],
+        "translation": [
+          0.0164,
+          1.5016,
+          -1.4508
+        ]
+      },
+      "material": {
+        "type": "matte",
+        "color": {
+          "linear-srgb": [
+            0.5,
+            0.5,
+            0.5
+          ]
+        }
+      },
+      "materials": {
+        "steel": {
+          "type": "metal",
+          "metal": "iron",
+          "roughness": 0.3
+        }
+      }
+    },
+    {
+      "name": "water drop 1",
+      "description": "It disperses the sunlight as rain does",
+      "form": "sphere",
+      "placement": {
+        "scale": [
+          0.034,
+          0.0306,
+          0.034
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          25.0
+        ],
+        "translation": [
+          0.16,
+          1.33,
+          -1.1
+        ]
+      },
+      "material": {
+        "type": "dielectric",
+        "roughness": 0,
+        "glass": "water"
+      }
+    },
+    {
+      "name": "water drop 2",
+      "form": "sphere",
+      "placement": {
+        "scale": [
+          0.014,
+          0.014,
+          0.014
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          25.0
+        ],
+        "translation": [
+          0.1,
+          1.26,
+          -1.2
+        ]
+      },
+      "material": {
+        "type": "dielectric",
+        "roughness": 0,
+        "glass": "water"
+      }
+    },
+    {
+      "name": "water drop 3",
+      "form": "sphere",
+      "placement": {
+        "scale": [
+          0.01,
+          0.01,
+          0.01
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          25.0
+        ],
+        "translation": [
+          0.21,
+          1.42,
+          -1.12
+        ]
+      },
+      "material": {
+        "type": "dielectric",
+        "roughness": 0,
+        "glass": "water"
+      }
+    },
+    {
+      "name": "water drop 4",
+      "form": "sphere",
+      "placement": {
+        "scale": [
+          0.007,
+          0.007,
+          0.007
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          25.0
+        ],
+        "translation": [
+          0.04,
+          1.31,
+          -1.3
+        ]
+      },
+      "material": {
+        "type": "dielectric",
+        "roughness": 0,
+        "glass": "water"
+      }
+    },
+    {
+      "name": "water drop 5",
+      "form": "sphere",
+      "placement": {
+        "scale": [
+          0.006,
+          0.006,
+          0.006
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          25.0
+        ],
+        "translation": [
+          0.26,
+          1.29,
+          -1.18
+        ]
+      },
+      "material": {
+        "type": "dielectric",
+        "roughness": 0,
+        "glass": "water"
+      }
+    },
+    {
+      "name": "planet",
+      "description": "The Earth: NASA's Blue Marble and Black Marble, its cities' lights on the night side",
+      "form": "sphere",
+      "placement": {
+        "scale": 1000.0,
+        "rotation": [
+          -17.4894,
+          10.678,
+          21.1115
+        ],
+        "translation": [
+          -381.8178,
+          -896.4491,
+          -934.3951
+        ]
+      },
+      "material": {
+        "type": "matte",
+        "color": {
+          "linear-srgb": [
+            0.5,
+            0.5,
+            0.5
+          ]
+        },
+        "channels": {
+          "diffusion": {
+            "texture": "planet_day.jpg"
+          },
+          "emittance": {
+            "product": [
+              {
+                "texture": "planet_night.jpg"
+              },
+              {
+                "linear-srgb": [
+                  4,
+                  4,
+                  4
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "stars",
+      "description": "A backdrop: an environment would send shadow rays for its little light",
+      "form": "box",
+      "placement": {
+        "scale": [
+          4000.0,
+          2000.0,
+          1.0
+        ],
+        "rotation": [
+          0.0,
+          45.0,
+          0.0
+        ],
+        "translation": [
+          -2113.2481,
+          261.4672,
+          -2113.2481
+        ]
+      },
+      "material": {
+        "type": "emissive",
+        "color": {
+          "linear-srgb": [
+            0.5,
+            0.5,
+            0.5
+          ]
+        },
+        "brightness": 0.5,
+        "channels": {
+          "emittance": {
+            "texture": "star_map.png"
+          }
+        }
+      }
+    },
+    {
+      "name": "wing",
+      "description": "The truss and the solar arrays",
+      "form": {
+        "type": "mesh",
+        "name": "station_wing.obj",
+        "fit": 23.8
+      },
+      "placement": {
+        "rotation": [
+          -46.4184,
+          -0.1352,
+          175.8457
+        ],
+        "translation": [
+          -36.0418,
+          10.1778,
+          -30.1996
+        ]
+      },
+      "material": {
+        "type": "matte",
+        "color": {
+          "linear-srgb": [
+            0.5,
+            0.5,
+            0.5
+          ]
+        }
+      },
+      "materials": {
+        "foil": {
+          "type": "metal",
+          "metal": "gold",
+          "roughness": 0.35
+        }
+      }
+    },
+    {
+      "name": "lamp A1 left, off",
+      "form": "cylinder",
+      "placement": {
+        "scale": [
+          0.018,
+          0.3,
+          0.018
+        ],
+        "rotation": [
+          -90.0,
+          0.0,
+          -135.0
+        ],
+        "translation": [
+          -0.9486,
+          2.1486,
+          0.85
+        ]
+      },
+      "material": {
+        "type": "plastic",
+        "color": {
+          "linear-srgb": [
+            0.55,
+            0.56,
+            0.55
+          ]
+        },
+        "specular": 0.04,
+        "roughness": 0.15
+      }
+    },
+    {
+      "name": "lamp A2 right, off",
+      "form": "cylinder",
+      "placement": {
+        "scale": [
+          0.018,
+          0.3,
+          0.018
+        ],
+        "rotation": [
+          -90.0,
+          0.0,
+          135.0
+        ],
+        "translation": [
+          0.9486,
+          2.1486,
+          -0.95
+        ]
+      },
+      "material": {
+        "type": "plastic",
+        "color": {
+          "linear-srgb": [
+            0.55,
+            0.56,
+            0.55
+          ]
+        },
+        "specular": 0.04,
+        "roughness": 0.15
+      }
+    },
+    {
+      "name": "lamp A2 left, off",
+      "form": "cylinder",
+      "placement": {
+        "scale": [
+          0.018,
+          0.3,
+          0.018
+        ],
+        "rotation": [
+          -90.0,
+          0.0,
+          -135.0
+        ],
+        "translation": [
+          -0.9486,
+          2.1486,
+          -0.95
+        ]
+      },
+      "material": {
+        "type": "plastic",
+        "color": {
+          "linear-srgb": [
+            0.55,
+            0.56,
+            0.55
+          ]
+        },
+        "specular": 0.04,
+        "roughness": 0.15
+      }
+    },
+    {
+      "name": "lamp A3 right, off",
+      "form": "cylinder",
+      "placement": {
+        "scale": [
+          0.018,
+          0.3,
+          0.018
+        ],
+        "rotation": [
+          -90.0,
+          0.0,
+          135.0
+        ],
+        "translation": [
+          0.9486,
+          2.1486,
+          -2.65
+        ]
+      },
+      "material": {
+        "type": "plastic",
+        "color": {
+          "linear-srgb": [
+            0.55,
+            0.56,
+            0.55
+          ]
+        },
+        "specular": 0.04,
+        "roughness": 0.15
+      }
+    },
+    {
+      "name": "lamp A4 right, off",
+      "form": "cylinder",
+      "placement": {
+        "scale": [
+          0.018,
+          0.3,
+          0.018
+        ],
+        "rotation": [
+          -90.0,
+          0.0,
+          135.0
+        ],
+        "translation": [
+          0.9486,
+          2.1486,
+          -4.15
+        ]
+      },
+      "material": {
+        "type": "plastic",
+        "color": {
+          "linear-srgb": [
+            0.55,
+            0.56,
+            0.55
+          ]
+        },
+        "specular": 0.04,
+        "roughness": 0.15
+      }
+    },
+    {
+      "name": "lamp A4 left, off",
+      "form": "cylinder",
+      "placement": {
+        "scale": [
+          0.018,
+          0.3,
+          0.018
+        ],
+        "rotation": [
+          -90.0,
+          0.0,
+          -135.0
+        ],
+        "translation": [
+          -0.9486,
+          2.1486,
+          -4.15
+        ]
+      },
+      "material": {
+        "type": "plastic",
+        "color": {
+          "linear-srgb": [
+            0.55,
+            0.56,
+            0.55
+          ]
+        },
+        "specular": 0.04,
+        "roughness": 0.15
+      }
+    },
+    {
+      "name": "lamp B1 right, off",
+      "form": "cylinder",
+      "placement": {
+        "scale": [
+          0.018,
+          0.3,
+          0.018
+        ],
+        "rotation": [
+          -110.605,
+          19.3882,
+          131.4428
+        ],
+        "translation": [
+          1.3442,
+          2.1486,
+          -5.7866
+        ]
+      },
+      "material": {
+        "type": "plastic",
+        "color": {
+          "linear-srgb": [
+            0.55,
+            0.56,
+            0.55
+          ]
+        },
+        "specular": 0.04,
+        "roughness": 0.15
+      }
+    },
+    {
+      "name": "lamp B2 right, off",
+      "form": "cylinder",
+      "placement": {
+        "scale": [
+          0.018,
+          0.3,
+          0.018
+        ],
+        "rotation": [
+          -110.605,
+          19.3882,
+          131.4428
+        ],
+        "translation": [
+          2.0014,
+          2.1486,
+          -7.0227
+        ]
+      },
+      "material": {
+        "type": "plastic",
+        "color": {
+          "linear-srgb": [
+            0.55,
+            0.56,
+            0.55
+          ]
+        },
+        "specular": 0.04,
+        "roughness": 0.15
+      }
+    },
+    {
+      "name": "lamp B2 left, off",
+      "form": "cylinder",
+      "placement": {
+        "scale": [
+          0.018,
+          0.3,
+          0.018
+        ],
+        "rotation": [
+          -69.395,
+          19.3882,
+          -131.4428
+        ],
+        "translation": [
+          0.3263,
+          2.1486,
+          -7.9134
+        ]
+      },
+      "material": {
+        "type": "plastic",
+        "color": {
+          "linear-srgb": [
+            0.55,
+            0.56,
+            0.55
+          ]
+        },
+        "specular": 0.04,
+        "roughness": 0.15
+      }
+    },
+    {
+      "name": "lamp B3 right, off",
+      "form": "cylinder",
+      "placement": {
+        "scale": [
+          0.018,
+          0.3,
+          0.018
+        ],
+        "rotation": [
+          -110.605,
+          19.3882,
+          131.4428
+        ],
+        "translation": [
+          2.6587,
+          2.1486,
+          -8.2588
+        ]
+      },
+      "material": {
+        "type": "plastic",
+        "color": {
+          "linear-srgb": [
+            0.55,
+            0.56,
+            0.55
+          ]
+        },
+        "specular": 0.04,
+        "roughness": 0.15
+      }
+    },
+    {
+      "name": "lamp B3 left, off",
+      "form": "cylinder",
+      "placement": {
+        "scale": [
+          0.018,
+          0.3,
+          0.018
+        ],
+        "rotation": [
+          -69.395,
+          19.3882,
+          -131.4428
+        ],
+        "translation": [
+          0.9836,
+          2.1486,
+          -9.1495
+        ]
+      },
+      "material": {
+        "type": "plastic",
+        "color": {
+          "linear-srgb": [
+            0.55,
+            0.56,
+            0.55
+          ]
+        },
+        "specular": 0.04,
+        "roughness": 0.15
+      }
+    },
+    {
+      "name": "screen's case",
+      "form": {
+        "type": "round-box",
+        "size": [
+          0.43,
+          0.28,
+          0.0195
+        ],
+        "rounding": 0.006
+      },
+      "placement": {
+        "rotation": [
+          -8.0,
+          -21.1613,
+          0.0
+        ],
+        "translation": [
+          0.8844,
+          1.1983,
+          -2.3613
+        ]
+      },
+      "material": {
+        "type": "plastic",
+        "color": {
+          "linear-srgb": [
+            0.02,
+            0.02,
+            0.022
+          ]
+        },
+        "specular": 0.04,
+        "roughness": 0.3
+      }
+    },
+    {
+      "name": "screen's arm",
+      "form": {
+        "type": "tube-path",
+        "points": [
+          [
+            1.2,
+            1.02,
+            -2.62
+          ],
+          [
+            1.08,
+            1.02,
+            -2.6
+          ],
+          [
+            1.02,
+            1.12,
+            -2.48
+          ],
+          [
+            0.8856,
+            1.1675,
+            -2.3646
+          ]
+        ],
+        "tubeRadius": 0.014
+      },
+      "placement": {
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "material": {
+        "type": "metal",
+        "metal": "aluminium",
+        "roughness": 0.3
+      }
+    }
+  ]
+}

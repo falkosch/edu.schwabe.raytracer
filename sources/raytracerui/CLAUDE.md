@@ -187,6 +187,21 @@ and glass under an image of a sky became today's Outdoors; Procedural was a grid
 
 ### Showcases
 
+- `space-station` (`scenes/space-station.json`) -- the inside of a space station above the Earth's night side: an
+  octagonal corridor of white panels with dark gaps, bent once at a bellows of black rubber, with nobody in it. The low
+  sun comes through the large window beside the camera and lies hard on the ceiling; most of the lamps (tube lights in
+  troughs, LED-B5) are off, red beacons (a narrow band; a spot with a mirrored hull) turn at the far end in a thin haze,
+  a hatch stands half open to a cold light, a screen (a box light with an image) reports the damage, one panel hangs
+  open with its cables out, and a wrench and drops of water float past it. The window's pane has a film against
+  reflections (of magnesium fluoride, 105 nm); behind it the station's wing with its solar arrays, the planet (a sphere
+  of radius 1000 with NASA's Blue Marble as its diffusion and Black Marble as its emittance, turned so that Sicily lies
+  in the window's lower part, at night), its air (an ellipsoid of blue fog) and stars (an image on a glowing wall far
+  away: an environment would take shadow rays at every hit). All of the inside is one mesh with a material per part
+  (`station_interior.obj`, 138000 facets): the boxes of several meshes overlapped, and rays had to enter each of them.
+  What is dark is black: a surface without a diffuse colour takes no irradiance records, whose small radii in gaps and
+  beside frames shrink the panels' (8 % of the time). The haze's boxes end at the walls: the sun would light a haze
+  outside the window. 5.4 s as a preview (120 s CPU), 114 s as a full render. Written by `tools/make_station_models.py`,
+  `make_station_textures.py` and `make_station_scene.py`
 - `interior` (`scenes/interior.json`) -- a dark living room in the woods: a glass front (panes of glass along the left
   wall and the back wall's left part) to a forest of 260 firs (one OBJ mesh of 157402 facets that they share, each on a
   bare trunk, slender, turned and scaled; the far ones in plain paler colours in place of fog, the near ones in their

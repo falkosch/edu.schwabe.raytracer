@@ -262,6 +262,9 @@ Sofa 02 by Kirill Sannikov, Modern Arm Chair 01 by Vibrant Nordic, Ottoman 01 by
 Serhii Khromov, Side Table 01 and Ceramic Vase 03 by James Ray Cock, Brass Vase 02 by Rico Cilliers, Pachira Aquatica
 01 and Fir Sapling by Rob Tuytel and Rico Cilliers, Potted Plant 02 by Rico Cilliers.
 
+The Space Station scene's planet is NASA's: Blue Marble Next Generation (July 2004) by day and Black Marble (2016) by
+night, images by the NASA Earth Observatory, with clouds of `tools/make_station_textures.py`'s own.
+
 The measured spectra are data of the International Commission on Illumination (CIE), under
 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/): the test colour samples of CIE 13.3:1995
 ([DOI 10.25039/CIE.DS.wuiuu9cz](https://doi.org/10.25039/CIE.DS.wuiuu9cz)), the daylight illuminants D50
