@@ -100,8 +100,9 @@ namespace raytracer
         // A record's rays are limited to this many times their mean radiance (twice: the mean of the limited rays
         // again): a rare bright path one of them catches (a light's highlight or caustic through a mirror or glass,
         // unclamped with glossyClamp 0) would otherwise spread over the record's area as a blotch. Paths that at
-        // least 1 in 16 of the rays take stay whole.
-        constexpr auto RecordOutlierFactor = static_cast<Float>(16);
+        // least 1 in 64 of the rays take stay whole: with 1 in 16, surfaces lit by a small bright part of their view
+        // (a patch of sunlight on a ceiling) were up to 15 % too dark.
+        constexpr auto RecordOutlierFactor = static_cast<Float>(64);
 
         [[nodiscard]] UInt_32 reflectionSeed(const UInt_32 seed, const ASizeT sample) noexcept
         {

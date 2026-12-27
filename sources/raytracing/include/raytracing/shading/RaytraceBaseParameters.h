@@ -101,7 +101,7 @@ namespace raytracer {
     bool denoise;
 
     // Irradiance caching (IrradianceCache, Ward et al. 1988): before the pixels, records of the irradiance that
-    // diffuse rays gather, 16 times diffuseSamples rays each (at least 256, each limited to 16 times their mean), at
+    // diffuse rays gather, 16 times diffuseSamples rays each (at least 256, each limited to 64 times their mean), at
     // primary hits on grids of 32 down to 4 pixels where the records don't cover them fully yet, per sub-sample of the
     // first round (each has its own wavelengths); their radii clamped by their neighbours'. Diffuse hits the records
     // cover fully take their irradiance instead of tracing diffuse rays, partly covered ones blend it with their rays'

@@ -195,8 +195,11 @@ Sky, five objects under an image of a sky and under a physical one, became one s
    ambient light, as the stand-in for the further bounces (Ward's ambient value). Diffuse rays are `Raytrace::glossy`
    (an area light's emitter adds nothing, its light is the shadow rays'), `glossyClamp` limits each. Irradiance
    caching (`irradianceCaching`, off in the library; Ward et al. 1988): before the pixels, `Raytracer::trace` records
-   the irradiance of 16 times `diffuseSamples` rays, at least 256, each limited to 16 times their mean against rare
-   bright paths (`IrradianceRecord`, with the harmonic mean distance of the rays that hit as the radius, valid
+   the irradiance of 16 times `diffuseSamples` rays, at least 256, each limited to 64 times their mean against rare
+   bright paths (`RecordOutlierFactor`; at 16 times the surfaces that a small bright part of their view lights, the
+   Space Station's panels by its patch of sunlight, were 11 to 15 % too dark against a render without records, now
+   within 2.5 %: `.backlog/DONE/rendering-irradiance-ray-limit.md`) (`IrradianceRecord`, with the harmonic mean distance
+   of the rays that hit as the radius, valid
    by at least 1.5 pixels, `minRadius`, and at most twice the grid, `maxRadius`) at the primary hits of each first-round
    subsample, on grids of 32 down to 4 pixels where the coarser grids' records don't cover the hit fully
    (`RaytracerCache::recording`); a level's rays see only the coarser levels' records, so the records don't depend on
