@@ -3,8 +3,9 @@
 Core rendering engine. Static library depending on `primitives`, `shading` and `vectorization`.
 
 The measurements below name the scenes as they were called then: Lighting is Light Colors now, Shading is Textures,
-Showcase is Studio, Lamps is Color Rendering; Outdoors and Clear Sky, five objects under an image of a sky and under a
-physical one, became one scene, a terrace under the physical sky.
+Showcase is Studio, Lamps is Color Rendering; Procedural, a grid of 8000 marble spheres and boxes with 343 point
+lights, became a city with 628 in a haze (where a measurement tells of that haze, it is the city); Outdoors and Clear
+Sky, five objects under an image of a sky and under a physical one, became one scene, a terrace under the physical sky.
 
 ## Rendering pipeline
 
@@ -544,6 +545,19 @@ physical one, became one scene, a terrace under the physical sky.
       brighter by it: the mean of Fog Shapes' 8-bit values 77 to 81. All lights and every ray took 37 and 68 % more CPU
       time (Halloween, Fog Shapes), for 6 and 14 % this way; fewer rays than the share 2 lost light to the records'
       limit of single bright rays
+    - Fogs of many lights (`ManyLights` = 64 or more: a city's lamps): a row for each light took half of the Procedural
+      scene's preview. A ray takes a row for each light that may show in its pixel (`FogLightLanes::brings` at least
+      twice the glows' cutoff), and of the others, each too faint to be seen but together the glow over the city, some,
+      by how much they bring (`ShownLights`: systematic sampling, dithered over the pixels by `PrimaryFog::pickShift`,
+      as much brighter: unbiased). What is expected of these is a guess that doesn't depend on the picks
+      (`FogLightLanes::expects`: the phase function's mean, what the fog lets through from where the ray passes the
+      light), so that the light which the fog's filter divides by has no noise. A diffuse ray takes the lights it
+      guesses to bring little in no more than about 4 rows in all (`LightPicks::LeastLights`; each in a tenth of the rays
+      were 60). Before the glows' estimate their distances from the ray alone rule most of them out (`bringsAtMost`: no
+      angles, the same images; in fogs of few lights too). The Procedural scene's preview takes half the CPU time (164
+      to 202 s before, 86 to 100 s after, on a busy machine), with the same light (the means of the 8-bit values within
+      0.03) and the same noise between two seeds (1.43, 1.46 and 1.17 of 255 for 1.40, 1.43 and 1.14). Fogs of fewer
+      lights render as before, byte for byte (Halloween 1.1 % less CPU time, Fog Shapes the same, paired runs)
     - 0 samples, as in Whitted renders: each light at the middles of its strata without shadows, no noise
     - `FogContext` (in the `SpectralContext`): the albedos per wavelength, the lights and the glows; `FogCache` (in the
       `RaytracerCache`): the rows' memory and a shadow cache of the fog's own

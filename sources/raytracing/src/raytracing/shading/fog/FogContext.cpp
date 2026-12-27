@@ -63,14 +63,27 @@ namespace raytracer
             light.brightness = environmentFluence * horizontalSum(reference.fromRGB(white).data);
             lit.push_back(light);
         }
+        // the cosines of 8 directions towards a light that a ray passes, even over the half turn (its light along the
+        // ray is even in the angle)
+        const Float8 cosines{
+            static_cast<Float>(-0.98078528), static_cast<Float>(-0.83146961), static_cast<Float>(-0.55557023),
+            static_cast<Float>(-0.19509032), static_cast<Float>(0.19509032), static_cast<Float>(0.55557023),
+            static_cast<Float>(0.83146961), static_cast<Float>(0.98078528)
+        };
         auto scattering = Zero<Float>();
+        auto evenShare = One<Float>();
         for (auto index = Zero<ASizeT>(); index < fog.count(); ++index)
         {
             const auto anisotropy = vectorization::abs(fog.volume(index).anisotropy);
             const auto peak = x1(henyeyGreenstein(One<Float8>(), Float8(anisotropy)));
-            scattering = std::max(scattering, meanAlbedos[index] * peak);
+            if (meanAlbedos[index] * peak > scattering)
+            {
+                scattering = meanAlbedos[index] * peak;
+                evenShare = horizontalSum(henyeyGreenstein(cosines, Float8(anisotropy)))
+                    / (static_cast<Float>(Float8::SIZE) * peak);
+            }
         }
-        lights = FogLightLanes(std::move(lit), scattering);
+        lights = FogLightLanes(std::move(lit), scattering, evenShare);
         if (sceneGlows.empty())
         {
             return;
@@ -85,6 +98,6 @@ namespace raytracer
                 reference.emittanceOf(*sceneGlows[index]), glowing
             );
         }
-        glows = FogLightLanes(std::move(glowing), scattering);
+        glows = FogLightLanes(std::move(glowing), scattering, evenShare);
     }
 }

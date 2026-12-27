@@ -204,7 +204,8 @@ goes into `LightInfo`, `SceneObject` or the shaders. See `sources/scenemodel/CLA
 Win32+OpenGL+ImGui application. Predefined scenes (dropdown, or `--scene=<id>`; `--scene=<file>.json` opens a scene
 file), in groups of related ones: the reference scenes Cornell Box (default) and Studio (a glass dragon, metals, two
 softboxes); the showcases Interior (a dark living room with a glass front to a forest, lit by the sky through the glass,
-a fire and lamps) and Halloween (with fog); geometry: Forms, Meshes, Procedural; materials: Materials & Noise, Textures,
+a fire and lamps) and Halloween (with fog); geometry: Forms, Meshes, Procedural (a city at night that a seed
+generates, 10000 objects and 628 point lights in a haze); materials: Materials & Noise, Textures,
 Scattering, Dispersion (prisms, a spectroscope, cut stones, and thin films: a soap bubble, oil on a puddle); light
 color: Light Colors, Color Rendering (lamps over measured colour patches: metamerism); light sources: Light Shapes,
 Light Textures (images and honeycombs on lights), Form Lights, Mesh Lights (fine meshes and a tube along a path as
@@ -212,8 +213,9 @@ lights), Neon; spots: Spots, Spot Optics, Spot Projections, Spot Reflectors; pho
 Luminaires (with a size); sky and air: Outdoors (a terrace with a sundial under a physical sky with its sun), Fog Shapes
 (fogs in the shape of CSG forms and a mesh). All but Procedural and Meshes (built in code) are scene files in
 `data/scenes`; none has an ambient light. Measurements name scenes as they were called then: Lighting is Light Colors
-now, Shading is Textures, Showcase is Studio, Lamps is Color Rendering, Clear Sky is part of Outdoors. Opening a scene
-moves the view to its camera, R resets it there.
+now, Shading is Textures, Showcase is Studio, Lamps is Color Rendering, Clear Sky is part of Outdoors, and Procedural
+was a grid of 8000 spheres and boxes with 343 point lights. Opening a scene moves the view to its camera, R resets it
+there.
 `--exit-after-render` renders without showing a window and exits once the image is saved as `ray-traced.png`;
 `--save-hdr=<file>` saves that image also scene-referred (PFM, Radiance HDR or OpenEXR, by the extension),
 `--save-spectral=<file>.exr` its spectra (8 bins of 50 nm, the spectral OpenEXR layout of Fichet et al. 2021);
@@ -466,6 +468,8 @@ in each file's header) are in the repository too. A model is an OBJ file with it
 and its materials' images in `textures/` (colour, roughness, normal map, opacity) (`tools/make_interior_models.py` writes the Interior scene's from Poly
 Haven's CC0 assets, in Blender; the README credits them; `tools/make_dispersion_models.py` the Dispersion
 scene's cut stones and its films' thickness as images (`soap_film.png`, `oil_film.png`);
+`tools/make_city_textures.py` the lit windows and the walls of the Procedural scene's city (`city_windows.png`,
+`city_facade.png`);
 `tools/make_texture_cards.py` the leaf cards with the potted
 plant's images and the relief slab with its generated normal map). The UI executable must be run from or with access to the
 `data/` directory.

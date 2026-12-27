@@ -96,6 +96,7 @@ set(SOURCES
         src/raytracing/shading/SpotLightGeometry_test.cpp
         src/raytracing/shading/SpotLightPatch_test.cpp
         src/raytracing/shading/fog/Fog_test.cpp
+        src/raytracing/shading/fog/FogLightLanes_test.cpp
         src/raytracing/shading/fog/FogRow_test.cpp
         src/raytracing/shading/fog/FogWay_test.cpp
         src/raytracing/shading/fog/FormDepth_test.cpp

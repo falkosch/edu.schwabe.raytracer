@@ -35,7 +35,7 @@ namespace raytracerui
         constexpr ASizeT DiscSegments = 48;
 
         // The faint boxes stop at this many vertices in the draw list: its 16-bit indices reach 65536 vertices, and
-        // the OpenGL 2 backend doesn't split larger lists (the Procedural scene's 8000 objects would take 380000); the
+        // the OpenGL 2 backend doesn't split larger lists (the Procedural scene's 10000 objects would take 480000); the
         // highlighted boxes after them take a few hundred
         constexpr int FaintVertexBudget = 60000;
 

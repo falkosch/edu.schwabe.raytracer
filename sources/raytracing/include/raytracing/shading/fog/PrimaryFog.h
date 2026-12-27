@@ -16,6 +16,9 @@ namespace raytracer
         // other places of their rays (scatterInFog)
         Float shift;
 
+        // the same for which of the faint lights the ray takes in a fog of many
+        Float pickShift;
+
         spectral::Spectrum light;
 
         // about how much light that is, without noise (FogScattering::expected)

@@ -1111,9 +1111,14 @@ namespace raytracer
         [[nodiscard]] static PrimaryFog primaryFog(const Size2& pixel) noexcept
         {
             auto fog = PrimaryFog();
-            const auto place = static_cast<Float>(x(pixel)) * static_cast<Float>(0.7548776662)
-                + static_cast<Float>(y(pixel)) * static_cast<Float>(0.5698402910);
+            constexpr auto First = static_cast<Float>(0.7548776662);
+            constexpr auto Second = static_cast<Float>(0.5698402910);
+            const auto column = static_cast<Float>(x(pixel));
+            const auto row = static_cast<Float>(y(pixel));
+            const auto place = column * First + row * Second;
             fog.shift = place - std::floor(place);
+            const auto pick = column * Second + row * First;
+            fog.pickShift = pick - std::floor(pick);
             return fog;
         }
 

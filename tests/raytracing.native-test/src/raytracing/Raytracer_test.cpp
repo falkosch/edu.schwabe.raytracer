@@ -3056,14 +3056,14 @@ namespace raytracer::test {
         parameters.denoise = denoised;
         Raytracer raytracer{};
         const auto progress = waitForTiles(raytracer, raytracer.trigger(parameters));
-        while (progress->tilesRendered() < 4) {
+        const auto &tiles = progress->tiles();
+        const auto tile = tiles.spiralTile(0);
+        // (on a busy machine, other threads' tiles may be done before the first)
+        while (progress->tileRenders(tile) == 0) {
           std::this_thread::yield();
         }
         raytracer.stop();
-        const auto &tiles = progress->tiles();
         Assert::IsTrue(progress->tilesRendered() < static_cast<ASizeT>(tiles.count()), L"on its way", LINE_INFO());
-        const auto tile = tiles.spiralTile(0);
-        Assert::IsTrue(progress->tileRenders(tile) > 0, L"the first tile", LINE_INFO());
         const auto start = tiles.startOf(tile);
         const auto extent = tiles.extentOf(start);
         auto sum = Zero<Float4>();

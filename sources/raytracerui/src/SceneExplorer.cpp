@@ -426,7 +426,7 @@ namespace raytracerui
         }
 
         // Draws the list's items: the runs of closed ones through a clipper (only the rows in view, so the Procedural
-        // scene's 343 lights and 8000 objects stay fast), the open ones in full
+        // scene's 629 lights and 10000 objects stay fast), the open ones in full
         template <typename IsOpen, typename Draw>
         void drawItems(const ASizeT count, IsOpen&& isOpen, Draw&& draw)
         {
@@ -2772,7 +2772,7 @@ namespace raytracerui
     {
         auto& [name, description, form, placement, material, meshMaterials, transform] =
             session.edit().objects[index];
-        // one object's, not a copy of all (8000 in the Procedural scene, for each open node and frame). An object
+        // one object's, not a copy of all (10000 in the Procedural scene, for each open node and frame). An object
         // added since the model was compiled last has none yet (not compiled, as one whose mesh is missing): only the
         // compiled layout's infos tell that an object is missing
         const auto info = session.objectInfo(index);

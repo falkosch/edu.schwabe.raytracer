@@ -3016,7 +3016,7 @@ namespace raytracer
 
     ASizeT SceneShader::lightIndexOf(const LightInfo& light) const noexcept
     {
-        // the place the light knows (a hit on a glowing object asks per ray: the Procedural scene has 343 lights)
+        // the place the light knows (a hit on a glowing object asks per ray: the Procedural scene has 629 lights)
         if (light.index < lights.size() && lights[light.index].get() == &light)
         {
             return light.index;

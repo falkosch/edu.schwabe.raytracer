@@ -4,7 +4,7 @@
 namespace raytracer
 {
     PrimaryFog::PrimaryFog() noexcept
-        : shift(), light(spectral::Spectrum::zero()), expected(), depth()
+        : shift(), pickShift(), light(spectral::Spectrum::zero()), expected(), depth()
     {
     }
 }

@@ -23,6 +23,7 @@
 #include <cmath>
 #include <limits>
 #include <optional>
+#include <span>
 
 namespace raytracer
 {
@@ -55,6 +56,11 @@ namespace raytracer
         // A glowing object's halo shows from this share of the visibility cutoff on, and whole from twice that on: far
         // below a step of the image's 256
         constexpr auto GlowCutoff = static_cast<Float>(0.25);
+
+        // From this many lights on, a ray takes rows only for those that may show in the pixel, whose light is this
+        // many times the glowing objects' cutoff or more, and picks among the others
+        constexpr ASizeT ManyLights = 64;
+        constexpr auto FaintLight = static_cast<Float>(2);
 
         // The largest place within a stratum
         constexpr auto BelowOne = static_cast<Float>(0.99999994);
@@ -337,31 +343,32 @@ namespace raytracer
         class LightPicks
         {
         public:
+            // brought: a block for every 8 lights (FogCache)
             LightPicks(
-                const FogLightLanes& lightsIn, const Ray& rayIn, const FogWay::Segments& segmentsIn, const Float random
+                const FogLightLanes& lightsIn, const Ray& ray, const FogWay::Segments& segments, const Float random,
+                const std::span<Float8> broughtIn
             ) noexcept
-                : lights(lightsIn), ray(rayIn), segments(segmentsIn), reached(random)
+                : lights(lightsIn), brought(broughtIn), reached(random),
+                  leastShare(std::min(LeastShare, LeastLights / static_cast<Float>(lights.size())))
             {
                 for (auto first = Zero<ASizeT>(); first < lights.size(); first += Float8::SIZE)
                 {
-                    total += horizontalSum(lights.brings(first, ray, segments));
+                    const auto brings = lights.brings(first, ray, segments);
+                    brought[first / Float8::SIZE] = brings;
+                    total += horizontalSum(brings);
                 }
             }
 
             // In the lights' order: what the index-th counts for, 0 for one that isn't taken
             [[nodiscard]] Float take(const ASizeT index) noexcept
             {
-                if (index % Float8::SIZE == Zero<ASizeT>())
-                {
-                    brings = lights.brings(index, ray, segments);
-                }
                 if (lights[index].distant)
                 {
                     return One<Float>();
                 }
                 const auto share = clamp(
-                    static_cast<Float>(DiffuseRaysLights) * brings[index % Float8::SIZE] / total, LeastShare,
-                    One<Float>()
+                    static_cast<Float>(DiffuseRaysLights) * brought[index / Float8::SIZE][index % Float8::SIZE] / total,
+                    leastShare, One<Float>()
                 );
                 reached += share;
                 if (reached < One<Float>())
@@ -373,15 +380,78 @@ namespace raytracer
             }
 
         private:
-            // (what a light brings is a guess: a spot's beam isn't seen in it)
+            // The least share of rays that take a light (what it brings is a guess: a spot's beam isn't seen in it), of
+            // many lights the less, so that no more than about LeastLights are taken for it
             static constexpr auto LeastShare = static_cast<Float>(0.1);
+            static constexpr auto LeastLights = static_cast<Float>(4);
 
             const FogLightLanes& lights;
-            const Ray& ray;
-            const FogWay::Segments& segments;
+            std::span<Float8> brought;
             Float reached;
+            Float leastShare;
             Float total{};
-            Float8 brings;
+        };
+
+        // The lights that a ray takes in a fog of many: each that may show in the pixel, and of the others, each too
+        // faint to be seen but together the glow of a whole city, some by about how much they bring (systematic
+        // sampling), as much brighter
+        class ShownLights
+        {
+        public:
+            // How much of the light's row counts (0: no row), how much of what it expects, and what is expected without
+            // it: that is the same whether the light is picked or not, so without noise
+            struct Pick
+            {
+                Float row;
+                Float expectedShare;
+                Float expected;
+            };
+
+            // least: the light (FogLightLanes::brings) that a light needs to be taken always
+            ShownLights(
+                const FogLightLanes& lightsIn, const Ray& rayIn, const FogWay& wayIn,
+                const FogWay::Segments& segmentsIn, const Float leastIn, const Float random
+            ) noexcept
+                : lights(lightsIn), ray(rayIn), way(wayIn), segments(segmentsIn), least(leastIn), reached(random)
+            {
+            }
+
+            // In the lights' order
+            [[nodiscard]] Pick take(const ASizeT index) noexcept
+            {
+                if (index % Float8::SIZE == Zero<ASizeT>())
+                {
+                    const auto brings = lights.brings(index, ray, segments);
+                    shows = brings / Float8(least);
+                    expects = lights.expects(index, ray, way, brings);
+                }
+                const auto shown = shows[index % Float8::SIZE];
+                if (lights[index].distant || !(shown < Two<Float>()))
+                {
+                    return {One<Float>(), One<Float>(), Zero<Float>()};
+                }
+                // (by and by, so that no edge shows between a row's expected light and the guess)
+                const auto exact = std::max(shown - One<Float>(), Zero<Float>());
+                const auto guess = (One<Float>() - exact) * expects[index % Float8::SIZE];
+                const auto share = std::min(shown, One<Float>());
+                reached += share;
+                if (reached < One<Float>())
+                {
+                    return {Zero<Float>(), Zero<Float>(), guess};
+                }
+                reached -= One<Float>();
+                return {One<Float>() / share, exact, guess};
+            }
+
+        private:
+            const FogLightLanes& lights;
+            const Ray& ray;
+            const FogWay& way;
+            const FogWay::Segments& segments;
+            Float least;
+            Float reached;
+            Float8 shows;
+            Float8 expects;
         };
     }
 
@@ -437,15 +507,39 @@ namespace raytracer
         std::optional<LightPicks> picks;
         if (raytrace.diffuseBounce)
         {
+            cache.brought.resize((sceneLights.size() + Float8::SIZE - One<ASizeT>()) / Float8::SIZE);
             picks.emplace(
                 sceneLights, ray, segments,
-                x(sequencePoint2D(deriveSeed(raytrace.seed, PickSeed), Zero<ASizeT>()))
+                x(sequencePoint2D(deriveSeed(raytrace.seed, PickSeed), Zero<ASizeT>())), cache.brought
+            );
+        }
+        const auto least = GlowCutoff * visibilityCutoff * static_cast<Float>(Float8::SIZE);
+        std::optional<ShownLights> shownLights;
+        if (!picks && maxSamples > Zero<ASizeT>() && sceneLights.size() >= ManyLights)
+        {
+            shownLights.emplace(
+                sceneLights, ray, way, segments, FaintLight * least / raytrace.importance,
+                raytrace.fog
+                    ? fraction(raytrace.fog->pickShift + GoldenFraction * static_cast<Float>(raytrace.stratum))
+                    : x(sequencePoint2D(deriveSeed(raytrace.seed, PickSeed), Zero<ASizeT>()))
             );
         }
         for (auto index = Zero<ASizeT>(); index < sceneLights.size(); ++index)
         {
             const auto& light = sceneLights[index];
-            const auto picked = picks ? picks->take(index) : One<Float>();
+            auto picked = One<Float>();
+            auto expectedShare = One<Float>();
+            if (picks)
+            {
+                picked = picks->take(index);
+            }
+            else if (shownLights)
+            {
+                const auto pick = shownLights->take(index);
+                picked = pick.row;
+                expectedShare = pick.expectedShare;
+                result.expected += pick.expected;
+            }
             if (!(picked > Zero<Float>()))
             {
                 continue;
@@ -458,11 +552,11 @@ namespace raytracer
                       context.fog.meanAlbedos, dense
                   )
                 : rows.emplace_back(light, fog, way, segments, ray, context.fog.meanAlbedos, dense);
-            if (picks)
+            result.expected += expectedShare * row.expected;
+            if (picks || shownLights)
             {
                 row.fade(picked);
             }
-            result.expected += row.expected;
             if (row.sum > Zero<Float>())
             {
                 total += row.sum;
@@ -476,10 +570,16 @@ namespace raytracer
         // The glowing objects that are no lights: a row for those whose halo may show in the pixel, coming in by and by
         // so that no edge shows
         const auto& glows = context.fog.glows;
-        const auto least = GlowCutoff * visibilityCutoff * static_cast<Float>(Float8::SIZE);
+        const auto density = FogLightLanes::densityOf(segments);
         for (auto first = Zero<ASizeT>(); first < glows.size(); first += Float8::SIZE)
         {
-            const auto shows = glows.brings(first, ray, segments) * Float8(raytrace.importance / least);
+            // (most of them are too far away or too dim for any fog between: a test without their angles)
+            const auto perLeast = Float8(raytrace.importance / least);
+            if (allTrue(glows.bringsAtMost(first, ray, density) * perLeast < One<Float8>()))
+            {
+                continue;
+            }
+            const auto shows = glows.brings(first, ray, segments) * perLeast;
             for (auto lanes = isNegative(shows > One<Float8>()); lanes != 0; lanes &= lanes - 1)
             {
                 const auto lane = static_cast<ASizeT>(std::countr_zero(static_cast<UInt_32>(lanes)));

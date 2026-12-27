@@ -3,7 +3,11 @@
 #include <scenemodel.h>
 
 namespace raytracerui {
-  // A parametric grid: 7 x 7 x 7 point lights around 20 x 20 x 20 marble spheres and boxes, turned by their place.
-  // Built in code rather than in a scene file, for its size.
+  // A city at night that the seed generates (CityPlan): towers with setbacks, slabs of flats and houses, their windows
+  // lit here and there, tanks and masts on their roofs, parks with trees, cars, and a street lamp every few steps, each
+  // a point light: about 10000 objects and 600 lights. Built in code rather than in a scene file, for its size.
+  [[nodiscard]] scenemodel::SceneModel proceduralScene(UInt_32 seed);
+
+  // The catalog's: the city of the seed its camera was placed for
   [[nodiscard]] scenemodel::SceneModel proceduralScene();
 }

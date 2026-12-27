@@ -100,8 +100,8 @@ MessageLoopBasedUI (abstract, Windows message loop)
   its arrow opens and closes it; a selection made by *Add light*, *Add object* (in the middle of the view, at the
   camera's look-at
   distance), *Duplicate* or *Delete* opens its node and scrolls there. The closed nodes of a list draw through
-  `ImGuiListClipper` (the Procedural scene's 343 lights and 8000 objects stay fast), the open ones in full. Open, Reload
-  (discards edits), Save, Save As. Each object keeps its own open tree nodes; the channels open where the material
+  `ImGuiListClipper` (the Procedural scene's 629 lights and 10000 objects stay fast), the open ones in full. Open,
+  Reload (discards edits), Save, Save As. Each object keeps its own open tree nodes; the channels open where the material
   overrides one. Notes are word-wrapped boxes as high as their text (up to eight lines); typing marks the scene edited
   without rendering it. Drawing alone never edits the model (the tests check it; Dear ImGui Test Engine drives its
   buttons, combos, drags, sliders, checkboxes and text fields there)
@@ -168,7 +168,8 @@ how it shows it: `.backlog/scene-catalog-review.md`.
 
 Measurements in the documentation and in comments name the scenes as they were called then: Lighting is Light Colors
 now, Shading is Textures, Showcase is Studio, Lamps is Color Rendering; Clear Sky and the Outdoors scene of chalk, gold
-and glass under an image of a sky became today's Outdoors.
+and glass under an image of a sky became today's Outdoors; Procedural was a grid of 8000 marble spheres and boxes with
+343 point lights.
 
 ### Reference
 
@@ -225,7 +226,15 @@ and glass under an image of a sky became today's Outdoors.
   diffuse color is its world-space surface normal (the `normals` channel)
 - `meshes` (`meshesScene`, code) -- 33 meshes of `data/meshes` in a grid (not the box frame and Halloween's); loading
   takes about 10 s
-- `procedural` (`proceduralScene`, code) -- parametric grid of 343 point lights and 8000 marble spheres and boxes
+- `procedural` (`proceduralScene`, code) -- a city at night that a seed generates, 628 point lights and 10040 objects:
+  `CityPlan` cuts the ground by streets into blocks, these into lots and parks, and sets the street lamps and the trees
+  (at a least distance); `CityBuilder` raises a house, flats or a tower on each lot by a few rules, highest around four
+  centers, and adds cars and signs, all in a haze under a moon. The windows are two images
+  (`tools/make_city_textures.py`: what glows and the wall around it) of which each wall shows a part of its own.
+  `proceduralScene(seed)` gives other cities (the catalog's is seed 6, for its view), the same one for a seed with every
+  compiler: `CityRandom`'s numbers are integer hashes (24 bits scaled exactly), each part of the city takes a sequence
+  of its own, and two numbers never go into one call's arguments (the compilers evaluate them in different orders).
+  The stress test for many objects and point lights
 
 ### Materials
 
@@ -397,7 +406,7 @@ Halloween 11 %, the dark spot and showroom scenes up to 20 %, the others 0 to 9 
   where its wavelengths spread apart by more than a pixel (up to one per wavelength of a context, 8; 1 for one ray by
   their mean index: no rainbow; a Config slider)
 - `--many-light-samples=<n>` -- replace `MANY_LIGHT_SAMPLES`, the most point lights a diffuse ray's hit traces shadow
-  rays to: with more, it picks that many by their light (the Procedural scene's 343; 0 for all; a Config slider)
+  rays to: with more, it picks that many by their light (the Procedural scene's 628; 0 for all; a Config slider)
 - `--fog-samples=<n>` -- replace `FOG_SAMPLES`, the most samples of the lights' light that a scene's fog scatters
   towards a ray, a shadow ray each (0 for fixed points without shadows: beams without shafts; a Config slider, *Fog
   Points*, only in scenes with fog)

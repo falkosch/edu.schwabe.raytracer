@@ -75,9 +75,10 @@ namespace raytracer::test
 
             // The light that the fog scatters towards the ray's origin, per white light's, as each of many pixels has
             // it
-            // diffuse: as one of a surface's diffuse rays
+            // diffuse: as one of a surface's diffuse rays; cutoff: the least light that shows
             [[nodiscard]] std::vector<double> pixels(
-                const Ray& ray, const double distance, const ASizeT samples, const int count, const bool diffuse = false
+                const Ray& ray, const double distance, const ASizeT samples, const int count,
+                const bool diffuse = false, const double cutoff = 1e-6
             ) const
             {
                 const auto white = context->fromRGB(zeroW(One<Float4>()));
@@ -93,7 +94,7 @@ namespace raytracer::test
                     );
                     raytrace.diffuseBounce = diffuse;
                     const auto result = scatterInFog(
-                        scene, raytrace, static_cast<Float>(distance), samples, static_cast<Float>(1e-6), cache,
+                        scene, raytrace, static_cast<Float>(distance), samples, static_cast<Float>(cutoff), cache,
                         statistics
                     );
                     Assert::AreEqual(
@@ -412,6 +413,67 @@ namespace raytracer::test
             // without samples too: each light it takes at the middles of its strata
             const auto even = setting.scattered(ray, 6, 0, 1);
             Assert::AreEqual(1.0, setting.scattered(ray, 6, 0, 20000, true) / even, 0.03, L"unsampled", LINE_INFO());
+        }
+
+        // A city's lamps: each of them too faint to show in a ray's fog, all of them together not. A ray picks among
+        // them, the more rarely the fainter they are, and keeps their light on the mean
+        TEST_METHOD(manyFaintLightsKeepTheirLight)
+        {
+            std::vector<LightInfo> lights;
+            for (auto index = 0; index < 144; ++index)
+            {
+                auto light = white(pointOf((index % 12 - 5.5) * 2.0, -1.5, (index / 12 - 5.5) * 2.0));
+                // some a hundred times as bright as others
+                light.emittance = One<RGBS>() * static_cast<Float>(0.004 * std::pow(10.0, index % 3));
+                lights.push_back(light);
+            }
+            const Setting setting(lights, {groundMist(6, 2, -1)}, pointOf(0, -1, 0), Two<Float>());
+            for (const auto& ray : {Ray(pointOf(-14, 0.5, 0.3), directionOf(1, 0, 0.1)),
+                                    Ray(pointOf(-6, 3, -5), directionOf(1, -0.4, 1))})
+            {
+                const auto all = setting.scattered(ray, 20, 8, 4096);
+                const auto picked = setting.pixels(ray, 20, 8, 4096, false, 0.02);
+                const auto mean = std::accumulate(picked.begin(), picked.end(), 0.0) / 4096;
+                Assert::AreEqual(all, mean, 0.02 * all, L"a camera's ray", LINE_INFO());
+                Assert::AreEqual(
+                    all, setting.scattered(ray, 20, 8, 65536, true), 0.03 * all, L"diffuse rays", LINE_INFO()
+                );
+            }
+        }
+
+        // What a pixel's fog is expected to have doesn't depend on which lights its ray picks (the denoiser goes by it)
+        TEST_METHOD(whatIsExpectedOfManyLightsHasNoNoise)
+        {
+            std::vector<LightInfo> lights;
+            for (auto index = 0; index < 100; ++index)
+            {
+                auto light = white(pointOf((index % 10 - 4.5) * 2.0, 1, (index / 10 - 4.5) * 2.0));
+                light.emittance = One<RGBS>() * static_cast<Float>(0.02);
+                lights.push_back(light);
+            }
+            const Setting setting(lights, {mist(8)});
+            const auto ray = Ray(pointOf(-12, 0, 0.3), directionOf(1, 0, 0.1));
+            FogCache cache(setting.scene.getLights().size() + 1);
+            StatisticsCookie statistics{};
+            const auto expectedOf = [&](const int pixel, const double cutoff)
+            {
+                const auto raytrace = Raytrace(
+                    RayCast(ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(1000)), nullptr, 0,
+                    One<Float>(), setting.context.get(), deriveSeed(UInt_32{17}, static_cast<UInt_32>(pixel))
+                );
+                return scatterInFog(
+                    setting.scene, raytrace, static_cast<Float>(20), 8, static_cast<Float>(cutoff), cache, statistics
+                ).expected;
+            };
+            const auto exact = expectedOf(0, 1e-6);
+            Assert::AreEqual(ASizeT{100}, cache.rows.size(), L"a row for every light that shows", LINE_INFO());
+            const auto expected = expectedOf(0, 0.02);
+            Assert::IsTrue(cache.rows.size() < 50, L"fewer rows for faint lights", LINE_INFO());
+            for (auto pixel = 1; pixel < 64; ++pixel)
+            {
+                Assert::AreEqual(expected, expectedOf(pixel, 0.02), L"every pixel", LINE_INFO());
+            }
+            Assert::IsTrue(expected > Half<Float>() * exact && expected < Two<Float>() * exact, L"about", LINE_INFO());
         }
 
         TEST_METHOD(aSmallDenseFogInAHazeIsNoSpeckle)
