@@ -204,7 +204,7 @@ goes into `LightInfo`, `SceneObject` or the shaders. See `sources/scenemodel/CLA
 Win32+OpenGL+ImGui application. Predefined scenes (dropdown, or `--scene=<id>`; `--scene=<file>.json` opens a scene
 file), in groups of related ones: the reference scenes Cornell Box (default) and Studio (a glass dragon, metals, two
 softboxes); the showcases Space Station (a corridor above the Earth's night side, the low sun through its window, red
-beacons in a haze), Interior (a dark living room with a glass front to a forest, lit by the sky through the glass,
+beacons in a haze, a control room, a laboratory and a storage room behind its hatches), Interior (a dark living room with a glass front to a forest, lit by the sky through the glass,
 a fire and lamps) and Halloween (with fog); geometry: Forms, Meshes, Procedural (a city at night that a seed
 generates, 10000 objects and 628 point lights in a haze); materials: Materials & Noise, Textures,
 Scattering, Dispersion (prisms, a spectroscope, cut stones, and thin films: a soap bubble, oil on a puddle); light
@@ -471,10 +471,11 @@ Haven's CC0 assets, in Blender; the README credits them; `tools/make_dispersion_
 scene's cut stones and its films' thickness as images (`soap_film.png`, `oil_film.png`);
 `tools/make_city_textures.py` the lit windows and the walls of the Procedural scene's city (`city_windows.png`,
 `city_facade.png`);
-`tools/make_station_models.py` the Space Station scene's meshes (`station_*.obj`, one mesh for all of the inside),
+`tools/make_station_models.py` the Space Station scene's meshes (`station_*.obj`) with the rooms' images, by
+`station_kit.py` (what they share) and a file per room (`station_control_room.py`, `station_lab.py`, `station_storage.py`),
 `tools/make_station_textures.py` its images (`station_*.png`, `star_map.png`) and the planet's (`planet_day.jpg`,
 `planet_night.jpg`, from NASA's Blue Marble and Black Marble, which the README credits), `tools/make_station_scene.py`
-its scene file; the three need numpy, the textures Pillow too;
+its scene file; the three need numpy and Pillow;
 `tools/make_texture_cards.py` the leaf cards with the potted
 plant's images and the relief slab with its generated normal map). The UI executable must be run from or with access to the
 `data/` directory.

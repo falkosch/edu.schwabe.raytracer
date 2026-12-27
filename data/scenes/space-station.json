@@ -1,7 +1,7 @@
 {
   "$schema": "scene.schema.json",
   "name": "Space Station",
-  "description": "A corridor above the Earth's night side: the low sun through the window, half of the lamps off, a panel open and its cables adrift, red beacons at the hatch, and nobody there. The window's coated glass, measured metals, a screen as a light, mirrored hulls, a haze that shows the beams, and the planet's air as a shell of blue fog",
+  "description": "A station above the Earth's night side: the low sun through the window, half of the lamps off, a panel open and its cables adrift, red beacons at the end, and nobody there. Behind three open hatches a control room, a laboratory and a storage room, all of it in a closed hull with a docking ring and a truss to its solar arrays. The window's coated glass, measured metals, screens as lights, glasses with coloured liquids, mirrored hulls, a haze that shows the beams, and the planet's air as a shell of blue fog",
   "camera": {
     "position": [
       0.74,
@@ -83,6 +83,181 @@
     }
   ],
   "lights": [
+    {
+      "name": "station's plan",
+      "description": "The large display beside the hatch: its image spreads the light",
+      "type": "box",
+      "faces": [
+        "+z"
+      ],
+      "texture": {
+        "faces": {
+          "+z": "station_control_plan.png"
+        }
+      },
+      "color": {
+        "illuminant": "D65"
+      },
+      "size": [
+        1.1,
+        0.8,
+        0.004
+      ],
+      "brightness": 0.045,
+      "position": [
+        -0.7243,
+        1.2,
+        -8.6243
+      ],
+      "rotation": [
+        0.0,
+        -28.0,
+        0.0
+      ]
+    },
+    {
+      "name": "console's display",
+      "type": "box",
+      "faces": [
+        "+z"
+      ],
+      "texture": {
+        "faces": {
+          "+z": "station_control_main.png"
+        }
+      },
+      "color": {
+        "illuminant": "D65"
+      },
+      "size": [
+        0.44,
+        0.176,
+        0.004
+      ],
+      "brightness": 0.0015,
+      "position": [
+        -4.2466,
+        0.8613,
+        -8.7593
+      ],
+      "rotation": [
+        -34.0772,
+        62.0,
+        0.0
+      ]
+    },
+    {
+      "name": "lamp over the seats",
+      "type": "tube",
+      "radius": 0.016,
+      "length": 1.24,
+      "color": {
+        "blackbody": 4600
+      },
+      "brightness": 0.2,
+      "position": [
+        -3.14,
+        2.396,
+        -8.1708
+      ],
+      "rotation": [
+        -62.0,
+        0.0,
+        -90.0
+      ]
+    },
+    {
+      "name": "glove box",
+      "description": "The strip in the glove box: it lights the laboratory",
+      "type": "box",
+      "size": [
+        0.05,
+        0.01,
+        1.14
+      ],
+      "faces": [
+        "-y"
+      ],
+      "color": {
+        "blackbody": 7800
+      },
+      "brightness": 1.25,
+      "position": [
+        4.2909,
+        1.655,
+        -4.2538
+      ],
+      "rotation": [
+        130.514,
+        -43.7245,
+        -120.5672
+      ]
+    },
+    {
+      "name": "laboratory lamp",
+      "description": "The only one that is on",
+      "type": "tube",
+      "radius": 0.018,
+      "length": 0.6,
+      "color": {
+        "lamp": "LED-B5"
+      },
+      "brightness": 0.07,
+      "position": [
+        6.0852,
+        2.1736,
+        -6.3504
+      ],
+      "rotation": [
+        36.9414,
+        38.6336,
+        -64.8513
+      ]
+    },
+    {
+      "name": "storage lamp",
+      "description": "The only ceiling lamp that is on: long shadows towards the hatch",
+      "type": "box",
+      "size": [
+        0.2,
+        0.02,
+        0.34
+      ],
+      "faces": [
+        "-y"
+      ],
+      "color": {
+        "blackbody": 8500
+      },
+      "brightness": 0.75,
+      "position": [
+        4.1685,
+        2.396,
+        -13.1189
+      ],
+      "rotation": [
+        0.0,
+        -28.0,
+        0.0
+      ]
+    },
+    {
+      "name": "storage status lamp",
+      "type": "sphere",
+      "radius": 0.017,
+      "color": {
+        "band": {
+          "peak": 596,
+          "width": 16
+        }
+      },
+      "brightness": 0.014,
+      "position": [
+        4.3953,
+        2.1409,
+        -10.8011
+      ]
+    },
     {
       "name": "sun",
       "description": "Through the window: hard patches on the panels",
@@ -220,33 +395,6 @@
       "brightness": 0.16
     },
     {
-      "name": "next module",
-      "description": "A cold light behind the hatch's door",
-      "type": "box",
-      "position": [
-        3.1518,
-        1.75,
-        -10.0353
-      ],
-      "size": [
-        0.5,
-        0.04,
-        0.5
-      ],
-      "rotation": [
-        16.9604,
-        -22.617,
-        -38.4156
-      ],
-      "faces": [
-        "-y"
-      ],
-      "color": {
-        "blackbody": 9000
-      },
-      "brightness": 1.2
-    },
-    {
       "name": "screen",
       "description": "The state of the station: the image spreads the light",
       "type": "box",
@@ -282,17 +430,17 @@
   "objects": [
     {
       "name": "station",
-      "description": "White panels on dark frames, a rubber bellows where the corridor bends, a window, a hatch half open",
+      "description": "White panels on dark frames, a rubber bellows where the corridor bends, a window, three open hatches and a closed one",
       "form": {
         "type": "mesh",
         "name": "station_interior.obj",
-        "fit": 13.23278
+        "fit": 12.55069
       },
       "placement": {
         "translation": [
-          1.1694,
+          0.7297,
           1.2,
-          -4.8764
+          -4.3885
         ]
       },
       "material": {
@@ -336,6 +484,46 @@
           -1.518,
           1.2,
           -0.95
+        ]
+      },
+      "material": {
+        "type": "dielectric",
+        "roughness": 0,
+        "ior": 1.52,
+        "film": {
+          "ior": 1.38,
+          "thickness": 105
+        }
+      },
+      "materials": {
+        "glass": {
+          "type": "dielectric",
+          "roughness": 0,
+          "ior": 1.52,
+          "film": {
+            "ior": 1.38,
+            "thickness": 105
+          }
+        }
+      }
+    },
+    {
+      "name": "control room's window pane",
+      "form": {
+        "type": "mesh",
+        "name": "station_control_pane.obj",
+        "fit": 1.672
+      },
+      "placement": {
+        "rotation": [
+          0.0,
+          62.0,
+          0.0
+        ],
+        "translation": [
+          -4.822,
+          1.52,
+          -9.0652
         ]
       },
       "material": {
@@ -566,6 +754,1129 @@
       }
     },
     {
+      "name": "control room",
+      "description": "control room",
+      "form": {
+        "type": "mesh",
+        "name": "station_control_room.obj",
+        "fit": 4.64
+      },
+      "placement": {
+        "rotation": [
+          0.0,
+          62.0,
+          0.0
+        ],
+        "translation": [
+          -2.7956,
+          1.203,
+          -7.9877
+        ]
+      },
+      "material": {
+        "type": "matte",
+        "color": {
+          "linear-srgb": [
+            0.5,
+            0.5,
+            0.5
+          ]
+        }
+      },
+      "materials": {
+        "alu": {
+          "type": "metal",
+          "metal": "aluminium",
+          "roughness": 0.26
+        },
+        "screw": {
+          "type": "metal",
+          "metal": "iron",
+          "roughness": 0.3
+        }
+      }
+    },
+    {
+      "name": "laboratory",
+      "description": "laboratory",
+      "form": {
+        "type": "mesh",
+        "name": "station_lab.obj",
+        "fit": 4.47
+      },
+      "placement": {
+        "rotation": [
+          180.0,
+          -62.0,
+          180.0
+        ],
+        "translation": [
+          4.3646,
+          1.2,
+          -5.7662
+        ]
+      },
+      "material": {
+        "type": "matte",
+        "color": {
+          "linear-srgb": [
+            0.5,
+            0.5,
+            0.5
+          ]
+        }
+      },
+      "materials": {
+        "alu": {
+          "type": "metal",
+          "metal": "aluminium",
+          "roughness": 0.26
+        },
+        "screw": {
+          "type": "metal",
+          "metal": "iron",
+          "roughness": 0.3
+        },
+        "lab_sleeve": {
+          "type": "translucent",
+          "color": {
+            "linear-srgb": [
+              0.042,
+              0.04,
+              0.038
+            ]
+          },
+          "translucency": 0.6
+        },
+        "lab_glove": {
+          "type": "plastic",
+          "color": {
+            "linear-srgb": [
+              0.007,
+              0.0075,
+              0.009
+            ]
+          },
+          "specular": 0.018,
+          "roughness": 0.45
+        },
+        "steel": {
+          "type": "metal",
+          "metal": "iron",
+          "roughness": 0.2
+        },
+        "lab_tank": {
+          "type": "metal",
+          "metal": "aluminium",
+          "roughness": 0.2
+        }
+      }
+    },
+    {
+      "name": "glove box's pane",
+      "description": "With the openings of the glove ports",
+      "form": {
+        "type": "csg-layer",
+        "positives": [
+          {
+            "form": "box",
+            "placement": {
+              "scale": [
+                0.3270589071449369,
+                0.6210000000000001,
+                0.003
+              ]
+            }
+          }
+        ],
+        "cutouts": [
+          {
+            "form": "cylinder",
+            "placement": {
+              "scale": [
+                0.1,
+                0.02,
+                0.1
+              ],
+              "rotation": [
+                90,
+                0,
+                0
+              ],
+              "translation": [
+                -0.04,
+                -0.27,
+                0
+              ]
+            }
+          },
+          {
+            "form": "cylinder",
+            "placement": {
+              "scale": [
+                0.1,
+                0.02,
+                0.1
+              ],
+              "rotation": [
+                90,
+                0,
+                0
+              ],
+              "translation": [
+                -0.04,
+                0.27,
+                0
+              ]
+            }
+          }
+        ]
+      },
+      "placement": {
+        "rotation": [
+          149.5974,
+          -21.9246,
+          102.3575
+        ],
+        "translation": [
+          4.5209,
+          1.36,
+          -4.6864
+        ]
+      },
+      "material": {
+        "type": "dielectric",
+        "roughness": 0,
+        "ior": 1.5
+      }
+    },
+    {
+      "name": "glove box's side window",
+      "form": {
+        "type": "csg-layer",
+        "positives": [
+          {
+            "form": "box",
+            "placement": {
+              "scale": [
+                0.32015,
+                0.3045,
+                0.003
+              ]
+            }
+          }
+        ],
+        "cutouts": [
+          {
+            "form": "box",
+            "placement": {
+              "scale": [
+                0.4,
+                0.8,
+                0.02
+              ],
+              "rotation": [
+                0,
+                0,
+                -25.01689347810003
+              ],
+              "translation": [
+                -0.55663,
+                0.15358,
+                0
+              ]
+            }
+          }
+        ]
+      },
+      "placement": {
+        "rotation": [
+          180.0,
+          -62.0,
+          180.0
+        ],
+        "translation": [
+          3.842,
+          1.3975,
+          -4.7621
+        ]
+      },
+      "material": {
+        "type": "dielectric",
+        "roughness": 0,
+        "ior": 1.5
+      }
+    },
+    {
+      "name": "incubator's porthole",
+      "form": "cylinder",
+      "placement": {
+        "scale": [
+          0.21,
+          0.004,
+          0.21
+        ],
+        "rotation": [
+          62.0,
+          0.0,
+          90.0
+        ],
+        "translation": [
+          4.5896,
+          1.29,
+          -6.9626
+        ]
+      },
+      "material": {
+        "type": "dielectric",
+        "roughness": 0,
+        "ior": 1.5
+      }
+    },
+    {
+      "name": "freezer's window",
+      "form": "cylinder",
+      "placement": {
+        "scale": [
+          0.213,
+          0.005,
+          0.213
+        ],
+        "rotation": [
+          -90.0,
+          -62.0,
+          180.0
+        ],
+        "translation": [
+          6.0155,
+          1.2,
+          -5.0583
+        ]
+      },
+      "material": {
+        "type": "dielectric",
+        "roughness": 0,
+        "ior": 1.5
+      }
+    },
+    {
+      "name": "flask",
+      "form": {
+        "type": "lathe",
+        "profile": [
+          [
+            0,
+            -1
+          ],
+          [
+            0.6,
+            -1
+          ],
+          [
+            0.67,
+            -0.97
+          ],
+          [
+            0.69,
+            -0.9
+          ],
+          [
+            0.67,
+            -0.82
+          ],
+          [
+            0.24,
+            0.22
+          ],
+          [
+            0.215,
+            0.32
+          ],
+          [
+            0.215,
+            0.82
+          ],
+          [
+            0.26,
+            0.86
+          ],
+          [
+            0.26,
+            0.9
+          ],
+          [
+            0.18,
+            0.9
+          ],
+          [
+            0.175,
+            0.32
+          ],
+          [
+            0.195,
+            0.22
+          ],
+          [
+            0.63,
+            -0.83
+          ],
+          [
+            0.645,
+            -0.9
+          ],
+          [
+            0.59,
+            -0.94
+          ],
+          [
+            0,
+            -0.94
+          ]
+        ]
+      },
+      "placement": {
+        "scale": 0.095,
+        "rotation": [
+          180.0,
+          -62.0,
+          180.0
+        ],
+        "translation": [
+          3.6316,
+          1.215,
+          -5.08
+        ]
+      },
+      "material": {
+        "type": "dielectric",
+        "roughness": 0,
+        "ior": 1.5
+      }
+    },
+    {
+      "name": "flask's liquid",
+      "description": "Weightless: the air is a bubble in its middle",
+      "form": {
+        "type": "lathe",
+        "profile": [
+          [
+            0,
+            -0.935
+          ],
+          [
+            0.588,
+            -0.935
+          ],
+          [
+            0.64,
+            -0.9
+          ],
+          [
+            0.625,
+            -0.83
+          ],
+          [
+            0.19,
+            0.22
+          ],
+          [
+            0.17,
+            0.32
+          ],
+          [
+            0.17,
+            0.62
+          ],
+          [
+            0,
+            0.62
+          ],
+          [
+            0,
+            -0.12
+          ],
+          [
+            0.0585,
+            -0.1258
+          ],
+          [
+            0.1148,
+            -0.1428
+          ],
+          [
+            0.1667,
+            -0.1706
+          ],
+          [
+            0.2121,
+            -0.2079
+          ],
+          [
+            0.2494,
+            -0.2533
+          ],
+          [
+            0.2772,
+            -0.3052
+          ],
+          [
+            0.2942,
+            -0.3615
+          ],
+          [
+            0.3,
+            -0.42
+          ],
+          [
+            0.2942,
+            -0.4785
+          ],
+          [
+            0.2772,
+            -0.5348
+          ],
+          [
+            0.2494,
+            -0.5867
+          ],
+          [
+            0.2121,
+            -0.6321
+          ],
+          [
+            0.1667,
+            -0.6694
+          ],
+          [
+            0.1148,
+            -0.6972
+          ],
+          [
+            0.0585,
+            -0.7142
+          ],
+          [
+            0,
+            -0.72
+          ]
+        ]
+      },
+      "placement": {
+        "scale": 0.095,
+        "rotation": [
+          180.0,
+          -62.0,
+          180.0
+        ],
+        "translation": [
+          3.6316,
+          1.215,
+          -5.08
+        ]
+      },
+      "material": {
+        "type": "dielectric",
+        "roughness": 0,
+        "ior": 1.34,
+        "absorption": {
+          "color": {
+            "linear-srgb": [
+              0.9,
+              0.36,
+              0.03
+            ]
+          },
+          "distance": 0.05
+        }
+      }
+    },
+    {
+      "name": "vials",
+      "description": "Samples in coloured solutions",
+      "form": {
+        "type": "csg-layer",
+        "positives": [
+          {
+            "form": "rounded-cylinder",
+            "placement": {
+              "scale": [
+                0.0165,
+                0.0525,
+                0.0165
+              ],
+              "translation": [
+                0.0,
+                1.0375,
+                0
+              ]
+            },
+            "material": {
+              "type": "dielectric",
+              "roughness": 0,
+              "ior": 1.42,
+              "absorption": {
+                "color": {
+                  "linear-srgb": [
+                    0.95,
+                    0.45,
+                    0.05
+                  ]
+                },
+                "distance": 0.025
+              }
+            }
+          },
+          {
+            "form": "rounded-cylinder",
+            "placement": {
+              "scale": [
+                0.0165,
+                0.0525,
+                0.0165
+              ],
+              "translation": [
+                0.052,
+                1.0375,
+                0
+              ]
+            },
+            "material": {
+              "type": "dielectric",
+              "roughness": 0,
+              "ior": 1.42,
+              "absorption": {
+                "color": {
+                  "linear-srgb": [
+                    0.08,
+                    0.55,
+                    0.85
+                  ]
+                },
+                "distance": 0.025
+              }
+            }
+          },
+          {
+            "form": "rounded-cylinder",
+            "placement": {
+              "scale": [
+                0.0165,
+                0.0525,
+                0.0165
+              ],
+              "translation": [
+                0.104,
+                1.0375,
+                0
+              ]
+            },
+            "material": {
+              "type": "dielectric",
+              "roughness": 0,
+              "ior": 1.42,
+              "absorption": {
+                "color": {
+                  "linear-srgb": [
+                    0.9,
+                    0.9,
+                    0.85
+                  ]
+                },
+                "distance": 0.025
+              }
+            }
+          },
+          {
+            "form": "rounded-cylinder",
+            "placement": {
+              "scale": [
+                0.0165,
+                0.0525,
+                0.0165
+              ],
+              "translation": [
+                0.156,
+                1.0375,
+                0
+              ]
+            },
+            "material": {
+              "type": "dielectric",
+              "roughness": 0,
+              "ior": 1.42,
+              "absorption": {
+                "color": {
+                  "linear-srgb": [
+                    0.1,
+                    0.7,
+                    0.25
+                  ]
+                },
+                "distance": 0.025
+              }
+            }
+          },
+          {
+            "form": "rounded-cylinder",
+            "placement": {
+              "scale": [
+                0.0165,
+                0.0525,
+                0.0165
+              ],
+              "translation": [
+                0.208,
+                1.0375,
+                0
+              ]
+            },
+            "material": {
+              "type": "dielectric",
+              "roughness": 0,
+              "ior": 1.42,
+              "absorption": {
+                "color": {
+                  "linear-srgb": [
+                    0.85,
+                    0.1,
+                    0.25
+                  ]
+                },
+                "distance": 0.025
+              }
+            }
+          },
+          {
+            "form": "rounded-cylinder",
+            "placement": {
+              "scale": [
+                0.0165,
+                0.0525,
+                0.0165
+              ],
+              "translation": [
+                0.26,
+                1.0375,
+                0
+              ]
+            },
+            "material": {
+              "type": "dielectric",
+              "roughness": 0,
+              "ior": 1.42,
+              "absorption": {
+                "color": {
+                  "linear-srgb": [
+                    0.95,
+                    0.45,
+                    0.05
+                  ]
+                },
+                "distance": 0.025
+              }
+            }
+          },
+          {
+            "form": "rounded-cylinder",
+            "placement": {
+              "scale": [
+                0.0165,
+                0.0525,
+                0.0165
+              ],
+              "translation": [
+                0.0,
+                1.2075,
+                0
+              ]
+            },
+            "material": {
+              "type": "dielectric",
+              "roughness": 0,
+              "ior": 1.42,
+              "absorption": {
+                "color": {
+                  "linear-srgb": [
+                    0.1,
+                    0.7,
+                    0.25
+                  ]
+                },
+                "distance": 0.025
+              }
+            }
+          },
+          {
+            "form": "rounded-cylinder",
+            "placement": {
+              "scale": [
+                0.0165,
+                0.0525,
+                0.0165
+              ],
+              "translation": [
+                0.052,
+                1.2075,
+                0
+              ]
+            },
+            "material": {
+              "type": "dielectric",
+              "roughness": 0,
+              "ior": 1.42,
+              "absorption": {
+                "color": {
+                  "linear-srgb": [
+                    0.95,
+                    0.45,
+                    0.05
+                  ]
+                },
+                "distance": 0.025
+              }
+            }
+          },
+          {
+            "form": "rounded-cylinder",
+            "placement": {
+              "scale": [
+                0.0165,
+                0.0525,
+                0.0165
+              ],
+              "translation": [
+                0.104,
+                1.2075,
+                0
+              ]
+            },
+            "material": {
+              "type": "dielectric",
+              "roughness": 0,
+              "ior": 1.42,
+              "absorption": {
+                "color": {
+                  "linear-srgb": [
+                    0.08,
+                    0.55,
+                    0.85
+                  ]
+                },
+                "distance": 0.025
+              }
+            }
+          },
+          {
+            "form": "rounded-cylinder",
+            "placement": {
+              "scale": [
+                0.0165,
+                0.0525,
+                0.0165
+              ],
+              "translation": [
+                0.156,
+                1.2075,
+                0
+              ]
+            },
+            "material": {
+              "type": "dielectric",
+              "roughness": 0,
+              "ior": 1.42,
+              "absorption": {
+                "color": {
+                  "linear-srgb": [
+                    0.08,
+                    0.55,
+                    0.85
+                  ]
+                },
+                "distance": 0.025
+              }
+            }
+          },
+          {
+            "form": "rounded-cylinder",
+            "placement": {
+              "scale": [
+                0.0165,
+                0.0525,
+                0.0165
+              ],
+              "translation": [
+                0.208,
+                1.2075,
+                0
+              ]
+            },
+            "material": {
+              "type": "dielectric",
+              "roughness": 0,
+              "ior": 1.42,
+              "absorption": {
+                "color": {
+                  "linear-srgb": [
+                    0.9,
+                    0.9,
+                    0.85
+                  ]
+                },
+                "distance": 0.025
+              }
+            }
+          },
+          {
+            "form": "rounded-cylinder",
+            "placement": {
+              "scale": [
+                0.0165,
+                0.0525,
+                0.0165
+              ],
+              "translation": [
+                0.26,
+                1.2075,
+                0
+              ]
+            },
+            "material": {
+              "type": "dielectric",
+              "roughness": 0,
+              "ior": 1.42,
+              "absorption": {
+                "color": {
+                  "linear-srgb": [
+                    0.85,
+                    0.1,
+                    0.25
+                  ]
+                },
+                "distance": 0.025
+              }
+            }
+          }
+        ]
+      },
+      "placement": {
+        "rotation": [
+          180.0,
+          -62.0,
+          180.0
+        ],
+        "translation": [
+          3.6354,
+          0.0,
+          -4.8741
+        ]
+      },
+      "material": {
+        "type": "dielectric",
+        "roughness": 0,
+        "ior": 1.5
+      }
+    },
+    {
+      "name": "petri dish",
+      "form": {
+        "type": "rounded-cylinder",
+        "rounding": 0.15
+      },
+      "placement": {
+        "scale": [
+          0.05,
+          0.009,
+          0.05
+        ],
+        "rotation": [
+          180.0,
+          -62.0,
+          180.0
+        ],
+        "translation": [
+          4.3918,
+          1.08,
+          -4.4436
+        ]
+      },
+      "material": {
+        "type": "dielectric",
+        "roughness": 0,
+        "ior": 1.45,
+        "absorption": {
+          "color": {
+            "linear-srgb": [
+              0.95,
+              0.55,
+              0.45
+            ]
+          },
+          "distance": 0.02
+        }
+      }
+    },
+    {
+      "name": "sample",
+      "description": "A drop that floats between the gloves",
+      "form": {
+        "type": "csg-layer",
+        "positives": [
+          {
+            "form": "sphere",
+            "placement": {
+              "scale": 0.03,
+              "translation": [
+                0,
+                0,
+                0
+              ]
+            }
+          },
+          {
+            "form": "sphere",
+            "placement": {
+              "scale": 0.009,
+              "translation": [
+                0.02,
+                0.055,
+                0.045
+              ]
+            }
+          },
+          {
+            "form": "sphere",
+            "placement": {
+              "scale": 0.006,
+              "translation": [
+                -0.03,
+                0.045,
+                -0.05
+              ]
+            }
+          },
+          {
+            "form": "sphere",
+            "placement": {
+              "scale": 0.005,
+              "translation": [
+                0.01,
+                -0.03,
+                0.06
+              ]
+            }
+          }
+        ]
+      },
+      "placement": {
+        "rotation": [
+          180.0,
+          -62.0,
+          180.0
+        ],
+        "translation": [
+          4.359,
+          1.3,
+          -4.3818
+        ]
+      },
+      "material": {
+        "type": "dielectric",
+        "roughness": 0,
+        "ior": 1.36,
+        "absorption": {
+          "color": {
+            "linear-srgb": [
+              0.12,
+              0.8,
+              0.4
+            ]
+          },
+          "distance": 0.03
+        }
+      }
+    },
+    {
+      "name": "storage room",
+      "description": "storage room",
+      "form": {
+        "type": "mesh",
+        "name": "station_storage.obj",
+        "fit": 4.41
+      },
+      "placement": {
+        "rotation": [
+          0.0,
+          -28.0,
+          0.0
+        ],
+        "translation": [
+          3.2976,
+          1.2,
+          -11.481
+        ]
+      },
+      "material": {
+        "type": "matte",
+        "color": {
+          "linear-srgb": [
+            0.5,
+            0.5,
+            0.5
+          ]
+        }
+      },
+      "materials": {
+        "alu": {
+          "type": "metal",
+          "metal": "aluminium",
+          "roughness": 0.26
+        },
+        "screw": {
+          "type": "metal",
+          "metal": "iron",
+          "roughness": 0.3
+        }
+      }
+    },
+    {
+      "name": "hull",
+      "description": "The pressure hull with its blankets, the airlock's docking ring, a dish",
+      "form": {
+        "type": "mesh",
+        "name": "station_hull.obj",
+        "fit": 16.80606
+      },
+      "placement": {
+        "translation": [
+          0.8352,
+          1.925,
+          -5.883
+        ]
+      },
+      "material": {
+        "type": "matte",
+        "color": {
+          "linear-srgb": [
+            0.5,
+            0.5,
+            0.5
+          ]
+        }
+      },
+      "materials": {
+        "alu": {
+          "type": "metal",
+          "metal": "aluminium",
+          "roughness": 0.26
+        },
+        "screw": {
+          "type": "metal",
+          "metal": "iron",
+          "roughness": 0.3
+        }
+      }
+    },
+    {
       "name": "planet",
       "description": "The Earth: NASA's Blue Marble and Black Marble, its cities' lights on the night side",
       "form": "sphere",
@@ -685,6 +1996,32 @@
           "type": "metal",
           "metal": "gold",
           "roughness": 0.35
+        }
+      }
+    },
+    {
+      "name": "truss",
+      "description": "From the station to its wing",
+      "form": {
+        "type": "mesh",
+        "name": "station_truss.obj",
+        "fit": 27.75656
+      },
+      "placement": {
+        "translation": [
+          -11.4313,
+          6.4603,
+          -18.8651
+        ]
+      },
+      "material": {
+        "type": "matte",
+        "color": {
+          "linear-srgb": [
+            0.5,
+            0.5,
+            0.5
+          ]
         }
       }
     },

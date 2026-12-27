@@ -1,6 +1,8 @@
 # Writes the Space Station scene (data/scenes/space-station.json): a corridor above the night side of the Earth, the sun
-# through its window, half of its lamps off, red beacons at its far end. Its models come from make_station_models.py (which
-# also tells the measures), its images from make_station_textures.py. Needs numpy.
+# through its window, half of its lamps off, red beacons at its far end, and behind three hatches a control room, a
+# laboratory and a storage room. Its models come from make_station_models.py (which also tells the measures), its images
+# from make_station_textures.py and the rooms (station_control_room.py, station_lab.py, station_storage.py: each tells its
+# lights and the objects that aren't in its mesh too). Needs numpy, and Pillow for the rooms.
 #
 #   python tools/make_station_scene.py data/scenes/space-station.json
 import json, math, os, sys
@@ -23,7 +25,9 @@ def add(name, form, material, position=(0, 0, 0), scale=None, rotation=None, **e
     o.update({"form": form, "placement": placement, "material": material, **extra}); objects.append(o); return o
 def euler(m):
     """the rotation's degrees about x, y and z, in this order"""
-    r = m[:3, :3]; y = math.asin(max(-1, min(1, -r[2, 0]))); return [math.degrees(a) for a in (math.atan2(r[2, 1], r[2, 2]), y, math.atan2(r[1, 0], r[0, 0]))]
+    r = m[:3, :3]; y = math.asin(max(-1, min(1, -r[2, 0])))
+    if abs(r[2, 0]) > 1 - 1e-9: return [math.degrees(math.atan2(-r[1, 2], r[1, 1])), math.degrees(y), 0.0]     # x turned onto z: only one of the other two counts
+    return [math.degrees(a) for a in (math.atan2(r[2, 1], r[2, 2]), y, math.atan2(r[1, 0], r[0, 0]))]
 def at(frame, *p): return (frame @ np.array([*p, 1.0]))[:3]
 def model(name, file, material=None, frame=np.eye(4), **extra):
     """a model where the frame puts it: the raytracer centers a mesh and scales it, so it is placed by its middle and its size"""
@@ -35,11 +39,13 @@ ALUMINIUM = {"alu": metal("aluminium", 0.26), "screw": metal("iron", 0.3)}
 glass = {"type": "dielectric", "roughness": 0, "ior": 1.52, "film": {"ior": 1.38, "thickness": 105}}
 
 # --- the station
-model("station", "interior", materials=ALUMINIUM, description="White panels on dark frames, a rubber bellows where the corridor bends, a window, a hatch half open")
+model("station", "interior", materials=ALUMINIUM, description="White panels on dark frames, a rubber bellows where the corridor bends, a window, three open hatches and a closed one")
 cu, cy, *_ = station.WINDOW
 EYE = np.array([0.74, 1.12, 1.0])
-sun = (-0.84, -0.39, 0.43)
+sun = station.SUN
 model("window pane", "pane", glass, station.moved(-station.W - 0.318, cy, -cu) @ station.turned((0, 1, 0), 90), materials={"glass": glass}, description="Coated glass: a thin film, whose interference colours its reflections")
+x, y, *_ = station.station_control_room.WINDOW
+model("control room's window pane", "control_pane", glass, station.CONTROL_ROOM @ station.moved(x, y, station.ROOM_END - 0.235), materials={"glass": glass})
 model("cables", "cables", materials=ALUMINIUM)
 place = np.array([0.02, 1.5, -1.45]); z = station.unit(station.unit(sun) + station.unit(EYE - place)); x = station.unit(np.cross((0.45, 1, 0), z))          # its flat side mirrors the sun to the camera
 model("wrench", "wrench", None, station.matrix(x, np.cross(z, x), z, place), materials={"steel": metal("iron", 0.3)}, description="Adrift in the sunlight")
@@ -47,9 +53,18 @@ water = {"type": "dielectric", "roughness": 0, "glass": "water"}
 for k, (x, y, z, r) in enumerate(((0.16, 1.33, -1.1, 0.034), (0.1, 1.26, -1.2, 0.014), (0.21, 1.42, -1.12, 0.01), (0.04, 1.31, -1.3, 0.007), (0.26, 1.29, -1.18, 0.006))):
     add("water drop %d" % (k + 1), "sphere", water, (x, y, z), (r, r * (0.9 if k == 0 else 1), r), (0, 0, 25), **({"description": "It disperses the sunlight as rain does"} if k == 0 else {}))
 
-# --- outside: the planet with its air, the station's wing
+# --- the rooms: each a mesh, its lights and objects in the room's frame
+for title, room, build in (("control room", station.CONTROL_ROOM, station.station_control_room), ("laboratory", station.LAB, station.station_lab), ("storage room", station.STORAGE, station.station_storage)):
+    model(title, build.__name__[len("station_"):], None, room, materials={**ALUMINIUM, **getattr(build, "MEASURED", {})}, description=build.__doc__ or title)
+    for thing in (build.things() if hasattr(build, "things") else []):
+        thing = dict(thing); f = room @ thing.pop("frame"); add(thing.pop("name"), thing.pop("form"), thing.pop("material"), f[:3, 3], thing.pop("scale", None), euler(f), **thing)
+    for light in (build.lights() if hasattr(build, "lights") else []):
+        light = dict(light); f = room @ light.pop("frame"); lights.append({**light, "position": rounded(f[:3, 3]), **({} if light["type"] == "sphere" else {"rotation": rounded(euler(f))})})
+
+# --- outside: the hull, the planet with its air, the station's wing
 RADIUS, ORBIT = 1000.0, 1350.0
-def direction(azimuth, elevation): a, e = math.radians(azimuth), math.radians(elevation); return np.array([-math.sin(a) * math.cos(e), math.sin(e), -math.cos(a) * math.cos(e)])   # to the left of the view along -z
+direction = station.direction
+model("hull", "hull", materials=ALUMINIUM, description="The pressure hull with its blankets, the airlock's docking ring, a dish")
 edge = direction(45, 1.5); level = station.unit(np.cross(edge, (0, 1, 0))); TILT = math.radians(23)                      # the planet's edge in the middle of the window, rising to the right
 away = math.cos(TILT) * np.cross(level, edge) - math.sin(TILT) * level; dip = math.asin(RADIUS / ORBIT)
 planet = rounded(ORBIT * (math.cos(dip) * edge - math.sin(dip) * away))
@@ -62,9 +77,8 @@ zero = math.cos(LONGITUDE) * equator - math.sin(LONGITUDE) * east; planetTurn = 
 add("planet", "sphere", {"type": "matte", "color": lin(0.5, 0.5, 0.5), "channels": {"diffusion": {"texture": "planet_day.jpg"}, "emittance": {"product": [{"texture": "planet_night.jpg"}, lin(4, 4, 4)]}}},
     planet, RADIUS, planetTurn, description="The Earth: NASA's Blue Marble and Black Marble, its cities' lights on the night side")
 add("stars", "box", {"type": "emissive", "color": lin(0.5, 0.5, 0.5), "brightness": 0.5, "channels": {"emittance": {"texture": "star_map.png"}}}, 3000 * direction(45, 5), (4000, 2000, 1), (0, 45, 0), description="A backdrop: an environment would send shadow rays for its little light")
-root, tip = 40 * direction(39, 13.5), 58 * direction(58, 11); x = station.unit(tip - root); z = station.unit(sun)     # its arrays face the sun, as far as they turn
-z = station.unit(z - x * (x @ z)); wing = station.matrix(x, np.cross(z, x), z, root)
-model("wing", "wing", None, wing, materials={"foil": metal("gold", 0.35)}, description="The truss and the solar arrays")
+model("wing", "wing", None, station.WING, materials={"foil": metal("gold", 0.35)}, description="The truss and the solar arrays")
+model("truss", "truss", description="From the station to its wing")
 lights.append({"name": "sun", "description": "Through the window: hard patches on the panels", "type": "directional", "direction": list(sun), "angularRadius": 0.27, "color": {"blackbody": 5900}, "brightness": 4.5, "anchor": [-3.2, 2.5, -0.7]})
 
 # --- the lamps along the ceiling's edges: half of them are off
@@ -78,12 +92,11 @@ for leg, side, a, b in station.LAMPS:
         lights.append({"name": name, "type": "tube", "position": rounded(place), "rotation": rounded(turn), "radius": 0.018, "length": round(b - a, 3), "color": {"lamp": "LED-B5"}, "brightness": 0.16 * ON[leg, bay, side]})
     else: add(name + ", off", "cylinder", plastic((0.55, 0.56, 0.55), 0.15), place, (0.018, (b - a) / 2, 0.018), turn)
 
-# --- the far end: red beacons, a cold light from the module behind the hatch
+# --- the far end: red beacons
 end = station.LEG_B @ station.moved(0, 0, -station.B_BAYS[-1][1])
 lights.append({"name": "beacon", "description": "A lamp in a mirrored hull, sweeping the corridor's end", "type": "spot", "position": rounded(at(end, 0.82, 2.02, 0.12)), "target": rounded(at(end, -0.5, 0.2, 2.2)),
                "emitter": {"shape": "disc", "radius": 0.02}, "shutter": {"shape": "disc", "radius": 0.06}, "length": 0.09, "housing": True, "reflector": lin(0.9, 0.9, 0.9), "color": {"band": {"peak": 626, "width": 18}}, "brightness": 0.6})
 lights.append({"name": "alarm lamp", "type": "sphere", "position": rounded(at(end, -0.62, 2.16, 0.07)), "radius": 0.035, "color": {"band": {"peak": 626, "width": 18}}, "brightness": 0.16})
-lights.append({"name": "next module", "description": "A cold light behind the hatch's door", "type": "box", "position": rounded(at(end, 0.55, 1.75, -1.1)), "size": [0.5, 0.04, 0.5], "rotation": rounded(euler(end @ station.turned((0, 0, 1), -35))), "faces": ["-y"], "color": {"blackbody": 9000}, "brightness": 1.2})
 
 # --- the screen on its arm
 screen = station.matrix(station.unit((0.93, 0, 0.36)), (0, 1, 0), station.unit((-0.36, 0, 0.93)), (0.88, 1.2, -2.35)) @ station.turned((1, 0, 0), -8)
@@ -94,7 +107,7 @@ arm = {"type": "tube-path", "points": [rounded(p) for p in ((1.2, 1.02, -2.62), 
 add("screen's arm", arm, metal("aluminium", 0.3))
 
 scene = {"$schema": "scene.schema.json", "name": "Space Station",
-         "description": "A corridor above the Earth's night side: the low sun through the window, half of the lamps off, a panel open and its cables adrift, red beacons at the hatch, and nobody there. The window's coated glass, measured metals, a screen as a light, mirrored hulls, a haze that shows the beams, and the planet's air as a shell of blue fog",
+         "description": "A station above the Earth's night side: the low sun through the window, half of the lamps off, a panel open and its cables adrift, red beacons at the end, and nobody there. Behind three open hatches a control room, a laboratory and a storage room, all of it in a closed hull with a docking ring and a truss to its solar arrays. The window's coated glass, measured metals, screens as lights, glasses with coloured liquids, mirrored hulls, a haze that shows the beams, and the planet's air as a shell of blue fog",
          "camera": {"position": rounded(EYE), "lookAt": [-0.86, 1.14, -2.4], "fieldOfView": 72},
          "background": {"color": lin(0, 0, 0)},
          "fog": [{"name": "haze", "distance": 70, "anisotropy": 0.4, "shape": "box", "position": [0, 1.2, -1.7], "size": [2.4, 2.4, 6.6]},

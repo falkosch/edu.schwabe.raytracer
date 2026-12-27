@@ -5,187 +5,38 @@
 #
 # Metres, y up. The corridor is an octagon that runs along -z from the origin (leg A) and, after a bellows, on by TURN
 # degrees to the right (leg B); make_station_scene.py takes the measures from here.
-import math, random, sys
+import math, os, random, sys
 import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.dont_write_bytecode = True
+from station_kit import *
+import station_control_room, station_lab, station_storage
 
-W, H, C = 1.2, 2.4, 0.5                     # the section: half its width, its height, its cut corners
 TURN = 28                                   # degrees between the legs
 A_BAYS = [(-1.7, 0.0), (0.0, 1.9), (1.9, 3.4), (3.4, 4.9)]
 B_BAYS = [(0.0, 1.4), (1.4, 2.8), (2.8, 4.2)]
-SECTION = [(-W + C, 0), (W - C, 0), (W, C), (W, H - C), (W - C, H), (-W + C, H), (-W, H - C), (-W, C)]
-FLOOR, LOW_RIGHT, RIGHT, HIGH_RIGHT, CEILING, HIGH_LEFT, LEFT, LOW_LEFT = range(8)
 WINDOW = (0.95, 1.2, 1.68, 1.24, 0.34)        # its middle (along leg A, up), its size (along, up), the corners' radius
-HATCH_Y, HATCH_R = 1.17, 0.74
-
-def unit(v): v = np.asarray(v, float); return v / np.linalg.norm(v)
-def matrix(x, y, z, o):
-    m = np.eye(4); m[:3, 0], m[:3, 1], m[:3, 2], m[:3, 3] = x, y, z, o; return m
-def moved(x, y, z): m = np.eye(4); m[:3, 3] = (x, y, z); return m
-def turned(axis, degrees):
-    x, y, z = unit(axis); a = math.radians(degrees); c, s = math.cos(a), math.sin(a); k = 1 - c
-    m = np.eye(4); m[:3, :3] = [[c + x * x * k, x * y * k - z * s, x * z * k + y * s], [y * x * k + z * s, c + y * y * k, y * z * k - x * s],
-                                [z * x * k - y * s, z * y * k + x * s, c + z * z * k]]; return m
+HATCH_R = 0.57                               # the hatches' openings
 
 # --- the legs' frames: x to the right, y up, z back to the camera (so a place along the leg is -z)
 LEG_A = np.eye(4)
 _t = math.radians(TURN); _right = np.array([math.cos(_t), 0, math.sin(_t)]); _back = np.array([-math.sin(_t), 0, math.cos(_t)])
 _pivot = np.array([W + 0.12, 0, -A_BAYS[-1][1] - 0.05])
 LEG_B = matrix(_right, (0, 1, 0), _back, _pivot - (W + 0.12) * _right - 0.05 * _back)
-def on_strip(leg, strip):
-    """the frame of one of the section's sides: x along the side, y along the corridor, z into it"""
-    (xa, ya), (xb, yb) = SECTION[strip], SECTION[(strip + 1) % 8]; t = unit((xb - xa, yb - ya, 0))
-    return leg @ matrix(t, (0, 0, -1), (-t[1], t[0], 0), (xa, ya, 0))
-def length_of(strip):
-    (xa, ya), (xb, yb) = SECTION[strip], SECTION[(strip + 1) % 8]; return math.hypot(xb - xa, yb - ya)
 
-class Model:
-    """facets with a material each, written with normals smoothed by the areas where they turn by less than 50 degrees"""
-    def __init__(self): self.points = []; self.uvs = []; self.faces = []; self.materials = []
-    def add(self, points, faces, material, frame=None, uvs=None):
-        points = np.asarray(points, float)
-        if uvs is None: uvs = np.full((len(points), 2), np.nan)
-        flip = False
-        if frame is not None: points = points @ frame[:3, :3].T + frame[:3, 3]; flip = np.linalg.det(frame[:3, :3]) < 0
-        base = len(self.points); self.points.extend(points); self.uvs.extend(uvs)
-        for f in faces:
-            f = [base + i for i in (reversed(f) if flip else f)]
-            for k in range(1, len(f) - 1): self.faces.append((f[0], f[k], f[k + 1])); self.materials.append(material)
-    def box(self, lo, hi, r, material, frame=None, detail=1):
-        lo, hi = np.minimum(lo, hi).astype(float), np.maximum(lo, hi).astype(float); c, h = (lo + hi) / 2, (hi - lo) / 2; r = min(r, *(h * 0.999))
-        steps = [r * k / detail for k in range(detail + 1)]
-        points, faces, seen = [], [], {}
-        def point(q):
-            q = np.array(q); inner = np.clip(q, -(h - r), h - r); out = q - inner; l = np.linalg.norm(out)
-            p = tuple(np.round(c + inner + (out * r / l if l else 0), 6))
-            if p not in seen: seen[p] = len(points); points.append(p)
-            return seen[p]
-        for axis in range(3):
-            a, b = (axis + 1) % 3, (axis + 2) % 3
-            lines = [[-h[i] + s for s in steps] + [h[i] - s for s in reversed(steps)] for i in (a, b)]
-            for sign in (-1, 1):
-                grid = []
-                for u in lines[0]:
-                    row = []
-                    for v in lines[1]:
-                        q = [0, 0, 0]; q[axis] = sign * h[axis]; q[a] = u; q[b] = v; row.append(point(q))
-                    grid.append(row)
-                for i in range(len(grid) - 1):
-                    for j in range(len(grid[0]) - 1):
-                        f = [grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]]; faces.append(f if sign > 0 else f[::-1])
-        self.add(points, faces, material, frame)
-    def loft(self, rings, material, frame=None, closed=True, caps=False):
-        """facets between outlines of as many points each: seen from inside where they turn counterclockwise and run away from the eye"""
-        n = len(rings[0]); points = [p for ring in rings for p in ring]; faces = []
-        for k in range(len(rings) - 1):
-            for i in range(n if closed else n - 1):
-                j = (i + 1) % n; faces.append([k * n + i, k * n + j, (k + 1) * n + j, (k + 1) * n + i])
-        self.add(points, faces, material, frame)
-        if caps:
-            self.add(rings[0], [list(range(n))[::-1]], material, frame); self.add(rings[-1], [list(range(n))], material, frame)
-    def lathe(self, profile, material, frame=None, steps=32):
-        """(radius, height) from the bottom up around z"""
-        rings = [[(r * math.cos(2 * math.pi * i / steps), r * math.sin(2 * math.pi * i / steps), z) for i in range(steps)] for r, z in profile]
-        self.loft(rings, material, frame)
-    def rod(self, a, b, r, material, frame=None, steps=12, bevel=0.0):
-        a, b = np.asarray(a, float), np.asarray(b, float); d = b - a; l = np.linalg.norm(d); z = d / l
-        x = unit(np.cross(z, (0, 1, 0) if abs(z[1]) < 0.9 else (1, 0, 0))); m = matrix(x, np.cross(z, x), z, a)
-        self.lathe([(1e-5, 0), (r - bevel, 0), (r, bevel), (r, l - bevel), (r - bevel, l), (1e-5, l)] if bevel else [(1e-5, 0), (r, 0), (r, l), (1e-5, l)],
-                   material, m if frame is None else frame @ m, steps)
-    def tube(self, points, r, material, frame=None, steps=10, fine=6):
-        """a tube along a smooth curve through the points"""
-        p = np.asarray(points, float); p = np.vstack([2 * p[0] - p[1], p, 2 * p[-1] - p[-2]]); line = []
-        for i in range(1, len(p) - 2):
-            for k in range(fine):
-                t = k / fine; a, b, c, d = p[i - 1], p[i], p[i + 1], p[i + 2]
-                line.append(0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3))
-        line.append(p[-2]); line = np.array(line); way = unit(line[1] - line[0]); x = unit(np.cross(way, (0.3, 1, 0.2))); rings = []
-        for i, q in enumerate(line):
-            way = unit(line[min(i + 1, len(line) - 1)] - line[max(i - 1, 0)]); x = unit(x - way * np.dot(x, way)); y = np.cross(way, x)
-            rings.append([q + r * (math.cos(2 * math.pi * k / steps) * x + math.sin(2 * math.pi * k / steps) * y) for k in range(steps)])
-        self.loft(rings, material, frame, caps=True)
-    def quad(self, corners, material, frame=None, uv=(0, 0, 1, 1)):
-        self.add(corners, [[0, 1, 2, 3]], material, frame, [(uv[0], uv[1]), (uv[2], uv[1]), (uv[2], uv[3]), (uv[0], uv[3])])
-    def write(self, data, name, about):
-        p = np.round(np.array(self.points), 5); f = np.array(self.faces); uv = np.array(self.uvs)
-        cross = np.cross(p[f[:, 1]] - p[f[:, 0]], p[f[:, 2]] - p[f[:, 0]]); area = np.linalg.norm(cross, axis=1); keep = area > 1e-12
-        f, cross, area = f[keep], cross[keep], area[keep]; materials = [m for m, k in zip(self.materials, keep) if k]; flat = cross / area[:, None]
-        unique, at = np.unique(p, axis=0, return_inverse=True); at = at.reshape(-1); around = [[] for _ in unique]
-        for i, corners in enumerate(f):
-            for c in corners: around[at[c]].append(i)
-        around = [np.array(sorted(set(a))) for a in around]; limit = math.cos(math.radians(50))
-        normals, normal_index, uv_lines, uv_index = [], {}, [], {}
-        groups = {}
-        for i, corners in enumerate(f):
-            text = []
-            for c in corners:
-                near = around[at[c]]; near = near[flat[near] @ flat[i] > limit]; n = tuple(np.round(unit(cross[near].sum(axis=0)), 3) + 0.0)
-                if n not in normal_index: normal_index[n] = len(normals) + 1; normals.append(n)
-                if np.isnan(uv[c, 0]): text.append(f"{at[c] + 1}//{normal_index[n]}")
-                else:
-                    t = tuple(np.round(uv[c], 4))
-                    if t not in uv_index: uv_index[t] = len(uv_lines) + 1; uv_lines.append(t)
-                    text.append(f"{at[c] + 1}/{uv_index[t]}/{normal_index[n]}")
-            groups.setdefault(materials[i], []).append("f " + " ".join(text))
-        num = lambda v: f"{v:.5f}".rstrip("0").rstrip(".") if abs(v) >= 5e-6 else "0"
-        lines = [f"# {about}. Written by tools/make_station_models.py", "", "mtllib station.mtl", ""]
-        lines += ["v " + " ".join(map(num, v)) for v in unique] + ["vt " + " ".join(map(num, t)) for t in uv_lines] + ["vn " + " ".join(map(num, n)) for n in normals]
-        for material, faces in groups.items(): lines += ["usemtl " + material] + faces
-        open(f"{data}/meshes/{name}.obj", "w", newline="\n").write("\n".join(lines) + "\n")
-        print(f"{name:20s} {len(f):7d} facets, {', '.join(groups)}")
+# --- the rooms' frames, their origins on the corridor's walls below the hatches' middles: z back into the corridor
+def left_of(leg, u): return leg @ matrix((0, 0, -1), (0, 1, 0), (1, 0, 0), (-W, 0, -u))
+def right_of(leg, u): return leg @ matrix((0, 0, 1), (0, 1, 0), (-1, 0, 0), (W, 0, -u))
+CONTROL_ROOM, LAB, STORAGE = left_of(LEG_B, 0.7), right_of(LEG_B, 2.1), LEG_B @ moved(0, 0, -B_BAYS[-1][1])
+AIRLOCK = LEG_A @ moved(0, 0, -A_BAYS[0][0]) @ turned((0, 1, 0), 180)     # the closed hatch behind the camera
+HATCHES = {("B", 0, LEFT): (CONTROL_ROOM, station_control_room), ("B", 1, RIGHT): (LAB, station_lab), ("B", len(B_BAYS), None): (STORAGE, station_storage)}
 
-def rounded_outline(width, height, radius, steps=8):
-    """counterclockwise around the origin"""
-    points = []
-    for k, (sx, sy) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1))):
-        for i in range(steps + 1):
-            a = math.pi / 2 * (k + i / steps); points.append((sx * (width / 2 - radius) + radius * math.cos(a), sy * (height / 2 - radius) + radius * math.sin(a)))
-    return points
-def to_rectangle(outline, width, height):
-    """the outline's points moved outwards onto a rectangle, its corners among them"""
-    out = []
-    for x, y in outline:
-        s = min(width / 2 / abs(x) if x else 1e9, height / 2 / abs(y) if y else 1e9); out.append([x * s, y * s])
-    for sx, sy in ((1, 1), (-1, 1), (-1, -1), (1, -1)):
-        i = min(range(len(out)), key=lambda k: math.hypot(out[k][0] - sx * width / 2, out[k][1] - sy * height / 2)); out[i] = [sx * width / 2, sy * height / 2]
-    return out
+# --- outside: the sun's direction, the wing with its solar arrays, which face the sun as far as they turn
+SUN = (-0.84, -0.39, 0.43)
+def direction(azimuth, elevation): a, e = math.radians(azimuth), math.radians(elevation); return np.array([-math.sin(a) * math.cos(e), math.sin(e), -math.cos(a) * math.cos(e)])   # to the left of the view along -z
+_root, _tip = 40 * direction(39, 13.5), 58 * direction(58, 11); _x = unit(_tip - _root); _z = unit(SUN); _z = unit(_z - _x * (_x @ _z)); WING = matrix(_x, np.cross(_z, _x), _z, _root)
 
-# --- panels
-GAP = 0.011
 random.seed(5)
-def screw(m, x, y, z, frame, r=0.0085):
-    m.lathe([(r, z - 0.002), (r, z + 0.0012), (r * 0.82, z + 0.002), (r * 0.3, z + 0.002), (r * 0.28, z + 0.0006), (1e-5, z + 0.0006)], "screw", frame @ moved(x, y, 0), 10)
-def panel(m, leg, strip, v0, v1, u0, u1, material="panel", screws=True, style="plain", thick=0.03):
-    frame = on_strip(leg, strip); lo, hi = (v0 + GAP, u0 + GAP, -thick), (v1 - GAP, u1 - GAP, 0)
-    m.box(lo, hi, 0.007, material, frame, 2)
-    w, l = hi[0] - lo[0], hi[1] - lo[1]
-    if screws:
-        for x in (lo[0] + 0.035, hi[0] - 0.035):
-            for y in (lo[1] + 0.035, hi[1] - 0.035): screw(m, x, y, 0, frame)
-    cx, cy = (lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2
-    if style == "raised":                      # a second plate on it, for the light to catch
-        m.box((lo[0] + 0.09, lo[1] + 0.09, -0.01), (hi[0] - 0.09, hi[1] - 0.09, 0.012), 0.008, material, frame, 2)
-    if style == "vent":                        # a dark opening with slats across
-        n = 7; a, b = (cx - 0.19, cy - 0.3), (cx + 0.19, cy + 0.3)
-        a = (max(a[0], lo[0] + 0.08), max(a[1], lo[1] + 0.08)); b = (min(b[0], hi[0] - 0.08), min(b[1], hi[1] - 0.08))
-        m.box((a[0], a[1], -0.01), (b[0], b[1], 0.003), 0.002, "dark", frame)
-        for k in range(n):
-            y = a[1] + (b[1] - a[1]) * (k + 0.5) / n
-            m.box((a[0] + 0.012, -0.004, -0.016), (b[0] - 0.012, 0.004, 0.016), 0.003, "frame", frame @ moved(0, y, 0.008) @ turned((1, 0, 0), 38))
-    if style == "handle":                      # a flush pull: a dark trough with a bar
-        m.box((cx - 0.075, cy - 0.03, -0.01), (cx + 0.075, cy + 0.03, 0.0015), 0.0014, "dark", frame)
-        m.box((cx - 0.06, cy - 0.009, 0.002), (cx + 0.06, cy + 0.009, 0.014), 0.005, "alu", frame)
-def label(m, leg, strip, v, u, w, l, cell, z=0.0012):
-    """a print on a panel: a cell of the atlas (4 x 4, from the top left), upright on the walls"""
-    x, y = cell % 4, cell // 4; uv = (x / 4, 1 - (y + 1) / 4, (x + 1) / 4, 1 - y / 4); f = on_strip(leg, strip)
-    c = [(v - w / 2, u - l / 2, z), (v + w / 2, u - l / 2, z), (v + w / 2, u + l / 2, z), (v - w / 2, u + l / 2, z)]     # x along the side, y along the corridor
-    if strip in (LEFT, HIGH_LEFT): c = [c[2], c[3], c[0], c[1]]; c = [c[3], c[0], c[1], c[2]]; c = [c[1], c[2], c[3], c[0]]
-    if strip == LEFT: order = [(v + w / 2, u - l / 2), (v + w / 2, u + l / 2), (v - w / 2, u + l / 2), (v - w / 2, u - l / 2)]
-    elif strip == RIGHT: order = [(v - w / 2, u + l / 2), (v - w / 2, u - l / 2), (v + w / 2, u - l / 2), (v + w / 2, u + l / 2)]
-    else: order = [(v - w / 2, u - l / 2), (v + w / 2, u - l / 2), (v + w / 2, u + l / 2), (v - w / 2, u + l / 2)]
-    corners = [(a, b, z) for a, b in order]; e1, e2 = np.subtract(corners[1], corners[0]), np.subtract(corners[2], corners[1])
-    faces = [[0, 1, 2, 3]] if np.cross(e1, e2)[2] > 0 else [[3, 2, 1, 0]]
-    m.add(corners, faces, "labels", f, [(uv[0], uv[1]), (uv[2], uv[1]), (uv[2], uv[3]), (uv[0], uv[3])])
-
 OPENING = (0.0, 0.7, 2.62, 3.36)            # the open panel on leg A's left wall: from its top down, along the leg
 LAMPS = []                                  # the lamps' places: (leg, side, from, to)
 def corridor(m):
@@ -196,6 +47,11 @@ def corridor(m):
             for strip in range(8):
                 l = length_of(strip); window = name == "A" and b == 1 and strip == LEFT; opening = name == "A" and b == 2 and strip == LEFT
                 if window: continue
+                if (name, b, strip) in HATCHES:
+                    room, build = HATCHES[name, b, strip]; f = hatch_frame(room); wide = (u1 - u0) / 2; plate = lambda x, y: [(-x, C + y), (x, C + y), (x, H - C - y), (-x, H - C - y)]
+                    m.loft([around(plate(wide + 0.02, -0.02), HATCH_HEIGHT, -0.05), circle(HATCH_R - 0.004, -0.05)], "dark", f)
+                    m.loft([around(plate(wide - 0.056, GAP), HATCH_HEIGHT, -0.03), around(plate(wide - 0.056, GAP), HATCH_HEIGHT, -0.004), around(plate(wide - 0.06, GAP + 0.004), HATCH_HEIGHT, 0), circle(HATCH_R + 0.1, 0)], "panel", f)
+                    hatchway(m, room, HATCH_R, build.DOOR); continue
                 if opening:
                     v0, v1, o0, o1 = OPENING
                     backing(leg, strip, -0.02, l + 0.02, u0, o0); backing(leg, strip, v1, l + 0.02, o0, u1); backing(leg, strip, -0.02, v1, o1, u1)
@@ -231,8 +87,6 @@ def corridor(m):
             m.loft([ring(-0.05, u - w), ring(0.028 - r, u - w), ring(0.028, u - w + r), ring(0.028, u + w - r), ring(0.028 - r, u + w), ring(-0.05, u + w)], "frame", leg)
         for strip, at, r in ((LOW_LEFT, 0.03, 0.013), (LOW_RIGHT, 0.677, 0.013), (HIGH_LEFT, 0.03, 0.009), (HIGH_LEFT, 0.055, 0.006), (HIGH_RIGHT, 0.677, 0.009)):
             f = on_strip(leg, strip); m.rod((at, bays[0][0], 0.018 + r), (at, bays[-1][1], 0.018 + r), r, "pipe", f, 10)
-    # behind the camera
-    m.add([(x, y, -A_BAYS[0][0]) for x, y in SECTION], [list(range(8))[::-1]], "dark", LEG_A)
     # the open panel's cavity, with boards inside, and its door, turned out on its far edge
     f = on_strip(LEG_A, LEFT); v0, v1, u0, u1 = OPENING; depth = -0.3
     corners = lambda z: [(v0, u0, z), (v1, u0, z), (v1, u1, z), (v0, u1, z)]
@@ -249,7 +103,7 @@ def corridor(m):
     for v in (0.12, 0.58): m.rod((v - 0.04, u1 - 0.006, 0.006), (v + 0.04, u1 - 0.006, 0.006), 0.009, "alu", f)
     # prints
     for leg, strip, v, u, w, l, cell in ((LEG_A, LEFT, 0.5, 2.2, 0.13, 0.45, 0), (LEG_A, LEFT, 0.85, 2.28, 0.09, 0.32, 2), (LEG_A, LEFT, 0.2, 3.75, 0.13, 0.45, 1), (LEG_A, RIGHT, 0.95, 2.3, 0.12, 0.42, 3), (LEG_A, RIGHT, 0.95, 3.9, 0.12, 0.42, 6),
-                                         (LEG_B, LEFT, 0.35, 0.65, 0.17, 0.6, 5), (LEG_B, LEFT, 0.35, 2.0, 0.17, 0.6, 1), (LEG_A, LOW_LEFT, 0.36, 2.65, 0.1, 0.35, 7), (LEG_A, FLOOR, 0.35, 0.95, 0.1, 0.36, 7)):
+                                         (LEG_B, RIGHT, 0.95, 0.7, 0.12, 0.42, 5), (LEG_B, LEFT, 0.35, 2.0, 0.17, 0.6, 1), (LEG_A, LOW_LEFT, 0.36, 2.65, 0.1, 0.35, 7), (LEG_A, FLOOR, 0.35, 0.95, 0.1, 0.36, 7)):
         label(m, leg, strip, v, u, w, l, cell)
     # the bellows between the legs: folds of rubber
     a = [np.array((LEG_A @ np.array([x, y, -A_BAYS[-1][1] - 0.04, 1]))[:3]) for x, y in SECTION]
@@ -276,6 +130,7 @@ def window(m):
     m.loft([ring(w - 0.086, h - 0.086, r - 0.036, -0.28), ring(w - 0.092, h - 0.092, r - 0.038, -0.272), ring(w - 0.11, h - 0.11, r - 0.046, -0.272), ring(w - 0.117, h - 0.117, r - 0.049, -0.28), ring(w - 0.117, h - 0.117, r - 0.049, -0.36)], "rubber", flip)
     # the outer frame, seen through the glass
     m.loft([ring(w - 0.105, h - 0.105, r - 0.045, -0.36), ring(w - 0.105, h - 0.105, r - 0.045, -0.43), ring(w + 0.2, h + 0.2, r + 0.05, -0.43)], "alu", flip)
+    m.loft([ring(w - 0.107, h - 0.107, r - 0.046, -0.3), ring(w - 0.107, h - 0.107, r - 0.046, -0.362)], "dark", flip)          # from the frame to the pane: no way around it
     line = rounded_outline(w - 0.042, h - 0.042, r - 0.018, 24); total = 0; at = []; count = 44; points = line + line[:1]
     lengths = [math.dist(p, q) for p, q in zip(points, points[1:])]; step = sum(lengths) / count
     for p, q, l in zip(points, points[1:], lengths):
@@ -283,12 +138,12 @@ def window(m):
         total += l
     for x, y in at: screw(m, x, y, -0.256, frame, 0.0095)
 
-def pane():
-    m = Model(); _, _, wide, high, radius = WINDOW; o = rounded_outline(wide - 0.195, high - 0.195, radius - 0.075)
+def pane(wide=WINDOW[2] - 0.195, high=WINDOW[3] - 0.195, radius=WINDOW[4] - 0.075):
+    m = Model(); o = rounded_outline(wide, high, radius)
     m.loft([[(x, y, z) for x, y in o] for z in (-0.009, 0.009)], "glass", None, caps=True); return m
 
 RAILS = [(LEG_A, LEFT, "u", 1.33, 0.35, 1.55), (LEG_A, LEFT, "v", 2.08, 0.75, 1.32), (LEG_A, LEFT, "v", 3.5, 0.12, 0.66), (LEG_A, LEFT, "v", 4.72, 0.2, 1.2), (LEG_A, RIGHT, "v", 1.62, 0.2, 1.2), (LEG_A, RIGHT, "v", 3.2, 0.2, 1.2),
-         (LEG_A, RIGHT, "v", 4.7, 0.2, 1.2), (LEG_B, LEFT, "v", 1.25, 0.25, 1.15), (LEG_B, LEFT, "v", 2.62, 0.25, 1.15), (LEG_B, RIGHT, "v", 1.25, 0.25, 1.15), (LEG_A, CEILING, "v", 0.35, 0.2, 1.2), (LEG_A, CEILING, "v", 2.65, 0.2, 1.2),
+         (LEG_A, RIGHT, "v", 4.7, 0.2, 1.2), (LEG_B, LEFT, "v", 2.62, 0.25, 1.15), (LEG_B, RIGHT, "v", 1.25, 0.25, 1.15), (LEG_A, CEILING, "v", 0.35, 0.2, 1.2), (LEG_A, CEILING, "v", 2.65, 0.2, 1.2),
          (LEG_A, CEILING, "v", 4.15, 0.2, 1.2), (LEG_B, CEILING, "v", 0.7, 0.2, 1.2), (LEG_B, CEILING, "v", 2.1, 0.2, 1.2), (LEG_A, FLOOR, "u", 0.16, 1.98, 3.32), (LEG_A, FLOOR, "u", 0.16, 3.48, 4.8)]
 def rails(m):
     for leg, strip, way, at, a, b in RAILS:
@@ -298,42 +153,100 @@ def rails(m):
         for t in (0.03, l - 0.03):
             m.box((t - 0.026, -0.024, -0.016), (t + 0.026, 0.024, 0.014), 0.006, "alu", g); m.box((t - 0.012, -0.013, -z), (t + 0.012, 0.013, -0.012), 0.004, "alu", g); m.box((t - 0.03, -0.022, -z - 0.002), (t + 0.03, 0.022, -z + 0.006), 0.003, "alu", g)
 
-def bulkhead(m):
-    """leg B's end: the wall around the hatch, its ring, and the hatch's door, half open into the next module"""
-    u = B_BAYS[-1][1]; f = LEG_B @ moved(0, HATCH_Y, -u); n = 64
-    circle = lambda r, z: [(r * math.cos(2 * math.pi * i / n), r * math.sin(2 * math.pi * i / n), z) for i in range(n)]
-    edge = []
-    for i in range(n):
-        a = 2 * math.pi * i / n; d = np.array([math.cos(a), math.sin(a)]); best = 1e9
-        for k in range(8):
-            p, q = np.array(SECTION[k]) - (0, HATCH_Y), np.array(SECTION[(k + 1) % 8]) - (0, HATCH_Y); e = q - p; det = d[0] * -e[1] + e[0] * d[1]
-            if abs(det) > 1e-9:
-                t = (p[0] * -e[1] + e[0] * p[1]) / det; s = (d[0] * p[1] - d[1] * p[0]) / det
-                if t > 0 and -1e-6 <= s <= 1 + 1e-6: best = min(best, t)
-        edge.append((d[0] * best, d[1] * best, 0.0))
-    R = HATCH_R
-    m.loft([edge, circle(R + 0.13, 0)], "panel", f)
-    m.loft([circle(R + 0.13, 0), circle(R + 0.125, 0.035), circle(R + 0.115, 0.045), circle(R + 0.03, 0.045), circle(R + 0.02, 0.035), circle(R + 0.02, 0.01)], "alu", f)
-    m.loft([circle(R + 0.022, 0.01), circle(R + 0.016, 0.022), circle(R + 0.002, 0.022), circle(R - 0.004, 0.01), circle(R - 0.004, -0.16)], "rubber", f)
-    m.loft([circle(R - 0.004, -0.16), circle(R + 0.25, -0.16)], "frame", f)
-    for i in range(24): a = 2 * math.pi * (i + 0.5) / 24; screw(m, (R + 0.075) * math.cos(a), (R + 0.075) * math.sin(a), 0.045, f, 0.013)
-    # the door on its hinge at the left, turned away
-    g = f @ moved(-R + 0.02, 0, -0.17) @ turned((0, 1, 0), 58) @ moved(R - 0.02, 0, 0); r = R - 0.03
-    m.lathe([(1e-5, -0.075), (r - 0.05, -0.075), (r, -0.04), (r, -0.01), (r - 0.012, 0), (r - 0.05, 0), (r - 0.06, -0.012), (r - 0.11, -0.012), (0.3, 0.012), (0.17, 0.02), (0.16, 0.032), (0.1, 0.032), (0.09, 0.02), (1e-5, 0.02)], "hatch", g, 48)
-    for i in range(8):
-        h = g @ turned((0, 0, 1), 45 * i + 22.5); m.box((0.18, -0.014, -0.012), (r - 0.07, 0.014, 0.022), 0.006, "frame", h)
-        m.box((r - 0.1, -0.03, -0.01), (r - 0.02, 0.03, 0.03), 0.007, "alu", h)
-    ring = [(0.13 * math.cos(2 * math.pi * i / 24), 0.13 * math.sin(2 * math.pi * i / 24), 0.085) for i in range(25)]; m.tube(ring, 0.012, "rail", g, 10, 2)
-    for i in range(3): a = 2 * math.pi * i / 3; m.rod((0, 0, 0.085), (0.13 * math.cos(a), 0.13 * math.sin(a), 0.085), 0.008, "alu", g)
-    m.rod((0, 0, 0.02), (0, 0, 0.095), 0.022, "alu", g, 16, 0.004)
-    for y in (-0.16, 0.16): m.rod((-R + 0.02, y - 0.05, -0.12), (-R + 0.02, y + 0.05, -0.12), 0.024, "alu", f, 14)
-    # the next module: a dark drum
-    m.loft([circle(1.05, -0.16), circle(1.05, -1.9), circle(1e-4, -1.9)], "dark", f)
+def sign(m, f, x, y, w, cell, z=0.0015):
+    """a print of the atlas on a wall, w wide"""
+    u, v = cell % 4 / 4, 1 - (cell // 4 + 1) / 4; h = w * 72 / 256; m.quad([(x - w / 2, y - h / 2, z), (x + w / 2, y - h / 2, z), (x + w / 2, y + h / 2, z), (x - w / 2, y + h / 2, z)], "labels", f, (u, v, u + 0.25, v + 0.25))
+def bulkheads(m):
+    """the corridor's ends: the hatch into the storage room, and behind the camera the airlock's, closed"""
+    for room in (STORAGE, AIRLOCK): m.loft([around(grown(SECTION, 0.06), HATCH_HEIGHT, 0), circle(HATCH_R + 0.1, 0)], "panel", hatch_frame(room))
+    hatchway(m, STORAGE, HATCH_R, station_storage.DOOR)
+    f = hatch_frame(AIRLOCK); hatch_ring(m, f, HATCH_R, 0.1); hatch_door(m, f @ moved(0, 0, 0.04), HATCH_R, 0)
+    m.loft([circle(HATCH_R - 0.004, -0.04), circle(HATCH_R - 0.004, -0.12), circle(1e-4, -0.12)], "dark", f)
+    for x in (-0.86, 0.86): m.rod((x, -0.42, 0.07), (x, 0.42, 0.07), 0.016, "rail", f, 14, 0.006); [m.box((x - 0.02, y - 0.02, -0.004), (x + 0.02, y + 0.02, 0.075), 0.006, "alu", f) for y in (-0.36, 0.36)]
+    for room, x, cell in ((STORAGE, 0, 13), (AIRLOCK, 0, 14)): sign(m, hatch_frame(room), x, 0.86, 0.42, cell)
+    sign(m, hatch_frame(AIRLOCK), 0, -0.86, 0.6, 9)
+    for room, cell in ((CONTROL_ROOM, 12), (LAB, 1)): sign(m, hatch_frame(room), -0.5, 0.615, 0.2, cell)
+
+# --- the pressure hull around all of it, seen from outside only, and its black inside, seen through the gaps only: each surface is there from
+# the side it faces
+THIN, THICK = 0.12, 0.41                    # the hull's distance from the walls: around the rooms and leg B, around leg A with its window and cavities
+def shell(m, frame, section, by, u0, u1, holes=()):
+    """a module's sides from u0 to u1 along it; holes: (side, along the module, its half width along it, outline(z) around its middle)"""
+    for way, material, off in ((1, "dark", by - 0.02), (-1, "hull", by)):
+        s = grown(section, off)
+        for strip in range(8):
+            f, l = on_strip(frame, strip, s), length_of(strip, s); mine = [h for h in holes if h[0] == strip]; cuts = [u0] + [c for h in mine for c in (h[1] - h[2], h[1] + h[2])] + [u1]
+            for a, b in zip(cuts[::2], cuts[1::2]): c = [(0, a, 0), (l, a, 0), (l, b, 0), (0, b, 0)]; m.quad(c[::way], material, f)
+            for _, u, half, outline in mine:
+                rings = [around([(-l / 2, -half), (l / 2, -half), (l / 2, half), (-l / 2, half)], 0, 0, hole=outline), [(x, y, 0) for x, y in outline]]; m.loft(rings[::way], material, f @ moved(l / 2, u, 0))
+def plates(m, frame, section, by, u0, u1, skip=(), across=1):
+    """blankets on the hull's sides, in rows along it"""
+    s = grown(section, by); rows = max(1, round((u1 - u0) / 1.1)); step = (u1 - u0) / rows
+    for strip in range(8):
+        if strip in skip: continue
+        f, l = on_strip(frame, strip, s), length_of(strip, s); n = 2 if l > 1.5 else 1
+        for k in range(rows):
+            for i in range(n):
+                high = random.choice((0.02, 0.028, 0.036)); m.box((i * l / n + 0.02, u0 + k * step + 0.015, -high), ((i + 1) * l / n - 0.02, u0 + (k + 1) * step - 0.015, 0.02), 0.014, random.choice(("hull", "hull", "blanket")), f, 1)
+def band(m, frame, section, inner, outer, u0, u1, material="alu"):
+    rings = [[(x, y, -u) for x, y in grown(section, o)] for o, u in ((inner, u0), (outer, u0), (outer, u1), (inner, u1))]; m.loft(rings[::-1], material, frame)
+def cap(m, frame, section, by, u, material="hull", hole=None, ahead=True):
+    """a module's end wall at u, seen from ahead of it or from behind; hole: an outline around the hatches' height"""
+    for off, d, mat, way in ((by, 0, material, 1), (by - 0.02, -0.02, "dark", -1)):
+        z = -(u + d) if ahead else -(u - d); outer = grown(section, off); way = way if ahead else -way
+        if hole is None: m.add([(x, y, z) for x, y in outer], [list(range(8))[::-way]], mat, frame)
+        else: m.loft([around(outer, HATCH_HEIGHT, z, hole=hole), [(x, y, z) for x, y in hole]][::-way], mat, frame @ moved(0, HATCH_HEIGHT, 0))
+def hull():
+    m = Model(); random.seed(11); opening = [(x, y) for x, y, _ in circle(HATCH_R + 0.03, 0)]; back, front = -A_BAYS[0][0], A_BAYS[-1][1]; end = B_BAYS[-1][1]
+    # leg A, its window's opening and frame, the airlock's docking ring
+    cu, cy, wide, high, radius = WINDOW; w, h, r = wide - 0.09, high - 0.09, radius - 0.03; turn = lambda o: [(-y, x) for x, y in o]
+    shell(m, LEG_A, SECTION, THICK, -back - 0.16, front + 0.02, [(LEFT, cu, 0.96, turn(rounded_outline(w + 0.1, h + 0.1, r)))])
+    plates(m, LEG_A, SECTION, THICK, -back, front, (LEFT,)); f = on_strip(LEG_A, LEFT, grown(SECTION, THICK)); l = length_of(LEFT, grown(SECTION, THICK))
+    for a, b in ((-back, cu - 0.98), (cu + 0.98, 3.45), (3.47, front)): m.box((0.02, a + 0.015, -0.03), (l - 0.02, b - 0.015, 0.02), 0.014, "hull", f, 1)
+    g = f @ moved(l / 2, cu, 0); ring = lambda a, z: [(x, y, z) for x, y in turn(rounded_outline(w + a, h + a, r + a / 4))]
+    m.loft([ring(0.24, 0.0), ring(0.24, -0.035), ring(0.22, -0.045), ring(-0.09, -0.045), ring(-0.1, -0.035), ring(-0.1, 0.0)][::-1], "alu", g)
+    for u in (-back - 0.1, 1.95, front - 0.06): band(m, LEG_A, SECTION, THICK, THICK + 0.05, u - 0.05, u + 0.05)
+    cap(m, LEG_A, SECTION, THICK, -back - 0.16, ahead=False); cap(m, LEG_A, SECTION, THICK, front + 0.02, hole=[(x, y - HATCH_HEIGHT) for x, y, _ in around(grown(SECTION, 0.1), 0, 0)])
+    d = hatch_frame(AIRLOCK) @ turned((0, 1, 0), 180) @ moved(0, 0, 0.16)
+    m.lathe([(1.12, 0), (1.12, 0.1), (1.0, 0.16), (0.98, 0.5), (0.95, 0.52), (0.84, 0.52), (0.82, 0.5), (0.82, 0.12), (1e-4, 0.12)], "alu", d, 48)
+    for i in range(3): m.box((-0.13, 0.78, 0.46), (0.13, 0.86, 0.66), 0.02, "hull", d @ turned((0, 0, 1), 120 * i + 60))
+    # the sleeve around the bellows
+    a = [(LEG_A @ np.array([x, y, -front, 1]))[:3] for x, y in grown(SECTION, 0.13)]; b = [(LEG_B @ np.array([x, y, 0.0, 1]))[:3] for x, y in grown(SECTION, 0.13)]; folds = 5; rings = []
+    for k in range(folds * 4 + 1): t = k / (folds * 4); q = [p * (1 - t) + s * t for p, s in zip(a, b)]; c = sum(q) / 8; rings.append([p + unit(p - c) * 0.03 * math.sin(2 * math.pi * folds * t) ** 2 for p in q])
+    skin = [[p + unit(p - sum(q) / 8) * 0.012 for p in q] for q in rings]; m.loft(rings, "dark"); m.loft(([rings[0]] + skin + [[p - unit(p - sum(rings[-1]) / 8) * 0.03 for p in rings[-1]]])[::-1], "blanket")
+    # leg B with its three hatches, the rooms around it
+    shell(m, LEG_B, SECTION, THIN, -0.02, end + WALL - THIN + 0.01, [(LEFT, 0.7, 0.66, opening), (RIGHT, 2.1, 0.66, opening)])
+    for strips, a, b in (((HIGH_LEFT, CEILING, HIGH_RIGHT, FLOOR, LOW_LEFT, LOW_RIGHT), 0.05, end - 0.05), ((LEFT,), 2.45, end - 0.05), ((RIGHT,), 0.05, 0.4)): plates(m, LEG_B, SECTION, THIN, a, b, [k for k in range(8) if k not in strips])
+    for room, build in HATCHES.values():
+        window = getattr(build, "WINDOW", None); far = -ROOM_END + THIN
+        shell(m, room, ROOM, THIN, WALL - THIN, far); plates(m, room, ROOM, THIN, 0.3, far - 0.12); cap(m, room, ROOM, THIN, WALL - THIN, hole=opening, ahead=False)
+        for u in (0.2, far - 0.06): band(m, room, ROOM, THIN, THIN + 0.045, u - 0.05, u + 0.05)
+        if not window: cap(m, room, ROOM, THIN, far); [m.box((-0.9 + 0.62 * i, 0.5, -far - 0.03), (-0.34 + 0.62 * i, 1.9, -far + 0.02), 0.014, "hull", room) for i in range(3)]; continue
+        x, y, w, h, r = window; hole = [(x + a, y - HATCH_HEIGHT + b) for a, b in rounded_outline(w + 0.12, h + 0.12, r + 0.04, 15)]; cap(m, room, ROOM, THIN, far, hole=hole)
+        ring = lambda a, z: [(x + p, y + q, z) for p, q in rounded_outline(w + a, h + a, r + a / 4, 15)]; z = ROOM_END - 0.27
+        m.loft([ring(0.3, -far + 0.01), ring(0.26, z), ring(0.008, z), ring(0.008, z + 0.05)][::-1], "alu", room); m.loft([ring(0.14, -far + 0.03), ring(0.14, z + 0.015), ring(0.0, z + 0.015)], "dark", room)
+    # masts and a dish on leg A's back
+    top = LEG_A @ moved(0, H + THICK, 0.6); m.rod((0.3, 0, 0), (0.3, 1.5, 0), 0.03, "truss", top, 10); m.rod((-0.35, 0, -0.9), (-0.35, 0.6, -0.9), 0.045, "truss", top, 10)
+    m.lathe([(1e-4, 0), (0.2, 0.025), (0.4, 0.1), (0.52, 0.18), (0.53, 0.17), (0.4, 0.08), (0.2, 0.004), (1e-4, -0.02)][::-1], "hull", top @ moved(-0.35, 0.72, -0.9) @ turned((1, 0, 0.4), -60), 40)
+    return m
+
+def truss():
+    """from leg B's back to the wing"""
+    m = Model(); root = WING[:3, 3]; foot = (LEG_B @ np.array([0, H + THIN + 1.5, -2.4, 1]))[:3]; way = root - foot; length = np.linalg.norm(way); e = unit(way); up = unit(np.cross(np.cross(e, (0, 1, 0)), e)); f = matrix(e, up, np.cross(e, up), foot)
+    n = round(length / 2); step = length / n; corners = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+    for a, b in corners: m.rod((0, a, b), (length, a, b), 0.09, "truss", f, 8)
+    for k in range(n + 1):
+        for (ya, za), (yb, zb) in zip(corners, corners[1:] + corners[:1]):
+            m.rod((k * step, ya, za), (k * step, yb, zb), 0.06, "truss", f, 6)
+            if k < n: m.rod((k * step, ya, za), ((k + 1) * step, yb, zb), 0.045, "truss", f, 6)
+    for a, u in ((-0.6, 1.9), (0.6, 1.9), (-0.6, 3.1), (0.6, 3.1)): m.rod((LEG_B @ np.array([a, H + THIN, -u, 1]))[:3], foot + (0.9 * np.sign(a)) * _right + (-0.6 if u > 2.4 else 0.6) * _back, 0.07, "truss", None, 10)
+    m.box((-0.3, -1.15, -1.15), (0.5, 1.15, 1.15), 0.05, "hull", f, 1)
+    return m
 
 def interior():
     """in one mesh: rays cross one tree then, not those of several models that lie within each other"""
     m = Model()
-    for part in (corridor, window, rails, bulkhead): part(m)
+    for part in (corridor, window, rails, bulkheads): part(m)
     return m
 
 def cables():
@@ -400,20 +313,14 @@ def wing():
         for order in (1, -1): m.quad([(a, y0, -2), (a, y0, 2), (b, y1, 2), (b, y1, -2)][::order], "radiator")
     return m
 
-# What is dark is black: a surface without a diffuse colour takes no irradiance records, and those in gaps and beside
-# frames have small radii, which shrink the ones on the panels around them (a tenth of the scene's time)
-MATERIALS = {   # colour, roughness (None: matte), metal, images
-    "panel": ((0.6, 0.61, 0.615), None, 0, ""), "lacquer": ((0.6, 0.61, 0.615), 0.3, 0, ""), "floor": ((0.36, 0.37, 0.385), 0.14, 0, ""), "dark": ((0, 0, 0), None, 0, ""), "frame": ((0, 0, 0), 0.4, 0, ""),
-    "tray": ((0.7, 0.7, 0.7), None, 0, ""), "alu": ((0.7, 0.71, 0.72), 0.28, 1, ""), "screw": ((0.45, 0.45, 0.46), 0.3, 1, ""), "pipe": ((0.3, 0.31, 0.32), None, 0, ""), "steel": ((0.6, 0.59, 0.57), 0.18, 1, ""),
-    "rubber": ((0, 0, 0), 0.45, 0, ""), "grip": ((0.62, 0.13, 0.015), 0.4, 0, ""), "rail": ((0.012, 0.07, 0.24), 0.25, 0, ""), "board": ((0.02, 0.11, 0.06), 0.3, 0, ""), "hatch": ((0.5, 0.51, 0.52), 0.35, 0, ""), "glass": ((1, 1, 1), 0, 0, ""),
-    "labels": ((0.8, 0.8, 0.8), 0.4, 0, "map_Kd station_labels.png\n"), "cable_red": ((0.42, 0.02, 0.015), 0.35, 0, ""), "cable_black": ((0.012, 0.012, 0.013), 0.35, 0, ""), "cable_yellow": ((0.55, 0.33, 0.02), 0.35, 0, ""),
-    "cable_blue": ((0.02, 0.09, 0.4), 0.35, 0, ""), "cable_white": ((0.6, 0.6, 0.58), 0.35, 0, ""), "truss": ((0.55, 0.56, 0.57), 0.4, 0, ""), "foil": ((0.75, 0.48, 0.16), 0.3, 1, ""),
-    "cells": ((0.8, 0.8, 0.8), None, 0, "map_Kd station_cells.png\n"), "cells_back": ((0.42, 0.24, 0.09), 0.4, 0, ""), "radiator": ((0.75, 0.75, 0.74), None, 0, "")}
 if __name__ == "__main__":
-    DATA = sys.argv[1]; text = "# The space station's materials. Written by tools/make_station_models.py\n"
-    for name, (kd, roughness, metal, images) in MATERIALS.items():
-        text += "\nnewmtl %s\nKd %g %g %g\n" % (name, *kd) + ("Ks 0 0 0\n" if roughness is None else "Ks 0.5 0.5 0.5\nNi 1.5\nPr %g\nPm %g\n" % (roughness, metal)) + images
-    open(DATA + "/meshes/station.mtl", "w", newline="\n").write(text)
-    for make, about in ((interior, "A space station's corridor, bent once, with a window, a hatch and one panel open"), (pane, "Its window's pane, around the origin"),
-                        (cables, "Cables that float out of its open panel"), (wrench, "A wrench, around the origin"), (wing, "The station's truss with solar arrays")):
+    DATA = sys.argv[1]; materials = dict(MATERIALS)
+    for build in (station_control_room, station_lab, station_storage):
+        materials.update(getattr(build, "MATERIALS", {})); m = Model(); build.room(m); m.write(DATA, build.__name__, build.__doc__ or "A room of the station")
+        if hasattr(build, "images"): build.images(DATA + "/textures")
+    open(DATA + "/meshes/station.mtl", "w", newline="\n").write(material_text(materials))
+    for make, about in ((interior, "A space station's corridor, bent once, with a window, hatches into its rooms and one panel open"), (pane, "Its window's pane, around the origin"),
+                        (cables, "Cables that float out of its open panel"), (wrench, "A wrench, around the origin"), (wing, "The station's truss with solar arrays"), (truss, "The truss from the station to its wing")):
         make().write(DATA, "station_" + make.__name__, about)
+    hull().write(DATA, "station_hull", "The station's pressure hull with its blankets", 40)
+    x, y, w, h, r = station_control_room.WINDOW; pane(w + 0.012, h + 0.012, r + 0.006).write(DATA, "station_control_pane", "The control room's window pane, around the origin")

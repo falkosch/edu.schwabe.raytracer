@@ -192,17 +192,27 @@ and glass under an image of a sky became today's Outdoors; Procedural was a grid
   octagonal corridor of white panels with dark gaps, bent once at a bellows of black rubber, with nobody in it. The low
   sun comes through the large window beside the camera and lies hard on the ceiling; most of the lamps (tube lights in
   troughs, LED-B5) are off, red beacons (a narrow band; a spot with a mirrored hull) turn at the far end in a thin haze,
-  a hatch stands half open to a cold light, a screen (a box light with an image) reports the damage, one panel hangs
-  open with its cables out, and a wrench and drops of water float past it. The window's pane has a film against
+  a screen (a box light with an image) reports the damage, one panel hangs open with its cables out, and a wrench and
+  drops of water float past it. Three rooms branch off the corridor's rear leg, each behind a round hatch: on its left
+  the control room (open; two seats, a console, a window of its own and a wall display that shows through the hatch in
+  the start view), on its right the laboratory (nearly open; a glove box with samples, glasses with coloured liquids),
+  at its end the storage room (half open; crates under straps and a net, one adrift). The end behind the camera is a
+  closed airlock. A closed hull lies around all of it, so that the station is airtight; a truss carries its wing. The
+  windows' panes have a film against
   reflections (of magnesium fluoride, 105 nm); behind it the station's wing with its solar arrays, the planet (a sphere
   of radius 1000 with NASA's Blue Marble as its diffusion and Black Marble as its emittance, turned so that Sicily lies
   in the window's lower part, at night), its air (an ellipsoid of blue fog) and stars (an image on a glowing wall far
-  away: an environment would take shadow rays at every hit). All of the inside is one mesh with a material per part
-  (`station_interior.obj`, 138000 facets): the boxes of several meshes overlapped, and rays had to enter each of them.
+  away: an environment would take shadow rays at every hit). The corridor's inside is one mesh with a material per part
+  (`station_interior.obj`, 176000 facets): the boxes of several meshes overlapped, and rays had to enter each of them.
+  Each room is a mesh too (49000 to 59000 facets) and the hull another; joined into one with the corridor, rays took 2
+  to 8 % longer.
   What is dark is black: a surface without a diffuse colour takes no irradiance records, whose small radii in gaps and
   beside frames shrink the panels' (8 % of the time). The haze's boxes end at the walls: the sun would light a haze
-  outside the window. 5.4 s as a preview (120 s CPU), 114 s as a full render. Written by `tools/make_station_models.py`,
-  `make_station_textures.py` and `make_station_scene.py`
+  outside the window. 9.6 s as a preview (252 s CPU; 6.7 s and 175 s before the rooms and the hull, on the same busy
+  machine: a fifth of the time is the rooms' 7 lights, a tenth the hull). Written by `tools/make_station_models.py`,
+  `make_station_textures.py` and `make_station_scene.py`; what the models share (panels, hatches, materials) is
+  `station_kit.py`, the rooms are `station_control_room.py`, `station_lab.py` and `station_storage.py`: each builds its
+  mesh and images in its own frame and tells its lights and glasses
 - `interior` (`scenes/interior.json`) -- a dark living room in the woods: a glass front (panes of glass along the left
   wall and the back wall's left part) to a forest of 260 firs (one OBJ mesh of 157402 facets that they share, each on a
   bare trunk, slender, turned and scaled; the far ones in plain paler colours in place of fog, the near ones in their
