@@ -604,7 +604,7 @@ Previews without denoising, single runs:
 | no diffuse colour on gaps, frames and rubber (built in) | 122 s         | -        |
 
 A better clamp could nearly halve this scene's time and take much of its grain away, but it changes the images of all
-scenes: an item of its own, `.backlog/rendering-irradiance-clamp.md`.
+scenes: an item of its own, `rendering-irradiance-clamp.md`.
 
 ## Commits
 

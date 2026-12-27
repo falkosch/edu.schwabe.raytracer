@@ -1,0 +1,443 @@
+{
+ "name": "Leaks",
+ "camera": {
+  "position": [
+   0.12,
+   1.15,
+   3.2
+  ],
+  "lookAt": [
+   0.0,
+   0.9,
+   -1
+  ],
+  "fieldOfView": 52
+ },
+ "background": {
+  "color": {
+   "linear-srgb": [
+    0,
+    0,
+    0
+   ]
+  }
+ },
+ "lights": [
+  {
+   "name": "bright",
+   "type": "box",
+   "position": [
+    -1,
+    1.99,
+    0
+   ],
+   "size": [
+    0.6,
+    0.01,
+    0.6
+   ],
+   "faces": [
+    "-y"
+   ],
+   "color": {
+    "linear-srgb": [
+     1.2,
+     1,
+     0.8
+    ]
+   },
+   "brightness": 0.6
+  },
+  {
+   "name": "dim",
+   "type": "box",
+   "position": [
+    1.9,
+    1.4,
+    0.7
+   ],
+   "size": [
+    0.02,
+    0.2,
+    0.2
+   ],
+   "faces": [
+    "-x"
+   ],
+   "color": {
+    "linear-srgb": [
+     0.5,
+     0.7,
+     1.4
+    ]
+   },
+   "brightness": 0.01
+  }
+ ],
+ "objects": [
+  {
+   "name": "floor",
+   "form": "box",
+   "placement": {
+    "scale": [
+     2,
+     0.05,
+     1.2
+    ],
+    "translation": [
+     0,
+     -0.05,
+     0
+    ]
+   },
+   "material": {
+    "type": "matte",
+    "color": {
+     "linear-srgb": [
+      0.8,
+      0.8,
+      0.8
+     ]
+    }
+   }
+  },
+  {
+   "name": "ceiling",
+   "form": "box",
+   "placement": {
+    "scale": [
+     2,
+     0.05,
+     1.2
+    ],
+    "translation": [
+     0,
+     2.05,
+     0
+    ]
+   },
+   "material": {
+    "type": "matte",
+    "color": {
+     "linear-srgb": [
+      0.8,
+      0.8,
+      0.8
+     ]
+    }
+   }
+  },
+  {
+   "name": "back",
+   "form": "box",
+   "placement": {
+    "scale": [
+     2,
+     1,
+     0.05
+    ],
+    "translation": [
+     0,
+     1,
+     -1.25
+    ]
+   },
+   "material": {
+    "type": "matte",
+    "color": {
+     "linear-srgb": [
+      0.8,
+      0.8,
+      0.8
+     ]
+    }
+   }
+  },
+  {
+   "name": "left",
+   "form": "box",
+   "placement": {
+    "scale": [
+     0.05,
+     1,
+     1.2
+    ],
+    "translation": [
+     -2.05,
+     1,
+     0
+    ]
+   },
+   "material": {
+    "type": "matte",
+    "color": {
+     "linear-srgb": [
+      0.8,
+      0.25,
+      0.15
+     ]
+    }
+   }
+  },
+  {
+   "name": "right",
+   "form": "box",
+   "placement": {
+    "scale": [
+     0.05,
+     1,
+     1.2
+    ],
+    "translation": [
+     2.05,
+     1,
+     0
+    ]
+   },
+   "material": {
+    "type": "matte",
+    "color": {
+     "linear-srgb": [
+      0.8,
+      0.8,
+      0.8
+     ]
+    }
+   }
+  },
+  {
+   "name": "thin wall",
+   "form": "box",
+   "placement": {
+    "scale": [
+     0.004,
+     0.998,
+     1.2
+    ],
+    "translation": [
+     0,
+     1.002,
+     0
+    ]
+   },
+   "material": {
+    "type": "matte",
+    "color": {
+     "linear-srgb": [
+      0.8,
+      0.8,
+      0.8
+     ]
+    }
+   }
+  },
+  {
+   "name": "step 1",
+   "form": "box",
+   "placement": {
+    "scale": [
+     0.5,
+     0.04,
+     0.3
+    ],
+    "translation": [
+     -1.2,
+     0.04,
+     -0.9
+    ]
+   },
+   "material": {
+    "type": "matte",
+    "color": {
+     "linear-srgb": [
+      0.8,
+      0.8,
+      0.8
+     ]
+    }
+   }
+  },
+  {
+   "name": "step 2",
+   "form": "box",
+   "placement": {
+    "scale": [
+     0.5,
+     0.04,
+     0.2
+    ],
+    "translation": [
+     -1.2,
+     0.12,
+     -1.0
+    ]
+   },
+   "material": {
+    "type": "matte",
+    "color": {
+     "linear-srgb": [
+      0.8,
+      0.8,
+      0.8
+     ]
+    }
+   }
+  },
+  {
+   "name": "step 3",
+   "form": "box",
+   "placement": {
+    "scale": [
+     0.5,
+     0.04,
+     0.1
+    ],
+    "translation": [
+     -1.2,
+     0.2,
+     -1.1
+    ]
+   },
+   "material": {
+    "type": "matte",
+    "color": {
+     "linear-srgb": [
+      0.8,
+      0.8,
+      0.8
+     ]
+    }
+   }
+  },
+  {
+   "name": "sill",
+   "form": "box",
+   "placement": {
+    "scale": [
+     0.5,
+     0.012,
+     0.06
+    ],
+    "translation": [
+     1.1,
+     1.0,
+     -1.14
+    ]
+   },
+   "material": {
+    "type": "matte",
+    "color": {
+     "linear-srgb": [
+      0.8,
+      0.8,
+      0.8
+     ]
+    }
+   }
+  },
+  {
+   "name": "frame left",
+   "form": "box",
+   "placement": {
+    "scale": [
+     0.012,
+     0.4,
+     0.015
+    ],
+    "translation": [
+     0.7,
+     1.5,
+     -1.185
+    ]
+   },
+   "material": {
+    "type": "matte",
+    "color": {
+     "linear-srgb": [
+      0.8,
+      0.8,
+      0.8
+     ]
+    }
+   }
+  },
+  {
+   "name": "frame right",
+   "form": "box",
+   "placement": {
+    "scale": [
+     0.012,
+     0.4,
+     0.015
+    ],
+    "translation": [
+     1.5,
+     1.5,
+     -1.185
+    ]
+   },
+   "material": {
+    "type": "matte",
+    "color": {
+     "linear-srgb": [
+      0.8,
+      0.8,
+      0.8
+     ]
+    }
+   }
+  },
+  {
+   "name": "tile a",
+   "form": "box",
+   "placement": {
+    "scale": [
+     0.3,
+     0.02,
+     0.3
+    ],
+    "translation": [
+     0.6,
+     0.02,
+     -0.3
+    ]
+   },
+   "material": {
+    "type": "matte",
+    "color": {
+     "linear-srgb": [
+      0.8,
+      0.8,
+      0.8
+     ]
+    }
+   }
+  },
+  {
+   "name": "tile b",
+   "form": "box",
+   "placement": {
+    "scale": [
+     0.3,
+     0.02,
+     0.3
+    ],
+    "translation": [
+     1.205,
+     0.02,
+     -0.3
+    ]
+   },
+   "material": {
+    "type": "matte",
+    "color": {
+     "linear-srgb": [
+      0.8,
+      0.8,
+      0.8
+     ]
+    }
+   }
+  }
+ ]
+}
