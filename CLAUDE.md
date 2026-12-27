@@ -318,33 +318,33 @@ Normal logs right after start (the `Pass` lines only with `--pass-load`):
 ```
 [0.000] - INFO Epsilon : Machine epsilon for float is 1.19209e-07
 [0.000] - INFO Epsilon : Machine epsilon for double is 2.22045e-16
-[0.001] - INFO Main : Working directory: D:\edu.schwabe.raytracer\data
-[0.001] - INFO Main : Scene: Cornell Box
-[0.005] - INFO Mesh : Loaded 36961 bytes from file meshes/teapot.off
-[0.011] - INFO KDTree : Built KD-tree for 1452 nodes in 5303957 cycles
-[0.011] - INFO Mesh : loaded meshes/teapot.off: 726 vertices, 1452 faces
-[0.011] - INFO Scene : Building culling tree for scene with 13 finite scene objects
-[0.011] - INFO KDTree : Built KD-tree for 13 nodes in 78734 cycles
-[0.011] - INFO Scene : Tree depth=8 nodes=17
-[0.011] - INFO Scene : done
-[0.016] - INFO UI : Resizing output to 512x512
-[0.019] - INFO Raytracer : Raytrace 1 (512x512):
-[0.058] - INFO Raytracer : Pass records 32: 0.0097s, 32 threads busy 0.0000/0.0035/0.0097s (min/mean/max), imbalance 2.76, tail 0.0097s, 0.0 cores busy (0.000s CPU)
-[0.078] - INFO Raytracer : Pass records 16: 0.0187s, 32 threads busy 0.0074/0.0116/0.0181s (min/mean/max), imbalance 1.57, tail 0.0107s, 30.9 cores busy (0.578s CPU)
-[0.115] - INFO Raytracer : Pass records 8: 0.0356s, 32 threads busy 0.0282/0.0312/0.0356s (min/mean/max), imbalance 1.14, tail 0.0074s, 25.5 cores busy (0.906s CPU)
-[0.196] - INFO Raytracer : Pass records 4: 0.0770s, 32 threads busy 0.0699/0.0726/0.0770s (min/mean/max), imbalance 1.06, tail 0.0072s, 29.0 cores busy (2.234s CPU)
-[0.204] - INFO Raytracer : Irradiance cache: 6488 records
-[0.308] - INFO Raytracer : Pass first round: 0.1040s, 32 threads busy 0.1028/0.1031/0.1040s (min/mean/max), imbalance 1.01, tail 0.0012s, 22.1 cores busy (2.297s CPU)
-[0.360] - INFO Raytracer : Pass denoising: 0.0522s, 17.0 cores busy (0.891s CPU)
-[0.360] - INFO Raytracer : Pass trace: 0.3134s, 22.5 cores busy (7.062s CPU)
-[0.360] - INFO Raytracer : Duration: 0.340633s
-[0.361] - INFO UI : primaryRays 262144/0
-[0.361] - INFO UI : secondaryRays 3018065/316455
-[0.361] - INFO UI : shadowRays 6505669/5720743
-[0.361] - INFO UI : objectShadowRays 6623424/5585075
-[0.361] - INFO UI : kdTree nodesVisited=44437285 rootOverlapMisses=6
-[0.361] - INFO UI : Saving ray-traced image ...
-[0.382] - INFO UI : ray-traced.png saved: 1
+[0.000] - INFO Main : Working directory: D:\edu.schwabe.raytracer\data
+[0.000] - INFO Main : Scene: Cornell Box
+[0.055] - INFO Mesh : Loaded 36961 bytes from file meshes/teapot.off
+[0.057] - INFO KDTree : Built KD-tree for 1452 nodes in 4740904 cycles
+[0.058] - INFO Mesh : loaded meshes/teapot.off: 726 vertices, 1452 faces
+[0.058] - INFO Scene : Building culling tree for scene with 13 finite scene objects
+[0.058] - INFO KDTree : Built KD-tree for 13 nodes in 81907 cycles
+[0.058] - INFO Scene : Tree depth=8 nodes=17
+[0.058] - INFO Scene : done
+[0.062] - INFO UI : Resizing output to 512x512
+[0.066] - INFO Raytracer : Raytrace 1 (512x512):
+[0.108] - INFO Raytracer : Pass records 32: 0.0178s, 32 threads busy 0.0000/0.0056/0.0178s (min/mean/max), imbalance 3.15, tail 0.0177s, 36.9 cores busy (0.656s CPU)
+[0.139] - INFO Raytracer : Pass records 16: 0.0312s, 32 threads busy 0.0118/0.0196/0.0312s (min/mean/max), imbalance 1.59, tail 0.0194s, 22.5 cores busy (0.703s CPU)
+[0.201] - INFO Raytracer : Pass records 8: 0.0606s, 32 threads busy 0.0460/0.0514/0.0606s (min/mean/max), imbalance 1.18, tail 0.0146s, 29.7 cores busy (1.797s CPU)
+[0.338] - INFO Raytracer : Pass records 4: 0.1331s, 32 threads busy 0.1202/0.1251/0.1331s (min/mean/max), imbalance 1.06, tail 0.0129s, 28.9 cores busy (3.844s CPU)
+[0.345] - INFO Raytracer : Irradiance cache: 6479 records
+[0.521] - INFO Raytracer : Pass first round: 0.1762s, 32 threads busy 0.1735/0.1741/0.1762s (min/mean/max), imbalance 1.01, tail 0.0027s, 27.7 cores busy (4.875s CPU)
+[0.565] - INFO Raytracer : Pass denoising: 0.0445s, 26.7 cores busy (1.188s CPU)
+[0.565] - INFO Raytracer : Pass trace: 0.4773s, 28.5 cores busy (13.594s CPU)
+[0.565] - INFO Raytracer : Duration: 0.499684s
+[0.567] - INFO UI : primaryRays 262144/0
+[0.567] - INFO UI : secondaryRays 5940569/621420
+[0.567] - INFO UI : shadowRays 13686032/12104940
+[0.567] - INFO UI : objectShadowRays 13962689/11772097
+[0.567] - INFO UI : kdTree nodesVisited=89925955 rootOverlapMisses=14
+[0.567] - INFO UI : Saving ray-traced image ...
+[0.588] - INFO UI : ray-traced.png saved: 1
 ```
 
 The ray counters and the number of irradiance records are deterministic for a build (glossy reflections, diffuse rays
@@ -355,10 +355,10 @@ image and counters don't depend on the number of threads (`OMP_NUM_THREADS`).
 The `Pass` lines (`PassLoad`, with `--pass-load`) show how busy the threads were in each pass: the time each thread
 worked until its loop ended (min/mean/max), the imbalance (max over mean), the tail (first thread done to last) and
 the cores busy by the process's CPU time over the pass's wall time; `Pass trace` is the whole render.
-The diffuse rays (256 per irradiance record, up to 16 per hit where the records don't cover it fully, one bounce) make
-up most of the secondary rays, the two box lights (the ceiling's and the front wall's, up to 16 shadow rays per hit
-each, fewer at the hits of diffuse rays, and in previews 4 where those agree and the hit takes no highlight) most of the shadow rays. The duration
-includes the records (until the `Irradiance cache` line) and the preview's denoising.
+The diffuse rays (512 per irradiance record, up to 32 per hit where the records don't cover it fully, one bounce) make
+up most of the secondary rays, the two box lights (the ceiling's and the front wall's, up to 32 shadow rays per hit
+each, fewer at the hits of diffuse rays, and in previews 9 where those agree and the hit takes no highlight) most of the
+shadow rays. The duration includes the records (until the `Irradiance cache` line) and the preview's denoising.
 
 Baseline numbers incorporate: CMake Unity compilation, LTCG, FMA3 intrinsics, ObjectSAH default balancers
 (meshes and scene), sweep-based SAH partitioning, RGBS color type, precompiled headers.

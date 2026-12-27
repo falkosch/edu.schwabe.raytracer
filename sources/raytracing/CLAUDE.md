@@ -1195,7 +1195,7 @@ Traversers (template on intersection type):
       one step in place of up to 12, so a box's, a sphere's or a cylinder's own outline wouldn't pay), with the
       factor along each sample; the cutoffs take the peak per the least area
 
-  With `RaytraceBaseParameters::areaLightFirstRays` (0 in the library, 4 in the app's previews, 0 in its full
+  With `RaytraceBaseParameters::areaLightFirstRays` (0 in the library, 9 in the app's previews, 0 in its full
   renders), an area light whose first so many shadow rays at a hit all reach it or all don't takes no more there
   (`ShadowAgreement`): seen and hidden lights light as with all rays (the ratio estimator is exact for them),
   penumbrae keep all rays. Sphere, box, disc, tube and form lights, and spots without gobo, honeycomb and mirrored

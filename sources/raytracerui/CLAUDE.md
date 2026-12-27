@@ -137,14 +137,15 @@ MessageLoopBasedUI (abstract, Windows message loop)
 | `TILE_SIZE`                  | 8             | 8     |
 | `SUPER_SAMPLING`             | 0             | 0     |
 | `FULL_RENDER_SUPER_SAMPLING` | 2 (3x3)       | 0     |
-| `GLOSSY_SAMPLES`             | 16            | 16    |
-| `AREA_LIGHT_RAYS`            | 16            | 16    |
-| `AREA_LIGHT_FIRST_RAYS`      | 4             | 4     |
-| `DIFFUSE_SAMPLES`            | 16            | 16    |
-| `SUBSURFACE_SAMPLES`         | 16            | 16    |
-| `MANY_LIGHT_SAMPLES`         | 16            | 16    |
+| `GLOSSY_SAMPLES`             | 32            | 32    |
+| `AREA_LIGHT_RAYS`            | 32            | 32    |
+| `AREA_LIGHT_FIRST_RAYS`      | 9             | 9     |
+| `DIFFUSE_SAMPLES`            | 32            | 32    |
+| `SUBSURFACE_SAMPLES`         | 32            | 32    |
+| `MANY_LIGHT_SAMPLES`         | 32            | 32    |
 | `FOG_SAMPLES`                | 8             | 8     |
 | `GLOSSY_CLAMP`               | 4             | 4     |
+| `REGULARIZE_PATHS`           | on            | on    |
 | `ADAPTIVE_ROUNDS`            | 3             | 3     |
 | `ADAPTIVE_THRESHOLD`         | 2/255         | 2/255 |
 | `IRRADIANCE_CACHING`         | on            | on    |
@@ -442,9 +443,9 @@ Halloween 11 %, the dark spot and showroom scenes up to 20 %, the others 0 to 9 
   output buffers taken), `Frame maps` (the maps scaled, where the render does), `Frame output` (the view transform
   on the worker) and the window's `Frame period: ... ms, shown in ... ms` (from one finished frame on the texture
   to the next, and the UI thread's part of it): what a held camera key's frame rate is made of
-- `--regularize-paths` -- after a glossy reflection or a diffuse ray, mirrors don't show area lights' emissive
-  objects either, also behind glass (less glitter and fewer caustic speckles, but that light goes missing; a Config
-  checkbox)
+- `--regularize-paths=<0|1>` -- replace `REGULARIZE_PATHS`: after a glossy reflection or a diffuse ray, mirrors don't
+  show area lights' emissive objects either, also behind glass (less glitter and fewer caustic speckles, but that light
+  goes missing; a Config checkbox)
 - `--super-sampling=<n>` -- replace `SUPER_SAMPLING_FACTOR`, (n+1)x(n+1) samples per pixel (a full render takes at
   least `FULL_RENDER_SUPER_SAMPLING`), e.g. `--full-render --super-sampling=7 --irradiance-caching=0` for a reference
   image

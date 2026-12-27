@@ -41,18 +41,18 @@ constexpr ASizeT SUPER_SAMPLING_FACTOR = 0;
 
 // distribution ray tracing: the most reflection rays per glossy hit and shadow rays per area light (sphere or box
 // light), 0 for Whitted
-constexpr ASizeT GLOSSY_SAMPLES = 16;
-constexpr ASizeT AREA_LIGHT_RAYS = 16;
+constexpr ASizeT GLOSSY_SAMPLES = 32;
+constexpr ASizeT AREA_LIGHT_RAYS = 32;
 // previews: an area light whose first rays agree (all reach it, or none) takes no more at that hit
-constexpr ASizeT AREA_LIGHT_FIRST_RAYS = 4;
+constexpr ASizeT AREA_LIGHT_FIRST_RAYS = 9;
 
 // diffuse interreflection (one bounce): the most rays a diffuse hit gathers the light of other surfaces with, in place
 // of the ambient light; 0 for none
-constexpr ASizeT DIFFUSE_SAMPLES = 16;
+constexpr ASizeT DIFFUSE_SAMPLES = 32;
 
 // subsurface scattering: the most points around a hit on a scattering surface at which it gathers the light that
 // enters; 0 for none (Lambert's diffusion)
-constexpr ASizeT SUBSURFACE_SAMPLES = 16;
+constexpr ASizeT SUBSURFACE_SAMPLES = 32;
 
 // dispersion: the most rays a refraction of a dispersive glass splits into where its wavelengths spread apart (up to
 // one per wavelength of a context, 8); 1 for one ray by their mean index
@@ -60,7 +60,7 @@ constexpr ASizeT DISPERSION_RAYS = 8;
 
 // many-light sampling: the most point lights whose shadow rays a diffuse ray's hit traces, picked by their light where
 // a scene has more (0 for all)
-constexpr ASizeT MANY_LIGHT_SAMPLES = 16;
+constexpr ASizeT MANY_LIGHT_SAMPLES = 32;
 
 // fog: the most points of a ray, with a shadow ray to a light each, at which a scene's fog scatters light towards it (0
 // for fixed points without shadows)
@@ -72,6 +72,10 @@ constexpr ASizeT FOG_SAMPLES = 8;
 // renders up to 1.4 percentage points darker in the Cornell box (rough mirror -2.5 against -1.1 % unclamped) and 6 in
 // the Showcase (glass dragon -7.6 against -1.6 %); .backlog/DONE/rendering-physical-material-model.md, section 11
 constexpr auto GLOSSY_CLAMP = static_cast<Float>(4);
+
+// after a glossy reflection or a diffuse ray, mirrors don't show area lights' emissive objects either (less glitter and
+// fewer caustic speckles). Biased: that light goes missing
+constexpr bool REGULARIZE_PATHS = true;
 
 // adaptive sampling: the most further rounds of sub-samples a pixel takes where its neighbours' sub-samples spread (the
 // standard error of their mean in display values above the threshold); 0 rounds is off. It needs 2 x 2 sub-samples
@@ -108,17 +112,16 @@ const Float VISIBILITY_CUTOFF = reciprocal(static_cast<Float>(512));
 constexpr ASizeT TILE_SIZE = 8;
 
 // Command-line options: --scene=<id> picks the start scene (ids in tests/SceneCatalog.cpp; or a scene file, a path
-// ending in .json), --exposure=<stops> scales
-// the displayed image by 2^stops, --max-trace-depth=<n>, --glossy-samples=<n>, --area-light-rays=<n>,
-// --diffuse-samples=<n>, --subsurface-samples=<n>, --dispersion-rays=<n>, --many-light-samples=<n>,
-// --fog-samples=<n> and --super-sampling=<n> replace MAX_TRACE_DEPTH, GLOSSY_SAMPLES, AREA_LIGHT_RAYS,
-// DIFFUSE_SAMPLES, SUBSURFACE_SAMPLES, DISPERSION_RAYS, MANY_LIGHT_SAMPLES, FOG_SAMPLES and SUPER_SAMPLING_FACTOR,
-// --full-render renders the first image like Enter does (at least FULL_RENDER_SUPER_SAMPLING_FACTOR), --seed=<n> picks
-// another sample pattern of the distribution ray tracing (0 is the default), --adaptive-rounds=<n> and
-// --adaptive-threshold=<x> replace ADAPTIVE_ROUNDS and ADAPTIVE_THRESHOLD, --denoise=<0|1>,
-// --full-render-denoise=<0|1>, --irradiance-caching=<0|1> and --texture-filtering=<0|1> replace DENOISE,
-// FULL_RENDER_DENOISE, IRRADIANCE_CACHING and TEXTURE_FILTERING, --pass-load logs the threads' load per pass,
-// --tile-size=<n> replaces TILE_SIZE,
+// ending in .json), --exposure=<stops> scales the displayed image by 2^stops, --max-trace-depth=<n>,
+// --glossy-samples=<n>, --area-light-rays=<n>, --diffuse-samples=<n>, --subsurface-samples=<n>, --dispersion-rays=<n>,
+// --many-light-samples=<n>, --fog-samples=<n> and --super-sampling=<n> replace MAX_TRACE_DEPTH, GLOSSY_SAMPLES,
+// AREA_LIGHT_RAYS, DIFFUSE_SAMPLES, SUBSURFACE_SAMPLES, DISPERSION_RAYS, MANY_LIGHT_SAMPLES, FOG_SAMPLES and
+// SUPER_SAMPLING_FACTOR, --full-render renders the first image like Enter does (at least
+// FULL_RENDER_SUPER_SAMPLING_FACTOR), --seed=<n> picks another sample pattern of the distribution ray tracing (0 is the
+// default), --adaptive-rounds=<n> and --adaptive-threshold=<x> replace ADAPTIVE_ROUNDS and ADAPTIVE_THRESHOLD,
+// --denoise=<0|1>, --full-render-denoise=<0|1>, --irradiance-caching=<0|1>, --texture-filtering=<0|1> and
+// --regularize-paths=<0|1> replace DENOISE, FULL_RENDER_DENOISE, IRRADIANCE_CACHING, TEXTURE_FILTERING and
+// REGULARIZE_PATHS, --pass-load logs the threads' load per pass, --tile-size=<n> replaces TILE_SIZE,
 // --exit-after-render renders without showing the window and exits once the first image is saved as ray-traced.png,
 // --save-hdr=<file> saves the first image also scene-referred (no exposure, before the view transform) as a .pfm, .hdr
 // or .exr file (32-bit floats), --save-spectral=<file>.exr its spectra (8 bins of 50 nm, the spectral layout of Fichet
@@ -137,7 +140,7 @@ constexpr std::string_view FOG_SAMPLES_OPTION = "--fog-samples=";
 constexpr std::string_view SEED_OPTION = "--seed=";
 constexpr std::string_view SUPER_SAMPLING_OPTION = "--super-sampling=";
 constexpr std::string_view GLOSSY_CLAMP_OPTION = "--glossy-clamp=";
-constexpr std::string_view REGULARIZE_PATHS_OPTION = "--regularize-paths";
+constexpr std::string_view REGULARIZE_PATHS_OPTION = "--regularize-paths=";
 constexpr std::string_view PASS_LOAD_OPTION = "--pass-load";
 constexpr std::string_view VISIBILITY_CUTOFF_OPTION = "--visibility-cutoff=";
 constexpr std::string_view ADAPTIVE_ROUNDS_OPTION = "--adaptive-rounds=";
@@ -337,6 +340,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
     tracing.manyLightSamples = MANY_LIGHT_SAMPLES;
     tracing.fogSamples = FOG_SAMPLES;
     tracing.glossyClamp = GLOSSY_CLAMP;
+    tracing.regularizePaths = REGULARIZE_PATHS;
     tracing.adaptiveRounds = ADAPTIVE_ROUNDS;
     tracing.adaptiveThreshold = ADAPTIVE_THRESHOLD;
     tracing.denoise = DENOISE;
@@ -426,9 +430,9 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
             const auto cutoff = argument.substr(VISIBILITY_CUTOFF_OPTION.size());
             tracing.visibilityCutoff = static_cast<Float>(std::strtod(cutoff.c_str(), nullptr));
         }
-        else if (argument == REGULARIZE_PATHS_OPTION)
+        else if (argument.starts_with(REGULARIZE_PATHS_OPTION))
         {
-            tracing.regularizePaths = true;
+            tracing.regularizePaths = parseCount(argument, REGULARIZE_PATHS_OPTION) != Zero<ASizeT>();
         }
         else if (argument == PASS_LOAD_OPTION)
         {
