@@ -5,9 +5,9 @@
 # edu.schwabe.raytracer
 
 A spectral ray tracer in C++23, vectorized by hand with SSE 4.2, AVX2 and FMA intrinsics. It renders with hero
-wavelengths, GGX microfacet materials, soft shadows of area lights, diffuse interreflection and a denoiser, and shows
-the image in an interactive Windows UI (Win32 + OpenGL + Dear ImGui). Private hobby and learning project, licensed
-under Creative Commons CC-BY-NC-SA.
+wavelengths, GGX microfacet materials, light through glass, thin films, wax and fog, soft shadows of area lights,
+diffuse interreflection and a denoiser, and shows the image in an interactive Windows UI (Win32 + OpenGL + Dear ImGui).
+Private hobby and learning project, licensed under Creative Commons CC-BY-NC-SA.
 
 ![Halloween](./docs/screenshots/halloween.png)
 
@@ -23,35 +23,49 @@ the wall. The beams show in a thin haze, mist lies over the floor and steam rise
 
 ## Gallery
 
-A selection of the predefined scenes, rendered at 512 x 512 with `--full-render` (3 x 3 samples per pixel, more where the pixels
-are noisy).
+A selection of the predefined scenes, rendered at 512 x 512 with `--full-render` (3 x 3 samples per pixel, more where
+the pixels are noisy).
 
-| ![Forms](./docs/screenshots/forms.png)                                                                                                                                                              | ![Light Colors](./docs/screenshots/light-colors.png)                                                                                                                                       |
-|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| **Forms** (`forms`): every form type (spheres, boxes, cylinders, cones, capsules, rings, their rounded variants, prisms, a wedge, an octahedron, quartic surfaces, a vase turned on a lathe, meshes, planes) and CSG (a glass lens, a death star, a box with a hole, a cut sphere, a box without 27 overlapping spheres, a bunny with a tunnel), each next to a twin whose color is its surface normal | **Light Colors** (`light-colors`): blackbody lights from 1900 K to 10000 K, CIE illuminant A and D65 as light pools; colored shadows of RGB lights; a sphere light and a glowing bar |
-| ![Textures](./docs/screenshots/textures.png)                                                                                                                                                          | ![Materials & Noise](./docs/screenshots/materials.png)                                                                                                                             |
-| **Textures** (`textures`): ESO's all-sky photo of Paranal as environment, sRGB vs. linear textures, normals as colors, texture transforms; hard shadows of a point light, soft ones of a softbox | **Materials & Noise** (`materials`): metal roughness from mirror to matte, every refraction index, plastics, gold, copper, tinted glass; Perlin and Simplex noise by octaves; subsurface scattering in marble, jade, wax, skin and milk; measured silver, aluminium, gold, copper and iron |
-| ![Meshes](./docs/screenshots/meshes.png)                                                                                                                                                            | ![Procedural](./docs/screenshots/procedural.png)                                                                                                                                   |
-| **Meshes** (`meshes`): 33 meshes of `data/meshes` in clay, under two directional lights                                                                                                      | **Procedural** (`procedural`): a stress test of 8000 spheres and boxes among 343 point lights                                                                               |
-| ![Form Lights](./docs/screenshots/form-lights.png) | ![Neon](./docs/screenshots/neon.png) |
-| **Form Lights** (`form-lights`): a light of every form: bulbs, rings, panels, lampshades, a mesh, a vase and CSG forms, each with its soft shadow on the wall and its shape in a chrome ball | **Neon** (`neon`): a sign of glowing capsules, a capped ring and a link over a wet floor; a ring lamp shows in the highlights of chrome, brushed metal, lacquer and gold |
+| ![Forms](./docs/screenshots/forms.png) | ![Meshes](./docs/screenshots/meshes.png) |
+|---|---|
+| **Forms** (`forms`): every form type (spheres, boxes, cylinders, cones, capsules, rings, their rounded variants, prisms, a wedge, an octahedron, quartic surfaces, a vase turned on a lathe, meshes, planes) and CSG (a glass lens, a death star, a box with a hole, a cut sphere, a box without 27 overlapping spheres, a bunny with a tunnel), each next to a twin whose color is its surface normal | **Meshes** (`meshes`): 33 meshes of `data/meshes` in clay, under two directional lights |
+| ![Procedural](./docs/screenshots/procedural.png) | ![Materials & Noise](./docs/screenshots/materials.png) |
+| **Procedural** (`procedural`): a city at night that a seed generates: streets, blocks and parks, houses, flats and towers by a few rules, windows lit by chance, cars and signs in a haze; with 10000 objects and 628 point lights also the stress test | **Materials & Noise** (`materials`): metal roughness from mirror to matte, every refraction index, plastics, gold, copper, tinted glass; Perlin and Simplex noise by octaves; subsurface scattering in marble, jade, wax, skin and milk; measured silver, aluminium, gold, copper and iron |
+| ![Textures](./docs/screenshots/textures.png) | ![Dispersion](./docs/screenshots/dispersion.png) |
+| **Textures** (`textures`): what an image does to a surface, six pairs of the same object: the Earth's map decoded from sRGB and taken as linear, a map as roughness, a transformed checker, a tinted marble, a normal map, a leaf cut out by its opacity; under ESO's all-sky photo of Paranal | **Dispersion** (`dispersion`): white light taken apart: a slit through prisms of flint and crown glass, the spectra of a filament, a white LED, mercury and neon in a spectroscope, thin films on a soap bubble and on a puddle, and a diamond, a ball and a column of glass before small lights |
+| ![Light Colors](./docs/screenshots/light-colors.png) | ![Form Lights](./docs/screenshots/form-lights.png) |
+| **Light Colors** (`light-colors`): a red, a green and a blue spot add up to yellow, magenta, cyan and white, and a white figure takes one of them away in each of its shadows; below, white balls under 1900 K, illuminant A, 4000 K, D65 and 10000 K | **Form Lights** (`form-lights`): a light of every form in 24 niches: bulbs, rings, panels, a lampshade, a mesh, a vase and CSG forms, each with what its form lights in its own way: a chess figure through the ring, a rod through the hole, a teapot under the shade |
+| ![Neon](./docs/screenshots/neon.png) | ![Spot Projections](./docs/screenshots/spot-projections.png) |
+| **Neon** (`neon`): a sign of glowing capsules, a capped ring and a link over a wet floor; a ring lamp shows in the highlights of chrome, brushed metal, lacquer and gold | **Spot Projections** (`spot-projections`): images from spots with gobos: a stained-glass rose, the moon and a kaleidoscope on the wall, a window's light across a chair, leaves out of focus, a slide on a ball, and the rose on the floor, sharp all over through a tilted lens |
+| ![Outdoors](./docs/screenshots/outdoors.png) | ![Fog Shapes](./docs/screenshots/fog-shapes.png) |
+| **Outdoors** (`outdoors`): a terrace above the sea late on a September afternoon, lit by a physical sky and its sun alone; the time, the day and the place set the sun, and the sundial tells the hour | **Fog Shapes** (`fog-shapes`): fogs in the shape of solids, each with a light of its own: a box without a ball, a ghost with an ember inside, a ring around a beam, a cube with holes around a lamp, a glass ball full of smoke |
 
 ## Features
 
 ### Light transport
 
 * **Spectral rendering** with hero wavelengths (Wilkie et al. 2014): RGB colours are upsampled to Jakob and Hanika's
-  sigmoid spectra (2019), lights can be blackbodies or CIE illuminants; the spectrum is converted to XYZ, sRGB and
-  tone-mapped by AgX
+  sigmoid spectra (2019), surfaces and lights can take measured spectra; lights can be blackbodies, the CIE's
+  illuminants, fluorescent and LED lamps, the lines of sodium, mercury and neon, or lasers; the spectrum is converted to
+  XYZ, sRGB and tone-mapped by AgX
 * **Microfacet materials**: GGX highlights and glossy reflections, importance-sampled by the visible normals (Heitz
-  2018); rough refraction (Walter et al. 2007); exact Fresnel equations for dielectrics, Schlick's for conductors;
-  compensation of the multiple scattering between microfacets (Turquin 2019); a diffuse base coupled to the specular
-  lobe above it (Kelemen and Szirmay-Kalos 2001); Beer-Lambert absorption in transparent media
+  2018); rough refraction (Walter et al. 2007); exact Fresnel equations for dielectrics, Schlick's for conductors, with
+  an edge term for metals by their measured refraction indices (F82-tint, Kutz et al. 2021); compensation of the
+  multiple scattering between microfacets (Turquin 2019); a diffuse base coupled to the specular lobe above it (Kelemen
+  and Szirmay-Kalos 2001); Beer-Lambert absorption in transparent media
+* **Dispersion and thin films**: glass refracts each wavelength by its own index (named glasses by their Sellmeier
+  equations, others by an Abbe number); soap bubbles and oil on water by the interference of the light that a film's two
+  sides reflect
+* **Scattering**: light through marble, jade, wax, skin and milk by a reflectance profile (Christensen and Burley 2015)
+  or by a random walk through the object, milk glass, and thin leaves and paper that let light through
 * **Lights**: point, sphere and box lights (soft shadows; exact form factors), directional lights, and any other form as
   a light: rings, capsules, cones, round boxes, meshes (fine ones by a light tree over their facets, Conty Estevez and
-  Kulla 2018), tubes along a path (neon signs); images on box, disc, tube and form lights and honeycomb grids on box, disc and
-  tube lights (screens, slides, softboxes); the highlights of area lights on rough surfaces combine shadow rays and glossy rays by multiple
-  importance sampling; shadows through glass
+  Kulla 2018), tubes along a path (neon signs); images on box, disc, tube and form lights and honeycomb grids on box,
+  disc and tube lights (screens, slides, softboxes); the highlights of area lights on rough surfaces combine shadow rays
+  and glossy rays by multiple importance sampling; shadows through glass
+* **Spots and luminaires**: spots with a shutter, a lens, barn doors, a honeycomb, gobos, colour gels and a mirrored
+  hull, their beam's soft edge from the sizes of these parts; photometric lights by their IES files, as points or with
+  the size of their luminous opening
 * **Global illumination**: one bounce of diffuse interreflection by cosine-weighted rays, interpolated from an
   irradiance cache (Ward et al. 1988, with Křivánek's neighbour clamping), and many-light sampling at the bounce
 * **Clean images fast**: adaptive sampling of noisy pixels, and an edge-avoiding à-trous denoiser (Dammertz et al.
@@ -60,7 +74,7 @@ are noisy).
 ### Performance
 
 * **`vectorization`**: a SIMD library of its own over SSE 4.2, AVX, AVX2 and FMA (`v_f32_4`, `v_f32_8`, `v_i32_8`,
-  `m_f32_4x4`, …), with an SSE 4.2 fallback for every AVX2 path
+  `m_f32_4x4`, …), with an SSE 4.2 fallback for every AVX2 path, and the same API in double precision
 * **KD-trees** built by the surface area heuristic (sweep-based), stored as flat arrays and traversed eight children
   at a time: one SIMD test covers three tree levels, for the scene and for each mesh
 * **Triangle tests** by Havel and Herout's method, in the mesh leaves for eight facets at once
@@ -70,21 +84,22 @@ are noisy).
 ### Geometry and shaders
 
 * Forms: sphere, box, plane, disc, cylinder, cone, capsule, round cone, round box, rounded cylinder, torus, capped
-  torus, link, pyramid, prisms, wedge, octahedron, quartic sphere and Goursat's surface, intersected analytically, and
-  triangle meshes (OFF files, and OBJ files with their texture coordinates, normals and materials), each with its
-  texture mapping
+  torus, link, pyramid, prisms, wedge, octahedron, quartic sphere, Goursat's surface and lathes (a profile turned around
+  an axis: vases, glasses), intersected analytically, and triangle meshes (OFF files, and OBJ files with their texture
+  coordinates, normals and materials), each with its texture mapping
 * Constructive solid geometry: the union, intersection or difference of two solids, each placed on its own, nested
   (a lens, a death star, a box with a hole), exact like the forms: the ray's spans inside the operands merged
-* Seven material channels per object (diffusion, reflectance, specular, roughness, transmittance, refraction index,
-  emittance), each driven by a shader: constants, PPM, PNG, JPEG and HDR textures, Perlin and Simplex fractal noise,
-  surface normals, and combinations of them
+* Ten material channels per object (diffusion, reflectance, specular, roughness, transmittance, refraction index,
+  emittance, subsurface scattering, translucency, a film's thickness), each driven by a shader: constants, PPM, PNG,
+  JPEG and HDR textures, Perlin and Simplex fractal noise, surface normals, and combinations of them; OBJ files bring
+  normal maps and cutouts (leaves as cards)
+* Textures, normal maps, cutouts and environments filtered over what each ray stands for (ray cones, mip levels)
 * Environment maps in five projections: fisheye dome, all-sky fisheye, mirror ball, angular map, latitude-longitude;
   an image or a physical sky (Hosek and Wilkie 2012) with its sun lights the scene, indoors through portals in the
   windows (Bitterli et al. 2015's rectified coordinates)
 * Fog: haze, ground mist with wisps, steam in a box, an ellipsoid or any solid form (CSG forms, closed meshes), in which
   every light's beam, halo and shadows show, the halos of glowing objects too, and whose light falls on the surfaces
-  around it
-  (single scattering, sampled by Kulla and Fajardo 2012's equi-angular distances)
+  around it (single scattering, sampled by Kulla and Fajardo 2012's equi-angular distances)
 
 ## Getting started
 
@@ -94,7 +109,7 @@ are noisy).
 * Visual Studio with the C++ desktop workload (MSVC or clang-cl; developed with Visual Studio 2026)
 * CMake 4.0 or newer and Ninja (both come with Visual Studio)
 * [vcpkg](https://vcpkg.io/en/getting-started): set `VCPKG_DIR` to the directory containing `vcpkg.exe` and add it to
-  `PATH`. vcpkg installs GLEW and Dear ImGui (declared in `vcpkg.json`)
+  `PATH`. vcpkg installs GLEW, Dear ImGui, Boost.JSON, jsoncons and TinyEXR (declared in `vcpkg.json`)
 
 ### Data
 
@@ -109,11 +124,12 @@ cmake --preset release
 cmake --build --preset release
 ```
 
-| Preset          | Compiler | Build directory       |
-|-----------------|----------|-----------------------|
-| `debug`         | MSVC     | `build-debug`         |
-| `release`       | MSVC     | `build-release`       |
-| `clang-release` | clang-cl | `build-clang-release` |
+| Preset           | Compiler | Build directory        |                              |
+|------------------|----------|------------------------|------------------------------|
+| `debug`          | MSVC     | `build-debug`          |                              |
+| `release`        | MSVC     | `build-release`        |                              |
+| `clang-release`  | clang-cl | `build-clang-release`  | the same images as `release` |
+| `high-precision` | MSVC     | `build-high-precision` | in double precision          |
 
 Visual Studio and CLion open the folder as a CMake project and read the presets.
 
@@ -131,6 +147,7 @@ cd data
 | `--scene=<id>`                                                         | start with a scene: `cornell-box` (default), `interior`, `halloween`, `outdoors`, `forms`, `materials`, `light-colors`, ... (all of them in the scene dropdown), or a scene file `<path>.json` |
 | `--full-render`                                                        | render the first image in full quality instead of as a fast preview                                                              |
 | `--exit-after-render`                                                  | render without a window, save `ray-traced.png` and exit                                                                          |
+| `--save-hdr=<file>`, `--save-spectral=<file>.exr`                      | save the first image also before the tone mapping (`.pfm`, `.hdr` or `.exr`), or its spectra                                     |
 | `--exposure=<stops>`                                                   | brighten or darken the image                                                                                                     |
 | `--super-sampling=<n>`                                                 | (n+1) x (n+1) samples per pixel                                                                                                  |
 | `--glossy-samples=0 --area-light-rays=0 --diffuse-samples=0`           | classic Whitted ray tracing: mirror reflections, hard shadows, no interreflection (much faster)                                  |
@@ -146,6 +163,7 @@ The tests are MS CppUnitTest DLLs, run by Visual Studio's Test Explorer or `vste
 ```bash
 vstest.console.exe build-release/tests/vectorization.native-test/vectorization.native-test.dll
 vstest.console.exe build-release/tests/primitives.native-test/primitives.native-test.dll
+vstest.console.exe build-release/tests/shading.native-test/shading.native-test.dll
 vstest.console.exe build-release/tests/raytracing.native-test/raytracing.native-test.dll
 vstest.console.exe build-release/tests/scenemodel.native-test/scenemodel.native-test.dll
 vstest.console.exe build-release/tests/raytracerui.native-test/raytracerui.native-test.dll
@@ -159,17 +177,17 @@ Most parameters are exposed in ImGui panels. Toggle them with the function keys:
 * **F2** — Metrics (timing, MRays/s, ray statistics, KD-tree info)
 * **F3** — Configuration: sampling (trace depth, glossy, area light and diffuse rays, many-light picks, glossy clamp,
   super-sampling, adaptive rounds and threshold, denoising, irradiance caching), tile size, exposure, scene,
-  culling, KD-tree balancers, fast preview, display mode (image / timing map / depth map), field of view, interaction
-  mode, *Full Render*, *Save As* PNG/BMP
+  culling, KD-tree balancers, fast preview, display mode (image / timing map / depth map / spectral image), field of
+  view, interaction mode, *Full Render*, *Save As* PNG, BMP, PFM, HDR and OpenEXR (a spectral one too)
 * **F4** — Log
 * **F5** — Scene explorer: the scene's camera, background, ambient light, fog, lights and objects, all edited live.
-  Lights:
-  position or direction, colour picked in sRGB, linear sRGB, XYZ, xyY, HSV, a blackbody temperature or a CIE
-  illuminant, brightness, size, rotation, glowing faces. Objects: form (mesh files of `data/meshes`), placement,
-  material type and parameters, channel overrides (constants, textures of `data/textures`, noise, normals, products)
-  and texture transform. *Add light*, *Add object* (in the middle of the view), *Duplicate*, *Delete*; *Use current
-  view* stores the view as the scene's camera; *Open*, *Reload* and *Save* scene files (`data/scenes/*.json`). Object
-  and Light mode drag what it selects (Object mode a fog too)
+  Lights: position or direction, colour picked in sRGB, linear sRGB, XYZ, xyY, HSV, as a blackbody temperature, a CIE
+  illuminant, a lamp, a narrow band or a measured spectrum, brightness, size, rotation, glowing faces, and what its type
+  brings (a spot's lens and gobo, an image, an IES profile). Objects: form (mesh files of `data/meshes`), placement,
+  material type and parameters, channel overrides (constants, textures of `data/textures`, noise, normals, products) and
+  texture transform. *Add light*, *Add object* (in the middle of the view), *Duplicate*, *Delete*; *Use current view*
+  stores the view as the scene's camera; *Open*, *Reload* and *Save* scene files (`data/scenes/*.json`). Object and
+  Light mode drag what it selects (Object mode a fog too)
 
 ### Mouse and movement
 
@@ -179,6 +197,8 @@ Most parameters are exposed in ImGui panels. Toggle them with the function keys:
     * `1` Camera — rotate view
     * `2` Object — translate the object or fog selected in the scene explorer (F5), else the last object, on Z
     * `3` Light — translate the selected light, else the last one, on Z, with its glowing sphere or box
+* **Left click** (Object and Light mode, which outline what there is to pick) — select the object, fog or light under
+  the cursor
 * **Left-mouse drag** (Object mode only) — scale the selected object or fog, else the last object
 
 ### Keyboard shortcuts
@@ -186,7 +206,7 @@ Most parameters are exposed in ImGui panels. Toggle them with the function keys:
 * **Enter** — full-quality render (bypasses fast preview)
 * **R** — reset the camera to the scene's (opening a scene moves the view there too)
 * **T** — toggle fast preview
-* **E** — cycle display mode (image / timing map / depth map)
+* **E** — cycle display mode (image / timing map / depth map / spectral image)
 * **Q** — cycle culling orientation (back / none / front)
 * **J / K** — decrease / increase super-sampling factor
 * **G / H** — halve / double the tile size
@@ -241,6 +261,16 @@ The Interior scene's furniture, plants and firs are models of [Poly Haven](https
 Sofa 02 by Kirill Sannikov, Modern Arm Chair 01 by Vibrant Nordic, Ottoman 01 by Caspian Fortune, Throw Pillows 01 by
 Serhii Khromov, Side Table 01 and Ceramic Vase 03 by James Ray Cock, Brass Vase 02 by Rico Cilliers, Pachira Aquatica
 01 and Fir Sapling by Rob Tuytel and Rico Cilliers, Potted Plant 02 by Rico Cilliers.
+
+The measured spectra are data of the International Commission on Illumination (CIE), under
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/): the test colour samples of CIE 13.3:1995
+([DOI 10.25039/CIE.DS.wuiuu9cz](https://doi.org/10.25039/CIE.DS.wuiuu9cz)), the daylight illuminants D50
+([DOI 10.25039/CIE.DS.etgmuqt5](https://doi.org/10.25039/CIE.DS.etgmuqt5)), D55
+([DOI 10.25039/CIE.DS.qewfb3kp](https://doi.org/10.25039/CIE.DS.qewfb3kp)) and D75
+([DOI 10.25039/CIE.DS.9fvcmrk4](https://doi.org/10.25039/CIE.DS.9fvcmrk4)), and the lamps of CIE 015:2018.
+
+The physical sky is Lukas Hosek and Alexander Wilkie's
+[sky model](https://cgg.mff.cuni.cz/projects/SkylightModelling/) with its coefficients (BSD license).
 
 The analytic forms' ray intersection tests and signed distance functions follow Inigo Quilez' articles on
 [iquilezles.org](https://iquilezles.org/) ([intersectors](https://iquilezles.org/articles/intersectors/),
