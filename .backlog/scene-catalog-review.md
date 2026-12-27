@@ -324,9 +324,11 @@ After each step the new pictures are looked at together, before the next one sta
    Spot Reflectors, Spot Projections, Spot Optics, Fog Shapes, Color Rendering, Textures, Scattering.
 3. **Done** (see *Step 3*). The falloff of the glow, then Form Lights and Mesh Lights.
 4. **Done** (see *Step 4*). Thin films, then Dispersion; the leaf out of Scattering.
-5. The procedural city.
+5. **Done** (see *Step 5*). The procedural city.
 6. The space station.
-7. README, screenshots, documentation.
+7. README, screenshots, documentation. The README is up to date with steps 1 to 5 (2026-12-27: every picture anew, the
+   gallery with Dispersion, Spot Projections, Outdoors and Fog Shapes too, still a selection); the space station's
+   picture is left, at its top.
 
 ## Decided (2026-12-26)
 
@@ -514,3 +516,49 @@ The images without films are byte-identical to step 3's (`cornell-box`, `light-c
 `mesh-lights`, `light-textures`), and MSVC and clang-cl agree on the new ones (`dispersion 993440d4046e`, `scattering
 ae36a963c5d0`). All tests pass: `shading` 103, `raytracing` 1398, `scenemodel` 295 (all three in high precision too),
 `raytracerui` 77.
+
+## Step 5: the procedural city (2026-12-27)
+
+Before, now, and the counter-render: the same rules with every random number a half, so that all that the seed decides
+is gone.
+
+![Procedural](scene-catalog-review/step5-1.jpg)
+
+Two other seeds from the same camera, and the catalog's city (seed 6) from above:
+
+![Other seeds and the plan](scene-catalog-review/step5-2.jpg)
+
+**The city** is built as designed (`CityPlan`: the ground cut by streets, the blocks cut into lots, some of them parks,
+the lamps and the trees; `CityBuilder`: the buildings by their height, the roofs, cars and signs; `CityRandom`: integer
+hashes). What came out differently:
+
+- The windows are two images (`tools/make_city_textures.py`), not noise: noise gives blotches, windows need edges. Each
+  wall shows a part of its own of them.
+- With cuts near the middle and blocks of one size the plan looked like a grid again. The cuts now lie anywhere from a
+  third to two thirds, three blocks of ten stay large, large blocks are more often parks, and the heights rise around
+  four centers instead of one.
+- A moon (a directional light) besides the haze: without it the haze beyond the last street is black, a hard edge along
+  the horizon.
+- The lamps' lights hang a little below their heads. Right below them, the heads kept the light from everything above:
+  no glow over the roofs, and black ones.
+- The compilers evaluate two random numbers among one call's arguments in different orders, so each goes into a
+  variable first. MSVC and clang-cl then build the same city.
+
+10040 objects and 628 point lights (8000 and 343 before); other seeds 9600 to 10300 and 570 to 660.
+
+**The haze of so many lights** needed a change in the engine: every ray took a row of strata for every light, half of a
+preview's time. Now a ray takes those that may show in its pixel, and some of the faint others as much brighter
+(`ShownLights`, `sources/raytracing/CLAUDE.md`, Fog). Half the CPU time, the same light and the same noise.
+
+**Cost**: a preview takes 64 to 78 s of CPU time for 85 to 90 before, a full render 853 s for 1043 (a busy machine).
+Paired runs against the state before: Halloween 0.989 (standard error 0.002), Fog Shapes 0.992 (0.017), Cornell Box
+1.021 (0.019, the median 1.002).
+
+A few single bright pixels at the horizon, the far asphalt's reflections, are there with a row for every light and
+without the haze, too: 4 in the full render.
+
+The other images are byte-identical to step 4's (`cornell-box`, `light-colors`, `studio`, `halloween`, `fog-shapes`),
+and MSVC and clang-cl agree on the new one (`procedural 2a03bb8f9e83`). All tests pass: `raytracing` 1401 and
+`raytracerui` 88 with MSVC, clang-cl and in high precision, `scenemodel` 295 with MSVC and in high precision.
+`theTilesOfARunningFrameHaveTheFogsLight` failed once on a busy machine, as it took the image's first tile to be among
+the first four done; it waits for that tile now.
