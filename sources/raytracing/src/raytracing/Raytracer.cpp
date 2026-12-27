@@ -1344,10 +1344,10 @@ namespace raytracer
                 return;
             }
 
-            // the validity radii from MinRecordPixels to twice the grid, in pixels at the record's distance: the
-            // radius from MinRecordPixels on, the grid's cap apart (it bounds the record's validity, but not its
-            // neighbours': they would shrink to the cap plus their distance, after the finer levels' candidates
-            // took them as covering)
+            // the validity radii from MinRecordPixels to twice the grid, in pixels at the record's distance, apart
+            // from the radius: they bound the record's validity, but not its neighbours' (by the cap they would
+            // shrink after the finer levels' candidates took them as covering; the least radius would make a gap of a
+            // centimetre a feature of 15 pixels)
             auto levelRecords = std::vector<std::vector<IrradianceRecord>>(sets);
             auto levelIrradiances =
                 std::vector<IrradianceCache::SpectrumList>(separateContexts ? sets : Zero<ASizeT>());
@@ -1359,7 +1359,7 @@ namespace raytracer
                     continue;
                 }
                 const auto pixelSize = length3(record.position - origins[slot]) * pixelAngle / IrradianceAccuracy;
-                record.radius = max(record.radius, MinRecordPixels * pixelSize);
+                record.minRadius = MinRecordPixels * pixelSize;
                 record.maxRadius = static_cast<Float>(2 * grid) * pixelSize;
                 levelRecords[slot % sets].push_back(record);
                 if (separateContexts)

@@ -329,22 +329,22 @@ Normal logs right after start (the `Pass` lines only with `--pass-load`):
 [0.011] - INFO Scene : done
 [0.016] - INFO UI : Resizing output to 512x512
 [0.019] - INFO Raytracer : Raytrace 1 (512x512):
-[0.068] - INFO Raytracer : Pass records 32: 0.0136s, 32 threads busy 0.0000/0.0043/0.0136s (min/mean/max), imbalance 3.15, tail 0.0135s, 26.5 cores busy (0.359s CPU)
-[0.085] - INFO Raytracer : Pass records 16: 0.0158s, 32 threads busy 0.0057/0.0103/0.0158s (min/mean/max), imbalance 1.53, tail 0.0101s, 28.7 cores busy (0.453s CPU)
-[0.137] - INFO Raytracer : Pass records 8: 0.0507s, 32 threads busy 0.0422/0.0456/0.0507s (min/mean/max), imbalance 1.11, tail 0.0085s, 29.3 cores busy (1.484s CPU)
-[0.272] - INFO Raytracer : Pass records 4: 0.1302s, 32 threads busy 0.1235/0.1265/0.1302s (min/mean/max), imbalance 1.03, tail 0.0067s, 20.4 cores busy (2.656s CPU)
-[0.283] - INFO Raytracer : Irradiance cache: 9145 records
-[0.417] - INFO Raytracer : Pass first round: 0.1346s, 32 threads busy 0.1332/0.1335/0.1346s (min/mean/max), imbalance 1.01, tail 0.0014s, 24.5 cores busy (3.297s CPU)
-[0.452] - INFO Raytracer : Pass denoising: 0.0343s, 20.5 cores busy (0.703s CPU)
-[0.452] - INFO Raytracer : Pass trace: 0.3991s, 23.0 cores busy (9.188s CPU)
-[0.453] - INFO Raytracer : Duration: 0.433939s
-[0.453] - INFO UI : primaryRays 262144/0
-[0.453] - INFO UI : secondaryRays 4342489/451290
-[0.453] - INFO UI : shadowRays 7957020/6976239
-[0.453] - INFO UI : objectShadowRays 8331000/7185129
-[0.453] - INFO UI : kdTree nodesVisited=57965524 rootOverlapMisses=9
-[0.457] - INFO UI : Saving ray-traced image ...
-[0.479] - INFO UI : ray-traced.png saved: 1
+[0.058] - INFO Raytracer : Pass records 32: 0.0097s, 32 threads busy 0.0000/0.0035/0.0097s (min/mean/max), imbalance 2.76, tail 0.0097s, 0.0 cores busy (0.000s CPU)
+[0.078] - INFO Raytracer : Pass records 16: 0.0187s, 32 threads busy 0.0074/0.0116/0.0181s (min/mean/max), imbalance 1.57, tail 0.0107s, 30.9 cores busy (0.578s CPU)
+[0.115] - INFO Raytracer : Pass records 8: 0.0356s, 32 threads busy 0.0282/0.0312/0.0356s (min/mean/max), imbalance 1.14, tail 0.0074s, 25.5 cores busy (0.906s CPU)
+[0.196] - INFO Raytracer : Pass records 4: 0.0770s, 32 threads busy 0.0699/0.0726/0.0770s (min/mean/max), imbalance 1.06, tail 0.0072s, 29.0 cores busy (2.234s CPU)
+[0.204] - INFO Raytracer : Irradiance cache: 6488 records
+[0.308] - INFO Raytracer : Pass first round: 0.1040s, 32 threads busy 0.1028/0.1031/0.1040s (min/mean/max), imbalance 1.01, tail 0.0012s, 22.1 cores busy (2.297s CPU)
+[0.360] - INFO Raytracer : Pass denoising: 0.0522s, 17.0 cores busy (0.891s CPU)
+[0.360] - INFO Raytracer : Pass trace: 0.3134s, 22.5 cores busy (7.062s CPU)
+[0.360] - INFO Raytracer : Duration: 0.340633s
+[0.361] - INFO UI : primaryRays 262144/0
+[0.361] - INFO UI : secondaryRays 3018065/316455
+[0.361] - INFO UI : shadowRays 6505669/5720743
+[0.361] - INFO UI : objectShadowRays 6623424/5585075
+[0.361] - INFO UI : kdTree nodesVisited=44437285 rootOverlapMisses=6
+[0.361] - INFO UI : Saving ray-traced image ...
+[0.382] - INFO UI : ray-traced.png saved: 1
 ```
 
 The ray counters and the number of irradiance records are deterministic for a build (glossy reflections, diffuse rays

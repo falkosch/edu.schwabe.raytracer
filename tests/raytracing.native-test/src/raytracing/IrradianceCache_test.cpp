@@ -213,7 +213,7 @@ namespace raytracer::test {
 
     TEST_METHOD(aLaterFramesRecordClampsTheEarlierOnes) {
       // a record of radius 10, valid 1 away; a later frame's record of radius 1 half a unit beside it bounds it to
-      // 1.5, and it isn't valid there any more
+      // 1.5 * 1.5 = 2.25, valid up to 0.45, and it isn't valid there any more
       const auto contexts = Contexts();
       auto large = floorRecord(OneW<Float4>(), One<Float>());
       large.radius = static_cast<Float>(10);
@@ -299,15 +299,15 @@ namespace raytracer::test {
     }
 
     TEST_METHOD(neighboursClampTheRadius) {
-      // a record far too large for its neighbourhood (R 10, the small one 0.5 away has R 0.1) reaches only its
-      // neighbour's radius plus their distance: R 0.6, valid up to 0.12
+      // a record far too large for its neighbourhood (R 10, the one 0.5 away has R 0.5) reaches only as far as its
+      // neighbour's surroundings let it: R (0.5 + 0.5) (1 + 0.5 / 0.5) = 2, valid up to 0.4
       const auto contexts = Contexts();
       auto cache = IrradianceCache(contexts.contexts.data(), 2, 1, Accuracy);
       auto large = floorRecord(OneW<Float4>(), One<Float>());
       large.radius = static_cast<Float>(10);
       auto small =
           floorRecord(Float4(Half<Float>(), Zero<Float>(), Zero<Float>(), One<Float>()), static_cast<Float>(5));
-      small.radius = static_cast<Float>(0.1);
+      small.radius = Half<Float>();
       cache.addLevel({{large}, {}});
       Assert::AreEqual(
           One<Float>(), irradianceAt(cache, Float4(-Half<Float>(), Zero<Float>(), Zero<Float>(), One<Float>()), up()),
@@ -316,18 +316,43 @@ namespace raytracer::test {
       cache.addLevel({{small}, {}});
       Assert::AreEqual(
           One<Float>(),
-          irradianceAt(cache, Float4(static_cast<Float>(-0.11), Zero<Float>(), Zero<Float>(), One<Float>()), up()),
+          irradianceAt(cache, Float4(static_cast<Float>(-0.39), Zero<Float>(), Zero<Float>(), One<Float>()), up()),
           static_cast<Float>(1e-6), L"within", LINE_INFO()
       );
       Assert::AreEqual(
           NegativeOne<Float>(),
-          irradianceAt(cache, Float4(static_cast<Float>(-0.13), Zero<Float>(), Zero<Float>(), One<Float>()), up()),
+          irradianceAt(cache, Float4(static_cast<Float>(-0.41), Zero<Float>(), Zero<Float>(), One<Float>()), up()),
           L"beyond", LINE_INFO()
       );
       Assert::AreEqual(
           static_cast<Float>(5),
-          irradianceAt(cache, Float4(static_cast<Float>(0.51), Zero<Float>(), Zero<Float>(), One<Float>()), up()),
+          irradianceAt(cache, Float4(static_cast<Float>(0.59), Zero<Float>(), Zero<Float>(), One<Float>()), up()),
           static_cast<Float>(1e-6), L"the small one", LINE_INFO()
+      );
+    }
+
+    TEST_METHOD(aGapBoundsOnlyWhatIsBesideIt) {
+      // a record in a gap (R 0.01) 0.5 away from one of R 10 fills little of its view: the large one keeps its R (the
+      // bound is 26) and stays valid up to 2. Its own least radius of 0.1 keeps the gap's record valid up to 0.02,
+      // and doesn't count for the other (as R it would bound it to 3.6, valid up to 0.72)
+      const auto contexts = Contexts();
+      auto cache = IrradianceCache(contexts.contexts.data(), 2, 1, Accuracy);
+      auto large = floorRecord(OneW<Float4>(), One<Float>());
+      large.radius = static_cast<Float>(10);
+      auto gap = floorRecord(Float4(Half<Float>(), Zero<Float>(), Zero<Float>(), One<Float>()), static_cast<Float>(5));
+      gap.radius = static_cast<Float>(0.01);
+      gap.minRadius = static_cast<Float>(0.1);
+      cache.addLevel({{large, gap}, {}});
+      Assert::AreEqual(static_cast<Float>(0.1), gap.validRadius(), L"valid radius", LINE_INFO());
+      Assert::AreEqual(
+          One<Float>(),
+          irradianceAt(cache, Float4(static_cast<Float>(-1.9), Zero<Float>(), Zero<Float>(), One<Float>()), up()),
+          static_cast<Float>(1e-6), L"the large one", LINE_INFO()
+      );
+      Assert::IsTrue(
+          irradianceAt(cache, Float4(static_cast<Float>(0.505), Zero<Float>(), Zero<Float>(), One<Float>()), up())
+              > OneHalf<Float>(),
+          L"near the gap's", LINE_INFO()
       );
     }
 

@@ -196,16 +196,25 @@ Sky, five objects under an image of a sky and under a physical one, became one s
    (an area light's emitter adds nothing, its light is the shadow rays'), `glossyClamp` limits each. Irradiance
    caching (`irradianceCaching`, off in the library; Ward et al. 1988): before the pixels, `Raytracer::trace` records
    the irradiance of 16 times `diffuseSamples` rays, at least 256, each limited to 16 times their mean against rare
-   bright paths (`IrradianceRecord`, with the harmonic mean distance of the rays that hit as the radius, at least
-   1.5 pixels, valid by at most twice the grid: `maxRadius`) at the primary hits of each first-round
+   bright paths (`IrradianceRecord`, with the harmonic mean distance of the rays that hit as the radius, valid
+   by at least 1.5 pixels, `minRadius`, and at most twice the grid, `maxRadius`) at the primary hits of each first-round
    subsample, on grids of 32 down to 4 pixels where the coarser grids' records don't cover the hit fully
    (`RaytracerCache::recording`); a level's rays see only the coarser levels' records, so the records don't depend on
-   the threads. Each level clamps the radii by the neighbors' (`R_i <= R_j + |x_i - x_j|`, Krivanek et al. 2006; 8
-   neighbors per step), so
-   that a record in a seam, whose rays pass through the other surface, can't spread; the clamp takes the radii
-   without their caps (a fine grid's cap would shrink the coarser records it was placed between, and open holes that
-   no level fills). Each subsample has records of its own, each record at one of the subsample's contexts (by a
-   hash of its pixel). Diffuse hits of the same subsample interpolate the records valid there, those of its other
+   the threads. Each level clamps the radii by the neighbors' (`R_i <= (R_j + d) (1 + d / R_j)`, d their distance,
+   after Krivanek et al. 2006; `clampedRadius`, 8 neighbors per step), so
+   that a record in a seam, whose rays pass through the other surface, can't spread; the clamp takes the neighbors'
+   own radii without these bounds (a fine grid's cap would shrink the coarser records it was placed between, and open
+   holes that no level fills). The paper's `R_i <= R_j + d` is without the second factor, the share of the view that
+   what the neighbor sees around it still fills from d away: records in gaps and beside frames, a few pixels of
+   radius, shrank those of the open surfaces around them below what the grid of 4 pixels covers, whose pixels then
+   traced their own rays. With it previews take 20 to 44 % less CPU time (six scenes, paired runs), full renders 20 %
+   (Space Station) and 54 % (Cornell box), at less noise per pixel, and no light leaks past a thin wall; fewer records
+   carry the light, so their own noise shows as soft spots on the Space Station's panels in previews (3 to 4 % there
+   before, 6 to 8 % now), and as faint bands of up to 5 % on a ceiling beside its light. The factor's square left a halo
+   of 16 % along a light's rim, and leaving out the neighbors behind a record's plane let light through beside the
+   wall (`.backlog/DONE/rendering-irradiance-clamp.md`). Each subsample has records of its own, each record at one of
+   the subsample's contexts (by a hash of its pixel). Diffuse hits of the same subsample interpolate the records valid
+   there, those of its other
    contexts at their own wavelengths (`IrradianceCache`, `spectral::shiftWavelengths`: linear between the record's
    wavelengths, 50 nm apart; accuracy 0.1, the normals' term at half Ward's weight, so valid up to 16 degrees from a
    record's normal; weights `1 / eps - 1 / a`, one grid per level, whose cells keep their records' points, normals and

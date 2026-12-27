@@ -26,10 +26,15 @@ namespace raytracer
     // records come in levels: each level has its own grid of
     // cells as large as the level's largest validity radius a R_i, so that a record lies in at most 8 cells and a query
     // reads one cell per level, 8 of its records at a time: a cell keeps their points, normals and radii component-wise
-    // in lanes (RecordLanes). Each level clamps the radii by the neighbours' (Krivanek et al. 2006):
-    // R_i <= R_j + |x_i - x_j| for every record j of the set, so that a record whose rays misjudge its surroundings (a
-    // point in a seam whose rays pass through the other surface) can't spread far beyond its neighbours. The clamp
-    // takes the radii uncapped: a cap bounds its own record only. Adding records isn't thread-safe; interpolating is.
+    // in lanes (RecordLanes). Each level clamps the radii by the neighbours', after Krivanek et al. 2006:
+    // R_i <= (R_j + d) (1 + d / R_j), d = |x_i - x_j|, for every record j of the set, so that a record whose rays
+    // misjudge its surroundings (a point in a seam whose rays pass through the other surface) can't spread far beyond
+    // its neighbours. Their R_i <= R_j + d holds for the distance to the nearest surface; the harmonic mean also tells
+    // how much of the view that surface fills: all of it, R_j away, at the record j, but about R_j / (R_j + d) of it
+    // at the record i (an edge's share; a small object's falls faster, but by its square the clamp left halos around
+    // a light's rim). Without that factor, records in gaps and beside frames, their radii a few pixels, shrank those
+    // of the open surfaces around them below what the finest grid covers. The clamp takes the neighbours' own radii,
+    // neither clamped nor bounded by spans of pixels. Adding records isn't thread-safe; interpolating is.
     class IrradianceCache
     {
     public:
@@ -150,8 +155,8 @@ namespace raytracer
 
         [[nodiscard]] static UInt_64 cellKey(const Int4& cell) noexcept;
 
-        // R_i <= R_j + |x_i - x_j| for every pair of the records; those before first are clamped among each other
-        // already
+        // Sets the records' clampedRadius: at most (R_j + d) (1 + d / R_j) for every other record j at the distance d;
+        // those before first are clamped among each other already
         static void clampByNeighbours(std::vector<IrradianceRecord>& setRecords, ASizeT first);
 
         // Puts the record of that index into the level's cells its validity reaches

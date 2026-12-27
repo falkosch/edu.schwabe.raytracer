@@ -75,7 +75,8 @@ the pixels are noisy).
   hull, their beam's soft edge from the sizes of these parts; photometric lights by their IES files, as points or with
   the size of their luminous opening
 * **Global illumination**: one bounce of diffuse interreflection by cosine-weighted rays, interpolated from an
-  irradiance cache (Ward et al. 1988, with Křivánek's neighbour clamping), and many-light sampling at the bounce
+  irradiance cache (Ward et al. 1988, with a neighbour clamping after Křivánek et al. 2006), and many-light sampling at
+  the bounce
 * **Clean images fast**: adaptive sampling of noisy pixels, and an edge-avoiding à-trous denoiser (Dammertz et al.
   2010, with SVGF's edge-stopping weights) guided by normals, depths and albedos for the interactive previews
 

@@ -282,9 +282,9 @@ namespace raytracer
 
     void IrradianceCache::clampByNeighbours(std::vector<IrradianceRecord>& setRecords, const ASizeT first)
     {
-        // the records' points and radii component-wise in blocks of 8: R_i is the least R_j + |x_i - x_j| over all
-        // records j (itself among them), 8 neighbours per step. The lanes beyond the records have a radius that never
-        // is the least.
+        // the records' points and radii component-wise in blocks of 8: the least bound over all records j (itself
+        // among them, whose bound is its radius), 8 neighbours per step. The lanes beyond the records have a radius
+        // that never is the least.
         constexpr auto Lanes = Float3x8::SIZE_SOA;
         const auto blockCount = (setRecords.size() + Lanes - One<ASizeT>()) / Lanes;
         auto positions = std::vector<Float3x8, AlignedAllocator<Float3x8>>(blockCount);
@@ -310,18 +310,19 @@ namespace raytracer
         {
             const auto& record = setRecords[static_cast<ASizeT>(i)];
             const auto position = Float3x8(convert<Float3>(record.position));
-            auto reach = Float8(record.radius);
+            auto reach = Float8(record.clampedRadius);
             // a record of an earlier frame takes the new ones only: the others have clamped it
             const auto firstBlock = static_cast<ASizeT>(i) < first ? first / Lanes : Zero<ASizeT>();
             for (auto block = firstBlock; block < blockCount; ++block)
             {
-                reach = min(reach, blockRadii[block] + distance(position, positions[block]));
+                const auto away = distance(position, positions[block]);
+                reach = min(reach, (blockRadii[block] + away) * (One<Float8>() + away / blockRadii[block]));
             }
             radii[static_cast<ASizeT>(i)] = min(reach);
         }
         for (auto i = Zero<ASizeT>(); i < setRecords.size(); ++i)
         {
-            setRecords[i].radius = radii[i];
+            setRecords[i].clampedRadius = radii[i];
         }
     }
 
@@ -383,8 +384,8 @@ namespace raytracer
             {
                 continue;
             }
-            // the radii only shrink: the cells of the earlier levels still hold every record that reaches into them,
-            // and read their radii again
+            // the valid radii only shrink: the cells of the earlier levels still hold every record that reaches into
+            // them, and read their radii again
             clampByNeighbours(setRecords, merge ? first : Zero<ASizeT>());
             // with merge: the new records into the earlier grids that fit them (the finest such), as far as there are
             auto unplaced = std::vector<ASizeT>();
