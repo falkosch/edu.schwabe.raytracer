@@ -325,7 +325,7 @@ After each step the new pictures are looked at together, before the next one sta
 3. **Done** (see *Step 3*). The falloff of the glow, then Form Lights and Mesh Lights.
 4. **Done** (see *Step 4*). Thin films, then Dispersion; the leaf out of Scattering.
 5. **Done** (see *Step 5*). The procedural city.
-6. The space station.
+6. **Done** (see *Step 6*). The space station.
 7. README, screenshots, documentation. The README is up to date with steps 1 to 5 (2026-12-27: every picture anew, the
    gallery with Dispersion, Spot Projections, Outdoors and Fog Shapes too, still a selection); the space station's
    picture is left, at its top.
@@ -562,3 +562,46 @@ and MSVC and clang-cl agree on the new one (`procedural 2a03bb8f9e83`). All test
 `raytracerui` 88 with MSVC, clang-cl and in high precision, `scenemodel` 295 with MSVC and in high precision.
 `theTilesOfARunningFrameHaveTheFogsLight` failed once on a busy machine, as it took the image's first tile to be among
 the first four done; it waits for that tile now.
+
+## Step 6: the space station (2026-12-27)
+
+Now, and the counter-render: the same station without what it shows (no haze and no air around the planet, no city
+lights, no film on the window, a blank screen, the beacon without its mirror, plain plastic in place of the measured
+metals, RGB in place of the lamps' and the beacons' spectra).
+
+![Space Station](scene-catalog-review/step6-1.jpg)
+
+**The scene** is built as designed: the octagonal corridor with its bend, the sun through the window, one panel open and
+its cables out, a wrench adrift, red beacons in a haze. `tools/make_station_models.py`, `make_station_textures.py` and
+`make_station_scene.py` write it. What came out differently:
+
+- The models are written by a script with numpy, not in Blender. All of the inside is one mesh with a material per part:
+  the boxes of several meshes overlapped, and rays had to enter each of them.
+- The panels are matte. Lacquer and a polished floor took a third of the time; the window's frame and the
+  lamps' plates kept the lacquer.
+- The stars are an image on a glowing wall far away, not the background: an environment takes shadow rays at every hit.
+- The haze ends at the walls: outside the window the sun lights it, a grey veil over the planet.
+- The planet's images are NASA's (Blue Marble, Black Marble), with clouds of the script's own. The planet is turned so
+  that Sicily lies in the window's lower part, at night.
+- No normal maps, no CSG, no portal, no translucent cover: the details are geometry, and there is no sky to let in.
+
+**Cost**: a preview takes 119 to 122 s of CPU time (5.3 to 5.6 s), a full render 2629 s (114 s). The preview is above
+this item's limit, the Interior scene's (84 to 89 s on the same day). The first version took 327 s. 105 of the 130 s
+that it still took before the last change are the diffuse rays: the irradiance records leave holes on the panels, where
+every pixel traces rays of its own, which is also the grain on the floor in full renders.
+
+**Why the records leave holes**: each record's radius is at most a neighbour's plus the distance to it
+(`IrradianceCache::clampByNeighbours`), so that light doesn't leak out of corners. A corridor of panels with gaps and
+raised frames has small radii everywhere, and they shrink those of the panels between them (median 0.96 to 0.25).
+Previews without denoising, single runs:
+
+| Variant                                                 | Space Station | Interior |
+|---------------------------------------------------------|---------------|----------|
+| as it is                                                | 131 s         | 88 s     |
+| without the clamp (light may leak in corners)           | 73 s          | -        |
+| neighbours behind a record's plane don't clamp it       | 125 s         | 84 s     |
+| a larger cap at grazing angles                          | 130 s         | 88 s     |
+| no diffuse colour on gaps, frames and rubber (built in) | 122 s         | -        |
+
+A better clamp could nearly halve this scene's time and take much of its grain away, but it changes the images of all
+scenes: an item of its own, `.backlog/rendering-irradiance-clamp.md`.
