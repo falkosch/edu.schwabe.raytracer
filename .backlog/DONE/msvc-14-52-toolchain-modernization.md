@@ -1,7 +1,7 @@
 # MSVC 14.52 / VS 2026 18.12 build-system follow-ups (done parts)
 
-Carved out of `.backlog/msvc-14-52-toolchain-modernization.md`. The open clang-cl points and a later look at
-`/Zc:cmath` stay there.
+Carved out of `.backlog/msvc-14-52-toolchain-modernization.md`. A later look at `/Zc:cmath` and at MSVC's zero
+vector bug on newer toolsets stays there.
 
 ## Toolchain adoption
 
@@ -192,6 +192,105 @@ machine-epsilon loop like the library's still go wrong with `/fp:fast`, and both
 - `raytracerui.exe` links in about 7.3 s instead of 6.7 s (7.7 s with `/Ob3`).
 - `/Ob3` stays out: it helps some intersections (the cone by 40 %), but no render beyond the noise.
 
+## clang-cl: the OpenMP runtime and the fisheye test
+
+- The test DLLs and `raytracerui.exe` still need `libomp.dll` (`VC/Tools/Llvm/x64/bin`) on `PATH`.
+- Open (found 2026-11-29): `EnvironmentCoordinatesTest::allSkyFisheyeRadiusIsLinearInTheAngleToTheZenith` fails under
+  `clang-release` ("zenith in the center: v", 0.499912 for 0.5); MSVC passes. Not analyzed.
+
+### Resolution
+
+- `copy_openmp_runtime()` in the root `CMakeLists.txt` copies `libomp.dll` next to the executables and test DLLs
+  (`rendering-test-scene-findings.md`).
+- The test failed by `normalize3`'s reciprocal estimate under clang; with `-mrecip=none` it passes, checked again
+  2026-12-28 (`tests-clang-release-exact-comparisons.md`).
+
+## clang-cl (secondary)
+
+MSVC is the focus. For clang-cl, keep it compiling and spot-check performance, without chasing every difference.
+
+- Performance spot check (2026-11-19, MSVC with `/d2SSAOptimizer-` and `/Ob2` vs clang-cl ThinLTO, min / median):
+  Cornell box render 51.8 / 67.2 ms vs 35.5 / 53.9 ms. Cycles/intersection: AABBx2 13.51 / 14.28 vs
+  6.89 / 7.75, AABB 10.68 / 15.04 vs 9.63 / 9.71, BoundingSphere 22.92 / 27.68 vs 19.36 / 25.72,
+  SplittingPlane 10.88 / 12.58 vs 8.06 / 9.40, Mesh facet 49.96 / 64.06 vs 37.14 / 46.94.
+
+### Resolution (2026-12-28)
+
+Full builds had 78 clang warnings again, from work since the item above. 75 were aggregates of `Color` and
+`SpectrumTable` whose last member had no initializer (`{}` now), three were unused: a constant in
+`PhotometricProfile.cpp`, a member of `SkyShader` and a lambda's capture in a test. `clang-release` builds without
+warnings now and passes all tests.
+
+Its images of the Cornell box, Forms, Studio, Textures and Light Colors are byte-identical to MSVC's. Previews with all
+threads, 4 alternating rounds, against MSVC (and MSVC against itself): CPU time 0.787 (1.019), wall time 0.91 to 0.96
+by scene. The gap isn't followed up: MSVC is the focus.
+
+## A zero lower half taken for the zero vector: the halves are blended
+
+The bug, its repro and what is still to do (newer toolsets) stay in the open item.
+
+Workarounds, measured 2026-12-28 on generated functions (8 to 22 random AVX operations, blends with zero and partly
+constant arguments among them, each called 2 or 3 times; wrong results against `/Od`):
+
+| Variant                                  | Doubles, `/O2` | Doubles, SSA off | Floats, `/O2` | Floats, SSA off |
+|------------------------------------------|----------------|------------------|---------------|-----------------|
+| as it is                                 | 6 of 17000     | 99 of 18000      | 1 of 19000    | 5 of 12000      |
+| `__declspec(noinline)`                   | 5 of 8000      | 9 of 8000        | 0 of 2000     | 0 of 2000       |
+| zeros as `_mm256_set1_pd(0)`, inlined    | 0 of 8000      | 0 of 13000       | 0 of 14000    | 0 of 7000       |
+| zeros as `_mm256_set1_pd(0)`, `noinline` | 3 of 5000      | 3 of 5000        | -             | -               |
+| halves joined by a blend, inlined        | 0 of 10000     | 0 of 10000       | 0 of 5000     | 0 of 5000       |
+| halves joined by a blend, `noinline`     | 0 of 5000      | 0 of 5000        | -             | -               |
+| no vector with a zero lower half         | 0 of 5000      | 0 of 5000        | -             | 0 of 5000       |
+| clang-cl                                 | 0 of 5000      | -                | -             | -               |
+
+- Joined by a blend: `_mm256_blend_pd(lower, _mm256_permute4x64_pd(upper, 0x44), 12)` in place of `_mm256_set_pd` and
+  `_mm256_set_m128`, in the constructors of `v_f64_4` and `v_f32_8`. One instruction more than the `vinsertf128`, and
+  the compiler doesn't fold a vector of constants into one load any more. `_mm256_set_m128` and `_mm256_insertf128`
+  are hit more often than `_mm256_setr_pd` (7 against 1 of the same 5000).
+- `Zero<...>()` as `_mm256_set1_pd(0)` alone leaves the zeros that the compiler finds itself (`Float4(0, 0, 0, 0)`),
+  and vectors joined by `_mm256_insertf128_pd` (5 of 5000 wrong with it, doubles, `/O2`, inlined).
+- `/Od` or `#pragma optimize("", off)` on a function helps that function only.
+- Decided 2026-12-07: the `high-precision` preset keeps `/GL`, the capped torus's `signedDistance` stays as it is.
+
+### Resolution (2026-12-28)
+
+`joinHalves(lower, upper)` (`architecture/compiler_intrinsics.h`) blends the halves with MSVC and inserts the upper one
+with the other compilers. Everything in the library that joins two different halves uses it: the constructors, the
+replaced components and the divisions of 8- and 16-bit lanes, the 3-component types read from memory, the AVX versions
+of the integer operations. Operations that swap or copy halves (`zwxy`, `xyxy`, `zwzw`, `minv`, `maxv`,
+`horizontalSumv`, the swizzles by eight indices) use `_mm256_permute4x64_*` and `_mm256_permutevar8x32_*` with AVX2 in
+place of `_mm256_permute2f128_*`.
+
+- The integer vectors are hit too: `_mm256_set_epi64x` in 2 and `_mm256_insertf128_si256` in 1 of 10000 functions with
+  `/O2`, `_mm256_set_epi64x` in 829 and `_mm256_set_epi32` in 277 with `/d2SSAOptimizer-`; blended none.
+- Generated functions (3 to 6 vectors of zeros, ones and a value, printed, a quarter of them as sums) through the
+  library's constructors, with the flags of `release` and `/LTCG`, wrong results of 16000 per type:
+
+  | Constructor | Before | After |
+  |---|---|---|
+  | `v_f64_4` | 33 | 0 |
+  | `v_f32_8` from components | 3 | 0 |
+  | `v_f32_8` from halves | 5 | 0 |
+  | `v_i64_4` | 3 | 0 |
+  | `v_ui64_4` | 1 | 0 |
+  | `v_i32_8`, `v_ui32_8` | 0 | 0 |
+
+- The other operations the same way (swizzles, reductions, replaced components, divisions, 3-component loads): 1 of
+  37800 before (`v_i16_16`), none after; 7 of 10800 before with `/d2SSAOptimizer-`, none after. The swizzles never went
+  wrong, before or after.
+- AVX without AVX2 has no `_mm256_permute4x64_pd`. Taking the upper half from memory (`_mm256_broadcast_pd`) gave 0
+  wrong of 42000; `_mm256_permute2f128_pd` and `_mm256_insertf128_pd` of the upper half with itself gave 21 of 16800
+  each, the plain insert 7.
+- `join_halves_test.cpp` keeps generated functions that went wrong before, by their seeds: with the old constructors
+  linked into the test DLL both of its tests fail. It covers doubles and 64-bit integers; no function of its form went
+  wrong for `v_f32_8` (5100 seeds).
+- MSVC still makes inserts of its own where it merges two stores of 16 bytes side by side. One in `raytracerui.exe`
+  has a zero lower half; it is only stored.
+- Cost, CPU time with all threads, against the state before (and the state before against itself), over the Cornell
+  box, Forms, Studio, Textures and Light Colors: `release` 1.004 (1.008), `high-precision` 0.958 (1.001), faster since a
+  swizzle of `v_f64_4` across the halves is one instruction now instead of four.
+- The Cornell box, Light Colors and Studio are byte-identical to before with MSVC, clang-cl and in `high-precision`.
+
 ## Commits
 
 - `7a8504a` feat(build): adopt MSVC 14.52 toolchain and CMake presets
@@ -202,3 +301,10 @@ machine-epsilon loop like the library's still go wrong with `/fp:fast`, and both
 - `bf0dfe0` fix(raytracing): keep spectral wrap in range and compute blackbody in nanometers
 - `668837b` test: make IEEE special-value and compiler-sensitive tests robust
 - `cdc4b86` feat: vector types for both precisions, strict floating point, high-precision build
+- `1a0eb92` feat(raytracing): fix the test scene findings and add distribution ray tracing
+- `788904c` fix(build): no reciprocal estimates under clang, so normalize3 stays exact
+- `f5e600a` fix(vectorization): join halves by a blend with MSVC, which took vectors with a zero lower half for the zero
+  vector (joinHalves), swap and copy halves with one instruction, and tests that fail without it
+- `0ee3d50` feat(vectorization): all constants by instructions in registers (packedConstant), also where the compilers
+  made loads of them, and OneX to OneW for all vector types
+- `cb7df7b` fix(build): restore the warning-free clang-cl build

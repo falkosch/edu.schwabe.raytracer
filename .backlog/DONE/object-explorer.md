@@ -204,8 +204,8 @@ the image re-rendering as they change.
   `typesNotesWithoutRendering`), `SceneSessionTest::theMeshBalancerReachesMeshesLoadedLater` (the trees' node counts
   and depths against meshes built by the balancers directly). All tests pass in Release, Debug (`raytracerui`,
   `scenemodel`) and clang-release (but `EnvironmentCoordinatesTest::allSkyFisheyeRadiusIsLinearInTheAngleToTheZenith`,
-  open in `msvc-14-52-toolchain-modernization.md`). The Cornell box's ray counters and irradiance records match the
-  baseline.
+  fixed since, see `tests-clang-release-exact-comparisons.md`). The Cornell box's ray counters and irradiance records
+  match the baseline.
 
 ## Related backlog items
 
