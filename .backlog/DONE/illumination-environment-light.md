@@ -1,7 +1,6 @@
-# Environment light: controls, HDR images, a physical sky, portals (done parts)
+# Environment light: controls, HDR images, a physical sky, portals
 
-Carved out of `.backlog/illumination-environment-light.md`. Two noted questions stay there (the ambient light by the
-environment's mean radiance, a colour background as a light); no work is planned for them.
+Carved out of `.backlog/illumination-environment-light.md` part by part; the last one (9) finished the item.
 
 ## 1. Rotation and brightness
 
@@ -539,6 +538,64 @@ of 512 x 512, six seeds, a pixel's deviation between the seeds per the region's 
 
 All six test DLLs pass in `release`, `high-precision` and `clang-release`.
 
+## 9. The noted questions: the ambient light by the background, a colour as a light with a sun
+
+(the open item's last two questions)
+
+- The ambient light (the stand-in for the further bounces) stays a value of its own; it could follow the environment's
+  mean radiance.
+- A colour background with a directional light's properties (the user's idea, 2026-12-09): a direction, an angular size
+  and a brightness in the lights' units, a sun with the colour as the sky around it, or the colour lighting as an
+  environment light (shadow rays, weighed against the diffuse and glossy rays, the explorer's readout). Noted only: a
+  real sky box gets complicated fast (the user).
+
+### Resolution
+
+All three are settings that are off by default, so scenes without them render as before.
+
+- The ambient light follows the background (`AmbientLightModel::backgroundShare`, `"ambient": {"backgroundShare": x}` in
+  scene files, the explorer's *From background* and *Share*): the background's radiance averaged over all directions
+  times the share, in place of a colour and a brightness. `EnvironmentLight::meanRGB()` gives an image's and a sky's
+  mean, a sky's with its sun; a colour background gives its own colour, a lamp's or a measured emission its spectrum.
+  The compiler sets the background first and the ambient light anew wherever the background changes. A share of 1 is
+  the light as if nothing hid the background: outdoors about right, a room needs less.
+- A colour lights as an environment light (`BackgroundModel::environmentLight`, `"environmentLight": true` beside
+  `"color"`, the explorer's *Environment light* with its readout): `ColorEnvironmentShader` wraps the colour's own
+  shader (what rays see stays the same bit for bit) and gives it an even `EnvironmentSampler`, one for all colours. It
+  takes portals as an image and a sky do.
+- A sun of the scene's own: a directional light, which has the direction, the angular radius, the colour and the
+  brightness in the lights' units already, may show its disc in the background (`LightModel::showsDisc`,
+  `"showsDisc": true`, the explorer's *Shows its disc*, with an angular radius above 0). `LightInfo::showsDisc` was
+  there for a sky's sun. So the background gets no direction and no size of its own: a colour with such a light beside
+  it is the sun with the colour as the sky around it, and there may be several.
+
+What it brings and costs (previews of 512 x 512, two seeds, the noise of the 8-bit values):
+
+- In the open (three balls on a plane under a blue colour): the colour as a light also lights what the diffuse rays
+  hit, so the balls' undersides are no longer black; the noise stays (1.96 for 2.05 undenoised, 0.60 for 0.54
+  denoised). It takes 4.4 s of CPU time for 2.6 s (medians of five). The even sampler sends about half of its
+  shadow rays below the hit's horizon.
+- In a room with one window: 1.28 of noise with a portal for 4.03 as a plain colour (3.77 for 6.86 undenoised), for
+  7.6 s of CPU time to 3.2 s (5.9 s without a portal). Without a portal it is worse than the plain colour (6.27,
+  13.90) and little more than half as bright as it should be: the shadow rays that find the window are few and bright,
+  and `glossyClamp` limits the diffuse rays that bring them. With the clamp and the irradiance records off, the room
+  is as bright with a portal as without (0.0915 both, the mean of the linear green). The same goes for an image or
+  a sky behind a window: rooms want portals.
+
+The nine scenes rendered before and after (the three check scenes, Forms, Materials, Scattering, Form Lights, Mesh
+Lights, Outdoors) are byte-identical, with the same ray counters, and take the same time within the noise (one pinned
+thread each, 8 paired rounds: Cornell box 1.012 +- 0.012, Studio 0.995 +- 0.010).
+
+All six test DLLs pass in `release`, `high-precision` and `clang-release`.
+
+Tests: `EnvironmentSampler_test` (`itsMeanLuminanceIsThatOverAllDirections`), `EnvironmentShader_test`
+(`itsMeanIsTheRadianceOverAllDirections`), `SkyShader_test` (`itsMeanIsTheRadianceOfTheSkyAndTheSunOverAllDirections`:
+against the shown radiance over 2048 directions and against the light on surfaces facing all ways),
+`ColorEnvironmentShader_test`, `Raytracer_test` (`aColourLightsAsAnEnvironment`: a wall by shadow rays alone, by diffuse
+rays alone and by both), `BackgroundModel_test`, `LightModel_test`, `light_compilation_test`, `SceneCompiler_test`
+(`aColourLightsAsAnEnvironmentWhereItSaysSo`, `theAmbientLightFollowsTheBackground`), `scene_json_test`,
+`scene_schema_test`, `SceneExplorer_test` (`editsAColourBackgroundsLightAndItsSun`).
+
 ## Commits
 
 - `30d2cf4` feat: the environment turns, brightens, takes HDR images, and a physical sky with its sun lights the scene
@@ -570,3 +627,12 @@ All six test DLLs pass in `release`, `high-precision` and `clang-release`.
 - `d58c2094` feat: portals follow the brightness seen through them (Bitterli, Novak and Jarosz 2015): a table of the
   environment's brightness per portal frame, portals and directions picked by it (EnvironmentPortals, PortalView); a
   hit behind any portal's plane counts none; Light mode outlines, picks and drags the portals
+- `b8139d10` feat: a colour background lights the scene as an environment light, directional lights show their disc as a
+  sun, and the ambient light follows the background (part 9)
+- `22ccddc2` docs: a guide to reducing noise in the README, with part 9's room as its measurements
+
+## Related backlog items
+
+- `DONE/illumination-light-types.md`: the environment light and its sampler
+- `DONE/rendering-texture-minification.md`: filtered lookups, also for environment images
+- `illumination-polarized-spectral.md`: the polarized sky, an extension of the physical sky (part 3)

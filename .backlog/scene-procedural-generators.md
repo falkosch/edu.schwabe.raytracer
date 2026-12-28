@@ -203,9 +203,8 @@ Found by search; read them before the design of each part.
 
 ## Related backlog items
 
-- `illumination-environment-light.md`: a colour background with a sun of its own, noted there as an idea; the suns here
-  would cover it
-- `DONE/illumination-environment-light.md`: the physical sky, the sun's place and the sampler
+- `DONE/illumination-environment-light.md`: the physical sky, the sun's place and the sampler; a colour background as a
+  light with a sun of its own (part 9)
 - `DONE/rendering-volumetric-fog.md`: marching through wisps, `WispNoise`
 - `DONE/scene-textured-models.md`: meshes with materials, cutouts and normal maps
 - `illumination-polarized-spectral.md`: the polarized sky, which would build on the same background
