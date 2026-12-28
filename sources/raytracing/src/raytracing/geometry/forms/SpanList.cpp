@@ -45,7 +45,7 @@ namespace raytracer
     void
     SpanList::add(const Float entry, const UInt_32 entrySurface, const Float exit, const UInt_32 exitSurface) noexcept
     {
-        add(SpanBound{entry, entrySurface, Zero<UInt_32>(), false},
-            SpanBound{exit, exitSurface, Zero<UInt_32>(), false});
+        add(SpanBound{entry, entrySurface, Zero<UInt_32>(), false, false},
+            SpanBound{exit, exitSurface, Zero<UInt_32>(), false, false});
     }
 }

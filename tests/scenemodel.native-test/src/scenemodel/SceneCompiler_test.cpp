@@ -1019,6 +1019,38 @@ namespace scenemodel::test
                            LINE_INFO());
         }
 
+        TEST_METHOD(plasticsCompileTheirMetalness)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            ObjectModel sphere;
+            sphere.form.kind = FormKind::Sphere;
+            sphere.material.type = MaterialType::Plastic;
+            model.objects.push_back(sphere);
+            compiler.apply(model);
+            const auto& compiled = *scene.getSceneObjects()[0];
+            Assert::IsNull(compiled.getMetalnessShader(), L"plastic alone: no channel", LINE_INFO());
+
+            model.objects[0].material.metalness = static_cast<Float>(0.4);
+            compiler.apply(model);
+            const auto* metalness = dynamic_cast<const raytracer::Resources::ConstMaterialShader*>(
+                compiled.getMetalnessShader());
+            Assert::IsNotNull(metalness, L"partly metal", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.4), x(metalness->getConstant()), L"its share", LINE_INFO());
+
+            model.objects[0].material.channelOverride(MaterialChannel::Metalness) = ChannelModel::normals();
+            compiler.apply(model);
+            Assert::IsNotNull(
+                dynamic_cast<const raytracer::IntersectionNormalShader*>(compiled.getMetalnessShader()),
+                L"the override", LINE_INFO()
+            );
+            model.objects[0].material.type = MaterialType::Matte;
+            compiler.apply(model);
+            Assert::IsNull(compiled.getMetalnessShader(), L"no plastic", LINE_INFO());
+        }
+
         TEST_METHOD(translucentMaterialsCompileTheirTranslucency)
         {
             auto scene = makeScene();

@@ -101,6 +101,10 @@ namespace raytracer
             // below) and its refraction index. May be null: none
             std::unique_ptr<const MaterialShader> filmThickness;
             Float filmIndex{One<Float>()};
+            // How much of the surface is a metal of the diffusion's colour, 0 to 1 (the sample's x; glTF's metalness):
+            // that share of the diffusion becomes the specular channel's F0 in place of diffuse light. May be null:
+            // none
+            std::unique_ptr<const MaterialShader> metalness;
             // what the ObjectShader prepares of the channels above as it takes the material (ignored where it is given)
             PreparedChannels prepared;
         };
@@ -166,6 +170,10 @@ namespace raytracer
         [[nodiscard]] const MaterialShader* getFilmThicknessShader() const noexcept;
         void setFilm(std::unique_ptr<const MaterialShader> thickness, Float index) noexcept;
         [[nodiscard]] Float getFilmIndex() const noexcept;
+
+        // How much of its own material's surface is a metal of the diffusion's colour (Material::metalness)
+        [[nodiscard]] const MaterialShader* getMetalnessShader() const noexcept;
+        void setMetalnessShader(std::unique_ptr<const MaterialShader> value) noexcept;
 
         // The objects that share the scattering medium of one of its materials (0: its own, from 1: those its form's
         // operands name, FacetIntersection::material; its own beyond them), itself among them; nullptr where it
@@ -244,7 +252,8 @@ namespace raytracer
         // Whether any of its materials does
         [[nodiscard]] bool samplesImages() const noexcept;
 
-        // The diffusion's RGB at the intersection (a measured spectrum's colour under D65), before shade() takes it to
+        // The diffusion's RGB at the intersection (a measured spectrum's colour under D65; what the metalness leaves of
+        // it), before shade() takes it to
         // a context's wavelengths: the denoiser's albedo guide, the same for every hero wavelength
         [[nodiscard]] Float4 sampleDiffusion(const FacetIntersection& intersection) const noexcept;
 
@@ -269,6 +278,9 @@ namespace raytracer
 
         // The material of the hit
         [[nodiscard]] const Material& materialAt(const FacetIntersection& intersection) const noexcept;
+
+        // A material's metalness at the intersection, 0 to 1 (0 without the channel, and where it is no number)
+        [[nodiscard]] Float metalnessAt(const Material& at, const FacetIntersection& intersection) const noexcept;
 
         // A reflectance channel (diffusion, reflectance, specular, translucency) or the emittance at the context's
         // wavelengths: the shader's RGB upsampled (its prepared colour where it is constant), its measured spectrum

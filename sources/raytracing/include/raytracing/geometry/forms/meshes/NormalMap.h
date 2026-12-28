@@ -34,20 +34,13 @@ namespace raytracer
         // Olano and Baker 2010): it made no surface better in these measurements, lacquered ones worse
         [[nodiscard]] Float4 sampleFiltered(const Float4& texCoords, const Float4& footprint) const noexcept;
 
-        // The smooth normal of a hit, bent as the map tells there. alongU and alongV: the directions on the facet
-        // in which u and v grow (of any length); flatNormal: the facet's. The tangents are the facet's, made
-        // perpendicular to the smooth normal (not the vertices' averaged ones a baker may have used: the same on a
-        // flat surface, close to them on a curved one). The normal as it was where the facet's texture coordinates
-        // tell no direction, and where the bent one would point to the facet's other side.
-        [[nodiscard]] Float4 bend(
-            const Float4& normal, const Float4& flatNormal, const Float4& alongU, const Float4& alongV,
-            const Float4& texCoords
-        ) const noexcept;
-
-        // The same by the normal in tangent space, sample's or sampleFiltered's
-        [[nodiscard]] static Float4 bendBy(
-            const Float4& mapped, const Float4& normal, const Float4& flatNormal, const Float4& alongU,
-            const Float4& alongV
+        // The smooth normal of a hit, bent by the normal in tangent space (sample's or sampleFiltered's), of length 1,
+        // w 0. normal and tangent are the corners' between them as the interpolation gives them, not normalized, as
+        // those who bake the maps take them (MikkTSpace); tangent's w is the bitangent's side (FacetTangents), which is
+        // cross(normal, tangent) times it. flatNormal: the facet's. The normal itself, normalized, where there is no
+        // tangent, and where the bent one would point to the facet's other side.
+        [[nodiscard]] static Float4 bend(
+            const Float4& mapped, const Float4& normal, const Float4& flatNormal, const Float4& tangent
         ) noexcept;
 
     private:

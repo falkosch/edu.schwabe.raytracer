@@ -36,10 +36,28 @@ namespace raytracer::test
             Assert::AreEqual(static_cast<Float>(ez), z(actual), static_cast<Float>(tolerance), what, LINE_INFO());
         }
 
+        // The tangent of a corner with the normal where u and v grow in the directions (of any length), its side in w
+        Float4 tangentOf(const Float4& normal, const Float4& alongU, const Float4& alongV)
+        {
+            const auto tangent = normalize3(alongU - normal * dot3v(normal, alongU));
+            return replaceW(
+                tangent, dot3(cross3(normal, tangent), alongV) < Zero<Float>() ? NegativeOne<Float>() : One<Float>()
+            );
+        }
+
+        // The normal bent by the map's texel at the texture coordinates 0
+        Float4 bendWith(
+            const NormalMap& map, const Float4& normal, const Float4& flatNormal, const Float4& alongU,
+            const Float4& alongV
+        )
+        {
+            return NormalMap::bend(map.sample(Zero<Float4>()), normal, flatNormal, tangentOf(normal, alongU, alongV));
+        }
+
         // The normal of a facet in the xy plane, u along x and v along y, bent by the map
         Float4 bendOnXY(const NormalMap& map)
         {
-            return map.bend(OneZ<Float4>(), OneZ<Float4>(), direction(2, 0, 0), direction(0, 3, 0), Zero<Float4>());
+            return bendWith(map, OneZ<Float4>(), OneZ<Float4>(), direction(2, 0, 0), direction(0, 3, 0));
         }
 
         const auto Diagonal = std::sqrt(0.5);
@@ -94,8 +112,8 @@ namespace raytracer::test
             assertDirection(bendOnXY(ofTexel(128, 128, 255)), 0, 0, 1, L"as it was", 0.005);
             // a smooth normal off the facet's
             const auto normal = normalize3(direction(0.3, -0.2, 1));
-            const auto bent = ofTexel(128, 128, 255).bend(
-                normal, OneZ<Float4>(), direction(1, 0, 0), direction(0, 1, 0), Zero<Float4>()
+            const auto bent = bendWith(
+                ofTexel(128, 128, 255), normal, OneZ<Float4>(), direction(1, 0, 0), direction(0, 1, 0)
             );
             assertDirection(bent, x(normal), y(normal), z(normal), L"the smooth normal as it was", 0.006);
             Assert::AreEqual(One<Float>(), length3(bent), Tolerance, L"of length 1", LINE_INFO());
@@ -114,12 +132,12 @@ namespace raytracer::test
             );
 
             // u along y, v against x: wherever the texture lies on the facet
-            const auto turned = ofTexel(255, 128, 255).bend(
-                OneZ<Float4>(), OneZ<Float4>(), direction(0, 0.5, 0), direction(-4, 0, 0), Zero<Float4>()
+            const auto turned = bendWith(
+                ofTexel(255, 128, 255), OneZ<Float4>(), OneZ<Float4>(), direction(0, 0.5, 0), direction(-4, 0, 0)
             );
             assertDirection(turned, 0, Diagonal, Diagonal, L"towards u, which is y", 0.005);
-            const auto turnedV = ofTexel(128, 255, 255).bend(
-                OneZ<Float4>(), OneZ<Float4>(), direction(0, 0.5, 0), direction(-4, 0, 0), Zero<Float4>()
+            const auto turnedV = bendWith(
+                ofTexel(128, 255, 255), OneZ<Float4>(), OneZ<Float4>(), direction(0, 0.5, 0), direction(-4, 0, 0)
             );
             assertDirection(turnedV, -Diagonal, 0, Diagonal, L"towards v, which is -x", 0.005);
         }
@@ -138,11 +156,11 @@ namespace raytracer::test
         {
             const auto map = ofTexel(128, 255, 255);
             const auto mirrored =
-                map.bend(OneZ<Float4>(), OneZ<Float4>(), direction(2, 0, 0), direction(0, -3, 0), Zero<Float4>());
+                bendWith(map, OneZ<Float4>(), OneZ<Float4>(), direction(2, 0, 0), direction(0, -3, 0));
             assertDirection(mirrored, 0, -Diagonal, Diagonal, L"towards v, which is -y", 0.005);
             // the bend along u stays
-            const auto alongU = ofTexel(255, 128, 255).bend(
-                OneZ<Float4>(), OneZ<Float4>(), direction(2, 0, 0), direction(0, -3, 0), Zero<Float4>()
+            const auto alongU = bendWith(
+                ofTexel(255, 128, 255), OneZ<Float4>(), OneZ<Float4>(), direction(2, 0, 0), direction(0, -3, 0)
             );
             assertDirection(alongU, Diagonal, 0, Diagonal, L"towards u", 0.005);
         }
@@ -152,8 +170,8 @@ namespace raytracer::test
             // a smooth normal tilted 30 degrees towards u: the texel's red bends within the plane of the two
             const auto degrees = 3.14159265358979323846 / 180.0;
             const auto normal = direction(std::sin(30 * degrees), 0, std::cos(30 * degrees));
-            const auto bent = ofTexel(255, 128, 255).bend(
-                normal, OneZ<Float4>(), direction(1, 0, 0), direction(0, 1, 0), Zero<Float4>()
+            const auto bent = bendWith(
+                ofTexel(255, 128, 255), normal, OneZ<Float4>(), direction(1, 0, 0), direction(0, 1, 0)
             );
             // the tangent is 30 degrees below u: tangent + normal lies 45 degrees further towards u
             assertDirection(
@@ -167,9 +185,9 @@ namespace raytracer::test
             const NormalMap map(2, 1, {255, 128, 255, 255, 255, 128, 0, 255}, One<Float>());
             const auto bendAt = [&](const double u)
             {
-                return map.bend(
-                    OneZ<Float4>(), OneZ<Float4>(), direction(1, 0, 0), direction(0, 1, 0),
-                    Float4(static_cast<Float>(u), Half<Float>(), Zero<Float>(), Zero<Float>())
+                return NormalMap::bend(
+                    map.sample(Float4(static_cast<Float>(u), Half<Float>(), Zero<Float>(), Zero<Float>())),
+                    OneZ<Float4>(), OneZ<Float4>(), OneX<Float4>() + OneW<Float4>()
                 );
             };
             assertDirection(bendAt(0.25), Diagonal, 0, Diagonal, L"the left texel", 0.005);
@@ -177,20 +195,36 @@ namespace raytracer::test
             assertDirection(bendAt(0.5), 0, 0, 1, L"between them", 0.005);
         }
 
-        TEST_METHOD(withoutADirectionOfUTheNormalStays)
+        TEST_METHOD(theNormalAndTheTangentCountAsTheInterpolationGivesThem)
         {
-            const auto map = ofTexel(255, 0, 255);
-            const auto normal = normalize3(direction(0.3, -0.2, 1));
-            const auto none = map.bend(normal, OneZ<Float4>(), Zero<Float4>(), direction(0, 1, 0), Zero<Float4>());
-            Assert::IsTrue(allTrue(none == normal), L"no direction: as it was", LINE_INFO());
-            // a direction along the normal tells none on the surface
-            const auto along =
-                map.bend(OneZ<Float4>(), OneZ<Float4>(), direction(0, 0, 5), direction(0, 1, 0), Zero<Float4>());
-            Assert::IsTrue(allTrue(along == OneZ<Float4>()), L"along the normal: as it was", LINE_INFO());
+            // between corners both are shorter than 1 and not perpendicular: x T + y side cross(N, T) + z N of them as
+            // they are, as MikkTSpace's bakers take them
+            const auto mapped = direction(0.5, -0.25, 0.75);
+            const auto normal = direction(0, 0.1, 0.9);
+            for (const auto side : {1.0, -1.0})
+            {
+                const auto tangent = replaceW(direction(0.8, 0, 0.2), static_cast<Float>(side));
+                // cross(N, T) = (0.1 * 0.2, 0.9 * 0.8, -0.1 * 0.8)
+                const auto ex = 0.5 * 0.8 - 0.25 * side * 0.02;
+                const auto ey = -0.25 * side * 0.72 + 0.75 * 0.1;
+                const auto ez = 0.5 * 0.2 + 0.25 * side * 0.08 + 0.75 * 0.9;
+                const auto length = std::sqrt(ex * ex + ey * ey + ez * ez);
+                const auto bent = NormalMap::bend(mapped, normal, OneZ<Float4>(), tangent);
+                assertDirection(bent, ex / length, ey / length, ez / length, L"their weighted sum");
+                Assert::AreEqual(Zero<Float>(), w(bent), L"w 0", LINE_INFO());
+            }
+        }
+
+        TEST_METHOD(withoutATangentTheNormalStays)
+        {
+            const auto mapped = ofTexel(255, 0, 255).sample(Zero<Float4>());
+            const auto normal = direction(0.3, -0.2, 1);
+            const auto expected = normalize3(normal);
+            const auto none = NormalMap::bend(mapped, normal, OneZ<Float4>(), Zero<Float4>());
+            assertDirection(none, x(expected), y(expected), z(expected), L"no tangent: the normal, normalized");
             const auto nan = std::numeric_limits<Float>::quiet_NaN();
-            const auto noNumber =
-                map.bend(OneZ<Float4>(), OneZ<Float4>(), Float4(nan), direction(0, 1, 0), Zero<Float4>());
-            Assert::IsTrue(allTrue(noNumber == OneZ<Float4>()), L"no number: as it was", LINE_INFO());
+            const auto noNumber = NormalMap::bend(mapped, normal, OneZ<Float4>(), Float4(nan));
+            assertDirection(noNumber, x(expected), y(expected), z(expected), L"no number: the normal, normalized");
         }
 
         TEST_METHOD(aBendToTheFacetsOtherSideLeavesTheNormal)
@@ -203,11 +237,12 @@ namespace raytracer::test
             const auto angle = 80.0 * 3.14159265358979323846 / 180.0;
             const auto normal = direction(std::sin(angle), 0, std::cos(angle));
             const auto map = ofTexel(255, 128, 255);
-            const auto beyond = map.bend(normal, OneZ<Float4>(), direction(1, 0, 0), direction(0, 1, 0), Zero<Float4>());
-            Assert::IsTrue(allTrue(beyond == normal), L"as it was", LINE_INFO());
+            const auto beyond = bendWith(map, normal, OneZ<Float4>(), direction(1, 0, 0), direction(0, 1, 0));
+            // (normalized anew: within its rounding)
+            assertDirection(beyond, x(normal), y(normal), z(normal), L"as it was", 1e-6);
             // bent back towards the facet's normal it is taken
-            const auto back = ofTexel(0, 128, 255).bend(
-                normal, OneZ<Float4>(), direction(1, 0, 0), direction(0, 1, 0), Zero<Float4>()
+            const auto back = bendWith(
+                ofTexel(0, 128, 255), normal, OneZ<Float4>(), direction(1, 0, 0), direction(0, 1, 0)
             );
             assertDirection(
                 back, std::sin(angle - 0.25 * 3.14159265358979323846), 0,
@@ -215,8 +250,8 @@ namespace raytracer::test
             );
 
             // a hit seen from behind: the normals of a facet turned around stay on their side
-            const auto behind = ofTexel(255, 128, 255).bend(
-                -OneZ<Float4>(), -OneZ<Float4>(), direction(1, 0, 0), direction(0, 1, 0), Zero<Float4>()
+            const auto behind = bendWith(
+                ofTexel(255, 128, 255), -OneZ<Float4>(), -OneZ<Float4>(), direction(1, 0, 0), direction(0, 1, 0)
             );
             assertDirection(behind, Diagonal, 0, -Diagonal, L"bent on the side it is on", 0.005);
         }
@@ -280,17 +315,6 @@ namespace raytracer::test
             assertDirection(along, 1, 1, 1, L"along the columns");
             const auto across = map.sampleFiltered(place, Float4(wide, Zero<Float>(), Zero<Float>(), narrow));
             assertDirection(across, 0, 1, 1, L"across them", 0.05);
-        }
-
-        TEST_METHOD(bendByBendsAsBendDoesAtThePoint)
-        {
-            const auto map = ofTexel(200, 90, 240);
-            const auto normal = normalize3(direction(0.1, 0.2, 1));
-            const auto alongU = direction(2, 0.5, 0);
-            const auto alongV = direction(0, -3, 0.1);
-            const auto bent = map.bend(normal, OneZ<Float4>(), alongU, alongV, Zero<Float4>());
-            const auto by = NormalMap::bendBy(map.sample(Zero<Float4>()), normal, OneZ<Float4>(), alongU, alongV);
-            Assert::IsTrue(allTrue(bent == by), L"the same", LINE_INFO());
         }
     };
 }

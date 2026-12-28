@@ -1,6 +1,7 @@
 #include "raytracing_tests.h"
 
 #include "../form_ray_checks.h"
+#include "../meshes/cut_cube.h"
 
 #include <raytracing/geometry/forms/Box.h>
 #include <raytracing/geometry/forms/CappedCone.h>
@@ -341,6 +342,61 @@ namespace raytracer::test
                 }
             }
             assertSameForms(CSGLayer(std::move(meshes)), CSGLayer(std::move(boxes)));
+        }
+
+        // A cut-out part of an operand's surface isn't seen: the ray goes on to what lies behind it
+        TEST_METHOD(aMeshOperandsCutoutsShowWhatLiesBehind)
+        {
+            const auto down = [](const double px)
+            {
+                return rayCast(point4(px, 0.1, 5), -OneZ<Float4>());
+            };
+            const auto assertDistance = [](const double expected, const CSGLayer& layer, const RayCast& cast,
+                                           const wchar_t* const what)
+            {
+                Assert::AreEqual(static_cast<Float>(expected), nearestDistance(layer, cast), static_cast<Float>(1e-4),
+                                 what, LINE_INFO());
+            };
+            for (const auto withTree : {false, true})
+            {
+                const auto cube = cutCube(withTree);
+                const auto layerOf = [&](const bool meshFirst, const bool boxToo, const bool subtracted)
+                {
+                    std::vector<CSGLayerOperand> operands;
+                    const auto addMesh = [&]
+                    {
+                        operands.emplace_back(
+                            cube.get(), placement(subtracted ? at(0, 0, 0.8) : at(0, 0, 0)), subtracted
+                        );
+                    };
+                    if (meshFirst)
+                    {
+                        addMesh();
+                    }
+                    if (boxToo)
+                    {
+                        operands.emplace_back(
+                            std::make_unique<Box>(),
+                            placement(at(0, 0, 0), Float3(subtracted ? One<Float>() : Half<Float>())), false
+                        );
+                    }
+                    if (!meshFirst)
+                    {
+                        addMesh();
+                    }
+                    return CSGLayer(std::move(operands));
+                };
+                const auto alone = layerOf(true, false, false);
+                assertDistance(4.5, alone, down(0.25), L"the front face where it is there");
+                assertDistance(100, alone, down(-0.25), L"through both faces where they are cut out");
+                for (const auto meshFirst : {false, true})
+                {
+                    assertDistance(4.5, layerOf(meshFirst, true, false), down(-0.25), L"a box of the same faces");
+                    const auto cut = layerOf(meshFirst, true, true);
+                    assertDistance(4.7, cut, down(0.25), L"the cut's floor at z = 0.3");
+                    assertDistance(6, cut, down(-0.25), L"through its hole: the box's far side");
+                }
+            }
         }
 
         TEST_METHOD(placesItsOperandsEachWay)

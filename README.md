@@ -95,14 +95,14 @@ the pixels are noisy).
 
 * Forms: sphere, box, plane, disc, cylinder, cone, capsule, round cone, round box, rounded cylinder, torus, capped
   torus, link, pyramid, prisms, wedge, octahedron, quartic sphere, Goursat's surface and lathes (a profile turned around
-  an axis: vases, glasses), intersected analytically, and triangle meshes (OFF files, and OBJ files with their texture
-  coordinates, normals and materials), each with its texture mapping
+  an axis: vases, glasses), intersected analytically, and triangle meshes (OFF files, and OBJ and glTF files with their
+  texture coordinates, normals and materials), each with its texture mapping
 * Constructive solid geometry: the union, intersection or difference of two solids, each placed on its own, nested
   (a lens, a death star, a box with a hole), exact like the forms: the ray's spans inside the operands merged
-* Ten material channels per object (diffusion, reflectance, specular, roughness, transmittance, refraction index,
-  emittance, subsurface scattering, translucency, a film's thickness), each driven by a shader: constants, PPM, PNG,
-  JPEG and HDR textures, Perlin and Simplex fractal noise, surface normals, and combinations of them; OBJ files bring
-  normal maps and cutouts (leaves as cards)
+* Eleven material channels per object (diffusion, reflectance, specular, roughness, transmittance, refraction index,
+  emittance, subsurface scattering, translucency, a film's thickness, metalness), each driven by a shader: constants,
+  PPM, PNG, JPEG and HDR textures, Perlin and Simplex fractal noise, surface normals, and combinations of them; OBJ and
+  glTF files bring normal maps and cutouts (leaves as cards)
 * Textures, normal maps, cutouts and environments filtered over what each ray stands for (ray cones, mip levels)
 * Environment maps in five projections: fisheye dome, all-sky fisheye, mirror ball, angular map, latitude-longitude;
   an image or a physical sky (Hosek and Wilkie 2012) with its sun lights the scene, indoors through portals in the

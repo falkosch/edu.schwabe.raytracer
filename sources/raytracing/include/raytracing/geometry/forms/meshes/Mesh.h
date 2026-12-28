@@ -6,10 +6,12 @@
 #include "../../partitioning/KDTreeTraverser.h"
 #include "CutoutMask.h"
 #include "FacetSurface.h"
+#include "FacetTangents.h"
 #include "MeshGeometryNode.h"
 #include "MeshMaterial.h"
 #include "MeshMemory.h"
 #include "NormalMap.h"
+#include "ObjModel.h"
 
 #include <array>
 #include <cstdint>
@@ -117,6 +119,10 @@ namespace raytracer {
     // asked (the mesh keeps the facets as indices)
     [[nodiscard]] std::vector<Facet> getFacets() const;
 
+    // The facets without what the cutouts take away of them, for what takes the mesh by its facets (a form light): a
+    // facet that a mask cuts as the parts of it that are there (addCoveredParts); getFacets without cutouts
+    [[nodiscard]] std::vector<Facet> getCoveredFacets() const;
+
     // The materials of its file (an OBJ file's material library), which its facets name from 1 in the hits
     // (FacetIntersection::material; 0 for a facet without one: the object's own). None for the other meshes. A hit at
     // a bound of its spans names none: CSG forms number their operands' materials.
@@ -131,22 +137,23 @@ namespace raytracer {
     // light: the surface isn't there). By the facets' own texture coordinates, whatever an object's texture transform
     // is and whatever material replaces the file's: cutouts are the mesh's shape. A ray with a width
     // (hasWidth(RayCast)) hits a facet where the mask covers at least MinCoverage of it, and the hit tells how much
-    // (FacetIntersection::coverage). nullptr: none. The spans of a closed mesh (a CSG operand) and the facets a form
-    // light takes know no cutouts. Not while rays are traced.
+    // (FacetIntersection::coverage). nullptr: none. A closed mesh stays the solid it is for its spans, whose bounds
+    // tell where they are cut out (SpanBound::cutOut: a CSG form shows no surface there); a form light takes the
+    // facets' parts that are there (getCoveredFacets). Not while rays are traced.
     void setCutout(ASizeT material, std::shared_ptr<const CutoutMask> mask);
     [[nodiscard]] const CutoutMask *getCutout(ASizeT material) const noexcept;
 
     // The normal map of one of its file's materials (from 1): the hits on that material's facets have their smooth
-    // normal bent by it (NormalMap::bend, with the facet's tangents), by the facets' own texture coordinates, as the
-    // cutouts; a nearest hit's only: an any hit (a shadow ray's occluder) keeps the facet's smooth normal. By the map
-    // at the hit's point; filteredNormal has its mean over a ray's footprint. nullptr: none. Not while rays are
-    // traced.
+    // normal bent by it (NormalMap::bend, with the corners' tangents: computeTangents, or the file's own), by the
+    // facets' own texture coordinates, as the cutouts; a nearest hit's only: an any hit (a shadow ray's occluder)
+    // keeps the facet's smooth normal. By the map at the hit's point; filteredNormal has its mean over a ray's
+    // footprint. nullptr: none. Not while rays are traced.
     void setNormalMap(ASizeT material, std::shared_ptr<const NormalMap> map);
     [[nodiscard]] const NormalMap *getNormalMap(ASizeT material) const noexcept;
 
     // Moves the vertices to the positions in the mesh's space (one per vertex, in their order) and brings the normals
     // and the KD-tree along (computed normals, also where a file gave its own); the facets and their texture
-    // coordinates stay. A tree that holds each facet in one leaf
+    // coordinates stay (with a normal map, the tangents are computed anew). A tree that holds each facet in one leaf
     // (ObjectSAHKDTreeBalancer) is refitted, and built anew where it got too expensive or old (RebuildCostRatio,
     // MaxRefits); one that splits facets by planes is always built anew. Returns false where it was. A facet without
     // area can't be hit until it has one again, but those that a loaded mesh had are gone.
@@ -216,7 +223,18 @@ namespace raytracer {
         std::unique_ptr<const KDTreeBalancer> balancer
     );
 
-  protected:
+    // The mesh of a glTF 2.0 file (loadGltf: .gltf or .glb), centered and scaled as the others: the triangles of its
+    // scene with its nodes' transforms, its texture coordinates, normals (flat without) and materials, and its tangents
+    // where a material has a normal map (computed ones for the facets without). name: what the materials' images are
+    // named after (GltfImageName, "chair.glb#2"). What the file asks for and isn't supported gives a warning; a file
+    // that doesn't read gives a mesh without faces.
+    [[nodiscard]] static std::unique_ptr<Mesh> loadFromGltfFile(
+        const std::string& filename, const std::string& name,
+        std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser,
+        std::unique_ptr<const KDTreeBalancer> balancer
+    );
+
+protected:
     AxisAlignedBoundingBox bounding;
 
     // has a size equal to the count of vertices
@@ -232,6 +250,8 @@ namespace raytracer {
     // The cutouts and the normal maps by the material's number (0: none), each empty where no material has one
     std::vector<std::shared_ptr<const CutoutMask>> cutouts;
     std::vector<std::shared_ptr<const NormalMap>> normalMaps;
+    // the tangents of the facets' corners, only where the mesh has a normal map or its file gave some
+    std::vector<FacetTangents> tangents;
     // The planes of the Havel intersection test per facet: the leaves' blocks are made of them. Kept only by a mesh
     // that tests its facets one by one (without a KD-tree or a traverser) and by one that was deformed; the others
     // have the planes in the blocks alone (and compute a facet's anew where they need it: facetPlanes).
@@ -274,6 +294,14 @@ namespace raytracer {
     // had before those without area were removed. Then comes setSurfaces.
     void setupMesh(bool standardize = true, std::vector<std::uint32_t> *keptFacets = nullptr);
 
+    // The set-up of what a file with texture coordinates, normals and materials told (an OBJ or a glTF file): its
+    // facets, the materials they name and, where the file gives them, the tangents of their corners (the side in the
+    // first one's w, 0 for a facet without)
+    void setUpModel(
+        const std::string& filename, const ObjModel& model, std::vector<MeshMaterial> described,
+        std::vector<Facet> fileTangents = {}
+    );
+
     // Ends the set-up: the surfaces from the facets' texture coordinates and the smooth normals (setupMesh's, or
     // a file's written over them), and releases what only the set-up took
     void setSurfaces(const std::vector<FacetTexCoords4> &texCoords);
@@ -311,12 +339,25 @@ namespace raytracer {
     // its material's mask: 1 or 0 of a ray without a width, by whether it is cut out at the point
     [[nodiscard]] Float coverageAt(ASizeT facet, const Float4 &uvAndDistance, const RayCast &rayCast) const noexcept;
 
-    // The smooth normal on the facet bent by a normal map's normal there (NormalMap::bendBy), with the facet's tangents
-    [[nodiscard]] Float4
-    bentNormal(ASizeT facet, const Float4 &mapped, const Float4 &normal, const Float4 &flatNormal) const noexcept;
+    // The planes of the facet's intersection test, as kept or computed anew
+    FacetNormals planesOf(ASizeT facet) const noexcept;
+
+    // { u, v, distance, distance } of the ray's point at the distance on the facet of the planes
+    [[nodiscard]] static Float4
+    uvAndDistanceAt(const FacetNormals& planes, const RayCast& rayCast, Float distance) noexcept;
+
+    // A bound of the mesh's spans on the facet, cut out where its material's mask leaves the point out (whatever the
+    // ray's width: a span's bound is there or not)
+    [[nodiscard]] SpanBound boundAt(const RayCast& rayCast, Float distance, UInt_32 facet) const noexcept;
+
+    // The smooth normal at the barycentric coordinates of the facet (each the same in every lane) bent by a normal
+    // map's normal there (NormalMap::bend), w 0
+    [[nodiscard]] Float4 bentNormal(
+        ASizeT facet, const Float4& u, const Float4& v, const Float4& mapped, const Float4& flatNormal
+    ) const noexcept;
 
     // Bends the hit's smooth normal by its material's normal map, where that has one
-    void bendNormal(ASizeT facet, FacetIntersection &intersectionOut) const noexcept;
+    void bendNormal(ASizeT facet, const Float4& uvAndDistance, FacetIntersection& intersectionOut) const noexcept;
 
     // The KD-tree of the nodes, if there is a balancer
     void buildGraph();

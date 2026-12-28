@@ -2,7 +2,9 @@
 
 #include <raytracing/scene/Resources.h>
 
+#include "../common/rgba_png.h"
 #include "../common/write_flat_jpeg.h"
+#include "../geometry/forms/meshes/gltf/GltfData.h"
 
 #include <array>
 #include <bit>
@@ -349,6 +351,94 @@ namespace raytracer::test {
       Assert::IsNotNull(mesh->getCutout(2), L"the leaf's cutout, by the hits' number of its material", LINE_INFO());
       Assert::IsNotNull(mesh->getNormalMap(2), L"and its normal map", LINE_INFO());
       Assert::IsTrue(mesh == resources.getMesh("pair.obj"), L"loaded once, with its maps", LINE_INFO());
+    }
+
+    // A binary glTF file with its images inside: the mesh with its material, cut out by the base colour's alpha at
+    // the material's cutoff and with its normal map; its images as textures by their names
+    TEST_METHOD(gltfMeshesBringTheirImages)
+    {
+        const TextureDirectory directory;
+        std::filesystem::create_directories("meshes");
+        GltfData data;
+        data.floats("VEC3", {-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0});
+        data.floats("VEC3", {0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1});
+        data.floats("VEC2", {0, 1, 1, 1, 1, 0, 0, 0});
+        // tangents along y: the file's, not those the texture coordinates tell
+        data.floats("VEC4", {0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1});
+        data.indices({0, 1, 2, 0, 2, 3});
+        // an opacity of 100 on the left and of 60 on the right, and a tilt along the tangent
+        const auto colour = data.view(rgbaPNG(2, 1, {255, 0, 0, 100, 0, 128, 0, 60}));
+        const auto normals = data.view(rgbaPNG(1, 1, {255, 128, 255, 255}));
+        const auto image = [](const int view)
+        {
+            return "{\"mimeType\": \"image/png\", \"bufferView\": " + std::to_string(view) + "}";
+        };
+        const auto members =
+            "\"scenes\": [{\"nodes\": [0]}], \"nodes\": [{\"mesh\": 0}], \"meshes\": [{\"primitives\": "
+            "[{\"attributes\": {\"POSITION\": 0, \"NORMAL\": 1, \"TEXCOORD_0\": 2, \"TANGENT\": 3}, \"indices\": 4, "
+            "\"material\": 0}]}], "
+            "\"materials\": [{\"name\": \"leaf\", \"alphaMode\": \"MASK\", \"alphaCutoff\": 0.3, "
+            "\"pbrMetallicRoughness\": "
+            "{\"baseColorTexture\": {\"index\": 0}}, \"normalTexture\": {\"index\": 1}}], "
+            "\"textures\": [{\"source\": 0}, {\"source\": 1}], \"images\": ["
+            + image(colour) + ", " + image(normals) + "]";
+        writeBinary("meshes/leaf.glb", data.binary(members));
+        writeBinary("meshes/broken.gltf", "{}");
+
+        Resources resources;
+        const auto* const mesh = resources.getMesh("leaf.glb");
+        Assert::AreEqual(ASizeT{2}, mesh->getFaceCount(), L"the square", LINE_INFO());
+        Assert::IsTrue(mesh == resources.getMesh("leaf.glb"), L"loaded once", LINE_INFO());
+        Assert::AreEqual(std::string("leaf"), mesh->getMaterials()[0].name, L"its material", LINE_INFO());
+        Assert::AreEqual(std::string("leaf.glb#0"), mesh->getMaterials()[0].diffuseTexture, L"its image", LINE_INFO());
+        const auto* const mask = mesh->getCutout(1);
+        Assert::IsNotNull(mask, L"cut out by its alpha", LINE_INFO());
+        Assert::IsTrue(mask->covers(uv(0.25)), L"100 of 255 is above the cutoff", LINE_INFO());
+        Assert::IsFalse(mask->covers(uv(0.75)), L"60 is below it", LINE_INFO());
+
+        const auto down = [](const double px)
+        {
+            return RayCast{
+                Ray{Float4{static_cast<Float>(px), static_cast<Float>(0.1), static_cast<Float>(5), One<Float>()},
+                    -OneZ<Float4>()},
+                Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)
+            };
+        };
+        FacetIntersection hit{};
+        Assert::AreEqual(
+            static_cast<Float>(5), mesh->findNearestIntersection(down(-0.25), nullptr, hit), static_cast<Float>(1e-4),
+            L"there on the left", LINE_INFO()
+        );
+        Assert::AreEqual(One<UInt_32>(), hit.material, L"in its material", LINE_INFO());
+        Assert::AreEqual(
+            static_cast<Float>(0.6), y(hit.texCoords), static_cast<Float>(1e-4), L"the image's row upwards", LINE_INFO()
+        );
+        Assert::IsTrue(y(hit.smoothedNormal) > static_cast<Float>(0.7), L"bent along the file's tangent", LINE_INFO());
+        Assert::AreEqual(Zero<Float>(), x(hit.smoothedNormal), static_cast<Float>(0.01), L"not along u", LINE_INFO());
+        FacetIntersection miss{};
+        Assert::AreEqual(
+            static_cast<Float>(100), mesh->findNearestIntersection(down(0.25), nullptr, miss), L"open on the right",
+            LINE_INFO()
+        );
+
+        const auto* const decoded = resources.getTexture("leaf.glb#0");
+        const auto* const linear = resources.getLinearTexture("leaf.glb#0");
+        Assert::IsNotNull(decoded, L"as a texture", LINE_INFO());
+        Assert::IsNotNull(linear, L"and as it is", LINE_INFO());
+        Assert::AreEqual(One<Float>(), x((*decoded)[0]), static_cast<Float>(1e-5), L"red", LINE_INFO());
+        Assert::AreEqual(
+            static_cast<Float>(128.0 / 255), y((*linear)[1]), static_cast<Float>(1e-5), L"as it is", LINE_INFO()
+        );
+        Assert::AreEqual(
+            static_cast<Float>(0.2158605), y((*decoded)[1]), static_cast<Float>(1e-4), L"decoded from sRGB", LINE_INFO()
+        );
+        Assert::IsTrue(decoded == resources.getTexture("leaf.glb#0"), L"loaded once", LINE_INFO());
+        Assert::IsNull(resources.getTexture("leaf.glb#2"), L"no such image", LINE_INFO());
+        Assert::IsNull(resources.getTexture("missing.glb#0"), L"no such file", LINE_INFO());
+        for (const auto* const name : {"broken.gltf", "missing.glb"})
+        {
+            Assert::AreEqual(ASizeT{0}, resources.getMesh(name)->getFaceCount(), L"no faces", LINE_INFO());
+        }
     }
 
     // What a scene fetched stays while that scene or the one after it is the current one: the first build of the

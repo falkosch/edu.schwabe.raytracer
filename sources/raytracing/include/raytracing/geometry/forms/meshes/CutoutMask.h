@@ -41,6 +41,10 @@ namespace raytracer
         // texels around it, taken as straight. 1 where the coordinates are no numbers
         [[nodiscard]] Float coverage(const Float4& texCoords, Float width) const noexcept;
 
+        // How much of a rectangle of texture coordinates (its corners) the surface covers, by the mean of the texels
+        // around it: 1 only where it covers all of it, 0 only where it covers none of it (within a byte's steps)
+        [[nodiscard]] Float coverageWithin(const Float4& minimum, const Float4& maximum) const noexcept;
+
         // Whether any texel lies below the threshold: a mask that cuts nothing out needn't be asked
         [[nodiscard]] bool cutsAnything() const noexcept;
 

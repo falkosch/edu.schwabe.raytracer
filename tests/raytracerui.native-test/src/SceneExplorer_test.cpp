@@ -1083,8 +1083,32 @@ namespace raytracerui::test
                 IM_CHECK(ctx->ItemInfo(ctx->GetID("Material/Roughness/##value", node), ImGuiTestOpFlags_NoError).ID
                          == 0);
 
+                // a plastic's metalness, whose lobe has a roughness without a coat too; its channel in its place
+                ctx->ItemClick(ctx->GetID("Material/Type/##value", node));
+                ctx->ItemClick("//$FOCUSED/Plastic");
+                IM_CHECK(material().type == MaterialType::Plastic);
+                IM_CHECK(ctx->ItemInfo(ctx->GetID("Material/Roughness/##value", node), ImGuiTestOpFlags_NoError).ID
+                         == 0);
+                ctx->ItemInputValue(ctx->GetID("Material/Metalness/##value", node), 0.25f);
+                IM_CHECK(material().metalness == static_cast<Float>(0.25f));
+                IM_CHECK(ctx->ItemInfo(ctx->GetID("Material/Roughness/##value", node), ImGuiTestOpFlags_NoError).ID
+                         != 0);
+                ctx->ItemInputValue(ctx->GetID("Material/Metalness/##value", node), 7.f);
+                IM_CHECK(material().metalness == One<Float>());
+                ctx->ItemOpen(ctx->GetID("Material/Channels", node));
+                ctx->ItemOpen(ctx->GetID("Material/Channels/Metalness", node));
+                ctx->ItemClick(ctx->GetID("Material/Channels/Metalness/Override", node));
+                IM_CHECK(material().channelOverride(MaterialChannel::Metalness).has_value());
+                IM_CHECK(ctx->ItemInfo(ctx->GetID("Material/Metalness/##value", node), ImGuiTestOpFlags_NoError).ID
+                         == 0);
+                ctx->ItemClick(ctx->GetID("Material/Channels/Metalness/Use the type's", node));
+                IM_CHECK(!material().channelOverride(MaterialChannel::Metalness));
+                ctx->ItemClose(ctx->GetID("Material/Channels", node));
+
                 ctx->ItemClick(ctx->GetID("Material/Type/##value", node));
                 ctx->ItemClick("//$FOCUSED/Translucent");
+                IM_CHECK(ctx->ItemInfo(ctx->GetID("Material/Metalness/##value", node), ImGuiTestOpFlags_NoError).ID
+                         == 0);
                 IM_CHECK(material().type == MaterialType::Translucent);
                 IM_CHECK(ctx->ItemInfo(ctx->GetID("Material/Anisotropy/##value", node), ImGuiTestOpFlags_NoError).ID
                          == 0);

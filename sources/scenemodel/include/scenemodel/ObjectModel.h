@@ -12,8 +12,8 @@
 namespace scenemodel
 {
     // An object of the scene: its name (what the explorer shows), a note on it, its form, placement and material.
-    // A mesh whose file has materials of its own (an OBJ file's) takes those for the facets that name one, and the
-    // object's material for the others; meshMaterials replaces the file's by their names (a name the file doesn't
+    // A mesh whose file has materials of its own (an OBJ or glTF file's) takes those for the facets that name one, and
+    // the object's material for the others; meshMaterials replaces the file's by their names (a name the file doesn't
     // have replaces nothing).
     struct ObjectModel
     {

@@ -65,7 +65,7 @@ namespace raytracer
                     material.diffusion.get(), material.reflectance.get(), material.specular.get(),
                     material.roughness.get(), material.transmittance.get(), material.refractionEta.get(),
                     material.emittance.get(), material.subsurface.get(), material.translucency.get(),
-                    material.filmThickness.get()
+                    material.filmThickness.get(), material.metalness.get()
                 },
                 [](const auto* const shader) { return shader && shader->samplesImage(); }
             );
@@ -220,6 +220,17 @@ namespace raytracer
         return material.filmIndex;
     }
 
+    const ObjectShader::MaterialShader* ObjectShader::getMetalnessShader() const noexcept
+    {
+        return material.metalness.get();
+    }
+
+    void ObjectShader::setMetalnessShader(std::unique_ptr<const MaterialShader> value) noexcept
+    {
+        material.metalness = std::move(value);
+        prepareChannels(material);
+    }
+
     const ObjectShader::MaterialShader* ObjectShader::getTranslucencyShader() const noexcept
     {
         return material.translucency.get();
@@ -304,6 +315,16 @@ namespace raytracer
             return material;
         }
         return operandMaterials[intersection.material - 1];
+    }
+
+    Float ObjectShader::metalnessAt(const Material& at, const FacetIntersection& intersection) const noexcept
+    {
+        if (!at.metalness)
+        {
+            return Zero<Float>();
+        }
+        const auto metalness = x(at.metalness->sample(*this, intersection));
+        return metalness > Zero<Float>() ? min(metalness, One<Float>()) : Zero<Float>();
     }
 
     bool ObjectShader::isLightEmitter() const noexcept
@@ -406,7 +427,9 @@ namespace raytracer
     {
         const auto& at = materialAt(intersection);
         // a spectrum's colour multiplies a product's RGB (1 elsewhere: the same value)
-        return at.diffusion->sample(*this, intersection) * at.diffusionSpectrum.rgb;
+        const auto diffusion = at.diffusion->sample(*this, intersection) * at.diffusionSpectrum.rgb;
+        // a branch: few materials have a metalness
+        return at.metalness ? diffusion * Float4(One<Float>() - metalnessAt(at, intersection)) : diffusion;
     }
 
     spectral::Spectrum ObjectShader::reflectanceAt(
@@ -424,9 +447,10 @@ namespace raytracer
     ) const noexcept
     {
         const auto& at = materialAt(intersection);
-        return channelReflectance(
+        const auto diffusion = channelReflectance(
             *at.diffusion, at.diffusionSpectrum, at.prepared.diffusion, intersection, spectralContext
         );
+        return at.metalness ? diffusion * (One<Float>() - metalnessAt(at, intersection)) : diffusion;
     }
 
     spectral::Spectrum ObjectShader::absorptionLengthsAt(
@@ -529,6 +553,13 @@ namespace raytracer
             at.refractionEta->sample(*this, intersection),
             channelEmittance(*at.emittance, at.emittanceSpectrum, at.prepared.emittance, intersection, spectralContext)
         };
+        // a branch: few materials have a metalness, and of those most texels none. The metal's share of the diffusion's
+        // colour goes over into the F0 (glTF's metallic-roughness model: both lobes linear in it)
+        if (const auto metalness = metalnessAt(at, intersection); metalness > Zero<Float>())
+        {
+            surface.specular = surface.specular * (One<Float>() - metalness) + surface.diffusion * metalness;
+            surface.diffusion = surface.diffusion * (One<Float>() - metalness);
+        }
         if (at.subsurface)
         {
             if (at.subsurfaceSpectrum.index != ChannelSpectrum::None)

@@ -2033,8 +2033,8 @@ namespace raytracer::test {
                 assertNormal(hit.smoothedNormal, 0, 0, 1, L"an any hit keeps the facet's smooth normal");
                 continue;
               }
-              const auto expected = map->bend(
-                  OneZ<Float4>(), OneZ<Float4>(), OneX<Float4>(), OneY<Float4>(), hit.texCoords
+              const auto expected = NormalMap::bend(
+                  map->sample(hit.texCoords), OneZ<Float4>(), OneZ<Float4>(), OneX<Float4>() + OneW<Float4>()
               );
               assertNormal(hit.smoothedNormal, x(expected), y(expected), z(expected), L"as NormalMap::bend tells");
               if (point[0] < 0) {
@@ -2057,6 +2057,41 @@ namespace raytracer::test {
         assertNear(5, mesh->findNearestIntersection(downAt(-0.25, -0.4), nullptr, again), L"hits the square");
         assertNormal(again.smoothedNormal, 0, 0, 1, L"the file's normal again");
       }
+    }
+
+    TEST_METHOD(normalMapsBendAlikeOnBothSidesOfASmoothEdge)
+    {
+        // a roof, smooth across its ridge x = 0, whose facets' texture coordinates run another way each: seen from
+        // above u grows 39 degrees to the right of +x on the left facet and 22 to the left of it on the right one, so
+        // by the facets' own tangents the bend would jump there
+        const std::string roof =
+            "v 0 -1 0\nv 0 1 0\nv -1 0 -1\nv 1 0 -1\nvt 0.5 0\nvt 0.5 1\nvt 0.2 0.1\nvt 0.9 0.3\n"
+            "vn 0 0 1\nvn -1 0 1\nvn 1 0 1\nusemtl paint\nf 1/1/1 2/2/1 3/3/2\nf 2/2/1 1/1/1 4/4/3\n";
+        for (const auto withTree : {false, true})
+        {
+            const auto mesh = meshOfObj(roof, withTree);
+            const auto before = mesh->getMemory().hits;
+            // the same tilt along u everywhere
+            mesh->setNormalMap(
+                1, std::make_shared<const NormalMap>(1, 1, std::vector<unsigned char>{255, 128, 255, 255}, One<Float>())
+            );
+            Assert::AreEqual(before + 2 * sizeof(FacetTangents), mesh->getMemory().hits, L"tangents", LINE_INFO());
+            const auto bentAt = [&mesh](const double px, const double py)
+            {
+                FacetIntersection hit{};
+                Assert::IsTrue(
+                    mesh->findNearestIntersection(downAt(px, py), nullptr, hit) < static_cast<Float>(100),
+                    L"hits the roof", LINE_INFO()
+                );
+                return hit.smoothedNormal;
+            };
+            for (const auto along : {-0.4, 0.0, 0.3})
+            {
+                const auto left = bentAt(-1e-4, along);
+                Assert::IsTrue(std::abs(z(left)) < static_cast<Float>(0.8), L"bent by about 45 degrees", LINE_INFO());
+                assertNormal(bentAt(1e-4, along), x(left), y(left), z(left), L"the same on the other side", 2e-3);
+            }
+        }
     }
 
     TEST_METHOD(filteredNormalIsBentByTheMapsMean) {

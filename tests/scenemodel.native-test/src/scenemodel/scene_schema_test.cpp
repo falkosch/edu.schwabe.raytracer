@@ -269,6 +269,10 @@ namespace scenemodel::test
             milkGlass.cloudiness = One<Float>();
             milkGlass.subsurfaceMethod = ScatteringMethod::RandomWalk;
             milkGlass.anisotropy = MaterialModel::MaxAnisotropy;
+            auto& painted = scene.objects[7].material;
+            painted.type = MaterialType::Plastic;
+            painted.metalness = static_cast<Float>(0.4);
+            painted.channelOverride(MaterialChannel::Metalness) = noise;
             return scene;
         }
     }
@@ -550,6 +554,8 @@ namespace scenemodel::test
                     R"({"objects": [{"form": "sphere", "material": {"channels": {"roughness": {"noise": "perlin", "channel": "red"}}}}]})",
                     R"({"objects": [{"form": "disc", "material": {"type": "translucent", "translucency": 1.5}}]})",
                     R"({"objects": [{"form": "disc", "material": {"type": "translucent", "translucency": "half"}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"type": "plastic", "metalness": -0.5}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"type": "plastic", "metalness": "half"}}]})",
                     R"({"objects": [{"form": "sphere", "material": {"type": "subsurface", "method": "walk"}}]})",
                     R"({"objects": [{"form": "sphere", "material": {"type": "subsurface", "anisotropy": 1.5}}]})",
                     R"({"objects": [{"form": "sphere", "material": {"type": "subsurface", "anisotropy": -1.05}}]})",

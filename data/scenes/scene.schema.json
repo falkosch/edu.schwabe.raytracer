@@ -257,7 +257,7 @@
               "additionalProperties": false,
               "required": ["texture"],
               "properties": {
-                "texture": {"type": "string", "description": "An image of data/textures: a .ppm without its extension (display-encoded sRGB), or a scene-linear .pfm, .hdr or .exr with it"},
+                "texture": {"type": "string", "description": "An image of data/textures: a .ppm without its extension (display-encoded sRGB), a .png or .jpg, or a scene-linear .pfm, .hdr or .exr with it, or an image of a glTF file in data/meshes by its index there (chair.glb#2)"},
                 "projection": {
                   "enum": ["fisheye-dome", "mirror-ball", "angular-map", "latitude-longitude", "all-sky-fisheye"],
                   "default": "fisheye-dome"
@@ -772,10 +772,10 @@
         "placement": {"$ref": "#/$defs/placement"},
         "material": {
           "$ref": "#/$defs/material",
-          "description": "Of a mesh whose file has materials of its own (an OBJ file's), the material of the facets that name none"
+          "description": "Of a mesh whose file has materials of its own (an OBJ or glTF file's), the material of the facets that name none"
         },
         "materials": {
-          "description": "A mesh's materials of its file (an OBJ file's material library) that the scene replaces, by their names there; the others are as the file describes them",
+          "description": "A mesh's materials of its file (an OBJ file's material library, a glTF file's own) that the scene replaces, by their names there; the others are as the file describes them",
           "type": "object",
           "additionalProperties": {"$ref": "#/$defs/material"}
         },
@@ -988,7 +988,7 @@
             "type": {"const": "mesh"},
             "name": {
               "type": "string",
-              "description": "The file in data/meshes, without .off; or a Wavefront OBJ file's name with its .obj, which has texture coordinates, normals and materials of its own (its material library beside it, their images in data/textures)"
+              "description": "The file in data/meshes, without .off; or a Wavefront OBJ file's name with its .obj, which has texture coordinates, normals and materials of its own (its material library beside it, their images in data/textures); or a glTF 2.0 file's with its .gltf or .glb, which has all of that itself"
             },
             "fit": {
               "type": "number",
@@ -1109,7 +1109,7 @@
       }
     },
     "material": {
-      "description": "The type sets the channels from the parameters that apply to it; channels can override them. matte: diffuse colour. plastic: diffuse colour under a clear coat of the specular F0 and the roughness. metal: the colour as F0. dielectric: refracting by the ior, absorbing to the absorption's colour over its distance. subsurface: translucent, the light that enters leaves around where it entered, spread by the scattering lengths, in the colour, under plastic's clear coat. emissive: glowing in the colour. translucent: thin, as leaves, paper and lampshades: the diffuse colour, the translucency's share of its diffuse light passing to the other side. A dielectric with a cloudiness above 0 is milk glass: the colour diffuses that share of what the surface lets pass, spread by the scattering lengths.",
+      "description": "The type sets the channels from the parameters that apply to it; channels can override them. matte: diffuse colour. plastic: diffuse colour under a clear coat of the specular F0 and the roughness, with a metalness above 0 that share of it a metal of the colour. metal: the colour as F0. dielectric: refracting by the ior, absorbing to the absorption's colour over its distance. subsurface: translucent, the light that enters leaves around where it entered, spread by the scattering lengths, in the colour, under plastic's clear coat. emissive: glowing in the colour. translucent: thin, as leaves, paper and lampshades: the diffuse colour, the translucency's share of its diffuse light passing to the other side. A dielectric with a cloudiness above 0 is milk glass: the colour diffuses that share of what the surface lets pass, spread by the scattering lengths.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -1121,6 +1121,10 @@
         },
         "specular": {"type": "number", "minimum": 0, "default": 0.04},
         "roughness": {"type": "number", "minimum": 0, "default": 0.2},
+        "metalness": {
+          "description": "Plastic: how much of the surface is a metal of its colour, from 0 (plastic alone) to 1 (the colour as F0, nothing diffuse). An image in the metalness channel tells bare metal from paint and rust",
+          "type": "number", "minimum": 0, "maximum": 1, "default": 0
+        },
         "ior": {"type": "number", "exclusiveMinimum": 0, "description": "1.5 for dielectrics, 1 for the others by default; a dielectric's at the d line (587.6 nm). With a glass and without an ior, the glass's own"},
         "glass": {
           "enum": ["bk7", "f2", "sf11", "water", "diamond"],
@@ -1198,7 +1202,8 @@
             "emittance": {"$ref": "#/$defs/channel"},
             "subsurface": {"$ref": "#/$defs/channel"},
             "translucency": {"$ref": "#/$defs/channel"},
-            "film": {"$ref": "#/$defs/channel"}
+            "film": {"$ref": "#/$defs/channel"},
+            "metalness": {"$ref": "#/$defs/channel"}
           }
         }
       }
@@ -1214,7 +1219,7 @@
           "additionalProperties": false,
           "required": ["texture"],
           "properties": {
-            "texture": {"type": "string", "description": "An image of data/textures: a .ppm without its extension (display-encoded sRGB), or a scene-linear .pfm, .hdr or .exr with it"},
+            "texture": {"type": "string", "description": "An image of data/textures: a .ppm without its extension (display-encoded sRGB), a .png or .jpg, or a scene-linear .pfm, .hdr or .exr with it, or an image of a glTF file in data/meshes by its index there (chair.glb#2)"},
             "linear": {"type": "boolean", "default": false, "description": "Not decoded from sRGB"},
             "wrap": {"enum": ["repeat", "clamp-v", "clamp"], "default": "repeat"},
             "channel": {"enum": ["color", "red", "green", "blue"], "default": "color", "description": "One of the image's channels as a grey value in place of its colour: a roughness packed in green, a metalness in blue"}

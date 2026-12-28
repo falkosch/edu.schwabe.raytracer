@@ -1,5 +1,7 @@
 #include "raytracing_tests.h"
 
+#include "../common/TempFile.h"
+
 #include <raytracing/common/float_array.h>
 #include <raytracing/common/RefractionIndices.h>
 #include <raytracing/common/StatisticsCookie.h>
@@ -29,6 +31,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <fstream>
 #include <memory>
 #include <numbers>
 #include <string>
@@ -1448,6 +1451,45 @@ namespace raytracer::test {
         const auto shadowed = floorLighting(sphereOccluder(static_cast<Float>(0.25)), light()).diffuse;
         Assert::IsTrue(shadowed < static_cast<Float>(0.9) * exact, L"shadowed", LINE_INFO());
       }
+    }
+
+    TEST_METHOD(aCutOutMeshLightLightsAsWhatIsLeftOfIt)
+    {
+        // a sheet of the side 1 whose material is cut out for u < 1/2 against a sheet of the other half (0.5 by 1,
+        // which loads at twice that), and with everything cut out no light
+        const auto sheet = [](const std::string& corners)
+        {
+            const TempFile file{".obj"};
+            {
+                std::ofstream out{file.path};
+                out << corners << "vt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\nusemtl leaf\nf 1/1 2/2 3/3 4/4\n";
+            }
+            return std::shared_ptr<Mesh>(Mesh::loadFromObjFile(file.str(), nullptr, nullptr));
+        };
+        const auto lit = [](const std::shared_ptr<Mesh>& mesh, const double offset, const double scale)
+        {
+            return floorLighting(
+                       nothing(),
+                       formLight(
+                           mesh, Float4(static_cast<Float>(0.3 + offset), One<Float>(), Zero<Float>(), One<Float>()),
+                           Float3(static_cast<Float>(scale))
+                       ),
+                       64
+            )
+                .diffuse;
+        };
+        const auto cut = sheet("v -1 0 1\nv 1 0 1\nv 1 0 -1\nv -1 0 -1\n");
+        const auto all = lit(cut, 0, 1);
+        cut->setCutout(1, std::make_shared<const CutoutMask>(2, 1, std::vector<UInt_8>{UInt_8{0}, UInt_8{255}}));
+        const auto half = lit(cut, 0, 1);
+        const auto expected = lit(sheet("v -1 0 2\nv 1 0 2\nv 1 0 -2\nv -1 0 -2\n"), 0.25, 0.5);
+        Assert::IsTrue(expected < static_cast<Float>(0.7) * all, L"about half of the sheet's", LINE_INFO());
+        Assert::AreEqual(expected, half, static_cast<Float>(0.02) * expected, L"that of the half", LINE_INFO());
+
+        cut->setCutout(1, std::make_shared<const CutoutMask>(1, 1, std::vector<UInt_8>{UInt_8{0}}));
+        Assert::IsTrue(
+            !FormLightGeometry::of(cut, Identity<MFloat4x4>()).has_value(), L"nothing left to glow", LINE_INFO()
+        );
     }
 
     TEST_METHOD(aFineMeshLightLightsAsItsAnalyticForm) {

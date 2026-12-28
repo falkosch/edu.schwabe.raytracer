@@ -1,4 +1,5 @@
 #include "raytracing/common/Bitmap.h"
+#include "raytracing/common/load_coded_image.h"
 #include "raytracing/common/load_jpeg.h"
 #include "raytracing/common/load_png.h"
 #include "raytracing/common/save_png.h"
@@ -278,19 +279,28 @@ namespace raytracer
         auto width = Zero<int>();
         auto height = Zero<int>();
         std::vector<unsigned char> bgrData;
-        if (!decode(filename, width, height, bgrData))
-        {
-            return nullptr;
-        }
+        return decode(filename, width, height, bgrData) ? ofTexels(filename, width, height, bgrData) : nullptr;
+    }
 
+    std::unique_ptr<Bitmap>
+    Bitmap::decodeCoded(const std::span<const unsigned char> file, const std::string& name)
+    {
+        auto width = Zero<int>();
+        auto height = Zero<int>();
+        std::vector<unsigned char> bgrData;
+        return decodeCodedImage(file, name, width, height, bgrData) ? ofTexels(name, width, height, bgrData) : nullptr;
+    }
+
+    std::unique_ptr<Bitmap> Bitmap::ofTexels(
+        const std::string& name, const int width, const int height, const std::vector<unsigned char>& bgrData
+    )
+    {
         auto loaded = std::make_unique<Bitmap>(Size2(static_cast<ASizeT>(width), static_cast<ASizeT>(height)));
         assert(bgrData.size() == loaded->stride * y(loaded->resolution));
         std::memcpy(loaded->data.get(), bgrData.data(), bgrData.size());
 
-        Log.info([fn = filename, width, height]
-        {
-            return "Image " + fn + "; " + std::to_string(width) + "x" + std::to_string(height) + " loaded.";
-        });
+        Log.info([fn = name, width, height]
+                 { return "Image " + fn + "; " + std::to_string(width) + "x" + std::to_string(height) + " loaded."; });
         return loaded;
     }
 

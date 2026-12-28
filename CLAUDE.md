@@ -77,7 +77,7 @@ raytracerui (executable: main.cpp)
 └── raytracerui-core (static lib, Win32+OpenGL+ImGui: everything else, linked by its tests)
     ├── scenemodel (static lib, Boost.JSON)
     │       └── raytracing
-    └── raytracing (static lib)
+    └── raytracing (static lib, Boost.JSON for glTF files)
             ├── primitives (static lib)
             │       └── vectorization (static lib)
             │               └── logging (static lib)
@@ -165,12 +165,12 @@ normals, depths and albedos, fog (volumes of air that scatter the lights' light 
 of every light type and of glowing objects, its light on surfaces too, even or with a height falloff, soft edges and
 wisps, everywhere, in a box, an ellipsoid or any solid form, CSG forms and closed meshes among them).
 View transform: spectrum -> XYZ -> sRGB-linear -> AgX (display-encoded, no extra sRGB encoding).
-- **Scene**: Scene, SceneObject, Camera, Resources (OFF and OBJ mesh loading, HDR/PPM/PNG/JPEG textures)
+- **Scene**: Scene, SceneObject, Camera, Resources (OFF, OBJ and glTF mesh loading, HDR/PPM/PNG/JPEG textures)
 - **Forms**: Sphere, Box, Plane, Disc, CappedCone (cylinder, cone), RoundCone (capsule), RoundBox, RoundedCylinder,
   Torus, CappedTorus, Link, TruncatedPyramid, HexagonalPrism, TriangularPrism, Wedge, Octahedron, QuarticSphere, Goursat
   (quartic surfaces), Lathe (a polyline profile turned around the axis: vases, glasses), Mesh (triangle mesh with
   KD-tree acceleration; an OBJ file's with its texture coordinates, normals and a material per facet, its materials' opacity images as
-  cutouts (leaves as cards) and their normal maps; a loft between
+  cutouts (leaves as cards) and their normal maps; a glTF file's alike; a loft between
   two outlines), CSGNode (union, intersection or difference of two placed solids,
   closed meshes among them, by the spans of the ray inside them; an operand may have a material of its own), CSGLayer
   (many positive solids minus many cutouts, front to back through a KD-tree over them, up to the first hit)
@@ -180,9 +180,9 @@ View transform: spectrum -> XYZ -> sRGB-linear -> AgX (display-encoded, no extra
   flat-array tree
   (`KDTreeRoot`); the scene's follows moved objects (`DynamicKDTree`), a mesh's deformations (`Mesh::deform`)
 - **Shading**: SceneShader (per-light Lambert diffuse + GGX specular, inverse-square falloff, shadows with a cache,
-  through transmissive objects and soft for sphere, box and directional lights), ObjectShader (10 material channels:
+  through transmissive objects and soft for sphere, box and directional lights), ObjectShader (11 material channels:
   diffusion, reflectance, specular, roughness, transmittance, refractionEta, emittance, subsurface, translucency, a
-  film's thickness),
+  film's thickness, metalness),
   concrete shaders (Const,
   HDRImage, Environment with five projections, Sky, IntersectionNormal, MultiplyByConst, Concatenating,
   NoiseGeneratorMap, BoxFaces)
@@ -466,7 +466,8 @@ measured spectra (`data/spectra/*.csv`: the CIE's 14 test colour samples of CIE 
 (`data/emissions/*.csv`: the CIE's daylight illuminants D50 of ISO/CIE 11664-2:2022, DOI 10.25039/CIE.DS.etgmuqt5, and
 D55 and D75 of CIE 015:2018, DOIs 10.25039/CIE.DS.qewfb3kp and 10.25039/CIE.DS.9fvcmrk4, all under CC BY-SA 4.0, named
 in each file's header) are in the repository too. A model is an OBJ file with its MTL file beside it in `meshes/`
-and its materials' images in `textures/` (colour, roughness, normal map, opacity) (`tools/make_interior_models.py` writes the Interior scene's from Poly
+and its materials' images in `textures/` (colour, roughness, metalness, normal map, opacity), or a glTF file in
+`meshes/` with its images inside or beside it (`tools/make_interior_models.py` writes the Interior scene's from Poly
 Haven's CC0 assets, in Blender; the README credits them; `tools/make_dispersion_models.py` the Dispersion
 scene's cut stones and its films' thickness as images (`soap_film.png`, `oil_film.png`);
 `tools/make_city_textures.py` the lit windows and the walls of the Procedural scene's city (`city_windows.png`,

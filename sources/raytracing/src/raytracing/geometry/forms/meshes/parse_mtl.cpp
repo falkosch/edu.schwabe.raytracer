@@ -180,6 +180,12 @@ namespace raytracer
                 material.roughnessTexture = std::move(image.name);
                 material.roughnessChannel = image.channel;
             }
+            else if (statement == "map_Pm")
+            {
+                auto image = mtlImage(line);
+                material.metallicTexture = std::move(image.name);
+                material.metallicChannel = image.channel;
+            }
             else if (statement == "map_d")
             {
                 auto image = mtlImage(line);

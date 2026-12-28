@@ -41,10 +41,17 @@ set(SOURCES
         src/raytracing/geometry/forms/csg/CSGNode_test.cpp
         src/raytracing/geometry/forms/csg/csg_facets_test.cpp
         src/raytracing/geometry/forms/csg/merge_spans_test.cpp
+        src/raytracing/geometry/forms/meshes/add_covered_parts_test.cpp
+        src/raytracing/geometry/forms/meshes/cut_cube.cpp
         src/raytracing/geometry/forms/meshes/BilinearTexels_test.cpp
         src/raytracing/geometry/forms/meshes/CutoutMask_test.cpp
         src/raytracing/geometry/forms/meshes/Mesh_test.cpp
         src/raytracing/geometry/forms/meshes/NormalMap_test.cpp
+        src/raytracing/geometry/forms/meshes/compute_tangents_test.cpp
+        src/raytracing/geometry/forms/meshes/gltf/GltfData.cpp
+        src/raytracing/geometry/forms/meshes/gltf/GltfImageName_test.cpp
+        src/raytracing/geometry/forms/meshes/gltf/load_gltf_test.cpp
+        src/raytracing/common/rgba_png.cpp
         src/raytracing/geometry/forms/meshes/parse_mtl_test.cpp
         src/raytracing/geometry/forms/meshes/parse_obj_test.cpp
         src/raytracing/geometry/forms/meshes/parse_off_test.cpp

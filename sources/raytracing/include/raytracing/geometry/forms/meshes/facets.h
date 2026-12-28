@@ -20,6 +20,10 @@ namespace raytracer {
       std::vector<std::uint32_t> *kept = nullptr
   );
 
+  // For each vertex the number of the first one at its position (in the order of the coordinates; vertices that share a
+  // position have the same)
+  [[nodiscard]] std::vector<std::uint32_t> positionNumbers(const std::vector<vectorization::Float4>& vertices);
+
   // Whether the facets close up into a solid's surface: each edge between two vertex positions run along by as many
   // facets one way as the other (vertices at the same position count as one, so that facets with points of their own
   // join too)

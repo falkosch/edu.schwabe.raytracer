@@ -1,5 +1,6 @@
 #pragma once
 
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -13,5 +14,12 @@ namespace raytracer
   [[nodiscard]] bool loadCodedImage(
     const std::string& filename, std::string_view format, int& width, int& height, std::vector<unsigned char>& bgrData,
     bool withAlpha = false
+  );
+
+  // The same of an image file's bytes, a PNG's or a JPEG's by its content, as another file holds them (a glTF file);
+  // name: what the log calls it
+  [[nodiscard]] bool decodeCodedImage(
+    std::span<const unsigned char> file, const std::string& name, int& width, int& height,
+    std::vector<unsigned char>& bgrData, bool withAlpha = false
   );
 }

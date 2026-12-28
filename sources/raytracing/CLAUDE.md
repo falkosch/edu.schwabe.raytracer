@@ -60,40 +60,43 @@ Sky, five objects under an image of a sky and under a physical one, became one s
    its light and colour (its first pass compares the pixels without that dither, and its taps don't reach over what
    lies in front of a surface, see 10)
 4. KD-tree traversal finds nearest geometry intersection
-5. `ObjectShader::shade()` evaluates 9 material channels (the tenth, a film's thickness, is `filmAt`'s), upsamples RGB to `Spectrum` by Jakob and Hanika's sigmoid
-   spectra (2019: S(c0 t^2 + c1 t + c2), t the wavelength over the visible range; `spectral::SigmoidTable`, three tables
-   of 64^3 nodes by the largest channel, fitted to the renderer's own CMFs and D65 in 0.07 s on their first use, as the
-   scene's materials are set or at the first render; `RGBUpsampling.h` with the context's `upsampling`): smooth, within
-   [0, 1], every colour of sRGB its own under D65 (through the renderer's sampling a CIE76 difference of 0.06 on
-   average, 0.33 for 99 % of colours, at most 1.15 for saturated ones between nodes), greys flat without the tables. A
-   colour that stays the same is prepared once, its coefficients and in w its spectrum's scale
-   (`spectral::reflectanceColour`, `unboundedColour`, `colourSpectrum`; a grey the coefficients 0 times twice its
-   value): a material's constant channels (`ObjectShader::PreparedChannels`, as the material is set) and the RGB
-   background's colour, whose hits evaluate the sigmoid alone, bit for bit what their RGB gives (2 ns, the lookup 10).
-   The reflectances (diffusion, reflectance, specular) within `[0, 1]` at every wavelength, white 1
-   (`SpectralContext::reflectanceFromRGB`, `spectral::rgbToReflectance`, channels clamped to [0, 1]), the emittance as a
-   light (`fromRGB`, as the RGB lights, backgrounds and the ambient light: `spectral::rgbToIlluminant`, the colour's
-   spectrum under D65, so that white is D65 of luminance 1 and a light displays as its RGB), the absorption lengths
-   through a transmittance (`absorptionLengthsFromRGB`: lengths don't mix across wavelengths as light does, so the
-   colour that white light has after a reference distance, the sample's w or the largest length, is upsampled as a
-   reflectance and gives the lengths back: white is clear and grey lengths stay what they are at every wavelength, 0 is
-   opaque), the mean free paths of subsurface scattering without a bound (`meanFreePathsFromRGB`,
-   `spectral::rgbToUnbounded`: as pbrt-v4, the colour per twice its largest channel upsampled and scaled back; lights
-   above 1 alike; the subsurface channel may be missing: none), the translucency as a reflectance (may
-   be missing too). The diffusion, reflectance, specular, emittance and translucency may take a measured spectrum
-   (`ObjectShader::ChannelSpectrum`: an index into the scene's colour spectra, `SceneShader::addColorSpectrum`, or
-   `setColorSpectrum` for an index no material takes any more, each a `spectral::CumulativeSpectrum::measured`, whose
-   means over its tents the `SpectralContext` keeps, `colorSpectra`): alone it is the channel (an emittance's is light
-   already: the scene model registers D65 through it, or a lamp's, a narrow band's or a measured emission's spectrum at
-   luminance 1, times `ChannelSpectrum::scale`, an emissive material's brightness), with other factors it multiplies
-   their RGB upsampled (a branch per channel, which most channels skip); what takes RGB (the denoiser's albedo,
-   `sampleDiffusion`) takes its colour under D65. A measured metal's specular channel is its F0 table, and its
-   material's `edgeSpectrum` its reflectance at F82-tint's edge, a colour spectrum too (`SurfaceShading::specularEdge`,
-   `edged`). A measured absorption colour (`transmittanceSpectrum`) is what white light has left after the distance in
-   the transmittance's w: its lengths per wavelength by `SpectralContext::absorptionLengthsOf` (-distance / ln), for the
-   camera's rays and the shadow rays alike (`ObjectShader::absorptionLengthsAt`); a measured scattering tint
-   (`subsurfaceSpectrum`) times the distance in the subsurface channel's w is the mean free paths. Both keep the RGB
-   lengths in the shaders, for what takes RGB
+5. `ObjectShader::shade()` evaluates 10 material channels (the eleventh, a film's thickness, is `filmAt`'s), upsamples
+   RGB to `Spectrum` by Jakob and Hanika's sigmoid spectra (2019: S(c0 t^2 + c1 t + c2), t the wavelength over the
+   visible range; `spectral::SigmoidTable`, three tables of 64^3 nodes by the largest channel, fitted to the renderer's
+   own CMFs and D65 in 0.07 s on their first use, as the scene's materials are set or at the first render;
+   `RGBUpsampling.h` with the context's `upsampling`): smooth, within [0, 1], every colour of sRGB its own under D65
+   (through the renderer's sampling a CIE76 difference of 0.06 on average, 0.33 for 99 % of colours, at most 1.15 for
+   saturated ones between nodes), greys flat without the tables. A colour that stays the same is prepared once, its
+   coefficients and in w its spectrum's scale (`spectral::reflectanceColour`, `unboundedColour`, `colourSpectrum`; a
+   grey the coefficients 0 times twice its value): a material's constant channels (`ObjectShader::PreparedChannels`, as
+   the material is set) and the RGB background's colour, whose hits evaluate the sigmoid alone, bit for bit what their
+   RGB gives (2 ns, the lookup 10). The reflectances (diffusion, reflectance, specular) within `[0, 1]` at every
+   wavelength, white 1 (`SpectralContext::reflectanceFromRGB`, `spectral::rgbToReflectance`, channels clamped to [0,
+   1]), the emittance as a light (`fromRGB`, as the RGB lights, backgrounds and the ambient light:
+   `spectral::rgbToIlluminant`, the colour's spectrum under D65, so that white is D65 of luminance 1 and a light
+   displays as its RGB), the absorption lengths through a transmittance (`absorptionLengthsFromRGB`: lengths don't mix
+   across wavelengths as light does, so the colour that white light has after a reference distance, the sample's w or
+   the largest length, is upsampled as a reflectance and gives the lengths back: white is clear and grey lengths stay
+   what they are at every wavelength, 0 is opaque), the mean free paths of subsurface scattering without a bound
+   (`meanFreePathsFromRGB`, `spectral::rgbToUnbounded`: as pbrt-v4, the colour per twice its largest channel upsampled
+   and scaled back; lights above 1 alike; the subsurface channel may be missing: none), the translucency as a
+   reflectance (may be missing too). A metalness (null in most materials: none) is glTF's: its share m of the
+   diffusion's colour becomes F0, specular (1 - m) + diffusion m, and the diffusion keeps 1 - m of it (`metalnessAt`;
+   `sampleDiffusion`, the denoiser's albedo, too), both per wavelength after the upsampling, so an image of it tells
+   bare metal from paint and rust within one material. The diffusion, reflectance, specular, emittance and translucency
+   may take a measured spectrum (`ObjectShader::ChannelSpectrum`: an index into the scene's colour spectra,
+   `SceneShader::addColorSpectrum`, or `setColorSpectrum` for an index no material takes any more, each a
+   `spectral::CumulativeSpectrum::measured`, whose means over its tents the `SpectralContext` keeps, `colorSpectra`):
+   alone it is the channel (an emittance's is light already: the scene model registers D65 through it, or a lamp's, a
+   narrow band's or a measured emission's spectrum at luminance 1, times `ChannelSpectrum::scale`, an emissive
+   material's brightness), with other factors it multiplies their RGB upsampled (a branch per channel, which most
+   channels skip); what takes RGB (the denoiser's albedo, `sampleDiffusion`) takes its colour under D65. A measured
+   metal's specular channel is its F0 table, and its material's `edgeSpectrum` its reflectance at F82-tint's edge, a
+   colour spectrum too (`SurfaceShading::specularEdge`, `edged`). A measured absorption colour (`transmittanceSpectrum`)
+   is what white light has left after the distance in the transmittance's w: its lengths per wavelength by
+   `SpectralContext::absorptionLengthsOf` (-distance / ln), for the camera's rays and the shadow rays alike
+   (`ObjectShader::absorptionLengthsAt`); a measured scattering tint (`subsurfaceSpectrum`) times the distance in the
+   subsurface channel's w is the mean free paths. Both keep the RGB lengths in the shaders, for what takes RGB
 6. `SceneShader::sampleLighting()` computes per-light contributions in spectral domain (the diffuse irradiance,
    the highlights of a `shading::Lobe`, the hit's GGX reflection unless another is given, with the specular lobe's
    Fresnel, inverse-square falloff, shadow rays with caching). At the hits
@@ -616,8 +619,9 @@ Sky, five objects under an image of a sky and under a physical one, became one s
   conventions: the frustum's "top left" is image row 0, the bottom of the view; `translate(v)` moves the camera by
   -v; `rotate` takes yaw, pitch and roll
 - `Resources` -- loads meshes (`getMesh`: a name that ends in `.obj` is the OBJ file `meshes/<name>` with its
-  materials, any other name `meshes/<name>.off`; the objects that name a mesh share it) and textures (`getTexture`,
-  `getLinearTexture`: a name with the extension `.pfm`,
+  materials, one in `.gltf` or `.glb` the glTF file with its own, any other name `meshes/<name>.off`; the objects that
+  name a mesh share it) and textures (`getTexture`, `getLinearTexture`: `<file>.glb#<index>` is an image of a glTF
+  file, `GltfImageName`; a name with the extension `.pfm`,
   `.hdr` or `.exr` is a scene-linear image of that format, its infinite channels clamped to its largest finite value,
   NaN and negative ones to 0, `clampTexels`; one with `.png`, `.jpg` or `.jpeg` an image the system decodes
   (`Bitmap::loadPNG`, `loadJPEG`: by the file's content, a JPEG under a PNG's name doesn't load), any other name a
@@ -807,66 +811,80 @@ Sky, five objects under an image of a sky and under a physical one, became one s
   as a CSG operand carry none). `removeDegenerateFacets` tells which facets it kept, so what the file tells per facet
   stays with its facet. The materials are `MeshMaterial`s as the libraries beside the file describe them (`parseMTL`,
   `parse_mtl.h`: `newmtl`, `Kd`, `Ks`, `Ke`, `Ns`, `Ni`, `d` / `Tr`, `illum`, `map_Kd`, `map_Ke`, the PBR
-  extension's `Pr`, `Pm`, `map_Pr`, the opacity `map_d` and the normal map `map_Bump`, `map_bump`, `bump` or `norm`,
-  an image's name after its options, of which `-imfchan` (the `ImageChannel` of `map_Pr` and `map_d`) and `-bm` (the
-  normal map's strength) are read; a material no library describes has the
+  extension's `Pr`, `Pm`, `map_Pr`, `map_Pm`, the opacity `map_d` and the normal map `map_Bump`, `map_bump`, `bump` or
+  `norm`, an image's name after its options, of which `-imfchan` (the `ImageChannel` of `map_Pr`, `map_Pm` and
+  `map_d`) and `-bm` (the normal map's strength) are read; a material no library describes has the
   defaults); what they mean as a surface is the scene model's (`scenemodel::materialOfMesh`), but for the two that
   are the mesh's shape, whatever material an object gives the facets and whatever its texture transform is:
   a material's cutouts (`setCutout`, a `CutoutMask`: a byte of opacity per texel, a point of a facet cut out where
   the opacity between its texels is below a half, glTF's alpha cutoff: leaves and needles as cards; the leaf loops
   ask it of each hit nearer than the nearest so far, `coverageAt`, nearest and any hits alike, so a cut-out part
-  casts no shadow and shows what lies behind it; a mesh without cutouts takes one branch per leaf; the spans of a
-  closed mesh and a form light's facets know none) and its normal map (`setNormalMap`, a `NormalMap`: tangent-space
-  normals as glTF and Blender have them, four bytes per texel; `bendNormal` bends a nearest hit's smooth normal by it (not an any hit's, a shadow ray's occluder: with the bend
-  at every hit the Interior scene took 3.9 % more CPU time than without the maps, now 1.5 %, paired runs),
-  `NormalMap::bend`, with the facet's own tangents, the directions in which u and v grow from its edges and its
-  texture coordinates' differences, made perpendicular to the smooth normal, not a baker's averaged ones; the
-  normal stays where the texture coordinates tell no direction or the bent one would point to the facet's other
-  side; a mesh without one takes one branch per hit). Both sample between four texels as `HDRImage::sampleBilinear`
-  does (`BilinearTexels`, repeated) and have mip levels (`TexelLevel`, after the image's texels, a third more memory)
-  for the rays with an extent (Texture filtering above). `Resources::getMesh` loads them for an OBJ file
-  (`loadCodedImage` with its
+  casts no shadow and shows what lies behind it; a mesh without cutouts takes one branch per leaf; a closed mesh's
+  spans keep their crossings there and mark them, `SpanBound::cutOut`: the solid ends there, but a CSG form shows no
+  surface, and the ray goes on to the next bound; of two surfaces that coincide the one that is there shows, of two
+  cut-out ones the first stands. A form light's facets are what the cutouts leave of them) and its normal map
+  (`setNormalMap`, a `NormalMap`: tangent-space normals as glTF and Blender have them, four bytes per texel;
+  `bendNormal` bends a nearest hit's smooth normal by it (not an any hit's, a shadow ray's occluder: with the bend at
+  every hit the Interior scene took 3.9 % more CPU time than without the maps, now 1.5 %, paired runs),
+  `NormalMap::bend`, with the tangents of the facet's corners interpolated over it (`FacetTangents`) as bakers take
+  them: MikkTSpace's (`computeTangents`: the directions in which u grows on the facets around a corner that share its
+  position, normal, texture coordinates and side, averaged by their angles there), or a glTF file's own; the bitangent
+  is the cross product times the side; so the bend doesn't jump at the edges of a smooth surface whose texture
+  coordinates turn. They are kept for meshes with a normal map (or a file's own) alone. The normal stays where the
+  texture coordinates tell no direction or the bent one would point to the facet's other side; a mesh without a map
+  takes one branch per hit). Both sample between four texels as `HDRImage::sampleBilinear` does (`BilinearTexels`,
+  repeated) and have mip levels (`TexelLevel`, after the image's texels, a third more memory) for the rays with an
+  extent (Texture filtering above). `Resources::getMesh` loads them for an OBJ file (`loadCodedImage` with its
   alpha: PNG or JPEG files of `textures/`; an opacity of `-imfchan` all is the image's alpha where that isn't 1
   everywhere, else its luminance; one that cuts nothing out sets no mask). The parsers share
-  `nextLine`, `takeNumber`, `takeWord` and `restOfLine`. The fir of the Interior scene (157402 facets, 18 MB) loads
-  in 0.3 s. The facets are the vertices and their indices alone (`facetCorners`; `getFacets()` builds the corners
-  when asked, for the form lights and the scene model's areas). The facets' geometry nodes are one array
-  (`facetNodes`): a `MeshGeometryNode` is 16 bytes, the pointer to the mesh's `MeshFacetSource` (its vertices,
-  indices and nodes), its index its place in the array, its corners the vertices'; a leaf entry's facet is its
-  node's place too (`facetOfEntry`). The list of pointers to the nodes (`nodes`) is built for a tree's build and
-  kept only by a mesh that tests facet by facet. Its leaf loops read the plane normals in `leafGeometry` order,
-  component-wise in blocks of 8 (primitives' `FacetLanes`, `FacetNormalsBlock`), and test a block at once with
-  `intersectionsHavel` (`nearestIntersectionHavel`'s steps lane-wise). Its dot products are explicit FMA chains, so
-  results can differ from the single-facet test in the last
-  bits. What a hit reads of its facet is one `FacetSurface`, a cache line (two in double precision): the first
-  corner's smooth normal with its texture coordinate u in w and the other two corners' differences from it (the
-  barycentric interpolation's own subtractions, done once), the three v the same way and the length of the facet's
-  plane normal; the flat normal is the first plane of the hit's lane in the block, which the leaf's loop has just
-  read, per that length (the value `normalize3` gives), the node `&facetNodes[facet]`. The planes per facet
-  (`planeNormals`) and what the surfaces are computed from (the vertices' normals, the flat, smooth and weighted
-  normals) are released after the set-up (`setSurfaces`, which every builder ends with): a mesh with a tree and a
-  traverser has its planes in the blocks alone and computes a facet's anew where it needs them (`facetPlanes`: a
-  bound of its spans, another tree's blocks in `setTreeBalancer`); one that tests facet by facet keeps them, and a
-  deformed one keeps all but the smooth normals, which `computeNormals` then writes into the surfaces (released
-  after every frame, the dragon's frames took 3.5 times as long). 175 bytes per facet with the object SAH (the
-  dragon: 64 the surface, 48 the blocks, 23 the tree, 16 the indices, 16 the nodes, 8 the vertices; 347 before, when
-  a hit read four arrays, the corners were kept beside the vertices and the nodes were 24 bytes with a list of them:
-  its incoherent rays take 5 to 7 % fewer cycles, a deformation's frame a tenth less), 349 where planes split the
-  facets (3.5 leaves per facet; 531 before): `Mesh::getMemory()`, the benchmarks' `--only=memory`. The surfaces stay
-  per facet: per vertex they would be three lines per hit again, and the normals and texture coordinates are per
-  corner (the 45 degrees, the spherical coordinates' seam, an OBJ file's own).
-  `deform(positions)` moves the vertices and brings the bounds, the normals and the KD-tree along: it refits the
-  tree (`KDTreeRoot::refit()`; all in all about 5 % of a large mesh's build) where each facet lies in one leaf
-  (`ObjectSAHKDTreeBalancer`), and builds it anew where its SAH cost per the root box's area exceeds `RebuildCostRatio`
-  (1.25) times that of the last build, after `MaxRefits` (32) refits, or where planes split the facets. The cost alone
-  isn't enough: a tree built while the mesh was bent can get cheaper as it unbends and still be far worse than a new
-  one. Then comes `Scene::updateSceneGraph` with the objects of the mesh, which takes their bounds anew; both in the
-  work queue, not while rays are traced. A facet that loses its area gets zero planes, which no ray hits.
-  `buildCubeMesh`, `buildPlaneMesh` and `buildTriangleMesh` take a traverser and a balancer like `loadFromOffFile`;
-  without them the mesh has no KD-tree and tests every facet (also after `setTreeBalancer`).
+  `nextLine`, `takeNumber`, `takeWord` and `restOfLine`. `loadFromGltfFile` loads a glTF 2.0 file (`loadGltf`,
+  `meshes/gltf/`, into a `GltfModel`: an `ObjModel` with tangents and materials, so both kinds of file take one way from
+  there, `setUpModel`): JSON (Boost.JSON) or a binary `.glb`, told by its content, buffers inside, beside it or in data
+  URIs; the scene's meshes placed by their nodes' transforms, triangles, strips and fans, positions, normals, tangents
+  and the texture coordinates of the set the material's images take (v turned around: glTF's runs down), sparse and
+  normalized accessors, `KHR_texture_transform` where a material's images share one, `KHR_mesh_quantization`,
+  `KHR_materials_emissive_strength`, `KHR_materials_ior` and `KHR_materials_transmission` (clear glass). Its materials
+  are `MeshMaterial`s too (`gltf`: factors that multiply the images, the perceptual roughness), an opacity below the
+  file's `alphaCutoff` is a cutout, blending one at a half. What it leaves out, it says in the log: skins, morph targets
+  and animations (the mesh as it is stored), vertex colours, points and lines, other extensions. A file that needs an
+  extension it doesn't know, or that doesn't read (every offset, count and index is checked), gives a mesh without
+  facets and its reason in the log. The fir of the Interior scene (157402 facets, 18 MB) loads in 0.3 s. The facets are
+  the vertices and their indices alone (`facetCorners`; `getFacets()` builds the corners when asked, for the form lights
+  and the scene model's areas). The facets' geometry nodes are one array (`facetNodes`): a `MeshGeometryNode` is 16
+  bytes, the pointer to the mesh's `MeshFacetSource` (its vertices, indices and nodes), its index its place in the
+  array, its corners the vertices'; a leaf entry's facet is its node's place too (`facetOfEntry`). The list of pointers
+  to the nodes (`nodes`) is built for a tree's build and kept only by a mesh that tests facet by facet. Its leaf loops
+  read the plane normals in `leafGeometry` order, component-wise in blocks of 8 (primitives' `FacetLanes`,
+  `FacetNormalsBlock`), and test a block at once with `intersectionsHavel` (`nearestIntersectionHavel`'s steps
+  lane-wise). Its dot products are explicit FMA chains, so results can differ from the single-facet test in the last
+  bits. What a hit reads of its facet is one `FacetSurface`, a cache line (two in double precision): the first corner's
+  smooth normal with its texture coordinate u in w and the other two corners' differences from it (the barycentric
+  interpolation's own subtractions, done once), the three v the same way and the length of the facet's plane normal; the
+  flat normal is the first plane of the hit's lane in the block, which the leaf's loop has just read, per that length
+  (the value `normalize3` gives), the node `&facetNodes[facet]`. The planes per facet (`planeNormals`) and what the
+  surfaces are computed from (the vertices' normals, the flat, smooth and weighted normals) are released after the
+  set-up (`setSurfaces`, which every builder ends with): a mesh with a tree and a traverser has its planes in the blocks
+  alone and computes a facet's anew where it needs them (`facetPlanes`: a bound of its spans, another tree's blocks in
+  `setTreeBalancer`); one that tests facet by facet keeps them, and a deformed one keeps all but the smooth normals,
+  which `computeNormals` then writes into the surfaces (released after every frame, the dragon's frames took 3.5 times
+  as long). 175 bytes per facet with the object SAH (the dragon: 64 the surface, 48 the blocks, 23 the tree, 16 the
+  indices, 16 the nodes, 8 the vertices; 347 before, when a hit read four arrays, the corners were kept beside the
+  vertices and the nodes were 24 bytes with a list of them: its incoherent rays take 5 to 7 % fewer cycles, a
+  deformation's frame a tenth less), 349 where planes split the facets (3.5 leaves per facet; 531 before):
+  `Mesh::getMemory()`, the benchmarks' `--only=memory`. The surfaces stay per facet: per vertex they would be three
+  lines per hit again, and the normals and texture coordinates are per corner (the 45 degrees, the spherical
+  coordinates' seam, an OBJ file's own). `deform(positions)` moves the vertices and brings the bounds, the normals and
+  the KD-tree along: it refits the tree (`KDTreeRoot::refit()`; all in all about 5 % of a large mesh's build) where each
+  facet lies in one leaf (`ObjectSAHKDTreeBalancer`), and builds it anew where its SAH cost per the root box's area
+  exceeds `RebuildCostRatio` (1.25) times that of the last build, after `MaxRefits` (32) refits, or where planes split
+  the facets. The cost alone isn't enough: a tree built while the mesh was bent can get cheaper as it unbends and still
+  be far worse than a new one. Then comes `Scene::updateSceneGraph` with the objects of the mesh, which takes their
+  bounds anew; both in the work queue, not while rays are traced. A facet that loses its area gets zero planes, which no
+  ray hits. `buildCubeMesh`, `buildPlaneMesh` and `buildTriangleMesh` take a traverser and a balancer like
+  `loadFromOffFile`; without them the mesh has no KD-tree and tests every facet (also after `setTreeBalancer`).
   `buildLoftMesh` is the convex hull of two convex outlines at y = -1 and 1 (each edge with the other outline's point
-  farthest out along its normal, the edges merged by their normals' angles; caps as flat fans), kept in its
-  coordinates: a spot's housing between a disc and a rectangle, or with a tilted top or barn doors' slabs
+  farthest out along its normal, the edges merged by their normals' angles; caps as flat fans), kept in its coordinates:
+  a spot's housing between a disc and a rectangle, or with a tilted top or barn doors' slabs
 - `FacetIntersection` -- model-space intersection data (position, geometric normal, tex coords, the leaf form and the
   material a CSG operand names)
 - `SceneIntersection` -- world-space data (smoothed normal, reflection direction, parent object ref)
@@ -1104,6 +1122,11 @@ Traversers (template on intersection type):
           parts. Within 0.5 % from a tube's thickness on, 1 to 3 % of a full sky at the surface. 7000 to 20000 cycles
         - flat-sided (`FacetEmitter`, also `SurfaceLightView`): a box, a truncated pyramid, a slab solid, a mesh of up
           to `MaxFacets` = 576 facets, whose exact form factors (8 facets at a time) pick the rays' facets
+        - a mesh with cutouts lights by what is left of its facets (`Mesh::getCoveredFacets`, which `formFacets` takes
+          too): `addCoveredParts` quarters a facet that is cut out in part, again and again, keeps the parts that the
+          mask covers whole and leaves out those it doesn't cover (`CutoutMask::coverageWithin`), down to a share of the
+          mesh's area, where a part's middle decides; so its area, its power and the points of its shadow rays are the
+          leaves' alone. A mesh that is cut out whole is no light
         - a mesh of more facets (`FacetTreeEmitter`, Conty Estevez and Kulla 2018, "Importance Sampling of Many
           Lights with Adaptive Tree Splitting"): a tree 8 wide over the facets, each node
           its box, its power (the area) and the cone of its facets' normals; a sample descends by the children's
@@ -1218,10 +1241,10 @@ Traversers (template on intersection type):
   `LightInfo`s light the scene by light sampling: the emittance of any other object (meshes, emissive textures, boxes
   without a box light) makes it glow where it is seen, and it lights other surfaces only through their diffuse rays
   (`diffuseSamples`) and reflections
-- `ObjectShader` -- per-object: 10 `MaterialShader` slots (diffusion, reflectance, specular, roughness,
+- `ObjectShader` -- per-object: 11 `MaterialShader` slots (diffusion, reflectance, specular, roughness,
   transmittance, refractionEta, emittance, subsurface, the mean free paths of subsurface scattering, and
-  translucency, a thin surface's share of diffuse light to its other side, and a film's thickness in nanometres; the
-  last three may be null: none;
+  translucency, a thin surface's share of diffuse light to its other side, a film's thickness in nanometres, and
+  metalness, the share of the surface that is a metal of the diffusion's colour; the last four may be null: none;
   `ObjectShader::Material`, with the subsurface method, the walk's anisotropy and the dispersion) + texture transform,
   its scattering group, and the materials that operands of its CSG form name (`setOperandMaterials`): every channel is
   sampled from the hit's material

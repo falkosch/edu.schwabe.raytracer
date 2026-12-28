@@ -68,9 +68,8 @@ namespace raytracer
         return count - facetIndices.size();
     }
 
-    bool isClosedSurface(const std::vector<Float4>& vertices, const std::vector<UInt3>& facetIndices)
+    std::vector<std::uint32_t> positionNumbers(const std::vector<Float4>& vertices)
     {
-        // each vertex's number by its position: the first of the vertices there in the order of their coordinates
         std::vector<std::uint32_t> order(vertices.size());
         std::iota(order.begin(), order.end(), std::uint32_t{0});
         const auto less = [&vertices](const std::uint32_t a, const std::uint32_t b)
@@ -86,6 +85,12 @@ namespace raytracer
             position[order[i]] = i > Zero<ASizeT>() && !less(order[i - 1], order[i]) ? position[order[i - 1]]
                                                                                        : order[i];
         }
+        return position;
+    }
+
+    bool isClosedSurface(const std::vector<Float4>& vertices, const std::vector<UInt3>& facetIndices)
+    {
+        const auto position = positionNumbers(vertices);
 
         // the edges one way and the other: closed where they are the same
         std::vector<std::uint64_t> edges;

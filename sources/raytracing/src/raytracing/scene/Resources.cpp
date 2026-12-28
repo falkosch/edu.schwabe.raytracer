@@ -4,6 +4,8 @@
 #include "raytracing/common/HDRImage.h"
 #include "raytracing/common/clamp_texels.h"
 #include "raytracing/common/load_coded_image.h"
+#include "raytracing/geometry/forms/meshes/gltf/GltfImageName.h"
+#include "raytracing/geometry/forms/meshes/gltf/load_gltf_image.h"
 #include "raytracing/geometry/partitioning/treebalancer/ArithmeticMeanKDTreeBalancer.h"
 #include "raytracing/geometry/partitioning/treebalancer/BruteForceSAHKDTreeBalancer.h"
 #include "raytracing/geometry/partitioning/treebalancer/FixedIterationsSAHKDTreeBalancer.h"
@@ -77,9 +79,31 @@ namespace raytracer
             return extension == ".jpg" || extension == ".jpeg" ? &Bitmap::loadJPEG : nullptr;
         }
 
-        // An image of data/textures as a mesh's file names it (the file's name without its folders), with its alpha:
-        // 4 bytes per texel, the rows from the bottom. A PNG or JPEG file; false, with an error in the log, where it
-        // doesn't load.
+        // The bytes of an image of a glTF file in data/meshes, those of a file it names from data/textures where there
+        // is none beside it; none, with an error in the log, where it doesn't read
+        [[nodiscard]] std::vector<unsigned char> readGltfImage(const GltfImageName& name)
+        {
+            std::vector<unsigned char> bytes;
+            std::string error;
+            if (!loadGltfImage("meshes/" + name.file, name.image, "textures/", bytes, error))
+            {
+                Log.error([name = name.text(), error] { return "Image " + name + " doesn't load: " + error; });
+                bytes.clear();
+            }
+            return bytes;
+        }
+
+        // The bitmap of an image of a glTF file, by its name (GltfImageName)
+        [[nodiscard]] std::unique_ptr<Bitmap> loadGltfBitmap(const std::string& identifier)
+        {
+            const auto name = GltfImageName::of(identifier);
+            const auto bytes = name ? readGltfImage(*name) : std::vector<unsigned char>{};
+            return bytes.empty() ? nullptr : Bitmap::decodeCoded(bytes, identifier);
+        }
+
+        // An image of data/textures as a mesh's file names it (the file's name without its folders), or one of a glTF
+        // file (GltfImageName), with its alpha: 4 bytes per texel, the rows from the bottom. A PNG or JPEG file; false,
+        // with an error in the log, where it doesn't load.
         struct MeshImage
         {
             ASizeT width{};
@@ -88,11 +112,22 @@ namespace raytracer
 
             [[nodiscard]] bool load(const std::string& written, const std::string& mesh)
             {
+                auto w = 0;
+                auto h = 0;
+                if (const auto embedded = GltfImageName::of(written))
+                {
+                    const auto bytes = readGltfImage(*embedded);
+                    if (bytes.empty() || !decodeCodedImage(bytes, written, w, h, bgra, true) || w <= 0 || h <= 0)
+                    {
+                        return false;
+                    }
+                    width = static_cast<ASizeT>(w);
+                    height = static_cast<ASizeT>(h);
+                    return true;
+                }
                 const auto name = written.substr(written.find_last_of("/\\") + 1);
                 const auto extension = extensionOf(name);
                 const auto png = extension == ".png";
-                auto w = 0;
-                auto h = 0;
                 if ((!png && extension != ".jpg" && extension != ".jpeg")
                     || !loadCodedImage("textures/" + name, png ? "PNG" : "JPEG", w, h, bgra, true) || w <= 0 || h <= 0)
                 {
@@ -108,8 +143,8 @@ namespace raytracer
             }
         };
 
-        // The cutouts and normal maps of an OBJ mesh's materials, as its library names them: the mesh's own, as its
-        // shape is
+        // The cutouts and normal maps of an OBJ or glTF mesh's materials, as its file names them: the mesh's own, as
+        // its shape is
         void loadMeshMaps(Mesh& mesh, const std::string& file)
         {
             const auto& materials = mesh.getMaterials();
@@ -119,7 +154,9 @@ namespace raytracer
                 if (MeshImage image; !material.opacityTexture.empty() && image.load(material.opacityTexture, file))
                 {
                     auto mask = std::make_shared<const CutoutMask>(
-                        CutoutMask::ofImage(image.width, image.height, image.bgra, material.opacityChannel)
+                        CutoutMask::ofImage(
+                            image.width, image.height, image.bgra, material.opacityChannel, material.opacityThreshold
+                        )
                     );
                     // an image that is opaque everywhere takes no test
                     if (mask->cutsAnything())
@@ -245,7 +282,8 @@ namespace raytracer
         if (found == meshes.end())
         {
             const auto obj = extensionOf(identifier) == ".obj";
-            const std::string file = obj ? "meshes/" + identifier : "meshes/" + identifier + ".off";
+            const auto gltf = GltfImageName::isGltfFile(identifier);
+            const std::string file = obj || gltf ? "meshes/" + identifier : "meshes/" + identifier + ".off";
             found = meshes.find(file);
 
             if (found == meshes.end())
@@ -256,10 +294,12 @@ namespace raytracer
 
                 auto newMesh =
                     obj ? Mesh::loadFromObjFile(file, std::move(traverser), meshTreeBalancer())
+                    : gltf
+                        ? Mesh::loadFromGltfFile(file, identifier, std::move(traverser), meshTreeBalancer())
                         : Mesh::loadFromOffFile(
                               file, hasRevertedNormals(file), std::move(traverser), meshTreeBalancer()
                           );
-                if (obj)
+                if (obj || gltf)
                 {
                     loadMeshMaps(*newMesh, file);
                 }
@@ -340,6 +380,10 @@ namespace raytracer
         {
             return loadLinear("textures/" + identifier, loader);
         }
+        if (GltfImageName::of(identifier))
+        {
+            return loadBitmap(identifier, identifier, true, &loadGltfBitmap);
+        }
         if (const auto coded = codedImageLoaderOf(identifier))
         {
             return loadBitmap("textures/" + identifier, identifier, true, coded);
@@ -353,6 +397,10 @@ namespace raytracer
         if (const auto loader = linearLoaderOf(identifier))
         {
             return loadLinear("textures/" + identifier, loader);
+        }
+        if (GltfImageName::of(identifier))
+        {
+            return loadBitmap(identifier, "linear:" + identifier, false, &loadGltfBitmap);
         }
         if (const auto coded = codedImageLoaderOf(identifier))
         {

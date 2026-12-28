@@ -143,6 +143,18 @@ namespace raytracer
         return covered == covered ? covered : One<Float>();
     }
 
+    Float CutoutMask::coverageWithin(const Float4& minimum, const Float4& maximum) const noexcept
+    {
+        // the level whose texels are at least as wide as the rectangle: the four around its middle reach over it
+        const auto extents = (maximum - minimum) * levels.front().resolutionf;
+        const auto across = max(x(extents), y(extents));
+        const auto last = levels.size() - One<ASizeT>();
+        const auto level = across > One<Float>()
+                               ? static_cast<ASizeT>(min(std::ceil(std::log2(across)), static_cast<Float>(last)))
+                               : Zero<ASizeT>();
+        return levelCoverage(levels[level], Half<Float4>() * (minimum + maximum));
+    }
+
     bool CutoutMask::cutsAnything() const noexcept
     {
         return std::ranges::any_of(std::span(opacities).first(imageSize), [this](const UInt_8 opacity)

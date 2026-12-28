@@ -83,6 +83,29 @@ namespace raytracer::test
             Assert::IsTrue(high.cutsAnything(), L"cuts everything out", LINE_INFO());
         }
 
+        TEST_METHOD(coverageWithinTellsWhetherARectangleIsThereAsAWhole)
+        {
+            // 64 x 64 texels, the left half cut out
+            std::vector<UInt_8> opacities;
+            for (auto texel = 0; texel < 64 * 64; ++texel)
+            {
+                opacities.push_back(texel % 64 < 32 ? UInt_8{0} : UInt_8{255});
+            }
+            const CutoutMask mask(64, 64, opacities);
+            Assert::AreEqual(One<Float>(), mask.coverageWithin(at(0.7, 0.3), at(0.8, 0.4)), L"there", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), mask.coverageWithin(at(0.2, 0.3), at(0.3, 0.4)), L"cut out", LINE_INFO());
+            const auto across = mask.coverageWithin(at(0.45, 0.3), at(0.55, 0.4));
+            Assert::IsTrue(across > Zero<Float>() && across < One<Float>(), L"across the edge", LINE_INFO());
+            // a rectangle that only reaches over the edge isn't taken for whole
+            const auto reaching = mask.coverageWithin(at(0.49, 0.1), at(0.9, 0.2));
+            Assert::IsTrue(reaching < One<Float>(), L"a little of it cut out", LINE_INFO());
+            Assert::AreEqual(
+                Half<Float>(), mask.coverageWithin(at(0, 0), at(1, 1)), static_cast<Float>(0.01), L"all of the image",
+                LINE_INFO()
+            );
+            Assert::AreEqual(One<Float>(), mask.coverageWithin(at(0.75), at(0.75)), L"a point", LINE_INFO());
+        }
+
         TEST_METHOD(coordinatesThatAreNoNumbersCover)
         {
             const auto nan = std::numeric_limits<Float>::quiet_NaN();

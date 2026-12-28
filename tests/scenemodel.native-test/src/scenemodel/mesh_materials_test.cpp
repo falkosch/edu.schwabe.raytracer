@@ -2,6 +2,7 @@
 
 #include <scenemodel/mesh_materials.h>
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -174,8 +175,42 @@ namespace scenemodel::test
             );
             Assert::IsFalse(model.channelOverride(MaterialChannel::Diffusion).has_value(), L"no diffusion", LINE_INFO());
 
-            material.metallic = static_cast<Float>(0.25);
-            Assert::IsTrue(materialOfMesh(material).type == MaterialType::Plastic, L"below 0.5: plastic", LINE_INFO());
+            material.metallic = Zero<Float>();
+            model = materialOfMesh(material);
+            Assert::IsTrue(model.type == MaterialType::Plastic, L"Pm 0: plastic", LINE_INFO());
+            Assert::IsFalse(model.partlyMetal(), L"no metal in it", LINE_INFO());
+        }
+
+        TEST_METHOD(aPartlyMetallicMaterialIsPlasticOfThatMetalness)
+        {
+            // no Ks, Ns or Pr: the metal reflects all the same
+            raytracer::MeshMaterial material;
+            material.metallic = static_cast<Float>(0.75);
+            material.diffuseTexture = "worn.png";
+            const auto model = materialOfMesh(material);
+            Assert::IsTrue(model.type == MaterialType::Plastic, L"plastic", LINE_INFO());
+            assertNear(0.75, model.metalness, L"of the metalness Pm");
+            assertNear(0.04, model.specular, L"the coat's F0");
+            Assert::IsTrue(model.channelOverride(MaterialChannel::Diffusion).has_value(), L"map_Kd", LINE_INFO());
+            Assert::IsFalse(model.channelOverride(MaterialChannel::Metalness).has_value(), L"no image", LINE_INFO());
+        }
+
+        TEST_METHOD(aMetalnessImageIsTheMetalnessChannel)
+        {
+            auto material = blenderDefault();
+            // Pm doesn't count where there is an image
+            material.metallic = One<Float>();
+            material.metallicTexture = "textures/orm.png";
+            material.metallicChannel = raytracer::ImageChannel::Blue;
+            const auto model = materialOfMesh(material);
+            Assert::IsTrue(model.type == MaterialType::Plastic, L"plastic", LINE_INFO());
+            Assert::IsTrue(model.partlyMetal(), L"partly metal", LINE_INFO());
+            assertNear(0, model.metalness, L"the image alone");
+            const auto& metalness = model.channelOverride(MaterialChannel::Metalness);
+            Assert::IsTrue(metalness.has_value(), L"map_Pm is the metalness", LINE_INFO());
+            Assert::AreEqual(std::string("orm.png"), metalness->texture, L"without its folders", LINE_INFO());
+            Assert::IsTrue(metalness->linear, L"as it is", LINE_INFO());
+            Assert::IsTrue(metalness->imageChannel == raytracer::ImageChannel::Blue, L"its channel", LINE_INFO());
         }
 
         TEST_METHOD(aMaterialThatLetsLightThroughIsGlass)
@@ -217,6 +252,75 @@ namespace scenemodel::test
             const auto& emittance = model.channelOverride(MaterialChannel::Emittance);
             Assert::IsTrue(emittance.has_value(), L"map_Ke is the emittance", LINE_INFO());
             Assert::AreEqual(std::string("screen.png"), emittance->texture, L"its name", LINE_INFO());
+        }
+
+        TEST_METHOD(aGltfMaterialsFactorsMultiplyItsImages)
+        {
+            raytracer::MeshMaterial material;
+            material.gltf = true;
+            material.diffuse = Float3{Half<Float>(), One<Float>(), static_cast<Float>(0.25)};
+            material.roughness = Half<Float>();
+            material.metallic = Zero<Float>();
+            auto model = materialOfMesh(material);
+            Assert::IsTrue(model.type == MaterialType::Plastic, L"a coat on every surface", LINE_INFO());
+            assertLinear(model.color, 0.5, 1, 0.25, L"the base colour");
+            assertNear(0.25, model.roughness, L"the GGX alpha is the roughness squared");
+            assertNear(0.04, model.specular, L"the F0 of the index 1.5");
+            assertNear(0, model.metalness, L"no metal");
+            Assert::IsTrue(
+                std::ranges::none_of(model.channels, [](const auto& channel) { return channel.has_value(); }),
+                L"no images", LINE_INFO()
+            );
+
+            material.metallic = Half<Float>();
+            assertNear(0.5, materialOfMesh(material).metalness, L"half a metal");
+            material.metallic = One<Float>();
+            Assert::IsTrue(materialOfMesh(material).type == MaterialType::Metal, L"a metal alone", LINE_INFO());
+
+            // the packed image and the base colour's, times the factors where they aren't 1
+            material.diffuseTexture = "chair.glb#0";
+            material.roughnessTexture = material.metallicTexture = "chair.glb#1";
+            material.roughnessChannel = raytracer::ImageChannel::Green;
+            material.metallicChannel = raytracer::ImageChannel::Blue;
+            model = materialOfMesh(material);
+            Assert::IsTrue(model.type == MaterialType::Plastic, L"by its image", LINE_INFO());
+            const auto metalness = *model.channelOverride(MaterialChannel::Metalness);
+            Assert::IsTrue(metalness.kind == ChannelKind::Texture && metalness.linear, L"the image alone", LINE_INFO());
+            Assert::IsTrue(metalness.imageChannel == raytracer::ImageChannel::Blue, L"its blue", LINE_INFO());
+            Assert::AreEqual(std::string("chair.glb#1"), metalness.texture, L"by its name", LINE_INFO());
+            const auto roughness = *model.channelOverride(MaterialChannel::Roughness);
+            Assert::IsTrue(roughness.kind == ChannelKind::Product, L"a product", LINE_INFO());
+            Assert::AreEqual(ASizeT{3}, roughness.factors.size(), L"the image squared, the factor", LINE_INFO());
+            Assert::IsTrue(roughness.factors[0] == roughness.factors[1], L"squared", LINE_INFO());
+            Assert::IsTrue(roughness.factors[0].imageChannel == raytracer::ImageChannel::Green, L"green", LINE_INFO());
+            assertLinear(roughness.factors[2].color, 0.25, 0.25, 0.25, L"the factor squared");
+            const auto diffusion = *model.channelOverride(MaterialChannel::Diffusion);
+            Assert::AreEqual(ASizeT{2}, diffusion.factors.size(), L"the image and the colour", LINE_INFO());
+            Assert::IsFalse(diffusion.factors[0].linear, L"decoded from sRGB", LINE_INFO());
+            assertLinear(diffusion.factors[1].color, 0.5, 1, 0.25, L"the colour");
+
+            // what it emits comes on top, brighter than 1 too
+            material.metallicTexture.clear();
+            material.emission = Float3{static_cast<Float>(4), Two<Float>(), One<Float>()};
+            model = materialOfMesh(material);
+            Assert::IsTrue(model.type == MaterialType::Metal, L"still a metal", LINE_INFO());
+            Assert::IsTrue(
+                model.channelOverride(MaterialChannel::Specular).has_value()
+                    && !model.channelOverride(MaterialChannel::Diffusion).has_value(),
+                L"whose colour is the specular channel's", LINE_INFO()
+            );
+            assertLinear(model.channelOverride(MaterialChannel::Emittance)->color, 4, 2, 1, L"what it emits");
+            material.emissionTexture = "chair.glb#2";
+            Assert::AreEqual(
+                ASizeT{2}, materialOfMesh(material).channelOverride(MaterialChannel::Emittance)->factors.size(),
+                L"times its image", LINE_INFO()
+            );
+
+            material.opacity = Zero<Float>();
+            material.ior = static_cast<Float>(1.33);
+            model = materialOfMesh(material);
+            Assert::IsTrue(model.type == MaterialType::Dielectric, L"clear glass", LINE_INFO());
+            assertNear(1.33, model.ior, L"of its index");
         }
 
         TEST_METHOD(aMeshsMaterialsAreItsFilesButTheReplacedOnes)

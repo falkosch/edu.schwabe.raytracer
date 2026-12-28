@@ -189,7 +189,7 @@ namespace raytracerui
         };
         constexpr std::array ChannelNames{
             "Diffusion", "Reflectance", "Specular", "Roughness", "Transmittance", "Emittance", "Subsurface",
-            "Translucency", "Film"
+            "Translucency", "Film", "Metalness"
         };
         constexpr std::array FaceLabels{"-x", "+x", "-y", "+y", "-z", "+z"};
         constexpr float Degrees = 180.f / 3.14159265f;
@@ -2003,11 +2003,11 @@ namespace raytracerui
             );
         }
 
-        // The meshes of data/meshes by the names scenes give them: an OFF file's without the extension, an OBJ file's
-        // with it; sorted
+        // The meshes of data/meshes by the names scenes give them: an OFF file's without the extension, an OBJ or
+        // glTF file's with it; sorted
         [[nodiscard]] std::vector<std::string> listMeshes()
         {
-            return listWithExtensions(listDirectory("meshes", ".off"), "meshes", {".obj"});
+            return listWithExtensions(listDirectory("meshes", ".off"), "meshes", {".obj", ".gltf", ".glb"});
         }
     }
 
@@ -2946,12 +2946,25 @@ namespace raytracerui
         const auto hasSpecularLobe =
             material.channelOverride(MaterialChannel::Specular) || material.channelOverride(MaterialChannel::Roughness)
             || (material.type == MaterialType::Dielectric ? material.effectiveIor() != One<Float>() || material.filmed()
-                : material.type == MaterialType::Metal || material.specular > Zero<Float>());
+                : material.type == MaterialType::Metal || material.specular > Zero<Float>() || material.partlyMetal());
         if ((material.type == MaterialType::Plastic || material.type == MaterialType::Metal
              || material.type == MaterialType::Dielectric || material.type == MaterialType::Subsurface)
             && hasSpecularLobe)
         {
             changed |= sliderRow("Roughness", material.roughness, 0.f, 1.f, "%.3f", "The GGX alpha: 0 for a mirror");
+        }
+        // an overridden metalness is in the channels
+        if (material.type == MaterialType::Plastic && !material.channelOverride(MaterialChannel::Metalness))
+        {
+            if (sliderRow(
+                    "Metalness", material.metalness, 0.f, 1.f, "%.3f",
+                    "How much of the surface is a metal of its colour: 0 for plastic alone, 1 for the colour as "
+                    "the reflectance (F0). An image in the metalness channel tells bare metal from paint and rust"
+                ))
+            {
+                material.metalness = std::clamp(material.metalness, Zero<Float>(), One<Float>());
+                changed = true;
+            }
         }
         if (material.type == MaterialType::Dielectric)
         {
@@ -3135,8 +3148,9 @@ namespace raytracerui
             for (auto index = Zero<ASizeT>(); index < MaterialChannelCount; ++index)
             {
                 const auto channel = static_cast<MaterialChannel>(index);
-                // the film's thickness has no film to vary
-                if (channel == MaterialChannel::Film && !material.filmed())
+                // the film's thickness has no film to vary, the metalness no colour under a coat
+                if ((channel == MaterialChannel::Film && !material.filmed())
+                    || (channel == MaterialChannel::Metalness && material.type != MaterialType::Plastic))
                 {
                     continue;
                 }
@@ -3149,7 +3163,9 @@ namespace raytracerui
                 if (overridden)
                 {
                     changed |= drawChannel(
-                        *overridden, channel == MaterialChannel::Roughness || channel == MaterialChannel::Film
+                        *overridden,
+                        channel == MaterialChannel::Roughness || channel == MaterialChannel::Film
+                            || channel == MaterialChannel::Metalness
                     );
                     propertyRow("");
                     if (ImGui::Button("Use the type's"))

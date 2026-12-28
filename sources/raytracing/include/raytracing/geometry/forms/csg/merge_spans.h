@@ -10,7 +10,8 @@ namespace raytracer
     // come over as they are: a subtracted operand's entries become exits, its exits entries. Only spans that end ahead
     // of the ray's start (beyond 0); known as far as both are. Crossings within sameCrossing of each other count as
     // one: operands whose surfaces coincide (a hole's end in the face it is cut from, two boxes side by side) cross
-    // there apart by their rounding, and what lay between them would show as specks of a surface.
+    // there apart by their rounding, and what lay between them would show as specks of a surface. Of two that count
+    // as one, a surface that is there stands for one that is cut out.
     void mergeSpans(CSGOperation operation, const SpanList& first, const SpanList& second, SpanList& spansOut) noexcept;
 
     // How far beyond a crossing at the distance another operand's counts as the same one: 64 eps of the distance and

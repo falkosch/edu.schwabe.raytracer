@@ -130,7 +130,7 @@ namespace scenemodel
             Named{MaterialChannel::Specular, "specular"}, Named{MaterialChannel::Roughness, "roughness"},
             Named{MaterialChannel::Transmittance, "transmittance"}, Named{MaterialChannel::Emittance, "emittance"},
             Named{MaterialChannel::Subsurface, "subsurface"}, Named{MaterialChannel::Translucency, "translucency"},
-            Named{MaterialChannel::Film, "film"},
+            Named{MaterialChannel::Film, "film"}, Named{MaterialChannel::Metalness, "metalness"},
         };
 
         constexpr std::array NoiseKinds{Named{NoiseKind::Perlin, "perlin"}, Named{NoiseKind::Simplex, "simplex"}};
@@ -857,9 +857,9 @@ namespace scenemodel
                     return material;
                 }
                 keys(
-                    *found,
-                    {"type", "color", "metal", "specular", "roughness", "ior", "glass", "abbeNumber", "film", "absorption",
-                     "scattering", "translucency", "method", "anisotropy", "cloudiness", "brightness", "channels"}
+                    *found, {"type", "color", "metal", "specular", "roughness", "metalness", "ior", "glass",
+                             "abbeNumber", "film", "absorption", "scattering", "translucency", "method", "anisotropy",
+                             "cloudiness", "brightness", "channels"}
                 );
                 field(*found, "type", [&](const auto& v) { material.type = enumeration(v, MaterialTypes); });
                 if (material.type == MaterialType::Dielectric)
@@ -870,6 +870,10 @@ namespace scenemodel
                 field(*found, "metal", [&](const auto& v) { material.metal = enumeration(v, Metals); });
                 field(*found, "specular", [&](const auto& v) { material.specular = nonNegative(v); });
                 field(*found, "roughness", [&](const auto& v) { material.roughness = nonNegative(v); });
+                field(*found, "metalness", [&](const auto& v)
+                {
+                    material.metalness = within(v, Zero<Float>(), One<Float>());
+                });
                 field(*found, "ior", [&](const auto& v) { material.ior = positive(v); });
                 field(*found, "glass", [&](const auto& v) { material.glass = enumeration(v, Glasses); });
                 // a glass without an ior keeps its own index there
@@ -953,7 +957,7 @@ namespace scenemodel
                     keys(
                         *channels,
                         {"diffusion", "reflectance", "specular", "roughness", "transmittance", "emittance", "subsurface",
-                         "translucency", "film"}
+                         "translucency", "film", "metalness"}
                     );
                     for (const auto& [channel, name] : MaterialChannels)
                     {
@@ -1151,7 +1155,8 @@ namespace scenemodel
                     keys(*found, {"type", "name", "fit"});
                     if (!found->contains("name"))
                     {
-                        fail("missing key 'name' (the mesh file in data/meshes, without .off, or with .obj)");
+                        fail("missing key 'name' (the mesh file in data/meshes, without .off, or with .obj, .gltf or "
+                             ".glb)");
                     }
                     field(*found, "name", [&](const auto& v) { form.mesh = string(v); });
                     field(*found, "fit", [&](const auto& v) { form.fit = positive(v); });
@@ -2321,6 +2326,10 @@ namespace scenemodel
                 || material.type == MaterialType::Dielectric || material.type == MaterialType::Subsurface)
             {
                 object["roughness"] = number(material.roughness);
+            }
+            if (material.type == MaterialType::Plastic && material.metalness != Zero<Float>())
+            {
+                object["metalness"] = number(material.metalness);
             }
             // a glass's own index goes without saying
             const auto glass = material.type == MaterialType::Dielectric && material.glass;

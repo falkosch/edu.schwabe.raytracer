@@ -37,9 +37,11 @@ namespace benchmarks
         {
             startCountingAllocations();
             auto traverser = std::make_unique<WideKDTreeTraverser<FacetIntersection>>();
-            const auto mesh = meshFile.ends_with(".obj")
-                                  ? Mesh::loadFromObjFile(meshFile, std::move(traverser), std::move(balancer))
-                                  : Mesh::loadFromOffFile(meshFile, false, std::move(traverser), std::move(balancer));
+            const auto mesh =
+                meshFile.ends_with(".obj") ? Mesh::loadFromObjFile(meshFile, std::move(traverser), std::move(balancer))
+                : meshFile.ends_with(".gltf") || meshFile.ends_with(".glb")
+                    ? Mesh::loadFromGltfFile(meshFile, meshFile, std::move(traverser), std::move(balancer))
+                    : Mesh::loadFromOffFile(meshFile, false, std::move(traverser), std::move(balancer));
             const auto allocated = allocatedBytes();
             stopCountingAllocations();
             const auto facets = mesh->getFaceCount();

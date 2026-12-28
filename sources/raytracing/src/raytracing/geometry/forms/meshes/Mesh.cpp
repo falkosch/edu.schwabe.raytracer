@@ -2,7 +2,10 @@
 #include "../../../../stdafx.h"
 
 #include "raytracing/geometry/forms/meshes/MeshGeometryNode.h"
+#include "raytracing/geometry/forms/meshes/add_covered_parts.h"
+#include "raytracing/geometry/forms/meshes/compute_tangents.h"
 #include "raytracing/geometry/forms/meshes/facets.h"
+#include "raytracing/geometry/forms/meshes/gltf/load_gltf.h"
 #include "raytracing/geometry/forms/meshes/parse_mtl.h"
 #include "raytracing/geometry/forms/meshes/parse_obj.h"
 #include "raytracing/geometry/forms/meshes/parse_off.h"
@@ -521,7 +524,7 @@ namespace raytracer
             // bend at every hit, paired runs)
             if (bent && !normalMaps.empty())
             {
-                bendNormal(facet, intersectionOut);
+                bendNormal(facet, uvAndDistance, intersectionOut);
             }
         }
     }
@@ -560,7 +563,9 @@ namespace raytracer
         return covered > One<Float>() - MinCoverage ? One<Float>() : covered;
     }
 
-    void Mesh::bendNormal(const ASizeT facet, FacetIntersection& intersectionOut) const noexcept
+    void Mesh::bendNormal(
+        const ASizeT facet, const Float4& uvAndDistance, FacetIntersection& intersectionOut
+    ) const noexcept
     {
         const auto* const map = normalMaps[intersectionOut.material].get();
         if (!map)
@@ -568,7 +573,7 @@ namespace raytracer
             return;
         }
         const auto bent = bentNormal(
-            facet, map->sample(intersectionOut.texCoords), intersectionOut.smoothedNormal,
+            facet, xxxx(uvAndDistance), yyyy(uvAndDistance), map->sample(intersectionOut.texCoords),
             intersectionOut.surfaceNormal
         );
         // the smooth normal's w as it was
@@ -576,26 +581,13 @@ namespace raytracer
     }
 
     Float4 Mesh::bentNormal(
-        const ASizeT facet, const Float4& mapped, const Float4& normal, const Float4& flatNormal
+        const ASizeT facet, const Float4& u, const Float4& v, const Float4& mapped, const Float4& flatNormal
     ) const noexcept
     {
-        // The directions on the facet in which u and v grow: from its edges and the texture coordinates' differences
-        // along them, which the surface keeps (u in the normals' w, v's in y and z), each lane the same
         const auto& surface = surfaces[facet];
-        const auto facetCorners = corners(facet);
-        const auto edge1 = facetCorners.v1 - facetCorners.v0;
-        const auto edge2 = facetCorners.v2 - facetCorners.v0;
-        const auto u1 = wwww(surface.toSecond);
-        const auto u2 = wwww(surface.toThird);
-        const auto v1 = yyyy(surface.vAndNormalLength);
-        const auto v2 = zzzz(surface.vAndNormalLength);
-        // by the determinant's sign alone: divided by it, a small facet's directions would lose their digits
-        const auto mirrored = u1 * v2 - u2 * v1 < Zero<Float4>();
-        const auto alongU = edge1 * v2 - edge2 * v1;
-        const auto alongV = edge2 * u1 - edge1 * u2;
-        return NormalMap::bendBy(
-            mapped, normal, flatNormal, select(mirrored, -alongU, alongU), select(mirrored, -alongV, alongV)
-        );
+        // the corners' normals between them, not normalized, as the bakers take them (u in w)
+        const auto normal = zeroW(multiplyAdd(v, surface.toThird, multiplyAdd(u, surface.toSecond, surface.first)));
+        return NormalMap::bend(mapped, normal, flatNormal, tangents[facet].at(u, v));
     }
 
     bool Mesh::hasImageMaps() const noexcept
@@ -629,11 +621,7 @@ namespace raytracer
         {
             return Zero<Float4>();
         }
-        const auto normal =
-            normalize3(multiplyAdd(v, surface.toThird, multiplyAdd(u, surface.toSecond, surface.first)));
-        return blend<false, false, false, true>(
-            bentNormal(facet, mapped, normal, hit.msSurfaceNormal), One<Float4>()
-        );
+        return oneW(bentNormal(facet, u, v, mapped, hit.msSurfaceNormal));
     }
 
     SurfaceDifferentials Mesh::differentialsAt(const RayCast&, const FacetIntersection& hit) const noexcept
@@ -695,6 +683,10 @@ namespace raytracer
         if (std::ranges::none_of(normalMaps, [](const auto& set) { return set != nullptr; }))
         {
             normalMaps.clear();
+        }
+        else if (tangents.empty())
+        {
+            tangents = computeTangents(vertices, facetIndices, surfaces);
         }
     }
 
@@ -929,6 +921,35 @@ namespace raytracer
                 link = deferred[--deferredCount];
             }
         }
+    }
+
+    Float4 Mesh::uvAndDistanceAt(const FacetNormals& planes, const RayCast& rayCast, const Float distance) noexcept
+    {
+        // Havel's planes give the point's coordinates by a dot product with it
+        const auto along = Float4(distance);
+        const auto point = replaceW(rayCast.ray.origin + along * rayCast.ray.direction, One<Float>());
+        return xz_xz(xy_xy(dotv(point, planes.v1), dotv(point, planes.v2)), along);
+    }
+
+    SpanBound Mesh::boundAt(const RayCast& rayCast, const Float distance, const UInt_32 facet) const noexcept
+    {
+        auto bound = SpanBound{distance, facet, Zero<UInt_32>(), false, false};
+        // a branch: most meshes are cut out nowhere, and what began before the ray's start isn't seen
+        if (!cutouts.empty() && distance > NegativeInfinity<Float>())
+        {
+            if (const auto* const mask = cutouts[facetMaterials[facet]].get())
+            {
+                const auto uvAndDistance = uvAndDistanceAt(planesOf(facet), rayCast, distance);
+                bound.cutOut =
+                    !mask->covers(texCoordsAt(surfaces[facet], xxxx(uvAndDistance), yyyy(uvAndDistance)));
+            }
+        }
+        return bound;
+    }
+
+    FacetNormals Mesh::planesOf(const ASizeT facet) const noexcept
+    {
+        return planeNormals.empty() ? facetPlanes(corners(facet)) : planeNormals[facet];
     }
 
     void Mesh::findSpans(const RayCast& rayCast, SpanList& spansOut) const noexcept
@@ -1167,14 +1188,20 @@ namespace raytracer
                 {
                     return;
                 }
-                spansOut.add(entryDistance, entrySurface, crossing->distance, crossing->facet);
+                spansOut.add(
+                    boundAt(rayCast, entryDistance, entrySurface),
+                    boundAt(rayCast, crossing->distance, crossing->facet)
+                );
             }
         }
         if (winding > Zero<Int>() && !outOfReach(rayCast, entryDistance))
         {
             // the inside goes on beyond the crossings known (too many of them, or one that rounding let pass): the exit
             // is unknown, at their end
-            spansOut.add(entryDistance, entrySurface, found.knownUntil, Zero<UInt_32>());
+            spansOut.add(
+                boundAt(rayCast, entryDistance, entrySurface),
+                SpanBound{found.knownUntil, Zero<UInt_32>(), Zero<UInt_32>(), false, false}
+            );
         }
         spansOut.knownUntil = min(spansOut.knownUntil, found.knownUntil);
     }
@@ -1184,11 +1211,8 @@ namespace raytracer
     ) const noexcept
     {
         const auto facet = static_cast<ASizeT>(bound.surface);
-        const auto normals = planeNormals.empty() ? facetPlanes(corners(facet)) : planeNormals[facet];
-        // the facet's barycentric coordinates at the point (Havel's planes give them by a dot product with it)
-        const auto distance = Float4(bound.distance);
-        const auto point = replaceW(rayCast.ray.origin + distance * rayCast.ray.direction, One<Float>());
-        const auto uvAndDistance = xz_xz(xy_xy(dotv(point, normals.v1), dotv(point, normals.v2)), distance);
+        const auto normals = planesOf(facet);
+        const auto uvAndDistance = uvAndDistanceAt(normals, rayCast, bound.distance);
         // as it was: a bound's hit names no material of the mesh (CSG forms number their operands' materials)
         facetIntersectionAt(
             surfaces[facet], zeroW(normals.v0), uvAndDistance, rayCast, &facetNodes[facet], intersectionOut
@@ -1669,7 +1693,38 @@ namespace raytracer
             return mesh;
         }
         fileContent = std::string();
+        auto described = model.materials.empty() ? std::vector<MeshMaterial>{} : loadObjMaterials(filename, model);
+        mesh->setUpModel(filename, model, std::move(described));
+        return mesh;
+    }
 
+    std::unique_ptr<Mesh> Mesh::loadFromGltfFile(
+        const std::string& filename, const std::string& name,
+        std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser,
+        std::unique_ptr<const KDTreeBalancer> balancer
+    )
+    {
+        auto mesh = std::make_unique<Mesh>(std::move(traverser), std::move(balancer));
+        GltfModel model;
+        std::string error;
+        if (!loadGltf(filename, name, model, error))
+        {
+            Log.error([fn = filename, error] { return "File " + fn + " is not a mesh's glTF file: " + error; });
+            return mesh;
+        }
+        for (const auto& warning : model.warnings)
+        {
+            Log.warn([fn = filename, warning] { return fn + ": " + warning; });
+        }
+        mesh->setUpModel(filename, model.mesh, std::move(model.materials), std::move(model.tangents));
+        return mesh;
+    }
+
+    void Mesh::setUpModel(
+        const std::string& filename, const ObjModel& model, std::vector<MeshMaterial> described,
+        std::vector<Facet> fileTangents
+    )
+    {
         // What the file tells per facet, as far as it does
         const auto facetCount = model.facets.size();
         std::vector<FacetTexCoords4> fileTexCoords(facetCount);
@@ -1681,21 +1736,21 @@ namespace raytracer
         // those without (their normals are smoothed over the facets that share a vertex), and one per corner without
         // either (flat)
         std::unordered_map<std::uint64_t, UInt> sharedVertices;
-        const auto vertexOf = [&mesh, &model, &sharedVertices](const UInt position, const std::uint64_t group)
+        const auto vertexOf = [this, &model, &sharedVertices](const UInt position, const std::uint64_t group)
         {
             assert(position <= std::numeric_limits<std::uint32_t>::max());
             const auto [entry, added] = sharedVertices.try_emplace(
-                group << 32 | static_cast<std::uint64_t>(position), static_cast<UInt>(mesh->vertices.size())
+                group << 32 | static_cast<std::uint64_t>(position), static_cast<UInt>(vertices.size())
             );
             if (added)
             {
-                mesh->vertices.push_back(model.positions[position]);
+                vertices.push_back(model.positions[position]);
             }
             return entry->second;
         };
         constexpr auto None = ObjFacet::None;
 
-        mesh->facetIndices.resize(facetCount);
+        facetIndices.resize(facetCount);
         for (auto index = Zero<ASizeT>(); index < facetCount; ++index)
         {
             auto facet = model.facets[index];
@@ -1718,6 +1773,10 @@ namespace raytracer
                         std::swap(facet.positions[1], facet.positions[2]);
                         std::swap(facet.texCoords[1], facet.texCoords[2]);
                         std::swap(facet.normals[1], facet.normals[2]);
+                        if (!fileTangents.empty())
+                        {
+                            std::swap(fileTangents[index].v1, fileTangents[index].v2);
+                        }
                     }
                     fileNormals[index] = FacetNormals{
                         normalize3(model.normals[facet.normals[0]]), normalize3(model.normals[facet.normals[1]]),
@@ -1739,29 +1798,29 @@ namespace raytracer
             if (withNormals || facet.smoothingGroup != Zero<UInt_32>())
             {
                 const auto group = withNormals ? std::uint64_t{0} : std::uint64_t{facet.smoothingGroup};
-                mesh->facetIndices[index] = UInt3{
+                facetIndices[index] = UInt3{
                     vertexOf(facet.positions[0], group), vertexOf(facet.positions[1], group),
                     vertexOf(facet.positions[2], group)
                 };
             }
             else
             {
-                const auto first = static_cast<UInt>(mesh->vertices.size());
+                const auto first = static_cast<UInt>(vertices.size());
                 for (const auto position : facet.positions)
                 {
-                    mesh->vertices.push_back(model.positions[position]);
+                    vertices.push_back(model.positions[position]);
                 }
-                mesh->facetIndices[index] = UInt3{first, first + One<UInt>(), first + Two<UInt>()};
+                facetIndices[index] = UInt3{first, first + One<UInt>(), first + Two<UInt>()};
             }
         }
         sharedVertices = {};
-        const auto verticesCount = mesh->vertices.size();
+        const auto verticesCount = vertices.size();
 
         std::vector<std::uint32_t> kept;
-        mesh->setupMesh(true, &kept);
+        setupMesh(true, &kept);
         std::vector<FacetTexCoords4> texCoords;
-        computeTexCoordsSpherical(mesh->vertices, mesh->facetIndices, texCoords);
-        std::vector<UInt_32> facetMaterials(kept.size());
+        computeTexCoordsSpherical(vertices, facetIndices, texCoords);
+        std::vector<UInt_32> materialNumbers(kept.size());
         auto anyMaterial = false;
         for (auto index = Zero<ASizeT>(); index < kept.size(); ++index)
         {
@@ -1772,25 +1831,36 @@ namespace raytracer
             }
             if (hasNormals[source])
             {
-                mesh->smoothNormals[index] = fileNormals[source];
+                smoothNormals[index] = fileNormals[source];
             }
-            facetMaterials[index] = model.facets[source].material;
-            anyMaterial = anyMaterial || facetMaterials[index] != Zero<UInt_32>();
+            materialNumbers[index] = model.facets[source].material;
+            anyMaterial = anyMaterial || materialNumbers[index] != Zero<UInt_32>();
         }
-        mesh->setSurfaces(texCoords);
+        setSurfaces(texCoords);
         if (anyMaterial)
         {
-            mesh->facetMaterials = std::move(facetMaterials);
-            mesh->materials = loadObjMaterials(filename, model);
+            facetMaterials = std::move(materialNumbers);
+            materials = std::move(described);
+        }
+        if (!fileTangents.empty())
+        {
+            // the computed ones for the facets without
+            tangents = computeTangents(vertices, facetIndices, surfaces);
+            for (auto index = Zero<ASizeT>(); index < kept.size(); ++index)
+            {
+                const auto& given = fileTangents[kept[index]];
+                if (hasNormals[kept[index]] && w(given.v0) != Zero<Float>())
+                {
+                    tangents[index] = FacetTangents(given.v0, given.v1, given.v2, w(given.v0));
+                }
+            }
         }
 
-        Log.info([fn = filename, vc = verticesCount, fc = facetCount, mc = mesh->materials.size()]
+        Log.info([fn = filename, vc = verticesCount, fc = facetCount, mc = materials.size()]
         {
             return "loaded " + fn + ": " + std::to_string(vc) + " vertices, " + std::to_string(fc) + " faces, "
                 + std::to_string(mc) + " materials";
         });
-
-        return mesh;
     }
 
     void Mesh::setTreeBalancer(std::unique_ptr<const KDTreeBalancer> newBalancer)
@@ -1821,6 +1891,44 @@ namespace raytracer
         std::vector<Facet> facets;
         computeFacets(vertices, facetIndices, facets);
         return facets;
+    }
+
+    std::vector<Facet> Mesh::getCoveredFacets() const
+    {
+        auto facets = getFacets();
+        if (cutouts.empty())
+        {
+            return facets;
+        }
+        // the outlines by parts of about this share of the mesh's area
+        constexpr auto LeastShare = static_cast<Float>(1.0 / 16384);
+        const auto areaOf = [](const Facet& facet)
+        {
+            return Half<Float>() * length3(cross3(facet.v1 - facet.v0, facet.v2 - facet.v0));
+        };
+        auto area = Zero<Float>();
+        for (const auto& facet : facets)
+        {
+            area += areaOf(facet);
+        }
+        std::vector<Facet> covered;
+        covered.reserve(facets.size());
+        for (auto index = Zero<ASizeT>(); index < facets.size(); ++index)
+        {
+            const auto* const mask = cutouts[facetMaterials[index]].get();
+            if (!mask)
+            {
+                covered.push_back(facets[index]);
+                continue;
+            }
+            const auto& surface = surfaces[index];
+            const auto texCoords = FacetTexCoords4{
+                texCoordsAt(surface, Zero<Float4>(), Zero<Float4>()),
+                texCoordsAt(surface, One<Float4>(), Zero<Float4>()), texCoordsAt(surface, Zero<Float4>(), One<Float4>())
+            };
+            addCoveredParts(facets[index], texCoords, *mask, LeastShare * area, covered);
+        }
+        return covered;
     }
 
     Facet Mesh::corners(const ASizeT facet) const noexcept
@@ -1856,6 +1964,9 @@ namespace raytracer
             vertices, facetIndices, vertexNormals, flatNormals, smoothNormals, planeNormals, weightedNormals,
             &surfaces
         );
+        // a file's own tangents turned with the facets no more: the normals are computed ones too
+        tangents = normalMaps.empty() ? std::vector<FacetTangents>()
+                                      : computeTangents(vertices, facetIndices, surfaces);
 
         if (!graph)
         {
@@ -1947,7 +2058,7 @@ namespace raytracer
         MeshMemory memory;
         memory.vertices = bytesOf(vertices);
         memory.facets = bytesOf(facetIndices);
-        memory.hits = bytesOf(surfaces) + bytesOf(facetMaterials);
+        memory.hits = bytesOf(surfaces) + bytesOf(facetMaterials) + bytesOf(tangents);
         memory.planes = bytesOf(planeNormals);
         memory.leaves = bytesOf(leafPlaneNormalBlocks);
         memory.nodes = bytesOf(facetNodes) + bytesOf(nodes);
@@ -1978,6 +2089,7 @@ namespace raytracer
         materials.clear();
         cutouts.clear();
         normalMaps.clear();
+        tangents.clear();
         planeNormals.clear();
         leafPlaneNormalBlocks.clear();
         weightedNormals.clear();

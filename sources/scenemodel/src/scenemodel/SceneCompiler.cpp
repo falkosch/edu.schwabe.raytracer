@@ -1053,6 +1053,11 @@ namespace scenemodel
             );
             compiled.filmIndex = material.filmIor;
         }
+        // most plastics are plastic alone: no channel to sample
+        if (material.partlyMetal())
+        {
+            compiled.metalness = compileChannel(material.effectiveChannel(MaterialChannel::Metalness), inner);
+        }
         return compiled;
     }
 

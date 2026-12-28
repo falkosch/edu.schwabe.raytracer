@@ -272,7 +272,8 @@ namespace raytracer
             SpanList spans;
             findSpans(cast, spans);
 
-            // the first bound ahead whose face isn't culled: an entry may lie at the start, an exit there is behind
+            // the first bound ahead whose face isn't culled or cut out: an entry may lie at the start, an exit there is
+            // behind
             const SpanBound* hit = nullptr;
             auto known = true;
             for (const auto& span : spans)
@@ -282,7 +283,7 @@ namespace raytracer
                     known = false;
                     break;
                 }
-                if (!frontFacesCulled && span.entry.distance >= Zero<Float>())
+                if (!frontFacesCulled && !span.entry.cutOut && span.entry.distance >= Zero<Float>())
                 {
                     hit = &span.entry;
                     break;
@@ -292,7 +293,7 @@ namespace raytracer
                     known = false;
                     break;
                 }
-                if (!backFacesCulled && span.exit.distance > Zero<Float>())
+                if (!backFacesCulled && !span.exit.cutOut && span.exit.distance > Zero<Float>())
                 {
                     hit = &span.exit;
                     break;

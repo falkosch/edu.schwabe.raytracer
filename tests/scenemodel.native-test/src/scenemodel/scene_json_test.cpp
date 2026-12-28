@@ -296,6 +296,17 @@ namespace scenemodel::test
             milkGlass.material.subsurfaceMethod = ScatteringMethod::RandomWalk;
             milkGlass.material.anisotropy = static_cast<Float>(0.8);
             scene.objects.push_back(milkGlass);
+
+            ObjectModel paintedMetal;
+            paintedMetal.name = "painted metal";
+            paintedMetal.form.kind = FormKind::Sphere;
+            paintedMetal.material.type = MaterialType::Plastic;
+            paintedMetal.material.metalness = static_cast<Float>(0.35);
+            auto metalness = ChannelModel::image("orm.png");
+            metalness.linear = true;
+            metalness.imageChannel = raytracer::ImageChannel::Blue;
+            paintedMetal.material.channelOverride(MaterialChannel::Metalness) = metalness;
+            scene.objects.push_back(paintedMetal);
             return scene;
         }
     }
@@ -424,6 +435,8 @@ namespace scenemodel::test
             );
             assertError(R"({"objects": [{"form": "disc", "material": {"type": "translucent", "translucency": 1.5}}]})",
                         "objects[0].material.translucency: expected a number from 0 to 1");
+            assertError(R"({"objects": [{"form": "sphere", "material": {"type": "plastic", "metalness": 1.5}}]})",
+                        "objects[0].material.metalness: expected a number from 0 to 1");
             assertError(R"({"objects": [{"form": "sphere", "material": {"type": "subsurface", "method": "walk"}}]})",
                         "objects[0].material.method: unknown value 'walk'");
             assertError(R"({"objects": [{"form": "sphere", "material": {"type": "subsurface", "anisotropy": 1.5}}]})",
@@ -996,6 +1009,27 @@ namespace scenemodel::test
                 R"({"objects": [{"form": "sphere", "material": {"type": "subsurface", "scattering": {"tint": 1}}}]})",
                 "objects[0].material.scattering: unknown key 'tint' (expected 'color' or 'distance')"
             );
+        }
+
+        TEST_METHOD(plasticsKeepTheirMetalness)
+        {
+            const auto scene = readOk(
+                R"({"objects": [{"form": "sphere", "material": {"type": "plastic", "metalness": 0.35, "channels":
+                {"metalness": {"texture": "orm.png", "linear": true, "channel": "blue"}}}},
+                {"form": "sphere", "material": {"type": "plastic"}}]})"
+            );
+            const auto& material = scene.objects[0].material;
+            Assert::AreEqual(static_cast<Float>(0.35), material.metalness, L"metalness", LINE_INFO());
+            const auto& channel = material.channelOverride(MaterialChannel::Metalness);
+            Assert::IsTrue(channel.has_value() && channel->kind == ChannelKind::Texture, L"an image", LINE_INFO());
+            Assert::IsTrue(channel->imageChannel == raytracer::ImageChannel::Blue && channel->linear, L"its blue",
+                           LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), scene.objects[1].material.metalness, L"the default", LINE_INFO());
+            const auto text = writeSceneJson(scene);
+            Assert::IsTrue(text.find("\"metalness\": 0.35") != std::string::npos, L"written", LINE_INFO());
+            Assert::AreEqual(text.find("\"metalness\""), text.find("\"metalness\": 0.35"), L"where it isn't 0",
+                             LINE_INFO());
+            Assert::IsTrue(readOk(text) == scene, L"read back", LINE_INFO());
         }
 
         TEST_METHOD(translucentMaterialsKeepTheirTranslucency)

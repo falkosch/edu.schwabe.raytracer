@@ -12,7 +12,7 @@ namespace raytracer {
     ASizeT vertices{};
     // the facets' indices into the vertices
     ASizeT facets{};
-    // what a hit reads of its facet: normals, texture coordinates, the material's number
+    // what a hit reads of its facet: normals, texture coordinates, the material's number, with a normal map tangents
     ASizeT hits{};
     // the planes of the single-facet test, where the mesh keeps them
     ASizeT planes{};

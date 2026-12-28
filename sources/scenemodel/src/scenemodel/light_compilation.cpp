@@ -85,7 +85,7 @@ namespace scenemodel
                 return areaLuminance(light, geometry->emittingArea);
             }
             return light.form.kind == FormKind::Mesh && mesh
-                       ? areaLuminance(light, placedArea(mesh->getFacets(), formMatrix(light, *mesh)))
+                       ? areaLuminance(light, placedArea(mesh->getCoveredFacets(), formMatrix(light, *mesh)))
                        : Zero<Float>();
         }
 

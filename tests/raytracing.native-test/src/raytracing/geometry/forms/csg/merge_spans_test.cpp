@@ -56,11 +56,53 @@ namespace raytracer::test
         }
 
         constexpr auto Inf = std::numeric_limits<double>::infinity();
+
+        // the spans with their surfaces cut out
+        SpanList cutOut(SpanList spans)
+        {
+            for (auto& [entry, exit] : spans)
+            {
+                entry.cutOut = true;
+                exit.cutOut = true;
+            }
+            return spans;
+        }
     }
 
     TEST_CLASS(MergeSpansTest)
     {
     public:
+        // The solid stays what it is; of two surfaces at one place the one that is there is seen
+        TEST_METHOD(aSurfaceThatIsThereStandsForOneThatIsCutOut)
+        {
+            const auto whole = spansOf({{1, 3}}, 1);
+            const auto open = cutOut(spansOf({{1, 3}}, 2));
+            for (const auto operation : {CSGOperation::Union, CSGOperation::Intersection})
+            {
+                for (const auto& spans : {merged(operation, whole, open), merged(operation, open, whole)})
+                {
+                    assertSpans({{1, 100, 3, 101}}, spans, L"the whole one's surfaces");
+                    Assert::IsFalse(spans.spans[0].entry.cutOut || spans.spans[0].exit.cutOut, L"there", LINE_INFO());
+                }
+            }
+            const auto both = merged(CSGOperation::Union, open, cutOut(spansOf({{1, 3}}, 3)));
+            assertSpans({{1, 200, 3, 201}}, both, L"both cut out: the first one's");
+            Assert::IsTrue(both.spans[0].entry.cutOut && both.spans[0].exit.cutOut, L"cut out", LINE_INFO());
+
+            // a cut whose end lies in the first one's open face, and where the subtracted surface alone is open
+            const auto difference = merged(CSGOperation::Difference, spansOf({{0, 4}}, 1), open);
+            assertSpans({{0, 100, 1, 200}, {3, 201, 4, 101}}, difference, L"the solid without the cut");
+            Assert::IsFalse(
+                difference.spans[0].entry.cutOut || difference.spans[1].exit.cutOut, L"its own", LINE_INFO()
+            );
+            Assert::IsTrue(
+                difference.spans[0].exit.cutOut && difference.spans[1].entry.cutOut, L"the cut's", LINE_INFO()
+            );
+            const auto ending = merged(CSGOperation::Difference, cutOut(spansOf({{1, 4}}, 1)), spansOf({{0, 1}}, 2));
+            assertSpans({{1, 201, 4, 101}}, ending, L"the cut's end in the open face");
+            Assert::IsFalse(ending.spans[0].entry.cutOut, L"which is there", LINE_INFO());
+        }
+
         TEST_METHOD(emptyOperands)
         {
             const auto none = spansOf({}, 0);

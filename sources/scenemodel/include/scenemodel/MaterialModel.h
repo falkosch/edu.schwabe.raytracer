@@ -19,7 +19,7 @@ namespace scenemodel
     // A material: its type sets the channels from the parameters that apply to it, and channels can be overridden,
     // e.g. the diffusion by a texture. The type's channels (the raytracer combines them per hit, brdf::applyBRDF):
     //   Matte:      diffusion color, roughness 1
-    //   Plastic:    diffusion color, reflectance 1, specular F0 `specular` (grey), roughness
+    //   Plastic:    diffusion color, reflectance 1, specular F0 `specular` (grey), roughness, metalness `metalness`
     //   Metal:      reflectance 1, specular F0 color (a measured `metal`'s F0 spectrum and its edge instead), roughness
     //   Dielectric: reflectance 1, specular F0 of the ior, roughness, transmittance `absorptionLengths()` (per
     //               channel); with a `cloudiness` above 0 (milk glass) also diffusion color times the cloudiness and
@@ -71,6 +71,9 @@ namespace scenemodel
         // values multiply (an image or noise: bands of colour), and its refraction index
         Float filmThickness{Zero<Float>()};
         Float filmIor{static_cast<Float>(1.33)};
+        // Plastic: how much of the surface is a metal of its colour, 0 (plastic alone) to 1 (the colour as F0, nothing
+        // diffuse): an image in the metalness channel tells bare metal from paint and rust
+        Float metalness{Zero<Float>()};
 
         // The largest anisotropy either way
         static constexpr auto MaxAnisotropy = static_cast<Float>(1);
@@ -108,6 +111,10 @@ namespace scenemodel
         // The absorption lengths per linear sRGB channel (the light falls to 1/e over them): the absorption distance
         // over -ln of the absorption colour's channel, kept within MinTransmission and 1 - MinTransmission
         [[nodiscard]] Float3 absorptionLengths() const noexcept;
+
+        // Whether a part of it is a metal of its colour: a Plastic with a metalness above 0, or with the metalness
+        // channel overridden
+        [[nodiscard]] bool partlyMetal() const noexcept;
 
         // Whether the absorption colour takes light away: a linear sRGB channel below 1
         [[nodiscard]] bool absorbs() const noexcept;

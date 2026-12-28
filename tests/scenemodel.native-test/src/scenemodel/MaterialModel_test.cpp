@@ -265,11 +265,13 @@ namespace scenemodel::test
             Assert::AreEqual(Zero<Float>(), material.anisotropy, L"anisotropy", LINE_INFO());
             Assert::AreEqual(Zero<Float>(), material.cloudiness, L"cloudiness", LINE_INFO());
             Assert::IsFalse(material.scatters(), L"doesn't scatter", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), material.metalness, L"metalness", LINE_INFO());
+            Assert::IsFalse(material.partlyMetal(), L"no metal", LINE_INFO());
             Assert::AreEqual(
                 Zero<Float>(), value(material.effectiveChannel(MaterialChannel::Translucency)), L"no translucency",
                 LINE_INFO()
             );
-            Assert::AreEqual(ASizeT{9}, MaterialChannelCount, L"the channels", LINE_INFO());
+            Assert::AreEqual(ASizeT{10}, MaterialChannelCount, L"the channels", LINE_INFO());
         }
 
         static MaterialModel given()
@@ -418,6 +420,42 @@ namespace scenemodel::test
                 Assert::IsFalse(changed == given(), L"changed.filmIor += One<Float>();", LINE_INFO());
                 Assert::IsTrue(changed != given(), L"changed.filmIor += One<Float>();", LINE_INFO());
             }
+        }
+
+        TEST_METHOD(differsByMetalness)
+        {
+            auto changed = given();
+            changed.metalness += Half<Float>();
+            Assert::IsFalse(changed == given(), L"another metalness", LINE_INFO());
+            Assert::IsTrue(changed != given(), L"another metalness", LINE_INFO());
+        }
+
+        TEST_METHOD(onlyAPlasticIsPartlyMetal)
+        {
+            MaterialModel material;
+            material.type = MaterialType::Plastic;
+            Assert::IsFalse(material.partlyMetal(), L"plastic alone", LINE_INFO());
+            material.metalness = static_cast<Float>(0.3);
+            Assert::IsTrue(material.partlyMetal(), L"with a metalness", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(0.3), value(material.effectiveChannel(MaterialChannel::Metalness)), L"its channel",
+                LINE_INFO()
+            );
+            for (const auto type : {MaterialType::Matte, MaterialType::Metal, MaterialType::Dielectric})
+            {
+                material.type = type;
+                Assert::IsFalse(material.partlyMetal(), L"another type isn't", LINE_INFO());
+                Assert::AreEqual(
+                    Zero<Float>(), value(material.effectiveChannel(MaterialChannel::Metalness)), L"none", LINE_INFO()
+                );
+            }
+            // an image, whatever the metalness
+            material.type = MaterialType::Plastic;
+            material.metalness = Zero<Float>();
+            material.channelOverride(MaterialChannel::Metalness) = ChannelModel::image("orm");
+            Assert::IsTrue(material.partlyMetal(), L"by its channel", LINE_INFO());
+            material.type = MaterialType::Matte;
+            Assert::IsFalse(material.partlyMetal(), L"not a matte one", LINE_INFO());
         }
 
         TEST_METHOD(onlyADielectricHasAFilm)

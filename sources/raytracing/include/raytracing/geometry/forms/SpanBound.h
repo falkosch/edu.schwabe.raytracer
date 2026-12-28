@@ -27,5 +27,9 @@ namespace raytracer
         // Whether the normal there points into the form: a subtracted operand's surface bounds the difference from
         // outside it
         bool flipped;
+
+        // Whether the surface is cut out there (a closed mesh's cutouts, Mesh::setCutout): the solid begins or ends
+        // there all the same, but a ray sees no surface and goes on to the next bound
+        bool cutOut;
     };
 }

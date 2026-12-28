@@ -470,7 +470,7 @@ namespace raytracer
         }
         if (const auto* const mesh = dynamic_cast<const Mesh*>(&form))
         {
-            return mesh->getFacets();
+            return mesh->getCoveredFacets();
         }
         if (const auto* const sphere = dynamic_cast<const Sphere*>(&form))
         {

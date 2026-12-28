@@ -74,9 +74,11 @@ namespace raytracer
         // with its texture coordinates, normals and materials, Mesh::loadFromObjFile, and its materials' cutouts and
         // normal maps, map_d and map_Bump or norm: PNG or JPEG files of textures/ by their names without folders,
         // kept by the mesh as bytes, Mesh::setCutout and setNormalMap; an image that doesn't load is an error in the
-        // log and the mesh without it, an opacity that cuts nothing out no cutout), loaded once with a KD-tree of
-        // the mesh balancer; a file that doesn't load gives a mesh without faces. Valid while a scene fetches it: until
-        // the second beginScene's build after the last one that did (finishBuild)
+        // log and the mesh without it, an opacity that cuts nothing out no cutout), or the glTF file
+        // meshes/<identifier> where it ends in .gltf or .glb (Mesh::loadFromGltfFile, with the same maps from its own
+        // images), loaded once with a KD-tree of the mesh balancer; a file that doesn't load gives a mesh without
+        // faces. Valid while a scene fetches it: until the second beginScene's build after the last one that did
+        // (finishBuild)
         [[nodiscard]] Mesh* getMesh(const std::string& identifier);
 
         // The KD-tree balancer of the meshes (object SAH to start with): the meshes loaded so far rebuild their
@@ -87,7 +89,9 @@ namespace raytracer
         // next scene's build, as a gobo's and a profile's). A name with the extension
         // .pfm, .hdr or .exr (any case) is a scene-linear image of that format, taken as it is by both (infinite
         // channels clamped to the image's largest finite value, NaN and negative ones to 0: clampTexels); one with
-        // .png, .jpg or .jpeg an image the system decodes (its alpha channel dropped), any other a .ppm (the extension
+        // .png, .jpg or .jpeg an image the system decodes (its alpha channel dropped), one like chair.glb#2 the image
+        // of that index in the glTF file meshes/chair.glb (GltfImageName; an image file it names that isn't beside it
+        // is looked for in textures/), any other a .ppm (the extension
         // added unless the name has it): both decoded from sRGB (getTexture) or as they are (getLinearTexture)
         [[nodiscard]] HDRImage* getTexture(const std::string& identifier);
 

@@ -14,39 +14,78 @@ namespace raytracer
 {
   namespace
   {
-    // Decodes with an initialized COM; the COM objects are released before the caller uninitializes it
+    using Microsoft::WRL::ComPtr;
+
+    // The decoder of a file, by its name
+    [[nodiscard]] ComPtr<IWICBitmapDecoder> decoderOf(IWICImagingFactory& factory, const std::string& filename)
+    {
+      const int wideLen = MultiByteToWideChar(CP_UTF8, 0, filename.c_str(), -1, nullptr, 0);
+      const auto wideFilename = std::make_unique<wchar_t[]>(wideLen);
+      MultiByteToWideChar(CP_UTF8, 0, filename.c_str(), -1, wideFilename.get(), wideLen);
+
+      ComPtr<IWICBitmapDecoder> decoder;
+      if (
+        FAILED(factory.CreateDecoderFromFilename(
+          wideFilename.get(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &decoder
+        ))
+      )
+      {
+        Log.error([fn = filename] { return "opening file " + fn + " for reading failed"; });
+        return nullptr;
+      }
+      return decoder;
+    }
+
+    // The decoder of a file's bytes, which must outlive it
+    [[nodiscard]] ComPtr<IWICBitmapDecoder>
+    decoderOf(IWICImagingFactory& factory, const std::span<const unsigned char> file, const std::string& name)
+    {
+      ComPtr<IWICStream> stream;
+      ComPtr<IWICBitmapDecoder> decoder;
+      if (
+        file.empty() || file.size() > MAXDWORD || FAILED(factory.CreateStream(&stream))
+        || FAILED(stream->InitializeFromMemory(const_cast<BYTE*>(file.data()), static_cast<DWORD>(file.size())))
+        || FAILED(factory.CreateDecoderFromStream(stream.Get(), nullptr, WICDecodeMetadataCacheOnDemand, &decoder))
+      )
+      {
+        Log.error([name] { return "Image " + name + " is no image that decodes"; });
+        return nullptr;
+      }
+      return decoder;
+    }
+
+    // Decodes an image of the format, "" for either, that the function gives a decoder of, with an initialized COM; the
+    // COM objects are released before the caller uninitializes it
+    template <typename DecoderOf>
     [[nodiscard]] bool decodeImage(
-      const std::string& filename, const std::string_view format, int& width, int& height,
+      const DecoderOf& makeDecoder, const std::string& filename, const std::string_view format, int& width, int& height,
       std::vector<unsigned char>& bgrData, const bool withAlpha
     )
     {
-      using Microsoft::WRL::ComPtr;
-
       ComPtr<IWICImagingFactory> factory;
       if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory))))
       {
         Log.error([] { return "WIC factory creation failed"; });
         return false;
       }
-
-      const int wideLen = MultiByteToWideChar(CP_UTF8, 0, filename.c_str(), -1, nullptr, 0);
-      const auto wideFilename = std::make_unique<wchar_t[]>(wideLen);
-      MultiByteToWideChar(CP_UTF8, 0, filename.c_str(), -1, wideFilename.get(), wideLen);
-
-      ComPtr<IWICBitmapDecoder> decoder;
-      if (FAILED(factory->CreateDecoderFromFilename(
-        wideFilename.get(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &decoder)))
+      const ComPtr<IWICBitmapDecoder> decoder = makeDecoder(*factory.Get());
+      if (!decoder)
       {
-        Log.error([fn = filename] { return "opening file " + fn + " for reading failed"; });
         return false;
       }
 
       // by its content, not by its name
-      const auto expected = format == "JPEG" ? GUID_ContainerFormatJpeg : GUID_ContainerFormatPng;
       GUID containerFormat;
-      if (FAILED(decoder->GetContainerFormat(&containerFormat)) || containerFormat != expected)
+      if (
+        FAILED(decoder->GetContainerFormat(&containerFormat))
+        || !(
+          (containerFormat == GUID_ContainerFormatJpeg && format != "PNG")
+          || (containerFormat == GUID_ContainerFormatPng && format != "JPEG")
+        )
+      )
       {
-        Log.error([fn = filename, f = std::string(format)] { return "File " + fn + " is not a " + f + " file"; });
+        Log.error([fn = filename, f = format.empty() ? "PNG or JPEG" : std::string(format)]
+                  { return "File " + fn + " is not a " + f + " file"; });
         return false;
       }
 
@@ -87,6 +126,28 @@ namespace raytracer
       height = static_cast<int>(h);
       return true;
     }
+
+    // Decodes with COM initialized for the call
+    template <typename DecoderOf>
+    [[nodiscard]] bool decodeWithCom(
+      const DecoderOf& makeDecoder, const std::string& filename, const std::string_view format, int& width, int& height,
+      std::vector<unsigned char>& bgrData, const bool withAlpha
+    )
+    {
+      const auto comInit = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+      const bool comOwned = SUCCEEDED(comInit);
+      if (!comOwned && comInit != RPC_E_CHANGED_MODE)
+      {
+        Log.error([] { return "COM initialization failed"; });
+        return false;
+      }
+
+      const auto decoded = decodeImage(makeDecoder, filename, format, width, height, bgrData, withAlpha);
+
+      if (comOwned)
+        CoUninitialize();
+      return decoded;
+    }
   }
 
   bool loadCodedImage(
@@ -94,17 +155,20 @@ namespace raytracer
     std::vector<unsigned char>& bgrData, const bool withAlpha
   )
   {
-    const auto comInit = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    const bool comOwned = SUCCEEDED(comInit);
-    if (!comOwned && comInit != RPC_E_CHANGED_MODE)
-    {
-      Log.error([] { return "COM initialization failed"; });
-      return false;
-    }
+    return decodeWithCom(
+      [&filename](IWICImagingFactory& factory) { return decoderOf(factory, filename); }, filename, format, width,
+      height, bgrData, withAlpha
+    );
+  }
 
-    const auto decoded = decodeImage(filename, format, width, height, bgrData, withAlpha);
-
-    if (comOwned) CoUninitialize();
-    return decoded;
+  bool decodeCodedImage(
+    const std::span<const unsigned char> file, const std::string& name, int& width, int& height,
+    std::vector<unsigned char>& bgrData, const bool withAlpha
+  )
+  {
+    return decodeWithCom(
+      [file, &name](IWICImagingFactory& factory) { return decoderOf(factory, file, name); }, name, {}, width, height,
+      bgrData, withAlpha
+    );
   }
 }

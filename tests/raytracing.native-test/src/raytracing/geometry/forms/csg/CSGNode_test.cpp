@@ -1,6 +1,7 @@
 #include "raytracing_tests.h"
 
 #include "../form_ray_checks.h"
+#include "../meshes/cut_cube.h"
 
 #include <raytracing/geometry/forms/Box.h>
 #include <raytracing/geometry/forms/CappedCone.h>
@@ -259,6 +260,80 @@ namespace raytracer::test
             // culling its back faces: on to the second cube's near side, the facet the ray starts on in the first
             Assert::AreEqual(Two<Float>(), nearestDistance(*twice, rayCastFromHit(first, OneX<Float4>(), -1)),
                              static_cast<Float>(1e-5), L"the second cube's near side", LINE_INFO());
+        }
+
+        // A cut-out part of an operand's surface isn't seen: the ray goes on to what lies behind it
+        TEST_METHOD(aMeshOperandsCutoutsShowWhatLiesBehind)
+        {
+            const auto down = [](const double px, const Int orientation = 0)
+            {
+                return culledRayCast(point4(px, 0.1, 5), -OneZ<Float4>(), orientation);
+            };
+            const auto distanceOf = [](const Form& form, const RayCast& cast)
+            {
+                const auto distance = nearestDistance(form, cast);
+                return distance < cast.maxDistance ? static_cast<double>(distance) : -1.0;
+            };
+            const auto assertDistance = [&](const double expected, const Form& form, const RayCast& cast,
+                                            const wchar_t* const what)
+            {
+                Assert::AreEqual(expected, distanceOf(form, cast), 1e-4, what, LINE_INFO());
+            };
+            for (const auto withTree : {false, true})
+            {
+                const auto cube = cutCube(withTree);
+                const auto elsewhere = [] { return operand(std::make_unique<Sphere>(), placement(at(20, 0, 0))); };
+
+                // alone, it is seen as the mesh by itself is, whichever faces are culled
+                const auto alone =
+                    node(CSGOperation::Union, CSGOperand(cube.get(), placement(at(0, 0, 0))), elsewhere());
+                auto hits = 0;
+                for (auto i = 0; i < 400; ++i)
+                {
+                    const auto origin = point4(-1.9 + 0.0951 * (i % 40), -0.8 + 0.161 * (i / 40), 3);
+                    const auto target = point4(0.45 * std::cos(2.4 * i), 0.45 * std::sin(2.4 * i), 0.2);
+                    for (const auto orientation : {-1, 0, 1})
+                    {
+                        const auto cast = culledRayCast(origin, normalize3(target - origin), orientation);
+                        const auto expected = distanceOf(*cube, cast);
+                        hits += expected > 0.0 ? 1 : 0;
+                        assertDistance(expected, *alone, cast, L"as the mesh by itself");
+                    }
+                }
+                Assert::IsTrue(hits > 400, L"the rays hit it", LINE_INFO());
+
+                assertDistance(4.5, *alone, down(0.25), L"the front face where it is there");
+                assertDistance(-1, *alone, down(-0.25), L"through both faces where they are cut out");
+                Assert::IsTrue(nearestHit(*alone, down(0.25)).node == alone.get(), L"on the node", LINE_INFO());
+
+                // a box of the same faces fills the holes, whichever comes first
+                const auto filled = [&](const bool cubeFirst)
+                {
+                    auto mesh = CSGOperand(cube.get(), placement(at(0, 0, 0)));
+                    auto box = operand(std::make_unique<Box>(), placement(at(0, 0, 0), Float3(Half<Float>())));
+                    return cubeFirst ? node(CSGOperation::Union, std::move(mesh), std::move(box))
+                                     : node(CSGOperation::Union, std::move(box), std::move(mesh));
+                };
+                assertDistance(4.5, *filled(true), down(-0.25), L"the box's face");
+                assertDistance(4.5, *filled(false), down(-0.25), L"the box's face");
+
+                // cut out of a box, its own cutouts are holes in the cut's floor: on to the box's far side
+                const auto cut = node(
+                    CSGOperation::Difference, operand(std::make_unique<Box>()),
+                    CSGOperand(cube.get(), placement(at(0, 0, 0.8)))
+                );
+                assertDistance(4.7, *cut, down(0.25), L"the cut's floor at z = 0.3");
+                assertDistance(6, *cut, down(-0.25), L"through its hole: the box's far side");
+                assertDistance(-1, *cut, down(-0.25, -1), L"which is culled as a back face");
+                const auto beside = nearestHit(*cut, down(0.25));
+                Assert::IsTrue(z(beside.msSurfaceNormal) > static_cast<Float>(0.99), L"facing up", LINE_INFO());
+
+                // the solid is what it was
+                SpanList spans;
+                alone->findSpans(down(-0.25), spans);
+                Assert::AreEqual(One<ASizeT>(), spans.count, L"inside the cube", LINE_INFO());
+                Assert::IsTrue(spans.spans[0].entry.cutOut && spans.spans[0].exit.cutOut, L"both cut out", LINE_INFO());
+            }
         }
 
         TEST_METHOD(aSphereCutByAPlane)

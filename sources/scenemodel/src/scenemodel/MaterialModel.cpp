@@ -18,11 +18,12 @@ namespace scenemodel
             // the bindings name every member: a new one doesn't compile until it is compared here
             const auto& [color, type, specular, roughness, ior, absorptionColor, absorptionDistance,
                          scatteringDistance, scatteringTint, translucency, subsurfaceMethod, anisotropy, cloudiness,
-                         brightness, metal, glass, abbeNumber, filmThickness, filmIor, channels] = a;
+                         brightness, metal, glass, abbeNumber, filmThickness, filmIor, metalness, channels] = a;
             const auto& [otherColor, otherType, otherSpecular, otherRoughness, otherIor, otherAbsorptionColor,
                          otherAbsorptionDistance, otherScatteringDistance, otherScatteringTint, otherTranslucency,
                          otherSubsurfaceMethod, otherAnisotropy, otherCloudiness, otherBrightness, otherMetal,
-                         otherGlass, otherAbbeNumber, otherFilmThickness, otherFilmIor, otherChannels] = b;
+                         otherGlass, otherAbbeNumber, otherFilmThickness, otherFilmIor, otherMetalness,
+                         otherChannels] = b;
             return type == otherType && color == otherColor && specular == otherSpecular
                 && roughness == otherRoughness && ior == otherIor && absorptionColor == otherAbsorptionColor
                 && absorptionDistance == otherAbsorptionDistance && scatteringDistance == otherScatteringDistance
@@ -30,7 +31,7 @@ namespace scenemodel
                 && subsurfaceMethod == otherSubsurfaceMethod && anisotropy == otherAnisotropy
                 && cloudiness == otherCloudiness && brightness == otherBrightness && metal == otherMetal
                 && glass == otherGlass && abbeNumber == otherAbbeNumber && filmThickness == otherFilmThickness
-                && filmIor == otherFilmIor && channels == otherChannels;
+                && filmIor == otherFilmIor && metalness == otherMetalness && channels == otherChannels;
         }
     }
 
@@ -109,6 +110,9 @@ namespace scenemodel
             return type == MaterialType::Translucent ? grey(translucency) : grey(Zero<Float>());
 
         case MaterialChannel::Film: return filmed() ? grey(One<Float>()) : grey(Zero<Float>());
+
+        case MaterialChannel::Metalness:
+            return type == MaterialType::Plastic ? grey(metalness) : grey(Zero<Float>());
         }
         return grey(Zero<Float>());
     }
@@ -144,6 +148,12 @@ namespace scenemodel
     bool MaterialModel::filmed() const noexcept
     {
         return type == MaterialType::Dielectric && filmThickness > Zero<Float>();
+    }
+
+    bool MaterialModel::partlyMetal() const noexcept
+    {
+        return type == MaterialType::Plastic
+            && (metalness > Zero<Float>() || channelOverride(MaterialChannel::Metalness).has_value());
     }
 
     Float3 MaterialModel::absorptionLengths() const noexcept

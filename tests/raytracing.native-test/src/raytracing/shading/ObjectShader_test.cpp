@@ -7,7 +7,10 @@
 #include <raytracing/shading/shaders/IntersectionNormalShader.h>
 #include <raytracing/shading/spectral/CumulativeSpectrum.h>
 
+#include <initializer_list>
+#include <limits>
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace raytracer::test {
@@ -122,6 +125,70 @@ namespace raytracer::test {
       const auto albedo = object.sampleDiffusion(hit);
       Assert::AreEqual(static_cast<Float>(0.4), x(albedo), static_cast<Float>(1e-6), L"the albedo's red", LINE_INFO());
       Assert::AreEqual(static_cast<Float>(0.2), z(albedo), static_cast<Float>(1e-6), L"its blue", LINE_INFO());
+    }
+
+    // The metal's share of the diffusion's colour becomes the F0 (glTF's metallic-roughness model); what isn't a share
+    // counts as none or all
+    TEST_METHOD(theMetalnessTurnsDiffuseLightIntoReflectance)
+    {
+        const SpectralContext context{static_cast<Float>(437)};
+        const auto colour =
+            Float4(static_cast<Float>(0.8), static_cast<Float>(0.5), static_cast<Float>(0.2), Zero<Float>());
+        const auto coat = zeroW(Float4(static_cast<Float>(0.04)));
+        const auto objectOf = [&](std::unique_ptr<const ObjectShader::MaterialShader> metalness)
+        {
+            const auto none = Zero<Float4>();
+            auto material =
+                materialOf<ConstMaterialShader>({colour, zeroW(One<Float4>()), coat, none, none, none, none});
+            material.metalness = std::move(metalness);
+            auto object = std::make_unique<SceneObject>("metal");
+            object->setMaterial(std::move(material));
+            return object;
+        };
+        const auto shaded = [&](const SceneObject& object)
+        {
+            auto hit = SceneIntersection();
+            hit.object = &object;
+            return object.shade(hit, context);
+        };
+        const auto plastic = objectOf(nullptr);
+        Assert::IsNull(plastic->getMetalnessShader(), L"none", LINE_INFO());
+        const auto plain = shaded(*plastic);
+        const auto nan = std::numeric_limits<Float>::quiet_NaN();
+        for (const auto& [given, share] : std::initializer_list<std::pair<Float, Float>>{
+                 {Zero<Float>(), Zero<Float>()},
+                 {static_cast<Float>(0.25), static_cast<Float>(0.25)},
+                 {One<Float>(), One<Float>()},
+                 {Two<Float>(), One<Float>()},
+                 {NegativeOne<Float>(), Zero<Float>()},
+                 {nan, Zero<Float>()}
+             })
+        {
+            // the sample's x alone
+            const auto object = objectOf(
+                std::make_unique<UniformShader>(Float4(given, static_cast<Float>(0.7), static_cast<Float>(0.7), nan))
+            );
+            auto hit = SceneIntersection();
+            hit.object = object.get();
+            const auto surface = object->shade(hit, context);
+            const auto rest = Float8(One<Float>() - share);
+            assertSpectraNear(plain.diffusion.data * rest, surface.diffusion.data, L"what is left of the diffusion");
+            assertSpectraNear(
+                plain.specular.data * rest + plain.diffusion.data * Float8(share), surface.specular.data, L"the F0"
+            );
+            assertSpectraNear(plain.reflectance.data, surface.reflectance.data, L"the lobe's weight stays");
+            assertSpectraNear(surface.diffusion.data, object->diffusionAt(hit, context).data, L"diffusionAt");
+            Assert::AreEqual(
+                (One<Float>() - share) * static_cast<Float>(0.8), x(object->sampleDiffusion(hit)),
+                static_cast<Float>(1e-6), L"the denoiser's albedo", LINE_INFO()
+            );
+        }
+        // set by itself, and taken away again
+        const auto object = objectOf(nullptr);
+        object->setMetalnessShader(std::make_unique<ConstMaterialShader>(One<Float4>()));
+        Assert::IsTrue(allTrue(shaded(*object).diffusion.data == Zero<Float8>()), L"a metal", LINE_INFO());
+        object->setMetalnessShader(nullptr);
+        Assert::IsTrue(allTrue(shaded(*object).diffusion.data == plain.diffusion.data), L"plastic", LINE_INFO());
     }
 
     // Constant channels, whose upsampling the object prepares as it takes them, shade as shaders of the same value

@@ -203,8 +203,9 @@ namespace raytracer
 
         // Takes the events before until in their order, true where onChange stops the sweep. At a distance where
         // several operands cross, the inside changes by all of them: the first crossing that goes its way stands for
-        // them (a positive's entry or a cutout's exit enters the layer, the others leave it). Crossings within
-        // sameCrossing count as at one distance, as the nodes' merge takes them.
+        // them (a positive's entry or a cutout's exit enters the layer, the others leave it), one whose surface is
+        // there before one that is cut out. Crossings within sameCrossing count as at one distance, as the nodes' merge
+        // takes them.
         const auto take = [&](const Float until)
         {
             const auto end = min(until, events.knownUntil);
@@ -220,7 +221,7 @@ namespace raytracer
                     auto& count = event.cutout ? cutouts : positives;
                     count += event.entry ? One<Int>() : NegativeOne<Int>();
                     auto& first = event.entry != event.cutout ? entering : leaving;
-                    first = first ? first : &event;
+                    first = first && !(first->bound.cutOut && !event.bound.cutOut) ? first : &event;
                     events.pop();
                 }
                 while (!events.empty() && events.front().bound.distance < end
@@ -394,7 +395,7 @@ namespace raytracer
         if (inside)
         {
             // the inside goes on beyond the events known: the exit is unknown, at their end
-            spansOut.add(entry, SpanBound{known, Zero<UInt_32>(), Zero<UInt_32>(), false});
+            spansOut.add(entry, SpanBound{known, Zero<UInt_32>(), Zero<UInt_32>(), false, false});
         }
         spansOut.knownUntil = min(spansOut.knownUntil, known);
     }
@@ -445,13 +446,15 @@ namespace raytracer
         auto offset = Zero<Float>();
         for (auto look = Zero<ASizeT>(); look < MaxLooks; ++look)
         {
-            // the first change ahead whose face isn't culled: an entry may lie at the start, an exit there is behind
+            // the first change ahead whose face isn't culled or cut out: an entry may lie at the start, an exit there
+            // is behind
             auto hit = SpanBound{};
             auto found = false;
             const auto known = sweep(cast, [&](const SpanBound& bound, const bool entering)
             {
-                if (entering ? frontFacesCulled || bound.distance < Zero<Float>()
-                             : backFacesCulled || !(bound.distance > Zero<Float>()))
+                if (bound.cutOut
+                    || (entering ? frontFacesCulled || bound.distance < Zero<Float>()
+                                 : backFacesCulled || !(bound.distance > Zero<Float>())))
                 {
                     return outOfReach(cast, bound.distance);
                 }

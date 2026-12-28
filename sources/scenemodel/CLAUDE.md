@@ -146,13 +146,18 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   `MaterialModel`), which replace materials of its mesh's file by their names. A mesh form whose name ends in `.obj`
   is an OBJ file with materials of its own (`mesh_materials.h`: `materialOfMesh` reads a `raytracer::MeshMaterial` as
   a `MaterialModel`: emissive with `Ke` or `map_Ke` (the colour at its largest channel as 1, that channel the
-  brightness), a clear dielectric of the index `Ni` with `d` below 1 or `illum` 4, 6, 7 or 9, a metal from `Pm` 0.5
-  with `Kd` or `map_Kd` as its F0, matte without `Ks`, `Ns` and `Pr`, else plastic with the F0 of `Ni` (1.5 where it is
+  brightness), a clear dielectric of the index `Ni` with `d` below 1 or `illum` 4, 6, 7 or 9, a metal with `Pm` 1
+  and no image of it, `Kd` or `map_Kd` its F0, matte without `Ks`, `Ns`, `Pr` and `Pm`, else plastic of the metalness
+  `Pm` with the F0 of `Ni` (1.5 where it is
   1 or less); the roughness `Pr`, or 1 - sqrt(`Ns` / 1000), or 0.5; `map_Kd` the diffusion's image, `map_Pr` the
-  roughness's (one of its channels with `-imfchan r`, `g` or `b`), by their file names in `data/textures`; the
+  roughness's and `map_Pm` the metalness's (one of its channels with `-imfchan r`, `g` or `b`), by their file names in
+  `data/textures`; the
   cutouts `map_d` and the normal map are no material's but the mesh's own, `raytracer::Mesh::setCutout` and
   `setNormalMap`: a replacement keeps them; `meshMaterials(mesh, replacements)` the file's materials in
-  its order, replaced where a replacement has the name). The object's own material is that of the facets without one
+  its order, replaced where a replacement has the name). A name that ends in `.gltf` or `.glb` is a glTF file, whose
+  materials read by glTF's metallic-roughness model (`MeshMaterial::gltf`): their factors multiply their images
+  (products), the roughness is the square of the file's, the emission an emittance channel beside the rest; its images
+  are named `<file>#<index>`. The object's own material is that of the facets without one
 - `FormModel` -- a `FormKind` (sphere, box with its texture mapping, plane, disc, cylinder, cone, capsule, round cone,
   round box, rounded cylinder, torus, capped torus, link, pyramid, wedge, triangular and hexagonal prism, octahedron,
   quartic sphere, Goursat's surface, lathe, mesh fitted to a size, CSG, CSG layer, tube path) with the proportions the
@@ -190,32 +195,34 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
 - `MaterialModel` -- a `MaterialType` (matte, plastic, metal, dielectric, subsurface, emissive, translucent) sets the
   channels from its parameters (`typeChannel`); `ChannelModel` overrides replace them (constant, texture, as its colour or one of
   its channels as a grey, `imageChannel`: a roughness packed in an image's green, an `HDRImageChannelShader`; noise,
-  normals, product). A dielectric absorbs by a color and a distance: white light has `absorptionColor` after
-  `absorptionDistance` inside (white, the default, is clear glass). `absorptionLengths()` are the lengths per linear
-  sRGB channel, the distance over -ln of the channel (kept within `MinTransmission` = 1e-6 and 1 less it); the compiler
-  gives them to the transmittance channel with the distance in w (`compileMaterial`: the raytracer upsamples the color
-  the light has after it, or takes a measured color's spectrum, `transmittanceSpectrum`), an override's lengths without
-  (w 0). Subsurface is plastic that scatters: `scatteringDistance` (scene units, 0: none) times `scatteringTint` are the
-  mean free paths per linear sRGB channel, `scatteringLengths()` (the subsurface channel, which the compiler gives the
-  raytracer only where the type scatters, `scatters()`, or for an override: the others don't scatter). A dielectric with
-  a `cloudiness` above 0 is milk glass: its diffusion is the color times the cloudiness (in linear sRGB), spread by the
-  scattering lengths; at 0 it has neither. Where a material scatters, `subsurfaceMethod` (`ScatteringMethod`: profile or
-  random walk, the compiler maps it to the raytracer's `SubsurfaceMethod`) and `anisotropy` (the walk's
-  Henyey-Greenstein g, within `MaxAnisotropy` = 1, the function's own range) tell how. Translucent is matte with
-  `translucency`, the share of the diffuse light that passes to a thin surface's other side (the translucency channel, a
-  grey; null in the raytracer for the other types unless overridden). Emissive glows in its color times `brightness`
-  (0 or more; the compiler scales an overridden emittance channel too). A metal may be a measured one (`metal`: copper,
-  gold, aluminium, iron or silver) in place of its colour: its specular channel is the metal's F0 as a measured spectrum
-  (`metal_spectra.h`: `metalReflectance`, the exact equations of its index every 5 nm, built once per metal), and the
-  compiler gives its material the reflectance at F82-tint's edge as another colour spectrum (`metalEdgeReflectance`,
-  `ObjectShader::Material::edgeSpectrum`), unless the specular channel is overridden (`measuredMetal`). A dielectric
-  may disperse (`dispersion()`, the compiler's `ObjectShader::Material::dispersion`): as a named glass (`glass`: N-BK7,
-  F2, SF11, water or diamond), whose index replaces `ior` (`effectiveIor()`: the refraction eta, the specular channel's
-  F0; picking a glass sets `ior` to it too), or by an `abbeNumber` around its `ior`, above the least that keeps every
-  index from 380 to 780 nm above 0 (`Dispersion::leastAbbeNumber`: 0.22 for an ior of 1.5; at or below it
-  `dispersion()` gives none); neither by default, and the other types don't disperse. A dielectric may have a thin film
-  (`filmed()`: `filmThickness` in nanometres above 0, `filmIor`, 1.33 by default), its thickness times the film channel
-  (an image or noise: `ObjectShader::setFilm`); a soap bubble is a sphere of the ior 1 with a film
+  normals, product). A plastic's `metalness` (0 to 1, or an image in the metalness channel: bare metal beside paint) is
+  the share of it that is a metal of its colour; other types have none unless their channel is overridden. A dielectric
+  absorbs by a color and a distance: white light has `absorptionColor` after `absorptionDistance` inside (white, the
+  default, is clear glass). `absorptionLengths()` are the lengths per linear sRGB channel, the distance over -ln of the
+  channel (kept within `MinTransmission` = 1e-6 and 1 less it); the compiler gives them to the transmittance channel
+  with the distance in w (`compileMaterial`: the raytracer upsamples the color the light has after it, or takes a
+  measured color's spectrum, `transmittanceSpectrum`), an override's lengths without (w 0). Subsurface is plastic that
+  scatters: `scatteringDistance` (scene units, 0: none) times `scatteringTint` are the mean free paths per linear sRGB
+  channel, `scatteringLengths()` (the subsurface channel, which the compiler gives the raytracer only where the type
+  scatters, `scatters()`, or for an override: the others don't scatter). A dielectric with a `cloudiness` above 0 is
+  milk glass: its diffusion is the color times the cloudiness (in linear sRGB), spread by the scattering lengths; at 0
+  it has neither. Where a material scatters, `subsurfaceMethod` (`ScatteringMethod`: profile or random walk, the
+  compiler maps it to the raytracer's `SubsurfaceMethod`) and `anisotropy` (the walk's Henyey-Greenstein g, within
+  `MaxAnisotropy` = 1, the function's own range) tell how. Translucent is matte with `translucency`, the share of the
+  diffuse light that passes to a thin surface's other side (the translucency channel, a grey; null in the raytracer for
+  the other types unless overridden). Emissive glows in its color times `brightness` (0 or more; the compiler scales an
+  overridden emittance channel too). A metal may be a measured one (`metal`: copper, gold, aluminium, iron or silver) in
+  place of its colour: its specular channel is the metal's F0 as a measured spectrum (`metal_spectra.h`:
+  `metalReflectance`, the exact equations of its index every 5 nm, built once per metal), and the compiler gives its
+  material the reflectance at F82-tint's edge as another colour spectrum (`metalEdgeReflectance`,
+  `ObjectShader::Material::edgeSpectrum`), unless the specular channel is overridden (`measuredMetal`). A dielectric may
+  disperse (`dispersion()`, the compiler's `ObjectShader::Material::dispersion`): as a named glass (`glass`: N-BK7, F2,
+  SF11, water or diamond), whose index replaces `ior` (`effectiveIor()`: the refraction eta, the specular channel's F0;
+  picking a glass sets `ior` to it too), or by an `abbeNumber` around its `ior`, above the least that keeps every index
+  from 380 to 780 nm above 0 (`Dispersion::leastAbbeNumber`: 0.22 for an ior of 1.5; at or below it `dispersion()` gives
+  none); neither by default, and the other types don't disperse. A dielectric may have a thin film (`filmed()`:
+  `filmThickness` in nanometres above 0, `filmIor`, 1.33 by default), its thickness times the film channel (an image or
+  noise: `ObjectShader::setFilm`); a soap bubble is a sphere of the ior 1 with a film
 
 ## Scene files (`scene_json.h`, `scene_file.h`)
 

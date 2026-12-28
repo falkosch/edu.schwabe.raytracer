@@ -165,7 +165,7 @@ namespace raytracer::test
         TEST_METHOD(readsTheRoughnessImagesChannel)
         {
             const auto parsed = parseMtlText(
-                "newmtl packed\nmap_Pr -imfchan g orm.png\nmap_Kd -imfchan b colour.png\n"
+                "newmtl packed\nmap_Pr -imfchan g orm.png\nmap_Pm -imfchan b orm.png\nmap_Kd -imfchan b colour.png\n"
                 "newmtl plain\nmap_Pr rough.png\n"
                 "newmtl red\nmap_Pr -imfchan r orm.png\nnewmtl blue\nmap_Pr -imfchan b orm.png\n"
             );
@@ -173,6 +173,9 @@ namespace raytracer::test
             const auto& materials = parsed.materials;
             Assert::AreEqual(std::string("orm.png"), materials[0].roughnessTexture, L"after -imfchan", LINE_INFO());
             Assert::IsTrue(materials[0].roughnessChannel == ImageChannel::Green, L"g", LINE_INFO());
+            Assert::AreEqual(std::string("orm.png"), materials[0].metallicTexture, L"map_Pm", LINE_INFO());
+            Assert::IsTrue(materials[0].metallicChannel == ImageChannel::Blue, L"its own channel", LINE_INFO());
+            Assert::IsTrue(materials[1].metallicTexture.empty(), L"no map_Pm", LINE_INFO());
             Assert::AreEqual(
                 std::string("colour.png"), materials[0].diffuseTexture, L"map_Kd's name after the option it skips",
                 LINE_INFO()

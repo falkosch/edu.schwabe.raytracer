@@ -21,7 +21,9 @@ namespace scenemodel
         Translucency,
         // the share of a dielectric's film thickness (MaterialModel::filmThickness): where the film is how thick
         Film,
+        // how much of a plastic's surface is a metal of its colour, 0 to 1
+        Metalness,
     };
 
-    inline constexpr ASizeT MaterialChannelCount = 9;
+    inline constexpr ASizeT MaterialChannelCount = 10;
 }

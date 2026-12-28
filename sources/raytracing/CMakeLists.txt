@@ -91,9 +91,20 @@ set(SOURCES
         src/raytracing/geometry/forms/meshes/BilinearTexels.cpp
         src/raytracing/geometry/forms/meshes/CutoutMask.cpp
         src/raytracing/geometry/forms/meshes/FacetSurface.cpp
+        src/raytracing/geometry/forms/meshes/FacetTangents.cpp
         src/raytracing/geometry/forms/meshes/Mesh.cpp
         src/raytracing/geometry/forms/meshes/MeshGeometryNode.cpp
         src/raytracing/geometry/forms/meshes/NormalMap.cpp
+        src/raytracing/geometry/forms/meshes/add_covered_parts.cpp
+        src/raytracing/geometry/forms/meshes/compute_tangents.cpp
+        src/raytracing/geometry/forms/meshes/gltf/GltfFile.cpp
+        src/raytracing/geometry/forms/meshes/gltf/GltfImageName.cpp
+        src/raytracing/geometry/forms/meshes/gltf/GltfTexturePlacement.cpp
+        src/raytracing/geometry/forms/meshes/gltf/decode_base64.cpp
+        src/raytracing/geometry/forms/meshes/gltf/load_gltf.cpp
+        src/raytracing/geometry/forms/meshes/gltf/load_gltf_image.cpp
+        src/raytracing/geometry/forms/meshes/gltf/read_accessor.cpp
+        src/raytracing/geometry/forms/meshes/gltf/read_material.cpp
         src/raytracing/geometry/forms/meshes/facets.cpp
         src/raytracing/geometry/forms/meshes/next_line.cpp
         src/raytracing/geometry/forms/meshes/parse_mtl.cpp
@@ -328,6 +339,7 @@ set(HEADERS
         include/raytracing/geometry/forms/meshes/BilinearTexels.h
         include/raytracing/geometry/forms/meshes/CutoutMask.h
         include/raytracing/geometry/forms/meshes/FacetSurface.h
+        include/raytracing/geometry/forms/meshes/FacetTangents.h
         include/raytracing/geometry/forms/meshes/Mesh.h
         include/raytracing/geometry/forms/meshes/MeshFacetSource.h
         include/raytracing/geometry/forms/meshes/MeshGeometryNode.h
@@ -336,6 +348,17 @@ set(HEADERS
         include/raytracing/geometry/forms/meshes/NormalMap.h
         include/raytracing/geometry/forms/meshes/ObjFacet.h
         include/raytracing/geometry/forms/meshes/ObjModel.h
+        include/raytracing/geometry/forms/meshes/add_covered_parts.h
+        include/raytracing/geometry/forms/meshes/compute_tangents.h
+        include/raytracing/geometry/forms/meshes/gltf/GltfImageName.h
+        include/raytracing/geometry/forms/meshes/gltf/GltfModel.h
+        include/raytracing/geometry/forms/meshes/gltf/load_gltf.h
+        include/raytracing/geometry/forms/meshes/gltf/load_gltf_image.h
+        src/raytracing/geometry/forms/meshes/gltf/GltfFile.h
+        src/raytracing/geometry/forms/meshes/gltf/GltfTexturePlacement.h
+        src/raytracing/geometry/forms/meshes/gltf/decode_base64.h
+        src/raytracing/geometry/forms/meshes/gltf/read_accessor.h
+        src/raytracing/geometry/forms/meshes/gltf/read_material.h
         include/raytracing/geometry/forms/meshes/facets.h
         include/raytracing/geometry/forms/meshes/next_line.h
         include/raytracing/geometry/forms/meshes/parse_mtl.h
@@ -490,6 +513,32 @@ find_package(tinyexr CONFIG REQUIRED)
 
 target_link_libraries(${PROJECT_NAME} PUBLIC vectorization primitives shading ole32 windowscodecs)
 target_link_libraries(${PROJECT_NAME} PRIVATE unofficial::tinyexr::tinyexr)
+
+# glTF files through Boost.JSON, only in the sources that read them: it throws where memory runs out, so these opt in to
+# exceptions (and the precompiled header, which is built without, stays out)
+find_package(boost_json CONFIG REQUIRED)
+
+target_link_libraries(${PROJECT_NAME} PRIVATE Boost::json)
+
+set(GLTF_SOURCES
+        src/raytracing/geometry/forms/meshes/gltf/GltfFile.cpp
+        src/raytracing/geometry/forms/meshes/gltf/GltfTexturePlacement.cpp
+        src/raytracing/geometry/forms/meshes/gltf/decode_base64.cpp
+        src/raytracing/geometry/forms/meshes/gltf/load_gltf.cpp
+        src/raytracing/geometry/forms/meshes/gltf/load_gltf_image.cpp
+        src/raytracing/geometry/forms/meshes/gltf/read_accessor.cpp
+        src/raytracing/geometry/forms/meshes/gltf/read_material.cpp
+)
+
+if (CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC" OR MSVC)
+    set(GLTF_EXCEPTIONS /EHsc)
+else ()
+    set(GLTF_EXCEPTIONS -fexceptions)
+endif ()
+
+set_source_files_properties(
+        ${GLTF_SOURCES} PROPERTIES SKIP_PRECOMPILE_HEADERS ON COMPILE_OPTIONS "${GLTF_EXCEPTIONS}"
+)
 
 target_include_directories(${PROJECT_NAME} PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 

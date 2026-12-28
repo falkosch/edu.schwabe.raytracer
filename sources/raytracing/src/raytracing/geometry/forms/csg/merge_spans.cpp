@@ -85,8 +85,13 @@ namespace raytracer
             }
 
             // the first operand's crossing where it goes the combination's way, else the second one's (a subtracted
-            // operand's exit enters the difference)
-            const auto& bound = firstCrosses && inFirst == after ? *firstBound : *secondBound;
+            // operand's exit enters the difference); where the first one's surface is cut out, the second one's beside
+            // it if that is there
+            const auto secondWay = operation == CSGOperation::Difference ? !after : after;
+            const auto firstMakes = firstCrosses && inFirst == after;
+            const auto secondStands =
+                secondCrosses && inSecond == secondWay && firstMakes && firstBound->cutOut && !secondBound->cutOut;
+            const auto& bound = firstMakes && !secondStands ? *firstBound : *secondBound;
             if (after)
             {
                 entry = bound;
@@ -99,7 +104,7 @@ namespace raytracer
         if (inside(operation, inFirst, inSecond))
         {
             // the inside goes on beyond what the operands know: the exit is unknown, at the end of what is known
-            spansOut.add(entry, SpanBound{known, Zero<UInt_32>(), Zero<UInt_32>(), false});
+            spansOut.add(entry, SpanBound{known, Zero<UInt_32>(), Zero<UInt_32>(), false, false});
         }
         spansOut.knownUntil = min(spansOut.knownUntil, known);
     }

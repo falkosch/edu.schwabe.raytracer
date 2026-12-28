@@ -203,7 +203,12 @@ namespace raytracer
             {
                 return std::nullopt;
             }
-            formFacets = mesh->getFacets();
+            formFacets = mesh->getCoveredFacets();
+            // none left by its cutouts, or more by the parts they leave
+            if (formFacets.empty() || formFacets.size() * (open ? 2 : 1) > maxFacets)
+            {
+                return std::nullopt;
+            }
             if (open)
             {
                 const auto fronts = formFacets.size();

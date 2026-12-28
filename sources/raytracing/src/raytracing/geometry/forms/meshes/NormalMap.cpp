@@ -102,34 +102,20 @@ namespace raytracer
     }
 
     Float4 NormalMap::bend(
-        const Float4& normal, const Float4& flatNormal, const Float4& alongU, const Float4& alongV,
-        const Float4& texCoords
-    ) const noexcept
-    {
-        return bendBy(sample(texCoords), normal, flatNormal, alongU, alongV);
-    }
-
-    Float4 NormalMap::bendBy(
-        const Float4& mapped, const Float4& normal, const Float4& flatNormal, const Float4& alongU,
-        const Float4& alongV
+        const Float4& mapped, const Float4& normal, const Float4& flatNormal, const Float4& tangent
     ) noexcept
     {
-        // the tangent along u, perpendicular to the smooth normal (the lanes of the products are the same)
-        const auto offAxis = alongU - normal * dot3v(normal, alongU);
-        const auto squared = dot3v(offAxis, offAxis);
-        // a branch: nearly every facet's texture coordinates tell the direction
-        if (!(x(squared) > Zero<Float>()))
+        const auto unbent = zeroW(normalize3(normal));
+        // a branch: nearly every facet's texture coordinates tell a direction
+        const auto side = wwww(tangent);
+        if (x(side) == Zero<Float>())
         {
-            return normal;
+            return unbent;
         }
-        const auto tangent = offAxis / sqrt(squared);
-        // the bitangent on the side on which v grows (mirrored texture coordinates turn it around)
-        const auto across = cross3(normal, tangent);
-        const auto bitangent = select(dot3v(across, alongV) < Zero<Float4>(), -across, across);
-
+        const auto bitangent = cross3(normal, tangent) * side;
         const auto bent =
-            normalize3(tangent * xxxx(mapped) + bitangent * yyyy(mapped) + normal * zzzz(mapped));
+            zeroW(normalize3(tangent * xxxx(mapped) + bitangent * yyyy(mapped) + normal * zzzz(mapped)));
         // on the facet's side the smooth normal is on (not for a bent one that is no number either)
-        return select(dot3v(bent, flatNormal) * dot3v(normal, flatNormal) > Zero<Float4>(), bent, normal);
+        return select(dot3v(bent, flatNormal) * dot3v(unbent, flatNormal) > Zero<Float4>(), bent, unbent);
     }
 }
