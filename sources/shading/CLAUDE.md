@@ -114,3 +114,6 @@ The tests check the lobes through the interface (`lobe_checks.h`): the samples' 
   points of the same indices (the golden ratio's sequence, shifted by a seed): two 2D sequences of different seeds
   are each other's shifted, so a coordinate of a second one follows the first (a light tree's pick did: its
   samples lay along lines of the facets)
+- `scrambled_sobol_point.h` -- `scrambledSobolPoint(seed, index)`: a point of Sobol's sequence in 8 dimensions, one per
+  lane (Joe and Kuo's direction numbers), Owen scrambled by a hash: where a sample needs more than three variables
+  that don't follow each other (the photons' starts)

@@ -11,10 +11,10 @@ Sky, five objects under an image of a sky and under a physical one, became one s
 
 1. `Raytracer::trigger()` starts a render on the worker thread
 2. `Raytracer::trace()` runs the frame's passes one after the other (`Raytracer::Frame` holds what they share): the
-   irradiance records level by level, every pixel's first round, the further rounds of adaptive sampling, the
-   denoising. The two pixel passes go over the image's tiles (`ImageTiles`: squares of `RaytraceParameters::tileSize`
-   pixels per side, whatever the super-sampling), each tile to the next free thread (`schedule(dynamic, 1)`: their
-   cost is uneven), in the order of a spiral from the image's center (`ImageTiles::spiralTile`), and with a fresh
+   photons of the caustics (13), the irradiance records level by level, every pixel's first round, the further rounds
+   of adaptive sampling, the denoising. The two pixel passes go over the image's tiles (`ImageTiles`: squares of
+   `RaytraceParameters::tileSize` pixels per side, whatever the super-sampling), each tile to the next free thread
+   (`schedule(dynamic, 1)`: their cost is uneven), in the order of a spiral from the image's center (`ImageTiles::spiralTile`), and with a fresh
    shadow cache (`RaytracerCache::resetShadowCache`), as the records in chunks of 16: a tile traces the same way
    whichever thread takes it, so the counters don't depend on the scheduling. `PixelRays` interpolates the pixels' and
    subsamples' primary rays on the camera's planes, where they are traced. With `logPassLoad`, `PassLoad` logs how
@@ -176,10 +176,11 @@ Sky, five objects under an image of a sky and under a physical one, became one s
    the emitter's point as that hit sees it; the emittance times the weight comes back through the surfaces, as part
    of the reflection, which `glossyClamp` limits), nothing for a diffuse ray. Counted whole, as it was, a wall behind
    a clear pane was lit twice (`Raytracer_test`), the Cornell box around its glass teapot up to 4 % too bright and
-   the Showcase's floor at its glass 6 %. Glass that bends the rays loses the light it focuses that way: the shadow
-   rays spread it as without the glass (under a ball lens below a lamp 37 % less light than a reference by diffuse
-   rays alone, 45 % more with both counted; `.backlog/rendering-emitters-behind-glass.md`). Highlights, mirror and
-   glossy reflections take one Fresnel reflectance
+   the Showcase's floor at its glass 6 %. Glass that bends the rays sends the light elsewhere: there the
+   shadow rays take none, the rays that a bent refraction or a mirror carries on to an emitter neither, and the photons
+   bring it (13). Without photons (`causticPhotons` 0) the shadow rays spread it as without the glass, and the light
+   it focuses is lost (under a ball lens below a lamp 37 % less light than a reference by diffuse rays alone, 45 % more
+   with both counted). Highlights, mirror and glossy reflections take one Fresnel reflectance
    (`brdf::SpecularFresnel`, built per hit in `Raytracer::trace`): Schlick's of the specular channel on an opaque
    surface, the indices' at a transmissive one, times the reflectance channel as the lobe's weight (at most 1); each
    glossy ray takes its microfacet's, and the VNDF samples' exact weight G2 / G1(V) (height-correlated, as the
@@ -353,8 +354,8 @@ Sky, five objects under an image of a sky and under a physical one, became one s
    lane by the smooth normal's test instead, as a ray of that lane alone: the band behind the prism of SF11 as a
    render of a lane per ray, x 0.304 to 0.334, 2 % darker, but twice the colour noise, 0.084 of the luminance for
    0.040: a hard edge per wavelength where the microfacets give a soft one. Not built in.) Whitted renders refract
-   rough interfaces as mirrors and disperse. Shadow rays stay straight (no caustics: a prism's rainbow on
-   a wall doesn't show, a white line seen through it does). The Cornell box with its teapot of SF11 takes 8 % more
+   rough interfaces as mirrors and disperse. The rainbow that a prism in a lamp's light
+   throws on a wall is the photons' (13). The Cornell box with its teapot of SF11 takes 8 % more
    secondary rays and about 8 % more CPU time than with a plain one of the same n_d, of N-BK7 1.7 % more rays and no
    measurable time; the Dispersion scene, whose flint prism spreads the lanes over 9.5 degrees (8 groups at its first
    face), 29 % more CPU time in previews and 42 % in full renders (twice the secondary rays)
@@ -601,6 +602,59 @@ Sky, five objects under an image of a sky and under a physical one, became one s
       0.6 and 0.8 % for Cornell box, Showcase and Lighting, standard errors 0.4 to 1.1): a pointer test per shadow ray
       and trace. Keep it out of line (`Fog::transmittance`, `Raytracer::passThroughFog` are `ARCH_NOINLINE`): inlined it
       took Lighting 2.5 to 3 %
+13. Caustics (`causticPhotons`, 0 in the library: none; not in Whitted renders nor without a trace depth;
+    `shading/caustics/`): the light of the lamps that glass and mirrors throw on diffuse surfaces, by photons (Jensen
+    1996) traced before the irradiance records (`traceCaustics` into a `CausticMap`, which every `SpectralContext`
+    points to). Only the paths light - glass or mirrors - diffuse surface; all else stays the shadow rays' and the
+    diffuse rays'
+    - Who has which light: `bendsLight(entry normal, exit normal, eta)` asks whether glass turns the light that crosses
+      it by more than 0.02 (the sum of its two outer normals times |eta - 1|: a pane's cancel). The shadow rays, the
+      photons and the rays that meet an emitter all ask it: light through a pane is the shadow rays' as before, light
+      through a ball, a lens or a teapot, or off a mirror, the photons' (`Raytrace::causticPath`, `bent`: such a ray
+      finds no emitter after a diffuse surface). A photon lands where it was bent or mirrored, or where the light isn't
+      seen straight from the point. Not theirs, and as without photons: the environment, the fog, emissive objects that
+      are no lights, a surface inside solid glass, rough opaque reflections (the hit's glossy rays'), infinite planes as
+      mirrors
+    - Sending: `CausticPairs` lists each caster (a finite object with a transmittance or a smooth reflectance,
+      `ObjectShader::causticStrength`) with each light. The photons go by the pairs' shares, first by a guess (the light
+      on points of the caster's box, `LightFluence`, so every light type works, with its gobo, image, honeycomb, profile
+      or mirrored hull), then, after a quarter of them, by the flux that these brought, a tenth still by the guess. A
+      photon starts at a point of the caster's box (`CausticCaster`) from a point of the light, by
+      `shading::scrambledSobolPoint` (an additive sequence in five dimensions left a pattern common to all seeds), and
+      turns at the caster it was sent for: glass in front of it that doesn't bend it only takes its share. A photon
+      carries the 8 wavelengths of one of the first round's contexts, per the light's emittance: whoever reads it
+      multiplies by the light's spectrum at its own wavelengths, so a lamp's lines stay lines
+    - Following (`CausticPhotonTracer`): reflection or refraction by chance as their shares are, rough glass by its
+      microfacets, dispersion by splitting the wavelengths into groups where they spread by more than a quarter of a
+      degree (up to `dispersionRays`; they never join again, as the rays' groups), Beer-Lambert's absorption on every
+      way inside, the fog's part outside, Veach's correction for smoothed normals (1997, 5.3), roulette below a tenth of
+      the photon's flux
+    - Reading (`CausticPhotonTree`, `lightAt`): each photon spreads its flux over a disc (the kernel 1 - r^2), so a
+      point's light is a sum over the discs that hold it. A disc holds K = 0.1 N^(2/3) of the N photons that landed, at
+      least 24, and grows to four times as many as long as they lie evenly: a focus stays sharp, even light gets smooth
+      (with the Sobol points the noise under a ball lens between two seeds went from 12.6 to 6.9 %). Eight probe rays
+      per block of eight photons measure how much of a disc lies on the surface, which takes all of its light (beside an
+      edge or on a small object the rest was lost: 0.93 of the light on the Cornell box's ceiling, 0.71 on its box's
+      top; 0.99 and 0.97 now). Photons of one light close together for their discs become one, the light summed per
+      light and wavelength in lanes. The blocks lie by space alone: with a node's 64 photons sorted by their lights a
+      block was 16 radii wide and a lookup in the Materials scene met 113 blocks for 62
+    - The lookups are most of what caustics cost, so what is one of many rays (a diffuse ray's hit, a glossy ray's, a
+      point where light enters a scattering medium) reads a coarse tree of one photon in eight, and not each of them
+      does: one of four diffuse rays' hits, as much brighter, and of the others the fewer the less each counts in the
+      pixel (`visibilityIndex`), down to one of four. The same noise for half of the cost (Studio 22 to 9 % in single
+      runs)
+    - The map is the scene's and is kept like the irradiance records are (`keepIrradianceRecords`), whose light is
+      partly its own. It doesn't depend on the number of threads
+    - Accuracy: under the ball lens of `Raytracer_test` within 3 % of a reference by diffuse rays in the focus, in the
+      shadow around it and beside it, but for the focus's rim, which the discs blur. Against emissive panels in the
+      Cornell box: the light that a mirrored or a chrome sphere throws on the ceiling, the walls and the box's top
+      within 8 %, a clear glass sphere's within 7 %, but 16 % too much on the upper wall
+    - Cost: paired runs of previews: Cornell box 8.0 %, Studio 7.8 %, Forms 7.0 %, Scattering 10 %, Neon 4 %, Materials
+      (38 spheres under two point lights, so little else to do) 36 % more CPU time; single runs: Interior 3 %, Space
+      Station and Halloween within their noise; scenes without glass and mirrors nothing (Light Colors 1.007, Meshes
+      0.988, byte-identical), nor does `causticPhotons` 0 (1.001, byte-identical). Full renders of the app take 4 times
+      as many photons: 8 times took up to a tenth more CPU time than twice as many, for hardly less noise. The photons'
+      own pass is 0.3 to 0.8 s of CPU time, the lookups the rest
 
 ## Subsystems
 
@@ -956,7 +1010,8 @@ Traversers (template on intersection type):
   upsampled, or one of the scene's colour spectra times a scale, `setAmbientLight`: D65 through a measured colour, a
   lamp's, a band's or a measured emission's spectrum), light collection, shadow
   computation. Shadow rays pass transmissive objects (what their specular lobe and diffusion leave, and the absorption
-  along the straight chord, no caustics). A surface seen from inside its object gets no light from outside
+  along the straight chord; nothing with photons where the glass bends the light, `bendsLight`: that light is
+  theirs, `addCaustics`). A surface seen from inside its object gets no light from outside
   (`sampleLighting`: a shadow ray starts where it leaves the object, so it wouldn't find it). Area lights get up to
   `areaLightRays` shadow rays:
     - a sphere light (`LightInfo::radius`) to its visible cap (`SphereLightCap`: points of the disk the cap projects

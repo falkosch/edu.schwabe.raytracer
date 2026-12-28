@@ -30,6 +30,11 @@ namespace raytracer
         return false;
     }
 
+    bool ObjectGeometry::isFinite() const noexcept
+    {
+        return true;
+    }
+
     bool ObjectGeometry::filterNormal(FacetIntersection&) const noexcept
     {
         return false;

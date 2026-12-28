@@ -259,6 +259,11 @@ namespace raytracer
     return form && form->hasImageMaps();
   }
 
+  bool SceneObject::isFinite() const noexcept
+  {
+    return bounded;
+  }
+
   bool SceneObject::filterNormal(FacetIntersection& hit) const noexcept
   {
     // the footprint (u1, v1, u2, v2) back from the texture's coordinates to the form's, where its maps lie: by the

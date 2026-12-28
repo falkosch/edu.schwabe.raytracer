@@ -62,6 +62,9 @@ namespace raytracer
     // map's normal at its point (Form::filteredNormal). Whether it did: not where the hit's normal is as good
     [[nodiscard]] virtual bool filterNormal(FacetIntersection& hit) const noexcept;
 
+    // Whether the object has bounds (a plane has none)
+    [[nodiscard]] virtual bool isFinite() const noexcept;
+
   protected:
     MFloat4x4 modelMatrix, transposeInverseModelMatrix;
 

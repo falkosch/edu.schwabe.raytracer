@@ -50,6 +50,8 @@ namespace raytracer {
 
     [[nodiscard]] bool filterNormal(FacetIntersection &hit) const noexcept override;
 
+    [[nodiscard]] bool isFinite() const noexcept override;
+
     [[nodiscard]] Float getIndividualIntersectionCosts() const noexcept override {
       return form ? form->getIndividualIntersectionCosts() : One<Float>();
     }

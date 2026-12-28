@@ -73,7 +73,8 @@ namespace raytracer
 
         // The ray's share of the radiance of a light's emitter at the point: 0 for the rays that take nothing of
         // emitters and where the point isn't the light's, else the ray's weight against the light's shadow rays (1
-        // where they don't sample the point)
-        [[nodiscard]] Float emitterWeight(const LightInfo& light, const Float4& point) const noexcept;
+        // where they don't sample the point, or don't reach it: beyondShadowRays)
+        [[nodiscard]] Float
+        emitterWeight(const LightInfo& light, const Float4& point, bool beyondShadowRays = false) const noexcept;
     };
 }

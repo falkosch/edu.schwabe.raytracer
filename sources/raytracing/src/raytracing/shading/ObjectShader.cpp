@@ -2,6 +2,7 @@
 #include "../../stdafx.h"
 
 #include "raytracing/shading/SpectralContext.h"
+#include "raytracing/shading/brdf/SpecularFresnel.h"
 #include "raytracing/shading/shaders/ConstShader.h"
 #include "raytracing/shading/spectral/wavelengths.h"
 
@@ -45,6 +46,29 @@ namespace raytracer
             return unbounded ? spectral::unboundedColour(*constant) : spectral::reflectanceColour(*constant);
         }
 
+        // The most of a constant channel's RGB, at most 1; 1 for one that varies
+        [[nodiscard]] Float mostOf(const ObjectShader::MaterialShader* const shader) noexcept
+        {
+            const auto* const constant = constantOf(shader);
+            return constant ? clamp(max3(*constant), Zero<Float>(), One<Float>()) : One<Float>();
+        }
+
+        // ObjectShader::PreparedChannels::causticStrength of a material
+        [[nodiscard]] Float causticStrengthOf(const ObjectShader::Material& material) noexcept
+        {
+            if (mayTransmitBy(material.transmittance.get()))
+            {
+                return One<Float>();
+            }
+            const auto* const roughness = constantOf(material.roughness.get());
+            if (!roughness || x(*roughness) > brdf::MirrorRoughness)
+            {
+                return Zero<Float>();
+            }
+            const auto metal = material.metalness ? mostOf(material.metalness.get()) : Zero<Float>();
+            return mostOf(material.reflectance.get()) * max(mostOf(material.specular.get()), metal);
+        }
+
         // What can be prepared of a material's channels (ObjectShader::PreparedChannels): the tables are computed
         // on their first use here, as the scene is built
         void prepareChannels(ObjectShader::Material& material) noexcept
@@ -69,6 +93,7 @@ namespace raytracer
                 },
                 [](const auto* const shader) { return shader && shader->samplesImage(); }
             );
+            prepared.causticStrength = causticStrengthOf(material);
         }
     }
 
@@ -386,6 +411,21 @@ namespace raytracer
     bool ObjectShader::mayTransmit() const noexcept
     {
         return transmits;
+    }
+
+    bool ObjectShader::castsCaustics(const FacetIntersection& intersection) const noexcept
+    {
+        return materialAt(intersection).prepared.causticStrength > Zero<Float>();
+    }
+
+    Float ObjectShader::causticStrength() const noexcept
+    {
+        auto strength = material.prepared.causticStrength;
+        for (const auto& operand : operandMaterials)
+        {
+            strength = max(strength, operand.prepared.causticStrength);
+        }
+        return strength;
     }
 
     void ObjectShader::updateTransmits() noexcept

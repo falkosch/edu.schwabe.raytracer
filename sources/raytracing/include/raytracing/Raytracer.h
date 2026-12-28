@@ -22,6 +22,7 @@ namespace raytracer
 {
     using namespace vectorization;
 
+    class CausticMap;
     class RenderProgress;
 
     class Raytracer final
@@ -66,6 +67,11 @@ namespace raytracer
         // The irradiance records of the last render that traced any (worker thread only), which a render whose
         // request says keepIrradianceRecords adds to instead of starting anew
         std::unique_ptr<IrradianceCache> irradianceRecords;
+
+        // The caustics of the last render that traced any, and of how many photons (worker thread only): kept as the
+        // records are, since they are the scene's light, not the view's
+        std::unique_ptr<CausticMap> caustics;
+        ASizeT causticPhotons{};
 
         // whether a request since the running render's records didn't say keepIrradianceRecords (under the mutex):
         // requests replace each other before they render, and one that changed the scene must not be forgotten
@@ -120,6 +126,10 @@ namespace raytracer
         // Renders the running configuration's image: its passes one after the other. Whether it finished: a newer
         // request stops a cancellable render (RaytraceParameters::cancellable), stop() any render
         [[nodiscard]] bool trace(const std::stop_token& stopToken);
+
+        // the light that glass and mirrors throw on the surfaces (RaytraceBaseParameters::causticPhotons), before all
+        // other passes: these take it where they light a surface (SpectralContext::caustics)
+        void traceCaustics(Frame& frame);
 
         void traceIrradianceRecords(Frame& frame);
 

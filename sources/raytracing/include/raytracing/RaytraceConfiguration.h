@@ -27,6 +27,7 @@ namespace raytracer {
       this->subsurfaceSamples = parameters.subsurfaceSamples;
       this->dispersionRays = parameters.dispersionRays;
       this->fogSamples = parameters.fogSamples;
+      this->causticPhotons = parameters.causticPhotons;
       this->manyLightSamples = parameters.manyLightSamples;
       this->seedOffset = parameters.seedOffset;
       this->glossyClamp = parameters.glossyClamp;

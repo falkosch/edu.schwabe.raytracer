@@ -498,6 +498,20 @@ namespace raytracerui
                     }
                 }
 
+                // caustics: the photons the lights send at glass and mirrors, 0 for none (none are sent where no ray
+                // goes on from a surface)
+                if (parameters.maxTraceDepth > Zero<ASizeT>())
+                {
+                    auto causticPhotons = static_cast<int>(parameters.causticPhotons);
+                    if (ImGui::SliderInt(
+                            "Caustic Photons", &causticPhotons, 0, 1 << 22, "%d", ImGuiSliderFlags_Logarithmic
+                        ))
+                    {
+                        parameters.causticPhotons = static_cast<ASizeT>(max(causticPhotons, 0));
+                        changed = true;
+                    }
+                }
+
                 // against fireflies: the most radiance of one glossy reflection ray or diffuse ray, 0 for no limit
                 auto glossyClamp = static_cast<float>(parameters.glossyClamp);
                 if (ImGui::SliderFloat("Glossy Clamp", &glossyClamp, 0.0f, 16.0f, "%.1f"))
@@ -954,7 +968,7 @@ namespace raytracerui
         // a newer request waits behind (after a cancelled one it renders the middle of its image first); only while
         // it writes them: the denoiser rewrites the image, and the finished image comes whole (onRenderComplete)
         if (progress->cancellable() && displayMode == DisplayMode::Image
-            && pass >= RenderProgress::Pass::IrradianceRecords && pass <= RenderProgress::Pass::FurtherRounds)
+            && pass >= RenderProgress::Pass::CausticPhotons && pass <= RenderProgress::Pass::FurtherRounds)
         {
             changed = showRenderedTiles(*progress) || changed;
         }

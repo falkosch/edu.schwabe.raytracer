@@ -57,6 +57,9 @@ namespace raytracer
             std::optional<SpectralContext::AbsorptionColour> transmittance;
             // whether any of the channels samples an image (Shader::samplesImage)
             bool samplesImages{};
+            // about how much of a lamp's light the surface bends or mirrors as a whole (causticStrength): 1 where it
+            // may let light through, a smooth surface's F0 where its roughness is constant, else 0
+            Float causticStrength{};
         };
 
         // A material's channels, each set: the object's own, or one that operands of its CSG form name
@@ -242,6 +245,13 @@ namespace raytracer
         // Whether any of its materials may let light through: a transmittance channel other than a constant without
         // absorption lengths (none in x, y, z). A shadow ray's occluder that can't blocks it without a sample.
         [[nodiscard]] bool mayTransmit() const noexcept;
+
+        // Whether the light of a lamp goes on from the intersection as caustics: glass, and smooth surfaces that mirror
+        // (up to MirrorRoughness, constant); rougher ones have it by their highlight
+        [[nodiscard]] bool castsCaustics(const FacetIntersection& intersection) const noexcept;
+
+        // The most of the light that any of its materials sends on that way, about, in [0, 1]; 0: it casts none
+        [[nodiscard]] Float causticStrength() const noexcept;
 
         // Whether the intersection emits light (an emittance above 0): a light's emitter is the light only there
         [[nodiscard]] bool emitsAt(const FacetIntersection& intersection) const noexcept;

@@ -129,6 +129,16 @@ namespace raytracer
             PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics
         ) const noexcept;
 
+        // What of the light of the light in the direction reaches a point straight, with the fog on the way: 0 where an
+        // object is in the way, also from behind, or a transmissive one bends it (bendsLight). For the photons of the
+        // caustics, which start at such points of the air or land on such a point of a surface (from.object, node).
+        // direction and distance: to where the shadow ray ends, just before the light
+        [[nodiscard]] spectral::SpectralVector straightLight(
+            const SceneIntersection& from, const Float4& direction, Float distance, ASizeT lightIndex,
+            const SpectralContext& spectralContext, PerLightShadowCache::ShadowCacheType& shadowCache,
+            StatisticsCookie& statistics
+        ) const noexcept;
+
         // What a colour of a gobo or an image leaves of the light per wavelength, per what its peak channel leaves
         [[nodiscard]] static spectral::SpectralVector
         colourShare(const Float4& color, const SpectralContext& spectralContext) noexcept;
@@ -365,12 +375,21 @@ namespace raytracer
         ) const noexcept;
 
         // The fraction of the light that reaches the intersection along the shadow ray, per wavelength, but for the fog
-        // (throughFog)
+        // (throughFog). passesBent: also through glass that bends the light, where the photons bring what it bends
+        // (SpectralContext::caustics; always without them)
         spectral::SpectralVector computeLitAreaFraction(
             const RayCast& shadowRay, const SceneIntersection& intersection, ASizeT lightIndex,
             const SpectralContext& spectralContext, PerLightShadowCache::ShadowCacheType& shadowCache,
-            StatisticsCookie& statistics
+            StatisticsCookie& statistics, bool passesBent = false
         ) const noexcept;
+
+        // Adds the light that glass and mirrors throw on the intersection (SpectralContext::caustics), of a surface
+        // with a specular lobe what that leaves of it. Not inlined: every hit of the scenes without caustics runs what
+        // calls it
+        static void addCaustics(
+            const SpectralContext& spectralContext, const SceneIntersection& intersection, Float roughness,
+            const brdf::SpecularFresnel& fresnel, bool coarse, Float weight, LightShading& lighting
+        ) noexcept;
 
         // The lit fraction along one shadow ray to the center of the cap of a sphere light (LightInfo::radius) that is
         // visible from the intersection, or where the horizon cuts it to the middle of the part above it: a hard
@@ -484,11 +503,11 @@ namespace raytracer
 
         // Follows a shadow ray through transmissive objects up to the light: each object lets the Fresnel transmission
         // of its entry and exit pass (the exact equations, at the ray's angle on the outer side) and absorbs along the
-        // straight chord between them (Beer-Lambert). The ray isn't refracted, so there are no caustics. An opaque
-        // object blocks the light.
+        // straight chord between them (Beer-Lambert). The ray isn't refracted: an object that bends the light
+        // (bendsLight) passes it as if it didn't where passesBent, else blocks it. An opaque object blocks the light.
         spectral::SpectralVector transmitShadowRay(
             const RayCast& shadowRay, const SceneIntersection& intersection, ASizeT lightIndex,
-            const SpectralContext& spectralContext, PerLightShadowCache::ShadowCacheType& shadowCache
+            const SpectralContext& spectralContext, PerLightShadowCache::ShadowCacheType& shadowCache, bool passesBent
         ) const noexcept;
 
         // Calculates the diffuse intensity according to Lambert's cosine law (Lambertian reflection). Vector

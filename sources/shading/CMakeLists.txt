@@ -19,6 +19,7 @@ set(SOURCES
         src/shading/power_heuristic.cpp
         src/shading/sample_lambert.cpp
         src/shading/sampling.cpp
+        src/shading/scrambled_sobol_point.cpp
         src/shading/tangent_frame.cpp
 )
 
@@ -44,6 +45,7 @@ set(HEADERS
         include/shading/power_heuristic.h
         include/shading/sample_lambert.h
         include/shading/sampling.h
+        include/shading/scrambled_sobol_point.h
         include/shading/tangent_frame.h
         src/stdafx.h
 )

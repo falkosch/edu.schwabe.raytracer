@@ -111,6 +111,10 @@ set(SOURCES
         src/raytracing/shading/fog/PortalShafts_test.cpp
         src/raytracing/shading/fog/WispNoise_test.cpp
         src/raytracing/shading/fog/scatter_in_fog_test.cpp
+        src/raytracing/shading/caustics/CausticCaster_test.cpp
+        src/raytracing/shading/caustics/CausticPhotonTree_test.cpp
+        src/raytracing/shading/caustics/bends_light_test.cpp
+        src/raytracing/shading/caustics/trace_caustics_test.cpp
         src/raytracing/shading/brdf/apply_brdf_test.cpp
         src/raytracing/shading/brdf/fresnel_reflectance_test.cpp
         src/raytracing/shading/brdf/SpecularAlbedo_test.cpp

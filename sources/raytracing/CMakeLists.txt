@@ -149,6 +149,7 @@ set(SOURCES
         src/raytracing/shading/LightInfo.cpp
         src/raytracing/shading/LightSurface.cpp
         src/raytracing/shading/LightShading.cpp
+        src/raytracing/shading/DispersedIndices.cpp
         src/raytracing/shading/LightShare.cpp
         src/raytracing/shading/ObjectShader.cpp
         src/raytracing/shading/PerLightShadowCache.cpp
@@ -207,6 +208,15 @@ set(SOURCES
         src/raytracing/shading/brdf/apply_brdf.cpp
         src/raytracing/shading/brdf/SpecularFresnel.cpp
         src/raytracing/shading/brdf/ThinFilm.cpp
+        src/raytracing/shading/brdf/refracted_lobe_roughness.cpp
+        src/raytracing/shading/brdf/surface_fresnel.cpp
+        src/raytracing/shading/caustics/CausticCaster.cpp
+        src/raytracing/shading/caustics/CausticMap.cpp
+        src/raytracing/shading/caustics/CausticPairs.cpp
+        src/raytracing/shading/caustics/CausticPhotonTracer.cpp
+        src/raytracing/shading/caustics/CausticPhotonTree.cpp
+        src/raytracing/shading/caustics/bends_light.cpp
+        src/raytracing/shading/caustics/trace_caustics.cpp
         src/raytracing/shading/color/color_matrix.cpp
         src/raytracing/shading/color/primaries.cpp
         src/raytracing/shading/color/view_transform.cpp
@@ -418,6 +428,7 @@ set(HEADERS
         include/raytracing/shading/BackgroundQuery.h
         include/raytracing/shading/Raytrace.h
         include/raytracing/shading/RayCone.h
+        include/raytracing/shading/DispersedIndices.h
         include/raytracing/shading/LightShare.h
         include/raytracing/shading/EnvironmentPortal.h
         include/raytracing/shading/EnvironmentPortals.h
@@ -459,6 +470,17 @@ set(HEADERS
         include/raytracing/shading/brdf/apply_brdf.h
         include/raytracing/shading/brdf/SpecularFresnel.h
         include/raytracing/shading/brdf/ThinFilm.h
+        include/raytracing/shading/brdf/refracted_lobe_roughness.h
+        include/raytracing/shading/brdf/surface_fresnel.h
+        include/raytracing/shading/caustics/CausticCaster.h
+        include/raytracing/shading/caustics/CausticLight.h
+        include/raytracing/shading/caustics/CausticMap.h
+        include/raytracing/shading/caustics/CausticPairs.h
+        include/raytracing/shading/caustics/CausticPhoton.h
+        include/raytracing/shading/caustics/CausticPhotonTracer.h
+        include/raytracing/shading/caustics/CausticPhotonTree.h
+        include/raytracing/shading/caustics/bends_light.h
+        include/raytracing/shading/caustics/trace_caustics.h
         include/raytracing/shading/color/color_matrix.h
         include/raytracing/shading/color/primaries.h
         include/raytracing/shading/color/view_transform.h

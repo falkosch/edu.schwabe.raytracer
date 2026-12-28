@@ -13,13 +13,19 @@
 #include "raytracing/pixel_context.h"
 
 #include "raytracing/scene/SceneObject.h"
+#include "raytracing/shading/DispersedIndices.h"
 #include "raytracing/shading/LightInfo.h"
 #include "raytracing/shading/LightShare.h"
 #include "raytracing/shading/ObjectShader.h"
 #include "raytracing/shading/SpectralContext.h"
 #include "raytracing/shading/beer_lambert_transmittance.h"
 #include "raytracing/shading/brdf/apply_brdf.h"
+#include "raytracing/shading/brdf/refracted_lobe_roughness.h"
 #include "raytracing/shading/brdf/SpecularFresnel.h"
+#include "raytracing/shading/brdf/surface_fresnel.h"
+#include "raytracing/shading/caustics/CausticMap.h"
+#include "raytracing/shading/caustics/bends_light.h"
+#include "raytracing/shading/caustics/trace_caustics.h"
 #include "raytracing/shading/fog/Fog.h"
 #include "raytracing/shading/fog/PrimaryFog.h"
 #include "raytracing/shading/fog/scatter_in_fog.h"
@@ -151,32 +157,6 @@ namespace raytracer
             );
         }
 
-        // A dispersive interface's ratios of the indices per wavelength for a ray from the side it comes from: etaI /
-        // etaT, then etaT / etaI (leaving: from the material into the medium outside)
-        struct DispersedIndices
-        {
-            spectral::SpectralVector itoT;
-            spectral::SpectralVector ttoI;
-        };
-
-        [[nodiscard]] DispersedIndices dispersedIndices(
-            const spectral::SpectralVector& indices, const bool leaving
-        ) noexcept
-        {
-            const auto reciprocals = One<spectral::SpectralVector>() / indices;
-            const auto out = spectral::SpectralVector(static_cast<Float>(leaving)) > Zero<spectral::SpectralVector>();
-            return {select(out, indices, reciprocals), select(out, reciprocals, indices)};
-        }
-
-        // The lanes (bits) whose light refracts at the cosine between the incident direction and the normal on its
-        // side: those that don't reflect totally
-        [[nodiscard]] UInt_32 refractingLanes(const spectral::SpectralVector& etaItoT, const Float cosine) noexcept
-        {
-            const auto sinSquared = spectral::SpectralVector(One<Float>() - cosine * cosine);
-            const auto cosSquaredT = One<spectral::SpectralVector>() - etaItoT * etaItoT * sinSquared;
-            return ~static_cast<UInt_32>(isNegative(cosSquaredT)) & Raytrace::AllLanes;
-        }
-
         // The lanes from first to last (bits)
         [[nodiscard]] UInt_32 laneBits(const ASizeT first, const ASizeT last) noexcept
         {
@@ -223,12 +203,31 @@ namespace raytracer
             return white > Zero<Float>() ? spectral::spectralMax(spectrum * visibility) / white : Zero<Float>();
         }
 
-        // A microfacet tilted by an angle turns the refracted ray by about |1 - eta| times it (eta the ratio of the
-        // refraction indices), the reflected one by twice it: the refracted lobe is as wide as a reflected lobe of this
-        // roughness
-        [[nodiscard]] Float refractedLobeRoughness(const Float roughness, const Float etaRatio) noexcept
+        // Whether the light that the ray finds where it looks for a light, straight from its origin, is one that the
+        // photons bring to the surface where its path began: it comes from an object that casts caustics
+        [[nodiscard]] bool leavesToPhotons(const Raytrace& raytrace) noexcept
         {
-            return roughness * Half<Float>() * vectorization::abs(One<Float>() - etaRatio);
+            const auto* const from = raytrace.originIntersection;
+            // (every object a ray hits is an ObjectShader)
+            return raytrace.spectralContext->caustics && from && from->object && from->object->isFinite()
+                // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast)
+                && static_cast<const ObjectShader*>(from->object)->castsCaustics(*from);
+        }
+
+        // Whether the way of a ray that is refracted at the hit is a bent one (Raytrace::bent): where it leaves an
+        // object that bends the light, by the normals where it entered and leaves it. Asked with photons alone
+        [[nodiscard]] bool bendsOn(
+            const Raytrace& raytrace, const bool leavingMaterial, const BRDFParameters& brdf
+        ) noexcept
+        {
+            if (!raytrace.spectralContext->caustics || !raytrace.lightShare)
+            {
+                return false;
+            }
+            const auto* const entry = raytrace.originIntersection;
+            return raytrace.bent
+                || (leavingMaterial && entry
+                    && bendsLight(entry->smoothedNormal, brdf.intersection.smoothedNormal, brdf.surface.refractionEta));
         }
 
         // The weight of the reflection (the specular lobe's reflectance towards the viewer, its weight included, by its
@@ -1108,6 +1107,24 @@ namespace raytracer
             }
         }
 
+        // Where the image's center looks from, and the angle between neighbouring pixels' rays there
+        struct View
+        {
+            Float4 eye;
+            Float pixelAngle;
+        };
+        [[nodiscard]] View view() const noexcept
+        {
+            const auto resolution = progress.image()->getResolution();
+            const auto centerXYf = convert<Float4>(Size2(x(resolution) / 2, y(resolution) / 2));
+            const auto rightXYf = centerXYf + Float4(One<Float>(), Zero<Float>(), Zero<Float>(), Zero<Float>());
+            const auto rightRay =
+                rays.setupRayOfSampleInPixel(0, rays.pixelNearTopLeft(rightXYf), rays.pixelFarTopLeft(rightXYf));
+            const auto centerRay =
+                rays.setupRayOfSampleInPixel(0, rays.pixelNearTopLeft(centerXYf), rays.pixelFarTopLeft(centerXYf));
+            return {centerRay.origin, length3(rightRay.direction - centerRay.direction)};
+        }
+
         // A primary ray's dither of its samples in the fog, by Roberts' R2 sequence over the pixels
         [[nodiscard]] static PrimaryFog primaryFog(const Size2& pixel) noexcept
         {
@@ -1165,7 +1182,11 @@ namespace raytracer
         const auto traceLoad = PassLoad("trace", running.logPassLoad);
 
         auto frame = Frame(*this, running, *progress, runId, previousCancelled, stopToken);
-        traceIrradianceRecords(frame);
+        traceCaustics(frame);
+        if (!frame.cancelled())
+        {
+            traceIrradianceRecords(frame);
+        }
         if (!frame.cancelled())
         {
             tracePixels(frame);
@@ -1201,6 +1222,42 @@ namespace raytracer
         frame.progress.finish();
         traceLoad.finish();
         return completed;
+    }
+
+    // The caustics by photons (traceCaustics), of the first round's contexts: the further rounds' have wavelengths
+    // between theirs. Kept like the irradiance records, which hold their light too
+    void Raytracer::traceCaustics(Frame& frame)
+    {
+        if (running.causticPhotons == Zero<ASizeT>() || running.maxTraceDepth == Zero<ASizeT>()
+            || !isDistributed(running))
+        {
+            caustics.reset();
+            return;
+        }
+        if (!keepsRecords || !caustics || causticPhotons != running.causticPhotons)
+        {
+            frame.progress.beginPass(RenderProgress::Pass::CausticPhotons, One<ASizeT>());
+            const auto load = PassLoad("caustics", running.logPassLoad);
+            const auto contexts = std::span<const SpectralContext>(frame.spectralContexts)
+                                      .first(static_cast<ASizeT>(frame.subSamplesCount) * frame.perSubSample);
+            const auto [eye, pixelAngle] = frame.view();
+            caustics = raytracer::traceCaustics(
+                running, contexts, eye, pixelAngle, [&frame] { return frame.cancelled(); }, running.statistics
+            );
+            causticPhotons = running.causticPhotons;
+            load.finish();
+            if (caustics)
+            {
+                Log.info([sent = running.causticPhotons, landed = caustics->size()]
+                {
+                    return "Caustics: " + std::to_string(landed) + " photons landed of " + std::to_string(sent);
+                });
+            }
+        }
+        for (auto& context : frame.spectralContexts)
+        {
+            context.caustics = caustics.get();
+        }
     }
 
     // Irradiance caching: the records of each sub-sample of the first round (a set of its contexts), on grids from
@@ -1247,14 +1304,8 @@ namespace raytracer
         const auto width = static_cast<int>(x(sceneResolution));
         const auto height = static_cast<int>(y(sceneResolution));
         const auto cullingMask = cullingOrientationToMask(running.cullingOrientation);
-        // the angle between neighbouring pixels' rays at the image's center, for the radii in pixels
-        const auto centerXYf = convert<Float4>(Size2(x(sceneResolution) / 2, y(sceneResolution) / 2));
-        const auto rightXYf = centerXYf + Float4(One<Float>(), Zero<Float>(), Zero<Float>(), Zero<Float>());
-        const auto rightRay =
-            rays.setupRayOfSampleInPixel(0, rays.pixelNearTopLeft(rightXYf), rays.pixelFarTopLeft(rightXYf));
-        const auto centerRay =
-            rays.setupRayOfSampleInPixel(0, rays.pixelNearTopLeft(centerXYf), rays.pixelFarTopLeft(centerXYf));
-        const auto pixelAngle = length3(rightRay.direction - centerRay.direction);
+        // for the radii in pixels
+        const auto pixelAngle = frame.view().pixelAngle;
         const auto sets = static_cast<ASizeT>(subSamplesCount);
         // the pixels of a level's grid that the coarser grids don't have
         const auto pixelsOfLevel = [width, height](const int grid)
@@ -1940,7 +1991,9 @@ namespace raytracer
             );
             // the discs of directional lights (a sky's sun), whose light glossy and diffuse rays take as the lights',
             // as do the rays that carry them on through transmissive surfaces: the lights' shadow rays pass those too
-            if (!raytrace.glossy && !raytrace.lightShare && !raytrace.spectralContext->discs.empty())
+            // (and with photons those that smooth mirrors sent on from a diffuse surface: the light is theirs)
+            if (!raytrace.glossy && !raytrace.lightShare && !raytrace.spectralContext->discs.empty()
+                && !(raytrace.causticPath && leavesToPhotons(raytrace)))
             {
                 background += raytrace.spectralContext->discRadiance(raytrace.rayCast.ray.direction);
             }
@@ -1994,14 +2047,23 @@ namespace raytracer
         auto emitterWeight = One<Float>();
         const auto sharesEmitter = (raytrace.glossy || raytrace.lightShare) && objectShader.isLightEmitter()
             && objectShader.emitsAt(brdf.intersection);
+        // the light that glass or a mirror sent on to a diffuse surface is the photons' (SpectralContext::caustics)
+        if (raytrace.causticPath && leavesToPhotons(raytrace) && objectShader.isLightEmitter()
+            && objectShader.emitsAt(brdf.intersection))
+        {
+            return {brdf.viewDistance, spectral::Spectrum::zero()};
+        }
         if (sharesEmitter)
         {
             if (raytrace.weighsEmitters)
             {
                 return {brdf.viewDistance, spectral::Spectrum::zero(), objectShader.getEmittedLight()};
             }
+            // (behind glass that bends the light, with photons, all of it for a glossy ray: the shadow rays of its hit
+            // don't pass there)
             emitterWeight = raytrace.lightShare ? raytrace.lightShare->emitterWeight(
-                                                      *objectShader.getEmittedLight(), brdf.intersection.vertex
+                                                      *objectShader.getEmittedLight(), brdf.intersection.vertex,
+                                                      raytrace.bent
                                                   )
                                                 : Zero<Float>();
             if (!(emitterWeight > Zero<Float>()))
@@ -2086,24 +2148,15 @@ namespace raytracer
         // a dispersive dielectric: each wavelength's indices, a facet's Fresnel reflectance per wavelength (some
         // reflect totally where others pass); the ray's light reflects totally where all of its lanes' does
         const auto dispersive = transmissive && brdf.surface.dispersive;
-        const auto dispersed = dispersive ? dispersedIndices(brdf.surface.refractionIndices, leavingMaterial)
+        const auto dispersed = dispersive ? DispersedIndices::of(brdf.surface.refractionIndices, leavingMaterial)
                                           : DispersedIndices{};
         if (dispersive)
         {
             totalInternalReflection =
-                (refractingLanes(dispersed.itoT, x(abs(brdf.intersection.smoothedNdotI))) & raytrace.lanes)
+                (dispersed.refractingLanes(x(abs(brdf.intersection.smoothedNdotI))) & raytrace.lanes)
                 == Zero<UInt_32>();
         }
-        brdf.fresnel =
-            dispersive ? brdf::SpecularFresnel::dispersiveInterface(
-                             brdf.surface.reflectance.data, interfaceEta, dispersed.itoT, dispersed.ttoI
-                         )
-            : transmissive ? brdf::SpecularFresnel::dielectricInterface(brdf.surface.reflectance.data, interfaceEta)
-            : brdf.surface.edged
-                ? brdf::SpecularFresnel::opaque(
-                      brdf.surface.reflectance.data, brdf.surface.specular.data, brdf.surface.specularEdge.data
-                  )
-                : brdf::SpecularFresnel::opaque(brdf.surface.reflectance.data, brdf.surface.specular.data);
+        brdf.fresnel = brdf::surfaceFresnel(brdf.surface, transmissive, interfaceEta, dispersed);
         // a thin film on the dielectric: what its two sides reflect interferes (a film doesn't bend the rays)
         if (transmissive)
         {
@@ -2121,7 +2174,7 @@ namespace raytracer
         const auto roughInterface = !totalInternalReflection
             && cache.configuration.glossySamples > Zero<ASizeT>()
             && transmissive
-            && refractedLobeRoughness(x(brdf.surface.roughness), x(interfaceEta)) > brdf::MirrorRoughness;
+            && brdf::refractedLobeRoughness(x(brdf.surface.roughness), x(interfaceEta)) > brdf::MirrorRoughness;
         const auto* const microfacetEta = roughInterface ? &interfaceEta : nullptr;
 
         // the diffuse base under the specular lobe (Kelemen and Szirmay-Kalos 2001): it gets what the lobe leaves of
@@ -2264,6 +2317,7 @@ namespace raytracer
         // glossy after a glossy reflection
         reflectedRaytrace.glossy = rough || (cache.configuration.regularizePaths && incidentRaytrace.glossy);
         reflectedRaytrace.diffuseBounce = incidentRaytrace.diffuseBounce;
+        reflectedRaytrace.causticPath = incidentRaytrace.causticPath && !rough;
         reflectedRaytrace.features = features;
         reflectedRaytrace.lanes = incidentRaytrace.lanes;
         reflectedRaytrace.cone = reflectedCone(incidentRaytrace, brdf);
@@ -2397,6 +2451,8 @@ namespace raytracer
             // each ray estimates the whole reflection: the cutoffs see the reflection's importance, not its share
             reflectedRaytrace.importance = reflectionImportance;
             reflectedRaytrace.glossy = true;
+            // (inside glass the way goes on as the photons' does)
+            reflectedRaytrace.causticPath = incidentRaytrace.causticPath && !anyTrue(facesViewer);
             reflectedRaytrace.diffuseBounce = incidentRaytrace.diffuseBounce;
             reflectedRaytrace.weighsEmitters = weighsEmitters;
             reflectedRaytrace.lanes = incidentRaytrace.lanes;
@@ -2997,6 +3053,7 @@ namespace raytracer
             raytrace.importance = importance;
             raytrace.glossy = true;
             raytrace.diffuseBounce = true;
+            raytrace.causticPath = true;
             lightShare.direction = direction;
             lightShare.rayDensity = densities[lane];
             raytrace.lightShare = &lightShare;
@@ -3258,6 +3315,7 @@ namespace raytracer
             diffuseRaytrace.importance = diffuseImportance;
             diffuseRaytrace.glossy = true;
             diffuseRaytrace.diffuseBounce = true;
+            diffuseRaytrace.causticPath = true;
             lightShare.direction = direction;
             lightShare.rayDensity = max(dot3(direction, N), Zero<Float>()) * ReciprocalPi<Float>();
             diffuseRaytrace.lightShare = &lightShare;
@@ -3418,6 +3476,8 @@ namespace raytracer
         refractedRaytrace.features = features;
         refractedRaytrace.lanes = incidentRaytrace.lanes;
         refractedRaytrace.lightShare = incidentRaytrace.lightShare;
+        refractedRaytrace.bent = bendsOn(incidentRaytrace, leavingMaterial, brdf);
+        refractedRaytrace.causticPath = incidentRaytrace.causticPath;
         const auto& etas = brdf.surface.refractionEta;
         refractedRaytrace.cone =
             refractedCone(incidentRaytrace, leavingMaterial ? y(etas) : x(etas), transmittedDirection, brdf);
@@ -3462,8 +3522,8 @@ namespace raytracer
         const auto leaving = convert<Float4::VectorBoolType>(leavingMaterial);
         const auto normal = select(leaving, -intersection.smoothedNormal, intersection.smoothedNormal);
         const auto NdotI = select(leaving, -intersection.smoothedNdotI, intersection.smoothedNdotI);
-        const auto dispersed = dispersedIndices(brdf.surface.refractionIndices, leavingMaterial);
-        const auto lanes = refractingLanes(dispersed.itoT, -x(NdotI)) & incidentRaytrace.lanes;
+        const auto dispersed = DispersedIndices::of(brdf.surface.refractionIndices, leavingMaterial);
+        const auto lanes = dispersed.refractingLanes(-x(NdotI)) & incidentRaytrace.lanes;
         brdf.lighting.transmitted = spectral::Spectrum::zero();
         if (lanes == Zero<UInt_32>())
         {
@@ -3517,6 +3577,7 @@ namespace raytracer
         }
 
         const auto culling = cullingOrientationToMask(-cullingOrientation(incidentRaytrace.rayCast));
+        const auto bent = bendsOn(incidentRaytrace, leavingMaterial, brdf);
         auto transmitted = Zero<spectral::SpectralVector>();
         auto fractionTransmitted = brdf.fractionTransmitted;
         for (auto group = Zero<ASizeT>(); group < groups; ++group)
@@ -3555,6 +3616,8 @@ namespace raytracer
             refractedRaytrace.features = group == guideGroup ? features : nullptr;
             refractedRaytrace.lanes = laneBits(groupFirst, groupLast);
             refractedRaytrace.lightShare = incidentRaytrace.lightShare;
+            refractedRaytrace.bent = bent;
+            refractedRaytrace.causticPath = incidentRaytrace.causticPath;
             refractedRaytrace.cone = refractedCone(incidentRaytrace, groupEta, groupDirection, brdf);
             if (hasWidth(incidentRaytrace.rayCast))
             {
@@ -3618,19 +3681,21 @@ namespace raytracer
 
         // the refracted lobe takes as many rays as a reflected lobe of its width
         const auto samples = glossyReflectionSamples(
-            cache.configuration.glossySamples, transmissionVisibilityIndex, refractedLobeRoughness(roughness, x(eta))
+            cache.configuration.glossySamples, transmissionVisibilityIndex,
+            brdf::refractedLobeRoughness(roughness, x(eta))
         );
         const auto sampleVisibilityIndex = transmissionVisibilityIndex / static_cast<Float>(samples);
         const auto sequenceOffset =
             sequenceOffset2D(deriveSeed(incidentRaytrace.strataSeed, TransmissionSequenceSeed));
         const auto culling = cullingOrientationToMask(-cullingOrientation(incidentRaytrace.rayCast));
+        const auto bent = bendsOn(incidentRaytrace, leavingMaterial, brdf);
 
         // a dispersive interface (not after a diffuse bounce, as the mirror refraction): the lanes the ray carries are
         // the strategies, which the samples take in turn (from one of the pixel's sample sequence on, so that its
         // sub-samples take them alike); each lane weighs each sample by its own density of the direction per the
         // strategies' mean
         const auto dispersive = brdf.surface.dispersive && !incidentRaytrace.diffuseBounce;
-        const auto etaItoT = dispersive ? dispersedIndices(brdf.surface.refractionIndices, leavingMaterial).itoT
+        const auto etaItoT = dispersive ? DispersedIndices::of(brdf.surface.refractionIndices, leavingMaterial).itoT
                                         : spectral::SpectralVector(x(eta));
         const auto firstLane = static_cast<ASizeT>(std::countr_zero(incidentRaytrace.lanes));
         const auto strategies = static_cast<ASizeT>(std::bit_width(incidentRaytrace.lanes)) - firstLane;
@@ -3730,6 +3795,8 @@ namespace raytracer
             refractedRaytrace.diffuseBounce = incidentRaytrace.diffuseBounce;
             refractedRaytrace.lanes = incidentRaytrace.lanes;
             refractedRaytrace.lightShare = incidentRaytrace.lightShare;
+            refractedRaytrace.bent = bent;
+            refractedRaytrace.causticPath = incidentRaytrace.causticPath;
             // a ray stands for its share of the lobe, besides the smooth refraction's cone
             refractedRaytrace.cone = refractedCone(incidentRaytrace, x(eta), refracted, brdf)
                                          .withLobeShare(samples, sampleDensities[lane]);

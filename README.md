@@ -77,7 +77,8 @@ the pixels are noisy).
   the size of their luminous opening
 * **Global illumination**: one bounce of diffuse interreflection by cosine-weighted rays, interpolated from an
   irradiance cache (Ward et al. 1988, with a neighbour clamping after Křivánek et al. 2006), and many-light sampling at
-  the bounce
+  the bounce; caustics by photons (Jensen 1996): the focus under a glass ball, the patches that mirrors throw, a prism's
+  rainbow
 * **Clean images fast**: adaptive sampling of noisy pixels, and an edge-avoiding à-trous denoiser (Dammertz et al.
   2010, with SVGF's edge-stopping weights) guided by normals, depths and albedos for the interactive previews
 

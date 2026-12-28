@@ -12,6 +12,8 @@
 #include "raytracing/shading/shaders/EnvironmentLight.h"
 #include "raytracing/shading/SpotLightPatch.h"
 #include "raytracing/shading/beer_lambert_transmittance.h"
+#include "raytracing/shading/caustics/CausticMap.h"
+#include "raytracing/shading/caustics/bends_light.h"
 #include "raytracing/shading/fog/Fog.h"
 #include "raytracing/shading/fog/FogContext.h"
 #include "raytracing/shading/half_angle_sum.h"
@@ -578,8 +580,60 @@ namespace raytracer
         const auto shadowRay = RayCast(
             Ray(air.vertex, direction), cullingMask, Zero<Size2>(), distance - distance * static_cast<Float>(1e-3)
         );
-        return computeLitAreaFraction(shadowRay, air, lightIndex, spectralContext, shadowCache, statistics);
+        // (the light that glass focuses into the air isn't traced: the fog takes it straight, as without photons)
+        return computeLitAreaFraction(shadowRay, air, lightIndex, spectralContext, shadowCache, statistics, true);
 #endif
+    }
+
+    spectral::SpectralVector SceneShader::straightLight(
+        const SceneIntersection& from, const Float4& direction, const Float distance, const ASizeT lightIndex,
+        const SpectralContext& spectralContext, PerLightShadowCache::ShadowCacheType& shadowCache,
+        StatisticsCookie& statistics
+    ) const noexcept
+    {
+        // whatever is in the way, front or back: a photon's start may lie inside an object or behind a wall
+        const auto ray = RayCast(
+            Ray(from.vertex, direction), cullingOrientationToMask(Zero<Int>()),
+            Size2(reinterpret_cast<ASizeT>(from.object), reinterpret_cast<ASizeT>(from.node)),
+            distance - distance * static_cast<Float>(1e-3)
+        );
+        auto nearest = from;
+        statistics.shadowRays += One<ASizeT>();
+        if (outOfReach(ray, findAnyIntersection(ray, &from, nearest)))
+        {
+            statistics.missedShadowRays += One<ASizeT>();
+            return throughFog(ray, One<spectral::SpectralVector>());
+        }
+        if (!transmissiveShader(nearest))
+        {
+            return Zero<spectral::SpectralVector>();
+        }
+        nearest = from;
+        if (!outOfReach(ray, findNearestIntersection(ray, &from, nearest))
+            && dot3(nearest.surfaceNormal, direction) > Zero<Float>())
+        {
+            return Zero<spectral::SpectralVector>();
+        }
+        auto shadowRay = ray;
+        shadowRay.cullingMask = cullingOrientationToMask(-One<Int>());
+        return throughFog(
+            shadowRay, transmitShadowRay(shadowRay, from, lightIndex, spectralContext, shadowCache, false)
+        );
+    }
+
+    ARCH_NOINLINE void SceneShader::addCaustics(
+        const SpectralContext& spectralContext, const SceneIntersection& intersection, const Float roughness,
+        const brdf::SpecularFresnel& fresnel, const bool coarse, const Float weight, LightShading& lighting
+    ) noexcept
+    {
+        const auto caustic = spectralContext.caustics->lightAt(
+            spectralContext, intersection.vertex, intersection.smoothedNormal, coarse
+        );
+        if (!(caustic.cosine > Zero<Float>()))
+        {
+            return;
+        }
+        lighting.diffuse += caustic.irradiance * weight * diffuseShare(fresnel, roughness, caustic.cosine);
     }
 
     spectral::SpectralVector
@@ -591,7 +645,7 @@ namespace raytracer
     spectral::SpectralVector SceneShader::computeLitAreaFraction(
         const RayCast& shadowRay, const SceneIntersection& intersection, const ASizeT lightIndex,
         const SpectralContext& spectralContext, PerLightShadowCache::ShadowCacheType& shadowCache,
-        StatisticsCookie& statistics
+        StatisticsCookie& statistics, const bool passesBent
     ) const noexcept
     {
         SceneIntersection shadowNearest = intersection;
@@ -623,7 +677,11 @@ namespace raytracer
             // any hit may be transmissive, with an opaque occluder behind it
             if (transmissiveShader(shadowNearest))
             {
-                return transmitShadowRay(shadowRay, intersection, lightIndex, spectralContext, shadowCache);
+                // (the photons are the lights': an environment's shadow rays, in the slot after theirs, pass)
+                return transmitShadowRay(
+                    shadowRay, intersection, lightIndex, spectralContext, shadowCache,
+                    passesBent || !spectralContext.caustics || lightIndex >= lights.size()
+                );
             }
 
             // update shadow caching info: only opaque occluders block the light for sure
@@ -885,7 +943,8 @@ namespace raytracer
 
     spectral::SpectralVector SceneShader::transmitShadowRay(
         const RayCast& shadowRay, const SceneIntersection& intersection, const ASizeT lightIndex,
-        const SpectralContext& spectralContext, PerLightShadowCache::ShadowCacheType& shadowCache
+        const SpectralContext& spectralContext, PerLightShadowCache::ShadowCacheType& shadowCache,
+        const bool passesBent
     ) const noexcept
     {
         constexpr ASizeT MaxObjects = 8;
@@ -948,6 +1007,11 @@ namespace raytracer
             {
                 // the light is inside the object
                 return arrived();
+            }
+            if (!passesBent && bendsLight(entry.smoothedNormal, exit.smoothedNormal, eta))
+            {
+                // the photons bring what it sends elsewhere
+                return Zero<spectral::SpectralVector>();
             }
             fraction *= interfaceTransmission(
                 *shader, exit, shader->sampleRefractionEta(exit), spectralContext, dot3v(exit.smoothedNormal, direction)
@@ -1326,6 +1390,32 @@ namespace raytracer
                 *environmentShader, incidentRay, roughness, fresnel, lobe, intersection, areaCompensation,
                 areaLightRays, glossyRays, diffuseRays, shadowCache, statistics, lighting
             );
+        }
+
+        // what glass and mirrors send here of the lights' light
+        if (spectralContext.caustics)
+        {
+            // The lookups are what caustics cost. Hundreds of diffuse rays add up: one of four of their hits takes
+            // them, as much brighter. So do glossy rays and the points where light enters a scattering medium (each has
+            // a part of the visibility, and the importance of all): the less one of them counts in the pixel the fewer
+            // of them, down to as few. All these and a hit that shows little take them coarser too
+            constexpr auto LittleShare = static_cast<Float>(1.0 / 16.0);
+            constexpr auto LeastTaken = static_cast<Float>(0.25);
+            constexpr auto WholeShare = static_cast<Float>(8);
+            constexpr auto Seeds = static_cast<Float>(1u << 24u);
+            constexpr UInt_32 CausticSeed = 0xca57u;
+            const auto many =
+                incidentRay.diffuseBounce || incidentRay.visibilityIndex * Two<Float>() < incidentRay.importance;
+            const auto taken = incidentRay.diffuseBounce ? LeastTaken
+                : many ? clamp(incidentRay.visibilityIndex * WholeShare, LeastTaken, One<Float>())
+                       : One<Float>();
+            if (!many || static_cast<Float>(deriveSeed(incidentRay.seed, CausticSeed) >> 8u) < taken * Seeds)
+            {
+                addCaustics(
+                    spectralContext, intersection, roughness, fresnel,
+                    many || incidentRay.importance < LittleShare, One<Float>() / taken, lighting
+                );
+            }
         }
 
         return lighting;

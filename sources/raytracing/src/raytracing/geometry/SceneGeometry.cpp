@@ -16,6 +16,10 @@ namespace raytracer {
     return sceneGraph ? &sceneGraph->root() : nullptr;
   }
 
+  GeometryNodeSpan SceneGeometry::getFiniteObjects() const noexcept {
+    return finiteSceneObjectsAsGeometryNodes;
+  }
+
   void SceneGeometry::clearSceneGraph() noexcept {
     sceneGraph.reset();
   }

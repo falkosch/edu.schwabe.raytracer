@@ -50,11 +50,17 @@ namespace raytracer
         return One<Float>() - SceneShader::environmentWeight(lightSamples, density, rays, rayDensity);
     }
 
-    Float LightShare::emitterWeight(const LightInfo& light, const Float4& point) const noexcept
+    Float LightShare::emitterWeight(
+        const LightInfo& light, const Float4& point, const bool beyondShadowRays
+    ) const noexcept
     {
         if (!emitterSampler)
         {
             return Zero<Float>();
+        }
+        if (beyondShadowRays)
+        {
+            return One<Float>();
         }
         if (!*emitterSampler || (*emitterSampler)->light != &light)
         {

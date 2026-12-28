@@ -16,6 +16,7 @@ set(SOURCES
         src/shading/power_heuristic_test.cpp
         src/shading/sample_lambert_test.cpp
         src/shading/sampling_test.cpp
+        src/shading/scrambled_sobol_point_test.cpp
         src/shading/tangent_frame_test.cpp
         src/test_module.cpp
 )

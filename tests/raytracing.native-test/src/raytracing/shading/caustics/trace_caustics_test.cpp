@@ -1,0 +1,191 @@
+#include "raytracing_tests.h"
+
+#include <raytracing/RaytraceConfiguration.h>
+#include <raytracing/common/RefractionIndices.h>
+#include <raytracing/common/StatisticsCookie.h>
+#include <raytracing/geometry/forms/Box.h>
+#include <raytracing/geometry/forms/TriangularPrism.h>
+#include <raytracing/scene/Scene.h>
+#include <raytracing/shading/LightInfo.h>
+#include <raytracing/shading/SpectralContext.h>
+#include <raytracing/shading/caustics/trace_caustics.h>
+#include <raytracing/shading/spectral/wavelengths.h>
+
+#include <memory>
+#include <vector>
+
+namespace raytracer::test
+{
+    TEST_CLASS(TraceCausticsTest)
+    {
+        static constexpr auto ScreenZ = static_cast<Float>(3);
+
+        [[nodiscard]] static std::unique_ptr<SceneObject> object(
+            std::unique_ptr<Form> form, const Float4& diffusion, const Float4& transmittance, const Float index
+        )
+        {
+            auto object = std::make_unique<SceneObject>("object");
+            object->setForm(std::move(form));
+            const auto channel = [](const Float4& value)
+            {
+                return std::make_unique<Resources::ConstMaterialShader>(value);
+            };
+            object->setDiffusionShader(channel(diffusion));
+            object->setReflectanceShader(channel(index > One<Float>() ? zeroW(One<Float4>()) : Zero<Float4>()));
+            object->setSpecularShader(channel(Zero<Float4>()));
+            object->setRoughnessShader(channel(Zero<Float4>()));
+            object->setEmittanceShader(channel(Zero<Float4>()));
+            object->setTransmittanceShader(channel(transmittance));
+            object->setRefractionEtaShader(channel(RefractionIndices::refractionEta(RefractionIndices::Vacuum, index)));
+            return object;
+        }
+
+        [[nodiscard]] static std::unique_ptr<SceneObject> whiteBox()
+        {
+            return object(
+                std::make_unique<Box>(), zeroW(One<Float4>()), Zero<Float4>(), RefractionIndices::Vacuum
+            );
+        }
+
+        // A prism of crown glass in the light of a small sun that passes it at the least deviation, on along +z to a
+        // screen at z = 3: light that is bent more goes on to larger x
+        [[nodiscard]] static std::unique_ptr<Scene> prismScene(const spectral::Dispersion& dispersion)
+        {
+            auto scene = std::make_unique<Scene>();
+            auto prism = object(
+                std::make_unique<TriangularPrism>(), Zero<Float4>(), zeroW(Float4(static_cast<Float>(1e6))),
+                spectral::Dispersion::indexOf(spectral::Glass::BK7)
+            );
+            prism->scale(Float3(static_cast<Float>(0.3), One<Float>(), static_cast<Float>(0.3)));
+            prism->rotate(Float3(Zero<Float>(), static_cast<Float>(70.68), Zero<Float>()));
+            prism->translate(Float3(static_cast<Float>(0.11375), Zero<Float>(), Zero<Float>()));
+            prism->setDispersion(dispersion);
+            scene->getSceneObjects().push_back(std::move(prism));
+            auto screen = whiteBox();
+            screen->scale(Float3(static_cast<Float>(4), static_cast<Float>(4), static_cast<Float>(0.01)));
+            screen->translate(Float3(Zero<Float>(), Zero<Float>(), ScreenZ + static_cast<Float>(0.01)));
+            scene->getSceneObjects().push_back(std::move(screen));
+            scene->buildSceneGraph();
+            auto light = std::make_unique<LightInfo>();
+            light->direction = normalize3(
+                Float4(static_cast<Float>(0.6239), Zero<Float>(), static_cast<Float>(-0.7815), Zero<Float>())
+            );
+            light->emittance = One<RGBS>();
+            light->setAngularRadius(static_cast<Float>(0.002));
+            scene->getLights().push_back(std::move(light));
+            return scene;
+        }
+
+        struct Caustics
+        {
+            std::vector<SpectralContext> contexts;
+            std::unique_ptr<CausticMap> map;
+        };
+
+        [[nodiscard]] static Caustics trace(Scene& scene, const ASizeT photons)
+        {
+            constexpr auto Contexts = ASizeT{8};
+            auto caustics = Caustics();
+            for (auto i = Zero<ASizeT>(); i < Contexts; ++i)
+            {
+                const auto stratum = (static_cast<Float>(i) + Half<Float>()) / static_cast<Float>(Contexts);
+                caustics.contexts.push_back(scene.createSpectralContext(
+                    spectral::LAMBDA_MIN + stratum * spectral::DELTA_LAMBDA,
+                    spectral::DELTA_LAMBDA * static_cast<Float>(0.25)
+                ));
+            }
+            auto configuration = RaytraceConfiguration();
+            configuration.sceneShader = &scene;
+            configuration.cullingOrientation = -1;
+            configuration.maxTraceDepth = 8;
+            configuration.maxDistance = static_cast<Float>(100);
+            configuration.causticPhotons = photons;
+            auto statistics = StatisticsCookie();
+            caustics.map = traceCaustics(
+                configuration, caustics.contexts, Float4(Zero<Float>(), Zero<Float>(), -One<Float>(), One<Float>()),
+                static_cast<Float>(1e-4), [] { return false; }, statistics
+            );
+            return caustics;
+        }
+
+        // Per lane of the contexts, where along x its light falls on the screen, on average
+        [[nodiscard]] static std::vector<double> meanPlaces(const Caustics& caustics)
+        {
+            auto sums = std::vector<double>(spectral::SPECTRAL_SAMPLES);
+            auto places = std::vector<double>(spectral::SPECTRAL_SAMPLES);
+            constexpr auto Steps = 400;
+            for (auto step = 0; step < Steps; ++step)
+            {
+                const auto place = -1.0 + 2.0 * (static_cast<double>(step) + 0.5) / static_cast<double>(Steps);
+                const auto point = Float4(static_cast<Float>(place), Zero<Float>(), ScreenZ, One<Float>());
+                for (const auto& context : caustics.contexts)
+                {
+                    const auto light = caustics.map->lightAt(context, point, -OneZ<Float4>(), false);
+                    for (auto lane = Zero<ASizeT>(); lane < spectral::SPECTRAL_SAMPLES; ++lane)
+                    {
+                        const auto value = static_cast<double>(light.irradiance.data[lane]);
+                        sums[lane] += value;
+                        places[lane] += value * place;
+                    }
+                }
+            }
+            for (auto lane = Zero<ASizeT>(); lane < spectral::SPECTRAL_SAMPLES; ++lane)
+            {
+                places[lane] /= sums[lane];
+            }
+            return places;
+        }
+
+    public:
+        TEST_METHOD(aPrismThrowsARainbow)
+        {
+            // Without dispersion every wavelength goes the d line's way, to x = 0; with an Abbe number of 8 the violet
+            // end is bent the most. (dn = 0.065 between the F and C lines turns light by dn 2 sin(30) / cos(49.3), 0.1)
+            auto plain = prismScene(spectral::Dispersion());
+            const auto together = meanPlaces(trace(*plain, 65536));
+            auto flint = prismScene(spectral::Dispersion::abbe(static_cast<Float>(8)));
+            const auto apart = meanPlaces(trace(*flint, 65536));
+            for (auto lane = Zero<ASizeT>(); lane < spectral::SPECTRAL_SAMPLES; ++lane)
+            {
+                Assert::AreEqual(0.0, together[lane], 0.05, L"the d line's way", LINE_INFO());
+                if (lane > Zero<ASizeT>())
+                {
+                    Assert::IsTrue(
+                        apart[lane] < apart[lane - One<ASizeT>()], L"longer waves are bent less", LINE_INFO()
+                    );
+                }
+            }
+            // the lanes of 480 to 530 nm and 630 to 680 nm
+            Assert::AreEqual(0.24, apart[2] - apart[5], 0.05, L"blue-green and red", LINE_INFO());
+        }
+
+        TEST_METHOD(aSceneWithoutGlassAndMirrorsHasNone)
+        {
+            auto scene = Scene();
+            scene.getSceneObjects().push_back(whiteBox());
+            scene.buildSceneGraph();
+            auto light = std::make_unique<LightInfo>();
+            light->position = Float4(Zero<Float>(), static_cast<Float>(3), Zero<Float>(), One<Float>());
+            light->emittance = One<RGBS>();
+            scene.getLights().push_back(std::move(light));
+            Assert::IsTrue(trace(scene, 1024).map == nullptr);
+        }
+
+        TEST_METHOD(aCancelledPassLeavesNone)
+        {
+            auto scene = prismScene(spectral::Dispersion());
+            auto configuration = RaytraceConfiguration();
+            configuration.sceneShader = scene.get();
+            configuration.maxTraceDepth = 8;
+            configuration.maxDistance = static_cast<Float>(100);
+            configuration.causticPhotons = 4096;
+            const auto contexts = std::vector{scene->createSpectralContext(spectral::LAMBDA_MIN)};
+            auto statistics = StatisticsCookie();
+            Assert::IsTrue(
+                traceCaustics(
+                    configuration, contexts, OneW<Float4>(), Zero<Float>(), [] { return true; }, statistics
+                ) == nullptr
+            );
+        }
+    };
+}

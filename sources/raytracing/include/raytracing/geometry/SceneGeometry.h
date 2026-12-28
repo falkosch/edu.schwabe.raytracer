@@ -32,6 +32,9 @@ namespace raytracer {
 
     [[nodiscard]] const KDTreeRoot *getSceneGraph() const noexcept;
 
+    // The objects that have bounds, as the scene graph was built from them
+    [[nodiscard]] GeometryNodeSpan getFiniteObjects() const noexcept;
+
     virtual void buildSceneGraph() = 0;
 
   protected:

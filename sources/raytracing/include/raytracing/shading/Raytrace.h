@@ -54,6 +54,15 @@ namespace raytracer
         // trace no diffuse rays of their own (one bounce of interreflection) and keep the ambient light
         bool diffuseBounce;
 
+        // A diffuse ray, or a ray that smooth mirrors and glass sent on from one: the light of an emitter that it finds
+        // through an object that casts caustics is the photons' (SpectralContext::caustics). A reflection off a rough
+        // surface from outside ends it: that surface has the light by its highlight, which no photon brings
+        bool causticPath;
+
+        // Whether glass has bent the ray's way since it left its hit (bendsLight; lightShare, and only with photons):
+        // the hit's shadow rays don't take the light of the emitters it finds
+        bool bent;
+
         // A glossy ray whose reflection weighs the area lights it finds against their shadow rays (multiple importance
         // sampling): an emitter it hits returns its light (IlluminatedIntersection::emitterLight)
         bool weighsEmitters;

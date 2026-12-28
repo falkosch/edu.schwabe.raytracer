@@ -16,6 +16,13 @@ static const auto Log = logging::scope("UI");
 
 namespace raytracerui
 {
+    namespace
+    {
+        // A full render's photons per one of a preview's (RaytraceBaseParameters::causticPhotons): it is larger and
+        // isn't denoised, and its caustics get sharper. 8 took up to a tenth more time for hardly less noise
+        constexpr ASizeT FullRenderPhotons = 4;
+    }
+
     RaytracerUI::RaytracerUI(
         Raytracer& raytracer, const RaytraceParameters& parameters, const Size2& fastPreviewSize
     ) noexcept
@@ -75,6 +82,8 @@ namespace raytracerui
             fullRender.denoise = fullRenderDenoise;
             // every hit's area lights take all their shadow rays
             fullRender.areaLightFirstRays = Zero<ASizeT>();
+            // and its caustics more photons
+            fullRender.causticPhotons = parameters.causticPhotons * FullRenderPhotons;
             lastRunId = raytracer->trigger(fullRender);
             lastFullRenderRunId = lastRunId;
             fullRenderRunIds.push_back(lastRunId);

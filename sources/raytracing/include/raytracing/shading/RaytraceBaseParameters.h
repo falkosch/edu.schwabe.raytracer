@@ -56,6 +56,14 @@ namespace raytracer {
     // shadows. Without fog it has no effect.
     ASizeT fogSamples;
 
+    // Caustics (CausticMap): how many photons the scene's lights send at the objects that bend or mirror their light
+    // (glass, smooth metals and coats), before the image is rendered. Where they land on a diffuse surface, their
+    // density is the light that glass focuses and mirrors throw there: the shadow rays then take no light through
+    // glass that bends it (a ball, a lens; a pane's stays theirs), and the diffuse rays none of an emitter that they
+    // find through glass or a mirror. Kept between frames as the irradiance records are. 0 is off: shadow rays pass all
+    // glass straight, and mirrors light what only diffuse rays find.
+    ASizeT causticPhotons;
+
     // Many-light sampling at the hits of diffuse rays (and further along their paths): the most point lights (and
     // sphere lights without shadow rays) whose shadow rays such a hit traces. With more lights, it picks that many by
     // their unshadowed diffuse light, unbiased (SceneShader::sampleLighting). 0 takes every light.

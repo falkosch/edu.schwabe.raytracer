@@ -23,6 +23,7 @@ namespace raytracer
         enum class Pass : UInt_32
         {
             Pending,
+            CausticPhotons,
             IrradianceRecords,
             FirstRound,
             FurtherRounds,

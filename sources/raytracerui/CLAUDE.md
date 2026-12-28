@@ -144,6 +144,7 @@ MessageLoopBasedUI (abstract, Windows message loop)
 | `SUBSURFACE_SAMPLES`         | 32            | 32    |
 | `MANY_LIGHT_SAMPLES`         | 32            | 32    |
 | `FOG_SAMPLES`                | 8             | 8     |
+| `CAUSTIC_PHOTONS`            | 131072        | 131072 |
 | `GLOSSY_CLAMP`               | 4             | 4     |
 | `REGULARIZE_PATHS`           | on            | on    |
 | `ADAPTIVE_ROUNDS`            | 3             | 3     |
@@ -286,7 +287,7 @@ and glass under an image of a sky became today's Outdoors; Procedural was a grid
   puddle under a film of oil (`oil_film.png`); in front a diamond, a ball and a crystal column of flint before small
   lights. No light source but glowing objects: two windows out of view, one above the back that the puddle mirrors, one
   above the camera for the bubble. The puddle's water absorbs what enters it: a ray inside glass or water meets back
-  faces only, so it wouldn't find the floor there. Shadows are straight (no caustics)
+  faces only, so it wouldn't find the floor there. No caustics: photons go out from lights, not from glowing objects
 
 ### Light Color
 
@@ -437,6 +438,9 @@ Halloween 11 %, the dark spot and showroom scenes up to 20 %, the others 0 to 9 
 - `--fog-samples=<n>` -- replace `FOG_SAMPLES`, the most samples of the lights' light that a scene's fog scatters
   towards a ray, a shadow ray each (0 for fixed points without shadows: beams without shafts; a Config slider, *Fog
   Points*, only in scenes with fog)
+- `--caustic-photons=<n>` -- replace `CAUSTIC_PHOTONS`, how many photons the lights send at glass and mirrors for the
+  light that these throw on diffuse surfaces (a lens's focus, a mirror's patch, a prism's rainbow; 0 for none: glass
+  shadows as if it didn't bend the light; a Config slider, *Caustic Photons*). A full render takes 4 times as many
 - `--irradiance-caching=<0|1>` -- replace `IRRADIANCE_CACHING`: diffuse hits interpolate records of the irradiance
   instead of tracing diffuse rays (faster where diffuse rays dominate and smoother; a Config checkbox)
 - `--texture-filtering=<0|1>` -- replace `TEXTURE_FILTERING`: textures and the environment are filtered over what each

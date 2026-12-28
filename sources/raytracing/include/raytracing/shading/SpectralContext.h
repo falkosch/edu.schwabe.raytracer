@@ -17,6 +17,7 @@ namespace raytracer
 {
     using namespace vectorization;
 
+    class CausticMap;
     struct LightInfo;
     struct SpotLightGeometry;
 
@@ -108,6 +109,11 @@ namespace raytracer
             spectral::Spectrum radiance;
         };
         std::vector<Disc, AlignedAllocator<Disc>> discs;
+
+        // The light that the scene's glass and mirrors throw on its surfaces, which a render with caustic photons
+        // (RaytraceBaseParameters::causticPhotons) traced before its passes; nullptr without. Where it is set, glass
+        // that bends the light blocks the lights' shadow rays, and the rays leave that light to it
+        const CausticMap* caustics{};
 
         // The scene's colour spectra (measured reflectances and transmittances, SceneShader::addColorSpectrum) at the
         // context's wavelengths, each the mean over its tent (CumulativeSpectrum::meanAt, as the lamps' spectra), in
