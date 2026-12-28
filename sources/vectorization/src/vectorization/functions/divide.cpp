@@ -143,9 +143,9 @@ namespace vectorization {
 
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedInts_256 divideSigned16(const PackedInts_256 &a, const PackedInts_256 &b) noexcept {
-    return _mm256_set_m128i(
-        divideSigned16(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1)),
-        divideSigned16(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b))
+    return joinHalves(
+        divideSigned16(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b)),
+        divideSigned16(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1))
     );
   }
 #endif
@@ -164,9 +164,9 @@ namespace vectorization {
 
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedInts_256 divideUnsigned16(const PackedInts_256 &a, const PackedInts_256 &b) noexcept {
-    return _mm256_set_m128i(
-        divideUnsigned16(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1)),
-        divideUnsigned16(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b))
+    return joinHalves(
+        divideUnsigned16(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b)),
+        divideUnsigned16(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1))
     );
   }
 #endif
@@ -180,9 +180,9 @@ namespace vectorization {
 
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedInts_256 divideSigned8(const PackedInts_256 &a, const PackedInts_256 &b) noexcept {
-    return _mm256_set_m128i(
-        divideSigned8(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1)),
-        divideSigned8(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b))
+    return joinHalves(
+        divideSigned8(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b)),
+        divideSigned8(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1))
     );
   }
 #endif
@@ -196,9 +196,9 @@ namespace vectorization {
 
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedInts_256 divideUnsigned8(const PackedInts_256 &a, const PackedInts_256 &b) noexcept {
-    return _mm256_set_m128i(
-        divideUnsigned8(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1)),
-        divideUnsigned8(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b))
+    return joinHalves(
+        divideUnsigned8(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b)),
+        divideUnsigned8(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1))
     );
   }
 #endif

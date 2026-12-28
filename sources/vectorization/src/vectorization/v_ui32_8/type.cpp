@@ -54,9 +54,9 @@ namespace vectorization {
       const ValueType x5, const ValueType x6, const ValueType x7, const ValueType x8
   ) noexcept
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
-      : components(_mm256_set_epi32(
-            static_cast<int>(x8), static_cast<int>(x7), static_cast<int>(x6), static_cast<int>(x5),
-            static_cast<int>(x4), static_cast<int>(x3), static_cast<int>(x2), static_cast<int>(x1)
+      : components(joinHalves(
+            _mm_set_epi32(static_cast<int>(x4), static_cast<int>(x3), static_cast<int>(x2), static_cast<int>(x1)),
+            _mm_set_epi32(static_cast<int>(x8), static_cast<int>(x7), static_cast<int>(x6), static_cast<int>(x5))
         ))
 #else
       : components{_mm_set_epi32(static_cast<int>(x4), static_cast<int>(x3), static_cast<int>(x2), static_cast<int>(x1)),

@@ -118,9 +118,9 @@ namespace vectorization {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     return _mm256_cmpeq_epi32(a, b);
 #else
-    return _mm256_set_m128i(
-        _mm_cmpeq_epi32(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1)),
-        _mm_cmpeq_epi32(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b))
+    return joinHalves(
+        _mm_cmpeq_epi32(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b)),
+        _mm_cmpeq_epi32(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1))
     );
 #endif
   }
@@ -135,9 +135,9 @@ namespace vectorization {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     return _mm256_cmpeq_epi64(a, b);
 #else
-    return _mm256_set_m128i(
-        _mm_cmpeq_epi64(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1)),
-        _mm_cmpeq_epi64(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b))
+    return joinHalves(
+        _mm_cmpeq_epi64(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b)),
+        _mm_cmpeq_epi64(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1))
     );
 #endif
   }

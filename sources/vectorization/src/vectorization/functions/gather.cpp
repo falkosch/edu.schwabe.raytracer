@@ -27,8 +27,8 @@ namespace vectorization {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     return _mm256_i32gather_ps(values, indices, sizeof(Float_32));
 #else
-    return _mm256_set_m128(
-        gather(values, _mm256_extractf128_si256(indices, 1)), gather(values, _mm256_castsi256_si128(indices))
+    return joinHalves(
+        gather(values, _mm256_castsi256_si128(indices)), gather(values, _mm256_extractf128_si256(indices, 1))
     );
 #endif
   }
@@ -37,8 +37,8 @@ namespace vectorization {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     return _mm256_i64gather_pd(values, indices, sizeof(Float_64));
 #else
-    return _mm256_set_m128d(
-        gather(values, _mm256_extractf128_si256(indices, 1)), gather(values, _mm256_castsi256_si128(indices))
+    return joinHalves(
+        gather(values, _mm256_castsi256_si128(indices)), gather(values, _mm256_extractf128_si256(indices, 1))
     );
 #endif
   }

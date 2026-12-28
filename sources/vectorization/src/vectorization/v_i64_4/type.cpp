@@ -27,7 +27,7 @@ namespace vectorization {
 
   v_i64_4::v_i64_4(const ValueType x, const ValueType y, const ValueType z, const ValueType w) noexcept
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
-      : components(_mm256_set_epi64x(w, z, y, x))
+      : components(joinHalves(_mm_set_epi64x(y, x), _mm_set_epi64x(w, z)))
 #else
       : components{_mm_set_epi64x(y, x), _mm_set_epi64x(w, z)}
 #endif

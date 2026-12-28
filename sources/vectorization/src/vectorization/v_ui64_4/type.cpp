@@ -28,9 +28,10 @@ namespace vectorization {
 
   v_ui64_4::v_ui64_4(const ValueType x, const ValueType y, const ValueType z, const ValueType w) noexcept
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
-      : components(_mm256_set_epi64x(
-            static_cast<long long>(w), static_cast<long long>(z),
-            static_cast<long long>(y), static_cast<long long>(x)))
+      : components(joinHalves(
+            _mm_set_epi64x(static_cast<long long>(y), static_cast<long long>(x)),
+            _mm_set_epi64x(static_cast<long long>(w), static_cast<long long>(z))
+        ))
 #else
       : components{_mm_set_epi64x(static_cast<long long>(y), static_cast<long long>(x)),
                    _mm_set_epi64x(static_cast<long long>(w), static_cast<long long>(z))}

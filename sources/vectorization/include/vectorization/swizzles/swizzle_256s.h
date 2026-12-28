@@ -83,6 +83,9 @@ namespace vectorization {
     static_assert(X7 < VectorSizes::X8, "Index X7 is out of range");
     static_assert(X8 < VectorSizes::X8, "Index X8 is out of range");
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
+    return _mm256_permutevar8x32_ps(values, _mm256_setr_epi32(X1, X2, X3, X4, X5, X6, X7, X8));
+#else
     // permute components into the expected slots by permuting each PackedFloat2_128 individually
     const auto swizzledX1toX4 =
         swizzle<X1 & VectorIndices::X4, X2 & VectorIndices::X4, X3 & VectorIndices::X4, X4 & VectorIndices::X4>(values);
@@ -91,10 +94,12 @@ namespace vectorization {
         swizzle<X5 & VectorIndices::X4, X6 & VectorIndices::X4, X7 & VectorIndices::X4, X8 & VectorIndices::X4>(values);
 
     // merge X1toX4 and X5toX8 together for Xi < VectorIndices::X5
-    const auto swizzledLo = _mm256_permute2f128_ps(swizzledX1toX4, swizzledX5toX8, 0b00100000);
+    const auto swizzledLo =
+        joinHalves(_mm256_castps256_ps128(swizzledX1toX4), _mm256_castps256_ps128(swizzledX5toX8));
 
     // merge Hi X1toX4 and X5toX8 together for Xi >= VectorIndices::X5
-    const auto swizzledHi = _mm256_permute2f128_ps(swizzledX1toX4, swizzledX5toX8, 0b00110001);
+    const auto swizzledHi =
+        joinHalves(_mm256_extractf128_ps(swizzledX1toX4, 1), _mm256_extractf128_ps(swizzledX5toX8, 1));
 
     // blend all 256 bits according to the original indices
     return blend<
@@ -102,6 +107,7 @@ namespace vectorization {
         X5 >= VectorIndices::X5, X6 >= VectorIndices::X5, X7 >= VectorIndices::X5, X8 >= VectorIndices::X5>(
         swizzledLo, swizzledHi
     );
+#endif
   }
 
   template <>

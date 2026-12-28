@@ -14,7 +14,7 @@ namespace vectorization {
         _mm256_extractf128_si256(onBitNotSet, 1), _mm256_extractf128_si256(onBitSet, 1),
         _mm256_extractf128_si256(mask, 1)
     );
-    return _mm256_set_m128i(upper, lower);
+    return joinHalves(lower, upper);
 #endif
   }
 #endif

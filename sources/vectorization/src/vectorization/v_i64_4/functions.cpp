@@ -25,7 +25,7 @@ namespace vectorization {
 #elif VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     const auto lo = _mm_andnot_si128(_mm256_castsi256_si128(a.components), _mm256_castsi256_si128(b.components));
     const auto hi = _mm_andnot_si128(_mm256_extractf128_si256(a.components, 1), _mm256_extractf128_si256(b.components, 1));
-    return _mm256_insertf128_si256(_mm256_castsi128_si256(lo), hi, 1);
+    return joinHalves(lo, hi);
 #else
     return {{_mm_andnot_si128(a.components.lo, b.components.lo),
              _mm_andnot_si128(a.components.hi, b.components.hi)}};

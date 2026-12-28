@@ -11,6 +11,14 @@ namespace vectorization {
     static_assert(Z < VectorSizes::W, "Index Z is out of range");
     static_assert(W < VectorSizes::W, "Index W is out of range");
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
+    if constexpr (X < VectorIndices::Z && Y < VectorIndices::Z && Z >= VectorIndices::Z && W >= VectorIndices::Z) {
+      // within the halves: 1 cycle of latency, across them 3
+      return _mm256_permute_pd(values, (X & 1) | ((Y & 1) << 1) | ((Z & 1) << 2) | ((W & 1) << 3));
+    } else {
+      return _mm256_permute4x64_pd(values, X | (Y << 2) | (Z << 4) | (W << 6));
+    }
+#else
     // cross-swap the 128-bit lanes first
     const auto swappedV = _mm256_permute2f128_pd(values, values, 0b0001);
 
@@ -24,6 +32,7 @@ namespace vectorization {
     constexpr auto blendMask = ASizeT{X >= VectorIndices::Z} | (ASizeT{Y >= VectorIndices::Z} << 1)
                                | (ASizeT{Z < VectorIndices::Z} << 2) | (ASizeT{W < VectorIndices::Z} << 3);
     return _mm256_blend_pd(swizzledV, swizzledSwappedV, blendMask);
+#endif
   }
 
   template <>

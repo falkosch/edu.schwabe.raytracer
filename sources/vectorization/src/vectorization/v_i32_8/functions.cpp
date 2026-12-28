@@ -17,7 +17,9 @@ namespace vectorization
         v_i32_8 swapHalves(const v_i32_8& v) noexcept
         {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
-            return _mm256_permute2f128_si256(v.components, v.components, 0x01);
+            return swizzle<
+                VectorIndices::X5, VectorIndices::X6, VectorIndices::X7, VectorIndices::X8,
+                VectorIndices::X1, VectorIndices::X2, VectorIndices::X3, VectorIndices::X4>(v.components);
 #else
             return {{v.components.hi, v.components.lo}};
 #endif
@@ -32,7 +34,7 @@ namespace vectorization
         const auto lo = _mm_andnot_si128(_mm256_castsi256_si128(a.components), _mm256_castsi256_si128(b.components));
         const auto hi = _mm_andnot_si128(_mm256_extractf128_si256(a.components, 1),
                                          _mm256_extractf128_si256(b.components, 1));
-        return _mm256_insertf128_si256(_mm256_castsi128_si256(lo), hi, 1);
+        return joinHalves(lo, hi);
 #else
         return {
             {
@@ -60,7 +62,7 @@ namespace vectorization
 #elif VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
         const auto lo = _mm_abs_epi32(_mm256_castsi256_si128(v.components));
         const auto hi = _mm_abs_epi32(_mm256_extractf128_si256(v.components, 1));
-        return _mm256_insertf128_si256(_mm256_castsi128_si256(lo), hi, 1);
+        return joinHalves(lo, hi);
 #else
         return {{_mm_abs_epi32(v.components.lo), _mm_abs_epi32(v.components.hi)}};
 #endif
@@ -79,7 +81,7 @@ namespace vectorization
         const auto lo = _mm_min_epi32(_mm256_castsi256_si128(a.components), _mm256_castsi256_si128(b.components));
         const auto hi = _mm_min_epi32(_mm256_extractf128_si256(a.components, 1),
                                       _mm256_extractf128_si256(b.components, 1));
-        return _mm256_insertf128_si256(_mm256_castsi128_si256(lo), hi, 1);
+        return joinHalves(lo, hi);
 #else
         return {{_mm_min_epi32(a.components.lo, b.components.lo), _mm_min_epi32(a.components.hi, b.components.hi)}};
 #endif
@@ -93,7 +95,7 @@ namespace vectorization
         const auto lo = _mm_max_epi32(_mm256_castsi256_si128(a.components), _mm256_castsi256_si128(b.components));
         const auto hi = _mm_max_epi32(_mm256_extractf128_si256(a.components, 1),
                                       _mm256_extractf128_si256(b.components, 1));
-        return _mm256_insertf128_si256(_mm256_castsi128_si256(lo), hi, 1);
+        return joinHalves(lo, hi);
 #else
         return {{_mm_max_epi32(a.components.lo, b.components.lo), _mm_max_epi32(a.components.hi, b.components.hi)}};
 #endif

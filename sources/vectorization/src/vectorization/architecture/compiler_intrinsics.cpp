@@ -41,7 +41,41 @@ namespace vectorization {
     // AVX has no 256-bit integer operations: by halves
     const auto lo = vectorization::_mm_cvtepu32_ps(_mm256_castsi256_si128(values));
     const auto hi = vectorization::_mm_cvtepu32_ps(_mm256_extractf128_si256(values, 1));
-    return _mm256_set_m128(hi, lo);
+    return joinHalves(lo, hi);
+#endif
+  }
+
+  PackedFloat4_256 joinHalves(const PackedFloat2_128 &lower, const PackedFloat2_128 &upper) noexcept {
+#if defined(_MSC_VER) && !defined(__clang__)
+    // upper into both halves, then the lower half from lower. _mm256_permute2f128_pd goes wrong too, of the two halves
+    // and of upper with itself, so AVX takes upper from memory.
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
+    const auto upperTwice = _mm256_permute4x64_pd(_mm256_castpd128_pd256(upper), 0b01000100);
+#else
+    const auto upperTwice = _mm256_broadcast_pd(&upper);
+#endif
+    return _mm256_blend_pd(_mm256_castpd128_pd256(lower), upperTwice, 0b1100);
+#else
+    return _mm256_set_m128d(upper, lower);
+#endif
+  }
+
+  PackedFloat8_256 joinHalves(const PackedFloat4_128 &lower, const PackedFloat4_128 &upper) noexcept {
+#if defined(_MSC_VER) && !defined(__clang__)
+    return _mm256_castpd_ps(joinHalves(_mm_castps_pd(lower), _mm_castps_pd(upper)));
+#else
+    return _mm256_set_m128(upper, lower);
+#endif
+  }
+
+  PackedInts_256 joinHalves(const PackedInts_128 &lower, const PackedInts_128 &upper) noexcept {
+#if defined(_MSC_VER) && !defined(__clang__) && VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
+    const auto upperTwice = _mm256_permute4x64_epi64(_mm256_castsi128_si256(upper), 0b01000100);
+    return _mm256_blend_epi32(_mm256_castsi128_si256(lower), upperTwice, 0b11110000);
+#elif defined(_MSC_VER) && !defined(__clang__)
+    return _mm256_castpd_si256(joinHalves(_mm_castsi128_pd(lower), _mm_castsi128_pd(upper)));
+#else
+    return _mm256_set_m128i(upper, lower);
 #endif
   }
 #endif

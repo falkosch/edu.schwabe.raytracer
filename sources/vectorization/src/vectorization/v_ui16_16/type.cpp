@@ -33,7 +33,7 @@ namespace vectorization {
 
   v_ui16_16::v_ui16_16(const HalfVectorType &lower, const HalfVectorType &upper) noexcept
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
-      : components(_mm256_set_m128i(upper.components, lower.components))
+      : components(joinHalves(lower.components, upper.components))
 #else
       : components{lower.components, upper.components}
 #endif
@@ -55,16 +55,7 @@ namespace vectorization {
       const ValueType x11, const ValueType x12, const ValueType x13, const ValueType x14, const ValueType x15,
       const ValueType x16
   ) noexcept
-#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
-      : components(_mm256_setr_epi16(
-            static_cast<short>(x1), static_cast<short>(x2), static_cast<short>(x3), static_cast<short>(x4),
-            static_cast<short>(x5), static_cast<short>(x6), static_cast<short>(x7), static_cast<short>(x8),
-            static_cast<short>(x9), static_cast<short>(x10), static_cast<short>(x11), static_cast<short>(x12),
-            static_cast<short>(x13), static_cast<short>(x14), static_cast<short>(x15), static_cast<short>(x16)
-        ))
-#else
       : v_ui16_16(HalfVectorType(x1, x2, x3, x4, x5, x6, x7, x8), HalfVectorType(x9, x10, x11, x12, x13, x14, x15, x16))
-#endif
   {
   }
 

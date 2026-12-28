@@ -190,6 +190,10 @@ counterpart's API, so that code written against the aliases compiles in both pre
 - Lanes cross the halves of an 8-lane vector through `lowerHalf(v)`, `upperHalf(v)` and the constructor
   `(lower, upper)` (`v_f32_8`, `v_f64_8` and the 256-bit integer types have them): swizzle and blend the halves, then
   join them.
+- Two halves are joined with `joinHalves(lower, upper)` (`architecture/compiler_intrinsics.h`), never with
+  `_mm256_set_*`, `_mm256_setr_*`, `_mm256_insertf128_*` or `_mm256_permute2f128_*`: where the lower half is zero, MSVC
+  can take the result for the zero vector. One half twice and vectors of constants are safe. Check changes to
+  `joinHalves` with `join_halves_test.cpp`.
 - Helpers that only their source file uses go into an anonymous namespace.
 - `v_f32_8(Uninitialized{})` and `v_f64_8(Uninitialized{})` leave their lanes as they are in memory, where the default
   constructor zeroes them: only for blocks whose every lane is written before it is read (work arrays filled per

@@ -44,7 +44,7 @@ namespace vectorization
         v_f32_8 lowerHalves(const v_f32_8& v) noexcept
         {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
-            return _mm256_permute2f128_ps(v.components, v.components, 0x00);
+            return _mm256_castpd_ps(xyxy(_mm256_castps_pd(v.components)));
 #else
             return {{v.components.lo, v.components.lo}};
 #endif
@@ -63,7 +63,7 @@ namespace vectorization
     v_f32_8 minv(const v_f32_8& v) noexcept
     {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
-        const auto swapped = _mm256_permute2f128_ps(v.components, v.components, 0x01);
+        const auto swapped = _mm256_castpd_ps(zwxy(_mm256_castps_pd(v.components)));
         const auto minHalves = _mm256_min_ps(v.components, swapped);
         const auto zw = _mm256_shuffle_ps(minHalves, minHalves, _MM_SHUFFLE(2, 3, 2, 3));
         const auto minZW = _mm256_min_ps(minHalves, zw);
@@ -88,7 +88,7 @@ namespace vectorization
     v_f32_8 maxv(const v_f32_8& v) noexcept
     {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
-        const auto swapped = _mm256_permute2f128_ps(v.components, v.components, 0x01);
+        const auto swapped = _mm256_castpd_ps(zwxy(_mm256_castps_pd(v.components)));
         const auto maxHalves = _mm256_max_ps(v.components, swapped);
         const auto zw = _mm256_shuffle_ps(maxHalves, maxHalves, _MM_SHUFFLE(2, 3, 2, 3));
         const auto maxZW = _mm256_max_ps(maxHalves, zw);
@@ -124,7 +124,7 @@ namespace vectorization
     v_f32_8 horizontalSumv(const v_f32_8& v) noexcept
     {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
-        const auto swapped = _mm256_permute2f128_ps(v.components, v.components, 0x01);
+        const auto swapped = _mm256_castpd_ps(zwxy(_mm256_castps_pd(v.components)));
         const auto sumHalves = _mm256_add_ps(v.components, swapped);
         const auto wz = _mm256_shuffle_ps(sumHalves, sumHalves, _MM_SHUFFLE(2, 3, 2, 3));
         const auto sumXWYZ = _mm256_add_ps(sumHalves, wz);

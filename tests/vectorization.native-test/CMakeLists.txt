@@ -16,6 +16,7 @@ set(SOURCES
         src/vectorization/api_type_definitions_test.cpp
         src/vectorization/architecture/compiler_definitions_test.cpp
         src/vectorization/architecture/compiler_intrinsics_test.cpp
+        src/vectorization/architecture/join_halves_test.cpp
         src/vectorization/architecture/memory_test.cpp
         src/vectorization/architecture/meta_types_test.cpp
         src/vectorization/blends/blend_128d_special_values_test.cpp

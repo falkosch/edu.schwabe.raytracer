@@ -79,6 +79,17 @@ namespace vectorization {
    */
   [[nodiscard]] PackedFloat8_256 _mm256_cvtepu32_ps(const PackedInts_256 &values) noexcept;
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+  /**
+   * @brief joins two halves, as _mm256_set_m128() does. MSVC 19.52 can take a vector that _mm256_set_*() or
+   * _mm256_insertf128_*() made from a zero lower half for the zero vector itself, and compute with the wrong one of the
+   * two (.backlog/msvc-14-52-toolchain-modernization.md); there the halves are blended, which it doesn't confuse.
+   */
+  [[nodiscard]] PackedFloat4_256 joinHalves(const PackedFloat2_128 &lower, const PackedFloat2_128 &upper) noexcept;
+  [[nodiscard]] PackedFloat8_256 joinHalves(const PackedFloat4_128 &lower, const PackedFloat4_128 &upper) noexcept;
+  [[nodiscard]] PackedInts_256 joinHalves(const PackedInts_128 &lower, const PackedInts_128 &upper) noexcept;
+#endif
+
   [[nodiscard]] Int_64 _mm_popcnt_u64(UInt_64 value) noexcept;
 
   [[nodiscard]] Int_64 _mm_popcnt_si128(const PackedInts_128 &values) noexcept;

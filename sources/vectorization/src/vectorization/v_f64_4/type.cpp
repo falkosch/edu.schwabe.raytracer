@@ -31,7 +31,7 @@ namespace vectorization {
       const ValueType x, const ValueType y, const ValueType z, const ValueType w
   ) noexcept
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
-      : components(_mm256_set_pd(w, z, y, x))
+      : components(joinHalves(_mm_set_pd(y, x), _mm_set_pd(w, z)))
 #else
       : components{_mm_set_pd(y, x), _mm_set_pd(w, z)}
 #endif

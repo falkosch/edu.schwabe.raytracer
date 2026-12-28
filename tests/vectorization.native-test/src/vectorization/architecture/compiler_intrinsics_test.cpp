@@ -138,6 +138,23 @@ namespace vectorization::test {
       Assert::AreEqual(2147483648.0f, actual[4], L"2^31", LINE_INFO());
       Assert::AreEqual(4294967296.0f, actual[7], L"2^32 - 1 rounds to 2^32", LINE_INFO());
     }
+
+    TEST_METHOD(joinsHalvesInOrder) {
+      alignas(YMM_ALIGNMENT) std::array<Float_64, VectorSizes::W> doubles{};
+      _mm256_store_pd(doubles.data(), joinHalves(_mm_setr_pd(1, 2), _mm_setr_pd(3, 4)));
+      Assert::AreEqual(std::array<Float_64, VectorSizes::W>{1, 2, 3, 4}, doubles, L"doubles", LINE_INFO());
+
+      alignas(YMM_ALIGNMENT) std::array<Float_32, VectorSizes::X8> floats{};
+      _mm256_store_ps(floats.data(), joinHalves(_mm_setr_ps(1, 2, 3, 4), _mm_setr_ps(5, 6, 7, 8)));
+      Assert::AreEqual(std::array<Float_32, VectorSizes::X8>{1, 2, 3, 4, 5, 6, 7, 8}, floats, L"floats", LINE_INFO());
+
+      alignas(YMM_ALIGNMENT) std::array<Int_32, VectorSizes::X8> ints{};
+      _mm256_store_si256(
+          reinterpret_cast<PackedInts_256 *>(ints.data()),
+          joinHalves(_mm_setr_epi32(1, 2, 3, 4), _mm_setr_epi32(5, 6, 7, 8))
+      );
+      Assert::IsTrue(std::array<Int_32, VectorSizes::X8>{1, 2, 3, 4, 5, 6, 7, 8} == ints, L"integers", LINE_INFO());
+    }
 #endif
   };
 }

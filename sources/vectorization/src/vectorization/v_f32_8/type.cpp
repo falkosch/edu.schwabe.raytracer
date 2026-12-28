@@ -50,7 +50,7 @@ namespace vectorization
 
     v_f32_8::v_f32_8(const HalfVectorType& lower, const HalfVectorType& upper) noexcept
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
-        : components(_mm256_set_m128(upper.components, lower.components))
+        : components(joinHalves(lower.components, upper.components))
 #else
       : components{lower.components, upper.components}
 #endif
@@ -75,7 +75,7 @@ namespace vectorization
         const ValueType x5, const ValueType x6, const ValueType x7, const ValueType x8
     ) noexcept
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
-        : components(_mm256_set_ps(x8, x7, x6, x5, x4, x3, x2, x1))
+        : components(joinHalves(_mm_set_ps(x4, x3, x2, x1), _mm_set_ps(x8, x7, x6, x5)))
 #else
       : components{_mm_set_ps(x4, x3, x2, x1), _mm_set_ps(x8, x7, x6, x5)}
 #endif

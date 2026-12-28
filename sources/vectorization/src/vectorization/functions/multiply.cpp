@@ -45,9 +45,9 @@ namespace vectorization {
     const auto odd = _mm256_mullo_epi16(_mm256_srli_epi16(a, 8), _mm256_andnot_si256(lowerBytes, b));
     return _mm256_or_si256(even, odd);
 #else
-    return _mm256_set_m128i(
-        multiply8(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1)),
-        multiply8(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b))
+    return joinHalves(
+        multiply8(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b)),
+        multiply8(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1))
     );
 #endif
   }

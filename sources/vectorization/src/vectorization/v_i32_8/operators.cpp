@@ -14,7 +14,7 @@ namespace vectorization {
     const auto z = Zero<PackedInts_128>();
     const auto lo = _mm_sub_epi32(z, _mm256_castsi256_si128(v.components));
     const auto hi = _mm_sub_epi32(z, _mm256_extractf128_si256(v.components, 1));
-    return _mm256_insertf128_si256(_mm256_castsi128_si256(lo), hi, 1);
+    return joinHalves(lo, hi);
 #else
     const auto z = Zero<v_i32_8::HalfPackedType>();
     return {{_mm_sub_epi32(z, v.components.lo), _mm_sub_epi32(z, v.components.hi)}};
@@ -28,7 +28,7 @@ namespace vectorization {
     const auto z = Zero<PackedInts_128>();
     const auto lo = _mm_cmpeq_epi32(_mm256_castsi256_si128(v.components), z);
     const auto hi = _mm_cmpeq_epi32(_mm256_extractf128_si256(v.components, 1), z);
-    return _mm256_insertf128_si256(_mm256_castsi128_si256(lo), hi, 1);
+    return joinHalves(lo, hi);
 #else
     const auto z = Zero<v_i32_8::HalfPackedType>();
     return {{_mm_cmpeq_epi32(v.components.lo, z), _mm_cmpeq_epi32(v.components.hi, z)}};
@@ -49,7 +49,7 @@ namespace vectorization {
 #elif VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     const auto lo = _mm_add_epi32(_mm256_castsi256_si128(a.components), _mm256_castsi256_si128(b.components));
     const auto hi = _mm_add_epi32(_mm256_extractf128_si256(a.components, 1), _mm256_extractf128_si256(b.components, 1));
-    return _mm256_insertf128_si256(_mm256_castsi128_si256(lo), hi, 1);
+    return joinHalves(lo, hi);
 #else
     return {{_mm_add_epi32(a.components.lo, b.components.lo), _mm_add_epi32(a.components.hi, b.components.hi)}};
 #endif
@@ -61,7 +61,7 @@ namespace vectorization {
 #elif VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     const auto lo = _mm_sub_epi32(_mm256_castsi256_si128(a.components), _mm256_castsi256_si128(b.components));
     const auto hi = _mm_sub_epi32(_mm256_extractf128_si256(a.components, 1), _mm256_extractf128_si256(b.components, 1));
-    return _mm256_insertf128_si256(_mm256_castsi128_si256(lo), hi, 1);
+    return joinHalves(lo, hi);
 #else
     return {{_mm_sub_epi32(a.components.lo, b.components.lo), _mm_sub_epi32(a.components.hi, b.components.hi)}};
 #endif
@@ -73,7 +73,7 @@ namespace vectorization {
 #elif VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     const auto lo = _mm_mullo_epi32(_mm256_castsi256_si128(a.components), _mm256_castsi256_si128(b.components));
     const auto hi = _mm_mullo_epi32(_mm256_extractf128_si256(a.components, 1), _mm256_extractf128_si256(b.components, 1));
-    return _mm256_insertf128_si256(_mm256_castsi128_si256(lo), hi, 1);
+    return joinHalves(lo, hi);
 #else
     return {{_mm_mullo_epi32(a.components.lo, b.components.lo), _mm_mullo_epi32(a.components.hi, b.components.hi)}};
 #endif
@@ -173,7 +173,7 @@ namespace vectorization {
 #elif VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     const auto lo = _mm_cmpgt_epi32(_mm256_castsi256_si128(b.components), _mm256_castsi256_si128(a.components));
     const auto hi = _mm_cmpgt_epi32(_mm256_extractf128_si256(b.components, 1), _mm256_extractf128_si256(a.components, 1));
-    return _mm256_insertf128_si256(_mm256_castsi128_si256(lo), hi, 1);
+    return joinHalves(lo, hi);
 #else
     return {{_mm_cmpgt_epi32(b.components.lo, a.components.lo), _mm_cmpgt_epi32(b.components.hi, a.components.hi)}};
 #endif
@@ -185,7 +185,7 @@ namespace vectorization {
 #elif VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     const auto lo = _mm_cmpgt_epi32(_mm256_castsi256_si128(a.components), _mm256_castsi256_si128(b.components));
     const auto hi = _mm_cmpgt_epi32(_mm256_extractf128_si256(a.components, 1), _mm256_extractf128_si256(b.components, 1));
-    return _mm256_insertf128_si256(_mm256_castsi128_si256(lo), hi, 1);
+    return joinHalves(lo, hi);
 #else
     return {{_mm_cmpgt_epi32(a.components.lo, b.components.lo), _mm_cmpgt_epi32(a.components.hi, b.components.hi)}};
 #endif
@@ -197,7 +197,7 @@ namespace vectorization {
 #elif VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     const auto lo = _mm_cmpeq_epi32(_mm256_castsi256_si128(a.components), _mm256_castsi256_si128(b.components));
     const auto hi = _mm_cmpeq_epi32(_mm256_extractf128_si256(a.components, 1), _mm256_extractf128_si256(b.components, 1));
-    return _mm256_insertf128_si256(_mm256_castsi128_si256(lo), hi, 1);
+    return joinHalves(lo, hi);
 #else
     return {{_mm_cmpeq_epi32(a.components.lo, b.components.lo), _mm_cmpeq_epi32(a.components.hi, b.components.hi)}};
 #endif

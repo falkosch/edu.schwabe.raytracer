@@ -33,9 +33,9 @@ namespace vectorization {
   v_i64_3::v_i64_3(const ValueType *const values) noexcept
   // x and y as one 128-bit load, z as a 64-bit load: nothing past the third integer is read
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
-      : components(_mm256_insertf128_si256(
-            _mm256_castsi128_si256(_mm_loadu_si128(reinterpret_cast<const PackedInts_128 *>(values))),
-            _mm_loadl_epi64(reinterpret_cast<const PackedInts_128 *>(values + VectorIndices::Z)), 1
+      : components(joinHalves(
+            _mm_loadu_si128(reinterpret_cast<const PackedInts_128 *>(values)),
+            _mm_loadl_epi64(reinterpret_cast<const PackedInts_128 *>(values + VectorIndices::Z))
         )) {
 #else
       : components{

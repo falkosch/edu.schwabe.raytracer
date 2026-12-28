@@ -279,7 +279,7 @@ namespace vectorization {
     const auto lower = _mm_cvtepi8_epi16(v.components);
     const auto upper = _mm_cvtepi8_epi16(_mm_srli_si128(v.components, 8));
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
-    return _mm256_set_m128i(upper, lower);
+    return joinHalves(lower, upper);
 #else
     return {{lower, upper}};
 #endif
@@ -294,7 +294,7 @@ namespace vectorization {
     const auto lower = _mm_cvtepu8_epi16(v.components);
     const auto upper = _mm_cvtepu8_epi16(_mm_srli_si128(v.components, 8));
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
-    return _mm256_set_m128i(upper, lower);
+    return joinHalves(lower, upper);
 #else
     return {{lower, upper}};
 #endif
@@ -309,7 +309,7 @@ namespace vectorization {
     const auto lower = _mm_cvtepi16_epi32(v.components);
     const auto upper = _mm_cvtepi16_epi32(_mm_srli_si128(v.components, 8));
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
-    return _mm256_set_m128i(upper, lower);
+    return joinHalves(lower, upper);
 #else
     return {{lower, upper}};
 #endif
@@ -324,7 +324,7 @@ namespace vectorization {
     const auto lower = _mm_cvtepu16_epi32(v.components);
     const auto upper = _mm_cvtepu16_epi32(_mm_srli_si128(v.components, 8));
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
-    return _mm256_set_m128i(upper, lower);
+    return joinHalves(lower, upper);
 #else
     return {{lower, upper}};
 #endif
@@ -618,7 +618,7 @@ namespace vectorization {
   template <>
   v_f64_4 convert<v_f64_4>(const v_f64_2 &v) noexcept {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
-    return _mm256_insertf128_pd(_mm256_castpd128_pd256(v.components), Zero<PackedFloat2_128>(), 1);
+    return joinHalves(v.components, Zero<PackedFloat2_128>());
 #else
     return {{v.components, Zero<PackedFloat2_128>()}};
 #endif

@@ -53,7 +53,7 @@ namespace vectorization
     v_f64_4 minv(const v_f64_4& v) noexcept
     {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
-        const auto swapped = _mm256_permute2f128_pd(v.components, v.components, 0x01);
+        const auto swapped = zwxy(v.components);
         const auto minHalves = _mm256_min_pd(v.components, swapped);
         const auto minFinal = _mm256_min_pd(minHalves, _mm256_permute_pd(minHalves, 0x05));
         return minFinal;
@@ -92,7 +92,7 @@ namespace vectorization
     v_f64_4 maxv(const v_f64_4& v) noexcept
     {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
-        const auto swapped = _mm256_permute2f128_pd(v.components, v.components, 0x01);
+        const auto swapped = zwxy(v.components);
         const auto maxHalves = _mm256_max_pd(v.components, swapped);
         const auto maxFinal = _mm256_max_pd(maxHalves, _mm256_permute_pd(maxHalves, 0x05));
         return maxFinal;
@@ -125,7 +125,7 @@ namespace vectorization
     {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
         const auto pairSums = _mm256_add_pd(v.components, _mm256_permute_pd(v.components, 0x05));
-        return _mm256_add_pd(pairSums, _mm256_permute2f128_pd(pairSums, pairSums, 0x01));
+        return _mm256_add_pd(pairSums, zwxy(pairSums));
 #else
         const auto lo = _mm_add_pd(v.components.lo, _mm_shuffle_pd(v.components.lo, v.components.lo, 1));
         const auto hi = _mm_add_pd(v.components.hi, _mm_shuffle_pd(v.components.hi, v.components.hi, 1));

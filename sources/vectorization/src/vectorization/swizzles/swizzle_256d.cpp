@@ -20,7 +20,11 @@ namespace vectorization {
   PackedFloat4_256
   swizzle<VectorIndices::X, VectorIndices::Y, VectorIndices::X, VectorIndices::Y>(const PackedFloat4_256 &values
   ) noexcept {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
+    return _mm256_permute4x64_pd(values, _MM_SHUFFLE(1, 0, 1, 0));
+#else
     return _mm256_permute2f128_pd(values, values, 0b00000000);
+#endif
   }
 
   template <>
@@ -34,14 +38,22 @@ namespace vectorization {
   PackedFloat4_256
   swizzle<VectorIndices::Z, VectorIndices::W, VectorIndices::X, VectorIndices::Y>(const PackedFloat4_256 &values
   ) noexcept {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
+    return _mm256_permute4x64_pd(values, _MM_SHUFFLE(1, 0, 3, 2));
+#else
     return _mm256_permute2f128_pd(values, values, 0b00000001);
+#endif
   }
 
   template <>
   PackedFloat4_256
   swizzle<VectorIndices::Z, VectorIndices::W, VectorIndices::Z, VectorIndices::W>(const PackedFloat4_256 &values
   ) noexcept {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
+    return _mm256_permute4x64_pd(values, _MM_SHUFFLE(3, 2, 3, 2));
+#else
     return _mm256_permute2f128_pd(values, values, 0b00010001);
+#endif
   }
 
   PackedFloat4_256 xxxx(const PackedFloat4_256 &values) noexcept {

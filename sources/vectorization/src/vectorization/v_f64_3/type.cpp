@@ -35,8 +35,8 @@ namespace vectorization {
   v_f64_3::v_f64_3(const ValueType *const values) noexcept
   // x and y as one 128-bit load, z as a scalar load: nothing past the third double is read
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
-      : components(_mm256_insertf128_pd(
-            _mm256_castpd128_pd256(_mm_loadu_pd(values)), _mm_load_sd(values + VectorIndices::Z), 1
+      : components(joinHalves(
+            _mm_loadu_pd(values), _mm_load_sd(values + VectorIndices::Z)
         )) {
 #else
       : components{_mm_loadu_pd(values), _mm_load_sd(values + VectorIndices::Z)} {

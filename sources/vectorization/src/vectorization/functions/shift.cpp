@@ -29,8 +29,8 @@ namespace vectorization {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     return _mm256_sllv_epi32(a, b);
 #else
-    return _mm256_set_m128i(shiftLeft32(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1)),
-                            shiftLeft32(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b)));
+    return joinHalves(shiftLeft32(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b)),
+                      shiftLeft32(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1)));
 #endif
   }
 #endif
@@ -51,8 +51,8 @@ namespace vectorization {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     return _mm256_sll_epi32(a, shift);
 #else
-    return _mm256_set_m128i(_mm_sll_epi32(_mm256_extractf128_si256(a, 1), shift),
-                            _mm_sll_epi32(_mm256_castsi256_si128(a), shift));
+    return joinHalves(_mm_sll_epi32(_mm256_castsi256_si128(a), shift),
+                      _mm_sll_epi32(_mm256_extractf128_si256(a, 1), shift));
 #endif
   }
 
@@ -81,9 +81,9 @@ namespace vectorization {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     return _mm256_srlv_epi32(a, b);
 #else
-    return _mm256_set_m128i(
-        shiftRightLogical32(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1)),
-        shiftRightLogical32(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b)));
+    return joinHalves(
+        shiftRightLogical32(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b)),
+        shiftRightLogical32(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1)));
 #endif
   }
 #endif
@@ -104,8 +104,8 @@ namespace vectorization {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     return _mm256_srl_epi32(a, shift);
 #else
-    return _mm256_set_m128i(_mm_srl_epi32(_mm256_extractf128_si256(a, 1), shift),
-                            _mm_srl_epi32(_mm256_castsi256_si128(a), shift));
+    return joinHalves(_mm_srl_epi32(_mm256_castsi256_si128(a), shift),
+                      _mm_srl_epi32(_mm256_extractf128_si256(a, 1), shift));
 #endif
   }
 
@@ -135,9 +135,9 @@ namespace vectorization {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     return _mm256_srav_epi32(a, b);
 #else
-    return _mm256_set_m128i(
-        shiftRightArithmetic32(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1)),
-        shiftRightArithmetic32(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b)));
+    return joinHalves(
+        shiftRightArithmetic32(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b)),
+        shiftRightArithmetic32(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1)));
 #endif
   }
 #endif
@@ -158,8 +158,8 @@ namespace vectorization {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     return _mm256_sra_epi32(a, shift);
 #else
-    return _mm256_set_m128i(_mm_sra_epi32(_mm256_extractf128_si256(a, 1), shift),
-                            _mm_sra_epi32(_mm256_castsi256_si128(a), shift));
+    return joinHalves(_mm_sra_epi32(_mm256_castsi256_si128(a), shift),
+                      _mm_sra_epi32(_mm256_extractf128_si256(a, 1), shift));
 #endif
   }
 
@@ -184,8 +184,8 @@ namespace vectorization {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     return _mm256_sllv_epi64(a, b);
 #else
-    return _mm256_set_m128i(shiftLeft64(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1)),
-                            shiftLeft64(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b)));
+    return joinHalves(shiftLeft64(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b)),
+                      shiftLeft64(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1)));
 #endif
   }
 #endif
@@ -206,8 +206,8 @@ namespace vectorization {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     return _mm256_sll_epi64(a, shift);
 #else
-    return _mm256_set_m128i(_mm_sll_epi64(_mm256_extractf128_si256(a, 1), shift),
-                            _mm_sll_epi64(_mm256_castsi256_si128(a), shift));
+    return joinHalves(_mm_sll_epi64(_mm256_castsi256_si128(a), shift),
+                      _mm_sll_epi64(_mm256_extractf128_si256(a, 1), shift));
 #endif
   }
 
@@ -231,9 +231,9 @@ namespace vectorization {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     return _mm256_srlv_epi64(a, b);
 #else
-    return _mm256_set_m128i(
-        shiftRightLogical64(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1)),
-        shiftRightLogical64(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b)));
+    return joinHalves(
+        shiftRightLogical64(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b)),
+        shiftRightLogical64(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1)));
 #endif
   }
 #endif
@@ -254,8 +254,8 @@ namespace vectorization {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     return _mm256_srl_epi64(a, shift);
 #else
-    return _mm256_set_m128i(_mm_srl_epi64(_mm256_extractf128_si256(a, 1), shift),
-                            _mm_srl_epi64(_mm256_castsi256_si128(a), shift));
+    return joinHalves(_mm_srl_epi64(_mm256_castsi256_si128(a), shift),
+                      _mm_srl_epi64(_mm256_extractf128_si256(a, 1), shift));
 #endif
   }
 
@@ -286,9 +286,9 @@ namespace vectorization {
     const auto sign = _mm256_srlv_epi64(_mm256_set1_epi64x(std::numeric_limits<Int_64>::min()), counts);
     return _mm256_sub_epi64(_mm256_xor_si256(_mm256_srlv_epi64(a, counts), sign), sign);
 #else
-    return _mm256_set_m128i(
-        shiftRightArithmetic64(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1)),
-        shiftRightArithmetic64(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b)));
+    return joinHalves(
+        shiftRightArithmetic64(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b)),
+        shiftRightArithmetic64(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1)));
 #endif
   }
 #endif
@@ -312,8 +312,8 @@ namespace vectorization {
     const auto sign = _mm256_srl_epi64(_mm256_set1_epi64x(std::numeric_limits<Int_64>::min()), shift);
     return _mm256_sub_epi64(_mm256_xor_si256(_mm256_srl_epi64(a, shift), sign), sign);
 #else
-    return _mm256_set_m128i(shiftRightArithmetic64(_mm256_extractf128_si256(a, 1), count),
-                            shiftRightArithmetic64(_mm256_castsi256_si128(a), count));
+    return joinHalves(shiftRightArithmetic64(_mm256_castsi256_si128(a), count),
+                      shiftRightArithmetic64(_mm256_extractf128_si256(a, 1), count));
 #endif
   }
 
@@ -367,9 +367,9 @@ namespace vectorization {
         _mm256_sllv_epi32(_mm256_blend_epi16(a, _mm256_setzero_si256(), 0b01010101), _mm256_srli_epi32(b, 16));
     return _mm256_blend_epi16(even, odd, 0b10101010);
 #else
-    return _mm256_set_m128i(
-        shiftLeft16(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1)),
-        shiftLeft16(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b))
+    return joinHalves(
+        shiftLeft16(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b)),
+        shiftLeft16(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1))
     );
 #endif
   }
@@ -390,8 +390,8 @@ namespace vectorization {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     return _mm256_sll_epi16(a, _mm_cvtsi32_si128(count));
 #else
-    return _mm256_set_m128i(
-        shiftLeft16(_mm256_extractf128_si256(a, 1), count), shiftLeft16(_mm256_castsi256_si128(a), count)
+    return joinHalves(
+        shiftLeft16(_mm256_castsi256_si128(a), count), shiftLeft16(_mm256_extractf128_si256(a, 1), count)
     );
 #endif
   }
@@ -430,9 +430,9 @@ namespace vectorization {
     const auto odd = _mm256_srlv_epi32(a, _mm256_srli_epi32(b, 16));
     return _mm256_blend_epi16(even, odd, 0b10101010);
 #else
-    return _mm256_set_m128i(
-        shiftRightLogical16(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1)),
-        shiftRightLogical16(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b))
+    return joinHalves(
+        shiftRightLogical16(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b)),
+        shiftRightLogical16(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1))
     );
 #endif
   }
@@ -453,9 +453,9 @@ namespace vectorization {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     return _mm256_srl_epi16(a, _mm_cvtsi32_si128(count));
 #else
-    return _mm256_set_m128i(
-        shiftRightLogical16(_mm256_extractf128_si256(a, 1), count),
-        shiftRightLogical16(_mm256_castsi256_si128(a), count)
+    return joinHalves(
+        shiftRightLogical16(_mm256_castsi256_si128(a), count),
+        shiftRightLogical16(_mm256_extractf128_si256(a, 1), count)
     );
 #endif
   }
@@ -492,9 +492,9 @@ namespace vectorization {
     const auto odd = _mm256_srav_epi32(a, _mm256_srli_epi32(b, 16));
     return _mm256_blend_epi16(even, odd, 0b10101010);
 #else
-    return _mm256_set_m128i(
-        shiftRightArithmetic16(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1)),
-        shiftRightArithmetic16(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b))
+    return joinHalves(
+        shiftRightArithmetic16(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b)),
+        shiftRightArithmetic16(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1))
     );
 #endif
   }
@@ -515,9 +515,9 @@ namespace vectorization {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     return _mm256_sra_epi16(a, _mm_cvtsi32_si128(count));
 #else
-    return _mm256_set_m128i(
-        shiftRightArithmetic16(_mm256_extractf128_si256(a, 1), count),
-        shiftRightArithmetic16(_mm256_castsi256_si128(a), count)
+    return joinHalves(
+        shiftRightArithmetic16(_mm256_castsi256_si128(a), count),
+        shiftRightArithmetic16(_mm256_extractf128_si256(a, 1), count)
     );
 #endif
   }
@@ -562,9 +562,9 @@ namespace vectorization {
     const auto odd = shiftLeft16(_mm256_andnot_si256(lowerBytes, a), _mm256_srli_epi16(b, 8));
     return joinBytes(even, odd);
 #else
-    return _mm256_set_m128i(
-        shiftLeft8(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1)),
-        shiftLeft8(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b))
+    return joinHalves(
+        shiftLeft8(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b)),
+        shiftLeft8(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1))
     );
 #endif
   }
@@ -591,8 +591,8 @@ namespace vectorization {
     const auto odd = shiftLeft16(_mm256_andnot_si256(lowerBytes, a), count);
     return joinBytes(even, odd);
 #else
-    return _mm256_set_m128i(
-        shiftLeft8(_mm256_extractf128_si256(a, 1), count), shiftLeft8(_mm256_castsi256_si128(a), count)
+    return joinHalves(
+        shiftLeft8(_mm256_castsi256_si128(a), count), shiftLeft8(_mm256_extractf128_si256(a, 1), count)
     );
 #endif
   }
@@ -619,9 +619,9 @@ namespace vectorization {
     const auto odd = shiftRightLogical16(a, _mm256_srli_epi16(b, 8));
     return joinBytes(even, odd);
 #else
-    return _mm256_set_m128i(
-        shiftRightLogical8(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1)),
-        shiftRightLogical8(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b))
+    return joinHalves(
+        shiftRightLogical8(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b)),
+        shiftRightLogical8(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1))
     );
 #endif
   }
@@ -648,8 +648,8 @@ namespace vectorization {
     const auto odd = shiftRightLogical16(a, count);
     return joinBytes(even, odd);
 #else
-    return _mm256_set_m128i(
-        shiftRightLogical8(_mm256_extractf128_si256(a, 1), count), shiftRightLogical8(_mm256_castsi256_si128(a), count)
+    return joinHalves(
+        shiftRightLogical8(_mm256_castsi256_si128(a), count), shiftRightLogical8(_mm256_extractf128_si256(a, 1), count)
     );
 #endif
   }
@@ -679,9 +679,9 @@ namespace vectorization {
     const auto odd = shiftRightArithmetic16(a, _mm256_srli_epi16(b, 8));
     return joinBytes(even, odd);
 #else
-    return _mm256_set_m128i(
-        shiftRightArithmetic8(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1)),
-        shiftRightArithmetic8(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b))
+    return joinHalves(
+        shiftRightArithmetic8(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b)),
+        shiftRightArithmetic8(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1))
     );
 #endif
   }
@@ -708,9 +708,9 @@ namespace vectorization {
     const auto odd = shiftRightArithmetic16(a, count);
     return joinBytes(even, odd);
 #else
-    return _mm256_set_m128i(
-        shiftRightArithmetic8(_mm256_extractf128_si256(a, 1), count),
-        shiftRightArithmetic8(_mm256_castsi256_si128(a), count)
+    return joinHalves(
+        shiftRightArithmetic8(_mm256_castsi256_si128(a), count),
+        shiftRightArithmetic8(_mm256_extractf128_si256(a, 1), count)
     );
 #endif
   }

@@ -72,20 +72,26 @@ namespace vectorization {
     static_assert(X7 < VectorSizes::X8, "Index X7 is out of range");
     static_assert(X8 < VectorSizes::X8, "Index X8 is out of range");
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
+    return _mm256_permutevar8x32_epi32(values, _mm256_setr_epi32(X1, X2, X3, X4, X5, X6, X7, X8));
+#else
     const auto swizzledX1toX4 =
         swizzle<X1 & VectorIndices::X4, X2 & VectorIndices::X4, X3 & VectorIndices::X4, X4 & VectorIndices::X4>(values);
 
     const auto swizzledX5toX8 =
         swizzle<X5 & VectorIndices::X4, X6 & VectorIndices::X4, X7 & VectorIndices::X4, X8 & VectorIndices::X4>(values);
 
-    const auto swizzledLo = _mm256_permute2x128_si256(swizzledX1toX4, swizzledX5toX8, 0b00100000);
-    const auto swizzledHi = _mm256_permute2x128_si256(swizzledX1toX4, swizzledX5toX8, 0b00110001);
+    const auto swizzledLo =
+        joinHalves(_mm256_castsi256_si128(swizzledX1toX4), _mm256_castsi256_si128(swizzledX5toX8));
+    const auto swizzledHi =
+        joinHalves(_mm256_extractf128_si256(swizzledX1toX4, 1), _mm256_extractf128_si256(swizzledX5toX8, 1));
 
     return blend<
         X1 >= VectorIndices::X5, X2 >= VectorIndices::X5, X3 >= VectorIndices::X5, X4 >= VectorIndices::X5,
         X5 >= VectorIndices::X5, X6 >= VectorIndices::X5, X7 >= VectorIndices::X5, X8 >= VectorIndices::X5>(
         swizzledLo, swizzledHi
     );
+#endif
   }
 
   template <>
@@ -117,9 +123,9 @@ namespace vectorization {
     const auto byteIndices = _mm_setr_epi16(static_cast<short>(Indices * 2 | (Indices * 2 + 1) << 8)...);
     return _mm256_shuffle_epi8(values, _mm256_broadcastsi128_si256(byteIndices));
 #else
-    return _mm256_set_m128i(
-        swizzle16<Indices...>(_mm256_extractf128_si256(values, 1)),
-        swizzle16<Indices...>(_mm256_castsi256_si128(values))
+    return joinHalves(
+        swizzle16<Indices...>(_mm256_castsi256_si128(values)),
+        swizzle16<Indices...>(_mm256_extractf128_si256(values, 1))
     );
 #endif
   }
@@ -133,8 +139,8 @@ namespace vectorization {
     const auto byteIndices = _mm_setr_epi8(static_cast<char>(Indices)...);
     return _mm256_shuffle_epi8(values, _mm256_broadcastsi128_si256(byteIndices));
 #else
-    return _mm256_set_m128i(
-        swizzle8<Indices...>(_mm256_extractf128_si256(values, 1)), swizzle8<Indices...>(_mm256_castsi256_si128(values))
+    return joinHalves(
+        swizzle8<Indices...>(_mm256_castsi256_si128(values)), swizzle8<Indices...>(_mm256_extractf128_si256(values, 1))
     );
 #endif
   }

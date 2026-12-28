@@ -1,5 +1,7 @@
 #include "vectorization/swizzles/swizzle_256s.h"
 
+#include "vectorization/swizzles/swizzle_256d.h"
+
 namespace vectorization {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   template <>
@@ -146,7 +148,7 @@ namespace vectorization {
   PackedFloat8_256 swizzle<
       VectorIndices::X1, VectorIndices::X2, VectorIndices::X3, VectorIndices::X4, VectorIndices::X1, VectorIndices::X2,
       VectorIndices::X3, VectorIndices::X4>(const PackedFloat8_256 &values) noexcept {
-    return _mm256_permute2f128_ps(values, values, 0b00000000);
+    return _mm256_castpd_ps(xyxy(_mm256_castps_pd(values)));
   }
 
   template <>
@@ -167,14 +169,14 @@ namespace vectorization {
   PackedFloat8_256 swizzle<
       VectorIndices::X5, VectorIndices::X6, VectorIndices::X7, VectorIndices::X8, VectorIndices::X1, VectorIndices::X2,
       VectorIndices::X3, VectorIndices::X4>(const PackedFloat8_256 &values) noexcept {
-    return _mm256_permute2f128_ps(values, values, 0b00000001);
+    return _mm256_castpd_ps(zwxy(_mm256_castps_pd(values)));
   }
 
   template <>
   PackedFloat8_256 swizzle<
       VectorIndices::X5, VectorIndices::X6, VectorIndices::X7, VectorIndices::X8, VectorIndices::X5, VectorIndices::X6,
       VectorIndices::X7, VectorIndices::X8>(const PackedFloat8_256 &values) noexcept {
-    return _mm256_permute2f128_ps(values, values, 0b00010001);
+    return _mm256_castpd_ps(zwzw(_mm256_castps_pd(values)));
   }
 #endif
 }

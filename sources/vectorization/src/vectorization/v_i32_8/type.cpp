@@ -40,7 +40,7 @@ namespace vectorization {
       const ValueType x5, const ValueType x6, const ValueType x7, const ValueType x8
   ) noexcept
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
-      : components(_mm256_set_epi32(x8, x7, x6, x5, x4, x3, x2, x1))
+      : components(joinHalves(_mm_set_epi32(x4, x3, x2, x1), _mm_set_epi32(x8, x7, x6, x5)))
 #else
       : components{_mm_set_epi32(x4, x3, x2, x1), _mm_set_epi32(x8, x7, x6, x5)}
 #endif

@@ -59,10 +59,13 @@ namespace vectorization {
   [[nodiscard]] PackedInts_256 replaceComponent16(const PackedInts_256 &values, const Int_16 replacement) noexcept {
     static_assert(Index < VectorSizes::X16, "Index is out of range");
     constexpr auto HalfIndex = Index / VectorSizes::X8;
-    return _mm256_insertf128_si256(
-        values, replaceComponent16<Index % VectorSizes::X8>(_mm256_extractf128_si256(values, HalfIndex), replacement),
-        HalfIndex
-    );
+    const auto half =
+        replaceComponent16<Index % VectorSizes::X8>(_mm256_extractf128_si256(values, HalfIndex), replacement);
+    if constexpr (HalfIndex == 0) {
+      return joinHalves(half, _mm256_extractf128_si256(values, 1));
+    } else {
+      return joinHalves(_mm256_castsi256_si128(values), half);
+    }
   }
 
   // Replaces a component of 8-bit lanes (Index 0 to 31)
@@ -70,9 +73,12 @@ namespace vectorization {
   [[nodiscard]] PackedInts_256 replaceComponent8(const PackedInts_256 &values, const Int_8 replacement) noexcept {
     static_assert(Index < VectorSizes::X32, "Index is out of range");
     constexpr auto HalfIndex = Index / VectorSizes::X16;
-    return _mm256_insertf128_si256(
-        values, replaceComponent8<Index % VectorSizes::X16>(_mm256_extractf128_si256(values, HalfIndex), replacement),
-        HalfIndex
-    );
+    const auto half =
+        replaceComponent8<Index % VectorSizes::X16>(_mm256_extractf128_si256(values, HalfIndex), replacement);
+    if constexpr (HalfIndex == 0) {
+      return joinHalves(half, _mm256_extractf128_si256(values, 1));
+    } else {
+      return joinHalves(_mm256_castsi256_si128(values), half);
+    }
   }
 }
