@@ -1,6 +1,6 @@
 #include "vectorization/v_i32_4.h"
 
-#include <limits>
+#include "vectorization/constants/packed_constant.h"
 
 namespace vectorization {
   template <>
@@ -60,22 +60,22 @@ namespace vectorization {
 
   template <>
   v_i32_4 OneX<v_i32_4>() noexcept {
-    return _mm_srli_si128(One<v_i32_4>().components, VectorSizes::Z * sizeof(v_i32_4::ValueType));
+    return packedConstant<v_i32_4::PackedType, Int_32{1}, true, false, false, false>();
   }
 
   template <>
   v_i32_4 OneY<v_i32_4>() noexcept {
-    return _mm_slli_si128(OneX<v_i32_4>().components, VectorSizes::X * sizeof(v_i32_4::ValueType));
+    return packedConstant<v_i32_4::PackedType, Int_32{1}, false, true, false, false>();
   }
 
   template <>
   v_i32_4 OneZ<v_i32_4>() noexcept {
-    return _mm_slli_si128(OneX<v_i32_4>().components, VectorSizes::Y * sizeof(v_i32_4::ValueType));
+    return packedConstant<v_i32_4::PackedType, Int_32{1}, false, false, true, false>();
   }
 
   template <>
   v_i32_4 OneW<v_i32_4>() noexcept {
-    return _mm_slli_si128(One<v_i32_4>().components, VectorSizes::Z * sizeof(v_i32_4::ValueType));
+    return packedConstant<v_i32_4::PackedType, Int_32{1}, false, false, false, true>();
   }
 
   template <>
@@ -85,28 +85,21 @@ namespace vectorization {
 
   template <>
   v_i32_4 One<v_i32_4>() noexcept {
-    return _mm_srli_epi32(
-        MaskAll<v_i32_4::PackedType>(), sizeof(v_i32_4::ValueType) * std::numeric_limits<unsigned char>::digits - 1
-    );
+    return packedConstant<v_i32_4::PackedType, Int_32{1}>();
   }
 
   template <>
   v_i32_4 Two<v_i32_4>() noexcept {
-    return _mm_slli_epi32(
-        _mm_srli_epi32(
-            MaskAll<v_i32_4::PackedType>(), sizeof(v_i32_4::ValueType) * std::numeric_limits<unsigned char>::digits - 1
-        ),
-        1
-    );
+    return packedConstant<v_i32_4::PackedType, Int_32{2}>();
   }
 
   template <>
   v_i32_4 NegativeOne<v_i32_4>() noexcept {
-    return MaskAll<v_i32_4::PackedType>();
+    return packedConstant<v_i32_4::PackedType, Int_32{-1}>();
   }
 
   template <>
   v_i32_4 NegativeTwo<v_i32_4>() noexcept {
-    return _mm_slli_epi32(MaskAll<v_i32_4::PackedType>(), 1);
+    return packedConstant<v_i32_4::PackedType, Int_32{-2}>();
   }
 }

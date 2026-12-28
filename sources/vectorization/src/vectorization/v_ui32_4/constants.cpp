@@ -1,6 +1,6 @@
 #include "vectorization/v_ui32_4.h"
 
-#include <limits>
+#include "vectorization/constants/packed_constant.h"
 
 namespace vectorization {
   template <>
@@ -60,22 +60,22 @@ namespace vectorization {
 
   template <>
   v_ui32_4 OneX<v_ui32_4>() noexcept {
-    return _mm_srli_si128(One<v_ui32_4>().components, VectorSizes::Z * sizeof(v_ui32_4::ValueType));
+    return packedConstant<v_ui32_4::PackedType, UInt_32{1}, true, false, false, false>();
   }
 
   template <>
   v_ui32_4 OneY<v_ui32_4>() noexcept {
-    return _mm_slli_si128(OneX<v_ui32_4>().components, VectorSizes::X * sizeof(v_ui32_4::ValueType));
+    return packedConstant<v_ui32_4::PackedType, UInt_32{1}, false, true, false, false>();
   }
 
   template <>
   v_ui32_4 OneZ<v_ui32_4>() noexcept {
-    return _mm_slli_si128(OneX<v_ui32_4>().components, VectorSizes::Y * sizeof(v_ui32_4::ValueType));
+    return packedConstant<v_ui32_4::PackedType, UInt_32{1}, false, false, true, false>();
   }
 
   template <>
   v_ui32_4 OneW<v_ui32_4>() noexcept {
-    return _mm_slli_si128(One<v_ui32_4>().components, VectorSizes::Z * sizeof(v_ui32_4::ValueType));
+    return packedConstant<v_ui32_4::PackedType, UInt_32{1}, false, false, false, true>();
   }
 
   template <>
@@ -85,19 +85,11 @@ namespace vectorization {
 
   template <>
   v_ui32_4 One<v_ui32_4>() noexcept {
-    return _mm_srli_epi32(
-        MaskAll<v_ui32_4::PackedType>(), sizeof(v_ui32_4::ValueType) * std::numeric_limits<unsigned char>::digits - 1
-    );
+    return packedConstant<v_ui32_4::PackedType, UInt_32{1}>();
   }
 
   template <>
   v_ui32_4 Two<v_ui32_4>() noexcept {
-    return _mm_slli_epi32(
-        _mm_srli_epi32(
-            MaskAll<v_ui32_4::PackedType>(),
-            sizeof(v_ui32_4::ValueType) * std::numeric_limits<unsigned char>::digits - 1
-        ),
-        1
-    );
+    return packedConstant<v_ui32_4::PackedType, UInt_32{2}>();
   }
 }

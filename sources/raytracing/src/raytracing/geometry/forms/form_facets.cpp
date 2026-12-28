@@ -480,7 +480,7 @@ namespace raytracer
         {
             return revolvedFacets(
                 {Float2(Zero<Float>(), NegativeOne<Float>()), Float2(cone->geometry.bottomRadius, NegativeOne<Float>()),
-                 Float2(cone->geometry.topRadius, One<Float>()), Float2(Zero<Float>(), One<Float>())},
+                 Float2(cone->geometry.topRadius, One<Float>()), OneY<Float2>()},
                 steps, OneW<Float4>()
             );
         }

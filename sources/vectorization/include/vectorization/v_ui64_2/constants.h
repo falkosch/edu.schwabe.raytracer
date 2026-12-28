@@ -25,4 +25,10 @@ namespace vectorization {
 
   template <>
   v_ui64_2 Two<v_ui64_2>() noexcept;
+
+  template <>
+  v_ui64_2 OneX<v_ui64_2>() noexcept;
+
+  template <>
+  v_ui64_2 OneY<v_ui64_2>() noexcept;
 }

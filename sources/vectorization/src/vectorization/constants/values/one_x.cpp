@@ -1,33 +1,27 @@
 #include "vectorization/constants/values/one_x.h"
 
-#include "vectorization/constants/values/one.h"
-#include "vectorization/constants/values/zero.h"
-
-#include "vectorization/blends/blend_256d.h"
-#include "vectorization/blends/blend_256s.h"
+#include "vectorization/constants/packed_constant.h"
 
 namespace vectorization {
   template <>
   [[nodiscard]] PackedFloat2_128 OneX<PackedFloat2_128>() noexcept {
-    return _mm_castsi128_pd(_mm_srli_si128(_mm_castpd_si128(One<PackedFloat2_128>()), VectorSizes::X * sizeof(Float_64))
-    );
+    return packedConstant<PackedFloat2_128, Float_64{1}, true, false>();
   }
 
   template <>
   [[nodiscard]] PackedFloat4_128 OneX<PackedFloat4_128>() noexcept {
-    return _mm_castsi128_ps(_mm_srli_si128(_mm_castps_si128(One<PackedFloat4_128>()), VectorSizes::Z * sizeof(Float_32))
-    );
+    return packedConstant<PackedFloat4_128, Float_32{1}, true, false, false, false>();
   }
 
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   template <>
   [[nodiscard]] PackedFloat4_256 OneX<PackedFloat4_256>() noexcept {
-    return blend<true, false, false, false>(Zero<PackedFloat4_256>(), One<PackedFloat4_256>());
+    return packedConstant<PackedFloat4_256, Float_64{1}, true, false, false, false>();
   }
 
   template <>
   [[nodiscard]] PackedFloat8_256 OneX<PackedFloat8_256>() noexcept {
-    return blend<true, false, false, false>(Zero<PackedFloat8_256>(), One<PackedFloat8_256>());
+    return packedConstant<PackedFloat8_256, Float_32{1}, true, false, false, false>();
   }
 #endif
 }

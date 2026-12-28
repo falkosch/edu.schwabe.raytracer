@@ -185,4 +185,40 @@ namespace vectorization {
   v_f32_8 MaskNone<v_f32_8>() noexcept {
     return Zero<v_f32_8>();
   }
+
+  template <>
+  v_f32_8 OneX<v_f32_8>() noexcept {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+    return OneX<v_f32_8::PackedType>();
+#else
+    return {{OneX<v_f32_8::HalfPackedType>(), OneX<v_f32_8::HalfPackedType>()}};
+#endif
+  }
+
+  template <>
+  v_f32_8 OneY<v_f32_8>() noexcept {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+    return OneY<v_f32_8::PackedType>();
+#else
+    return {{OneY<v_f32_8::HalfPackedType>(), OneY<v_f32_8::HalfPackedType>()}};
+#endif
+  }
+
+  template <>
+  v_f32_8 OneZ<v_f32_8>() noexcept {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+    return OneZ<v_f32_8::PackedType>();
+#else
+    return {{OneZ<v_f32_8::HalfPackedType>(), OneZ<v_f32_8::HalfPackedType>()}};
+#endif
+  }
+
+  template <>
+  v_f32_8 OneW<v_f32_8>() noexcept {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+    return OneW<v_f32_8::PackedType>();
+#else
+    return {{OneW<v_f32_8::HalfPackedType>(), OneW<v_f32_8::HalfPackedType>()}};
+#endif
+  }
 }

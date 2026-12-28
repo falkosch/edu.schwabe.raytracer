@@ -56,7 +56,10 @@ namespace primitives
     namespace
     {
         // Where a span function finds none: x > y
-        const Float4 Miss{One<Float>(), Zero<Float>(), Zero<Float>(), Zero<Float>()};
+        Float4 miss() noexcept
+        {
+            return OneX<Float4>();
+        }
     }
 
     Float4 crossings(const Ray& ray, const RoundedCylinderGeometry& cylinder) noexcept
@@ -75,7 +78,7 @@ namespace primitives
         const auto discriminant = multiplySub(b, b, a * c);
         if (isNegative(discriminant) != 0)
         {
-            return Miss;
+            return miss();
         }
         const auto root = sqrt(discriminant);
         const auto q = b + (root | (b & SignBit));
@@ -90,7 +93,7 @@ namespace primitives
         auto span = blend<false, true, false, false>(max(bounds, side), min(bounds, side));
         if (!(x(span) <= y(span)))
         {
-            return Miss;
+            return miss();
         }
 
         // The points where it enters (lane x) and leaves (y): at a rim where they lie beyond the core both across
@@ -154,7 +157,7 @@ namespace primitives
         }
         if ((isNegative(missed & atRim) & 3) != 0)
         {
-            return Miss;
+            return miss();
         }
         span = blendMasked(span, multiplyAdd(inwards, Inwards, span), atRim);
         return span + shift;

@@ -91,7 +91,10 @@ namespace primitives
     namespace
     {
         // Where a span function finds none: x > y
-        const Float4 Miss{One<Float>(), Zero<Float>(), Zero<Float>(), Zero<Float>()};
+        Float4 miss() noexcept
+        {
+            return OneX<Float4>();
+        }
     }
 
     Float4 crossings(const Ray& ray, const RoundConeGeometry& cone) noexcept
@@ -117,7 +120,7 @@ namespace primitives
         const auto missed = andnot(a < Zero<Float4>(), discriminants < Zero<Float4>());
         if ((isNegative(missed) & 7) == 7)
         {
-            return Miss;
+            return miss();
         }
         const auto roots = sqrt(max(discriminants, Zero<Float4>()));
         const auto q = b + (roots | (b & SignBit));

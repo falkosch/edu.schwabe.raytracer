@@ -3,6 +3,10 @@
 #include "type.h"
 
 #include "vectorization/constants/values/one.h"
+#include "vectorization/constants/values/one_w.h"
+#include "vectorization/constants/values/one_x.h"
+#include "vectorization/constants/values/one_y.h"
+#include "vectorization/constants/values/one_z.h"
 #include "vectorization/constants/values/zero.h"
 
 namespace vectorization {
@@ -11,4 +15,17 @@ namespace vectorization {
 
   template <>
   v_ui64_8 Zero<v_ui64_8>() noexcept;
+
+  // OneX to OneW: 1 in that component of both halves
+  template <>
+  v_ui64_8 OneX<v_ui64_8>() noexcept;
+
+  template <>
+  v_ui64_8 OneY<v_ui64_8>() noexcept;
+
+  template <>
+  v_ui64_8 OneZ<v_ui64_8>() noexcept;
+
+  template <>
+  v_ui64_8 OneW<v_ui64_8>() noexcept;
 }

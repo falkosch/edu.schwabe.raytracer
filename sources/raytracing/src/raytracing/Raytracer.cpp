@@ -1117,7 +1117,7 @@ namespace raytracer
         {
             const auto resolution = progress.image()->getResolution();
             const auto centerXYf = convert<Float4>(Size2(x(resolution) / 2, y(resolution) / 2));
-            const auto rightXYf = centerXYf + Float4(One<Float>(), Zero<Float>(), Zero<Float>(), Zero<Float>());
+            const auto rightXYf = centerXYf + OneX<Float4>();
             const auto rightRay =
                 rays.setupRayOfSampleInPixel(0, rays.pixelNearTopLeft(rightXYf), rays.pixelFarTopLeft(rightXYf));
             const auto centerRay =

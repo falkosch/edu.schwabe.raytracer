@@ -67,4 +67,17 @@ namespace vectorization {
 
   template <>
   v_f32_8 MaskNone<v_f32_8>() noexcept;
+
+  // OneX to OneW: 1 in that component of both halves
+  template <>
+  v_f32_8 OneX<v_f32_8>() noexcept;
+
+  template <>
+  v_f32_8 OneY<v_f32_8>() noexcept;
+
+  template <>
+  v_f32_8 OneZ<v_f32_8>() noexcept;
+
+  template <>
+  v_f32_8 OneW<v_f32_8>() noexcept;
 }

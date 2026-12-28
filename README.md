@@ -321,6 +321,10 @@ Project scaffold: [The C++ CMake Project Template](https://github.com/cginternal
 Vectorized exp/log via [sse_mathfun.h](http://gruntthepeon.free.fr/ssemath/) and
 [avx_mathfun.h](http://software-lisc.fbk.eu/avx_mathfun/).
 
+The vectorization library generates constants in registers instead of loading them from memory after Agner Fog's
+[optimization manuals](https://www.agner.org/optimize/) ("Optimizing subroutines in assembly language", section
+"Generating constants").
+
 UI overlay via [Dear ImGui](https://github.com/ocornut/imgui).
 
 The Textures scene's environment is the all-sky photo

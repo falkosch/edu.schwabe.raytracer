@@ -1,5 +1,7 @@
 #include "vectorization/constants/masks/mask_all.h"
 
+#include "vectorization/constants/packed_constant.h"
+
 #include "vectorization/accessors/component_128d.h"
 #include "vectorization/accessors/component_128s.h"
 
@@ -61,7 +63,7 @@ namespace vectorization {
 
   template <>
   PackedInts_128 MaskAll<PackedInts_128>() noexcept {
-    return _mm_cmpeq_epi32(_mm_setzero_si128(), _mm_setzero_si128());
+    return packedConstant<PackedInts_128, ~UInt_32{0}>();
   }
 
   template <>
@@ -77,7 +79,7 @@ namespace vectorization {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   template <>
   PackedInts_256 MaskAll<PackedInts_256>() noexcept {
-    return _mm256_set1_epi64x(-1);
+    return packedConstant<PackedInts_256, ~UInt_32{0}>();
   }
 
   template <>

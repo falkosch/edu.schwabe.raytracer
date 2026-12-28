@@ -57,7 +57,10 @@ namespace primitives
     namespace
     {
         // Where a span function finds none: x > y
-        const Float4 Miss{One<Float>(), Zero<Float>(), Zero<Float>(), Zero<Float>()};
+        Float4 miss() noexcept
+        {
+            return OneX<Float4>();
+        }
     }
 
     Float4 crossings(const Ray& ray, const RoundBoxGeometry& box) noexcept
@@ -75,7 +78,7 @@ namespace primitives
         const auto outerExit = min3v(middles + outer);
         if (!(x(outerEntry) <= x(outerExit)))
         {
-            return Miss;
+            return miss();
         }
 
         // on the flat parts of two faces (a point there is beyond the core along their axis only), the box's own
@@ -148,7 +151,7 @@ namespace primitives
             | blend<false, true, false, false>(ends == Infinity<Float4>(), begins == NegativeInfinity<Float4>());
         if ((isNegative(missed) & 3) != 0)
         {
-            return Miss;
+            return miss();
         }
         const auto roots = sqrt(discriminants) ^ EntryLaneSignBit;
         const auto crossings = around + (roots - b) / a;

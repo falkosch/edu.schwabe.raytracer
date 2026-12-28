@@ -1,5 +1,7 @@
 #include "vectorization/v_ui16_16/constants.h"
 
+#include "vectorization/constants/packed_constant.h"
+
 #include "vectorization/constants/masks/mask_all.h"
 #include "vectorization/v_ui16_8/constants.h"
 
@@ -15,8 +17,8 @@ namespace vectorization {
 
   template <>
   v_ui16_16 One<v_ui16_16>() noexcept {
-#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
-    return _mm256_srli_epi16(MaskAll<v_ui16_16::PackedType>(), 15);
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+    return packedConstant<v_ui16_16::PackedType, UInt_16{1}>();
 #else
     return v_ui16_16(One<v_ui16_16::HalfVectorType>());
 #endif
@@ -24,8 +26,8 @@ namespace vectorization {
 
   template <>
   v_ui16_16 Two<v_ui16_16>() noexcept {
-#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
-    return _mm256_slli_epi16(One<v_ui16_16>().components, 1);
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+    return packedConstant<v_ui16_16::PackedType, UInt_16{2}>();
 #else
     return v_ui16_16(Two<v_ui16_16::HalfVectorType>());
 #endif

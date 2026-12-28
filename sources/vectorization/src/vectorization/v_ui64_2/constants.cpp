@@ -1,6 +1,6 @@
 #include "vectorization/v_ui64_2.h"
 
-#include <limits>
+#include "vectorization/constants/packed_constant.h"
 
 namespace vectorization {
   template <>
@@ -10,12 +10,12 @@ namespace vectorization {
 
   template <>
   v_ui64_2 MaskX<v_ui64_2>() noexcept {
-    return _mm_srli_si128(MaskAll<v_ui64_2::PackedType>(), VectorSizes::X * sizeof(v_ui64_2::ValueType));
+    return packedConstant<v_ui64_2::PackedType, ~UInt_64{0}, true, false>();
   }
 
   template <>
   v_ui64_2 MaskY<v_ui64_2>() noexcept {
-    return _mm_slli_si128(MaskAll<v_ui64_2::PackedType>(), VectorSizes::X * sizeof(v_ui64_2::ValueType));
+    return packedConstant<v_ui64_2::PackedType, ~UInt_64{0}, false, true>();
   }
 
   template <>
@@ -30,19 +30,21 @@ namespace vectorization {
 
   template <>
   v_ui64_2 One<v_ui64_2>() noexcept {
-    return _mm_srli_epi64(
-        MaskAll<v_ui64_2::PackedType>(), sizeof(v_ui64_2::ValueType) * std::numeric_limits<unsigned char>::digits - 1
-    );
+    return packedConstant<v_ui64_2::PackedType, UInt_64{1}>();
   }
 
   template <>
   v_ui64_2 Two<v_ui64_2>() noexcept {
-    return _mm_slli_epi64(
-        _mm_srli_epi64(
-            MaskAll<v_ui64_2::PackedType>(),
-            sizeof(v_ui64_2::ValueType) * std::numeric_limits<unsigned char>::digits - 1
-        ),
-        1
-    );
+    return packedConstant<v_ui64_2::PackedType, UInt_64{2}>();
+  }
+
+  template <>
+  v_ui64_2 OneX<v_ui64_2>() noexcept {
+    return packedConstant<v_ui64_2::PackedType, UInt_64{1}, true, false>();
+  }
+
+  template <>
+  v_ui64_2 OneY<v_ui64_2>() noexcept {
+    return packedConstant<v_ui64_2::PackedType, UInt_64{1}, false, true>();
   }
 }

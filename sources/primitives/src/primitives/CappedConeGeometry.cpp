@@ -63,10 +63,7 @@ namespace primitives
         const auto steep = isNegative(a) != 0;
         if (!steep && isNegative(discriminant) != 0)
         {
-            return {
-                Float4(One<Float>(), Zero<Float>(), Zero<Float>(), Zero<Float>()), CappedConeGeometry::Side,
-                CappedConeGeometry::Side
-            };
+            return {OneX<Float4>(), CappedConeGeometry::Side, CappedConeGeometry::Side};
         }
         const auto root = sqrt(max(discriminant, Zero<Float4>()));
         const auto q = b + (root | (b & SignBit));

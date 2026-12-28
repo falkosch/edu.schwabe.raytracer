@@ -1,28 +1,27 @@
 #include "vectorization/constants/masks/mask_x.h"
 
-#include "vectorization/constants/masks/mask_all.h"
-#include "vectorization/constants/masks/mask_none.h"
+#include "vectorization/constants/packed_constant.h"
 
 namespace vectorization {
   template <>
   PackedFloat4_128 MaskX<PackedFloat4_128>() noexcept {
-    return _mm_castsi128_ps(_mm_srli_si128(MaskAll<PackedInts_128>(), VectorSizes::Z * sizeof(Float_32)));
+    return packedConstant<PackedFloat4_128, ~UInt_32{0}, true, false, false, false>();
   }
 
   template <>
   PackedFloat2_128 MaskX<PackedFloat2_128>() noexcept {
-    return _mm_castsi128_pd(_mm_srli_si128(MaskAll<PackedInts_128>(), VectorSizes::X * sizeof(Float_64)));
+    return packedConstant<PackedFloat2_128, ~UInt_64{0}, true, false>();
   }
 
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   template <>
   PackedFloat8_256 MaskX<PackedFloat8_256>() noexcept {
-    return _mm256_blend_ps(MaskNone<PackedFloat8_256>(), MaskAll<PackedFloat8_256>(), 0b00010001);
+    return packedConstant<PackedFloat8_256, ~UInt_32{0}, true, false, false, false>();
   }
 
   template <>
   PackedFloat4_256 MaskX<PackedFloat4_256>() noexcept {
-    return _mm256_blend_pd(MaskNone<PackedFloat4_256>(), MaskAll<PackedFloat4_256>(), 0b0001);
+    return packedConstant<PackedFloat4_256, ~UInt_64{0}, true, false, false, false>();
   }
 #endif
 }

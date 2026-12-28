@@ -1,7 +1,6 @@
 #include "vectorization/constants/values/negative_one.h"
 
-#include "vectorization/constants/values/negative_zero.h"
-#include "vectorization/constants/values/one.h"
+#include "vectorization/constants/packed_constant.h"
 
 #include "vectorization/accessors/component_128d.h"
 #include "vectorization/accessors/component_128s.h"
@@ -29,23 +28,23 @@ namespace vectorization {
 
   template <>
   PackedFloat2_128 NegativeOne<PackedFloat2_128>() noexcept {
-    return _mm_or_pd(One<PackedFloat2_128>(), NegativeZero<PackedFloat2_128>());
+    return packedConstant<PackedFloat2_128, Float_64{-1}>();
   }
 
   template <>
   PackedFloat4_128 NegativeOne<PackedFloat4_128>() noexcept {
-    return _mm_or_ps(One<PackedFloat4_128>(), NegativeZero<PackedFloat4_128>());
+    return packedConstant<PackedFloat4_128, Float_32{-1}>();
   }
 
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   template <>
   PackedFloat4_256 NegativeOne<PackedFloat4_256>() noexcept {
-    return _mm256_or_pd(One<PackedFloat4_256>(), NegativeZero<PackedFloat4_256>());
+    return packedConstant<PackedFloat4_256, Float_64{-1}>();
   }
 
   template <>
   PackedFloat8_256 NegativeOne<PackedFloat8_256>() noexcept {
-    return _mm256_or_ps(One<PackedFloat8_256>(), NegativeZero<PackedFloat8_256>());
+    return packedConstant<PackedFloat8_256, Float_32{-1}>();
   }
 #endif
 

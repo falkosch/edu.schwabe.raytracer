@@ -127,5 +127,32 @@ namespace vectorization::test {
       Assert::IsTrue(allTrue(std::bit_cast<v_i64_8>(MaskAll<v_f64_8>())), L"MaskAll", LINE_INFO());
       Assert::IsTrue(allFalse(std::bit_cast<v_i64_8>(MaskNone<v_f64_8>())), L"MaskNone", LINE_INFO());
     }
+
+    TEST_METHOD(oneXYZWHaveOneInTheirComponentOfBothHalves) {
+      assertLanes(
+          [](const ASizeT i) {
+            return i % 4 == 0 ? 1 : 0;
+          },
+          OneX<v_f64_8>(), L"OneX", LINE_INFO()
+      );
+      assertLanes(
+          [](const ASizeT i) {
+            return i % 4 == 1 ? 1 : 0;
+          },
+          OneY<v_f64_8>(), L"OneY", LINE_INFO()
+      );
+      assertLanes(
+          [](const ASizeT i) {
+            return i % 4 == 2 ? 1 : 0;
+          },
+          OneZ<v_f64_8>(), L"OneZ", LINE_INFO()
+      );
+      assertLanes(
+          [](const ASizeT i) {
+            return i % 4 == 3 ? 1 : 0;
+          },
+          OneW<v_f64_8>(), L"OneW", LINE_INFO()
+      );
+    }
   };
 }

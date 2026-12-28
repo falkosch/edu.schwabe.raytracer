@@ -36,7 +36,10 @@ namespace primitives
     namespace
     {
         // Where a span function finds none: x > y
-        const Float4 Miss{One<Float>(), Zero<Float>(), Zero<Float>(), Zero<Float>()};
+        Float4 miss() noexcept
+        {
+            return OneX<Float4>();
+        }
     }
 
     Float4 crossings(const Ray& ray, const QuarticSphereGeometry&) noexcept
@@ -48,7 +51,7 @@ namespace primitives
         const auto squaredOrigin = origin * origin;
         if (x(dot3v(origin, origin)) >= SquaredOuterRadius)
         {
-            return Miss;
+            return miss();
         }
 
         // The quartic t^4 + 4 a t^3 + 6 b t^2 + 4 c t + ... along it, without t^3 from the distance -a on: its
@@ -71,7 +74,7 @@ namespace primitives
         const auto drop = (One<Float4>() - dot3v(squaredLowest, squaredLowest)) * perFourth;
         if (!(x(drop) > Zero<Float>()))
         {
-            return Miss;
+            return miss();
         }
 
         // From there it rises by w^2 (w^2 + 4 s w + 6 (p + s^2)) over the way w. A guess at where that reaches the

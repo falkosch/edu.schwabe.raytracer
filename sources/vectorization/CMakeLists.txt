@@ -550,6 +550,7 @@ set(HEADERS
         include/vectorization/constants/masks/mask_yzw.h
         include/vectorization/constants/masks/mask_z.h
         include/vectorization/constants/masks/mask_zw.h
+        include/vectorization/constants/packed_constant.h
         include/vectorization/constants/values.h
         include/vectorization/constants/values/degree_to_radian.h
         include/vectorization/constants/values/epsilon.h

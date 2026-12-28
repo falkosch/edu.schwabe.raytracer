@@ -1,5 +1,7 @@
 #include "vectorization/v_i64_2.h"
 
+#include "vectorization/constants/packed_constant.h"
+
 namespace vectorization {
   template <>
   v_i64_2 MaskAll<v_i64_2>() noexcept {
@@ -8,12 +10,12 @@ namespace vectorization {
 
   template <>
   v_i64_2 MaskX<v_i64_2>() noexcept {
-    return _mm_srli_si128(MaskAll<v_i64_2::PackedType>(), VectorSizes::X * sizeof(v_i64_2::ValueType));
+    return packedConstant<v_i64_2::PackedType, ~UInt_64{0}, true, false>();
   }
 
   template <>
   v_i64_2 MaskY<v_i64_2>() noexcept {
-    return _mm_slli_si128(MaskAll<v_i64_2::PackedType>(), VectorSizes::X * sizeof(v_i64_2::ValueType));
+    return packedConstant<v_i64_2::PackedType, ~UInt_64{0}, false, true>();
   }
 
   template <>
@@ -28,11 +30,21 @@ namespace vectorization {
 
   template <>
   v_i64_2 One<v_i64_2>() noexcept {
-    return _mm_set1_epi64x(1);
+    return packedConstant<v_i64_2::PackedType, Int_64{1}>();
   }
 
   template <>
   v_i64_2 NegativeOne<v_i64_2>() noexcept {
-    return _mm_set1_epi64x(-1);
+    return packedConstant<v_i64_2::PackedType, Int_64{-1}>();
+  }
+
+  template <>
+  v_i64_2 OneX<v_i64_2>() noexcept {
+    return packedConstant<v_i64_2::PackedType, Int_64{1}, true, false>();
+  }
+
+  template <>
+  v_i64_2 OneY<v_i64_2>() noexcept {
+    return packedConstant<v_i64_2::PackedType, Int_64{1}, false, true>();
   }
 }

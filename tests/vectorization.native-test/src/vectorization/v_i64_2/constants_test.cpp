@@ -52,5 +52,20 @@ namespace vectorization::test {
       Assert::AreEqual(Int_64{-1LL}, x(actual), L"X mismatch", LINE_INFO());
       Assert::AreEqual(Int_64{-1LL}, y(actual), L"Y mismatch", LINE_INFO());
     }
+
+    TEST_METHOD(oneXYHaveOneInTheirComponent) {
+      assertLanes(
+          [](const ASizeT i) {
+            return i == 0 ? 1 : 0;
+          },
+          OneX<v_i64_2>(), L"OneX", LINE_INFO()
+      );
+      assertLanes(
+          [](const ASizeT i) {
+            return i == 1 ? 1 : 0;
+          },
+          OneY<v_i64_2>(), L"OneY", LINE_INFO()
+      );
+    }
   };
 }

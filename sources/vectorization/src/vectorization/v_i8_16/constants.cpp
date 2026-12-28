@@ -1,5 +1,7 @@
 #include "vectorization/v_i8_16/constants.h"
 
+#include "vectorization/constants/packed_constant.h"
+
 #include "vectorization/constants/masks/mask_all.h"
 
 namespace vectorization {
@@ -10,21 +12,21 @@ namespace vectorization {
 
   template <>
   v_i8_16 One<v_i8_16>() noexcept {
-    return _mm_abs_epi8(MaskAll<v_i8_16::PackedType>());
+    return packedConstant<v_i8_16::PackedType, Int_8{1}>();
   }
 
   template <>
   v_i8_16 Two<v_i8_16>() noexcept {
-    return _mm_add_epi8(One<v_i8_16>().components, One<v_i8_16>().components);
+    return packedConstant<v_i8_16::PackedType, Int_8{2}>();
   }
 
   template <>
   v_i8_16 NegativeOne<v_i8_16>() noexcept {
-    return MaskAll<v_i8_16::PackedType>();
+    return packedConstant<v_i8_16::PackedType, Int_8{-1}>();
   }
 
   template <>
   v_i8_16 NegativeTwo<v_i8_16>() noexcept {
-    return _mm_add_epi8(MaskAll<v_i8_16::PackedType>(), MaskAll<v_i8_16::PackedType>());
+    return packedConstant<v_i8_16::PackedType, Int_8{-2}>();
   }
 }

@@ -187,6 +187,11 @@ counterpart's API, so that code written against the aliases compiles in both pre
   first (`xxxx(convert<Float4>(v3))`). Wider types (`v_f32_8`, ...) swizzle each 4-lane half.
 - `swizzledBlend` swizzles both vectors alike, then takes each component from a (false) or from b (true). The 8-lane
   types take four indices for both halves and a selector per lane.
+- `OneX` to `OneW` of the 8-lane types set that component in both halves.
+- The constant functions make their vectors with `packedConstant<PackedType, Value, lanes...>()`
+  (`constants/packed_constant.h`), new ones too: by instructions in registers, not by loads from memory. The compilers
+  evaluate intrinsics of constants and turn the instructions into loads; the header says what keeps them from it. Check
+  the machine code after changing it.
 - Lanes cross the halves of an 8-lane vector through `lowerHalf(v)`, `upperHalf(v)` and the constructor
   `(lower, upper)` (`v_f32_8`, `v_f64_8` and the 256-bit integer types have them): swizzle and blend the halves, then
   join them.

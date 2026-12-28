@@ -189,71 +189,127 @@ namespace vectorization {
   }
   template <>
   v_f64_4 MaskX<v_f64_4>() noexcept {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+    return MaskX<v_f64_4::PackedType>();
+#else
     return blend<true, false, false, false>(Zero<v_f64_4>(), MaskAll<v_f64_4>());
+#endif
   }
 
   template <>
   v_f64_4 MaskXY<v_f64_4>() noexcept {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+    return MaskXY<v_f64_4::PackedType>();
+#else
     return blend<true, true, false, false>(Zero<v_f64_4>(), MaskAll<v_f64_4>());
+#endif
   }
 
   template <>
   v_f64_4 MaskXYZ<v_f64_4>() noexcept {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+    return MaskXYZ<v_f64_4::PackedType>();
+#else
     return blend<true, true, true, false>(Zero<v_f64_4>(), MaskAll<v_f64_4>());
+#endif
   }
 
   template <>
   v_f64_4 MaskXYZW<v_f64_4>() noexcept {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+    return MaskXYZW<v_f64_4::PackedType>();
+#else
     return blend<true, true, true, true>(Zero<v_f64_4>(), MaskAll<v_f64_4>());
+#endif
   }
 
   template <>
   v_f64_4 MaskY<v_f64_4>() noexcept {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+    return MaskY<v_f64_4::PackedType>();
+#else
     return blend<false, true, false, false>(Zero<v_f64_4>(), MaskAll<v_f64_4>());
+#endif
   }
 
   template <>
   v_f64_4 MaskYZ<v_f64_4>() noexcept {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+    return MaskYZ<v_f64_4::PackedType>();
+#else
     return blend<false, true, true, false>(Zero<v_f64_4>(), MaskAll<v_f64_4>());
+#endif
   }
 
   template <>
   v_f64_4 MaskYZW<v_f64_4>() noexcept {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+    return MaskYZW<v_f64_4::PackedType>();
+#else
     return blend<false, true, true, true>(Zero<v_f64_4>(), MaskAll<v_f64_4>());
+#endif
   }
 
   template <>
   v_f64_4 MaskZ<v_f64_4>() noexcept {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+    return MaskZ<v_f64_4::PackedType>();
+#else
     return blend<false, false, true, false>(Zero<v_f64_4>(), MaskAll<v_f64_4>());
+#endif
   }
 
   template <>
   v_f64_4 MaskZW<v_f64_4>() noexcept {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+    return MaskZW<v_f64_4::PackedType>();
+#else
     return blend<false, false, true, true>(Zero<v_f64_4>(), MaskAll<v_f64_4>());
+#endif
   }
 
   template <>
   v_f64_4 MaskW<v_f64_4>() noexcept {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+    return MaskW<v_f64_4::PackedType>();
+#else
     return blend<false, false, false, true>(Zero<v_f64_4>(), MaskAll<v_f64_4>());
+#endif
   }
 
   template <>
   v_f64_4 OneX<v_f64_4>() noexcept {
-    return v_f64_4(1.0, 0.0, 0.0, 0.0);
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+    return OneX<v_f64_4::PackedType>();
+#else
+    return {{OneX<v_f64_4::HalfPackedType>(), Zero<v_f64_4::HalfPackedType>()}};
+#endif
   }
 
   template <>
   v_f64_4 OneY<v_f64_4>() noexcept {
-    return v_f64_4(0.0, 1.0, 0.0, 0.0);
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+    return OneY<v_f64_4::PackedType>();
+#else
+    return {{OneY<v_f64_4::HalfPackedType>(), Zero<v_f64_4::HalfPackedType>()}};
+#endif
   }
 
   template <>
   v_f64_4 OneZ<v_f64_4>() noexcept {
-    return v_f64_4(0.0, 0.0, 1.0, 0.0);
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+    return OneZ<v_f64_4::PackedType>();
+#else
+    return {{Zero<v_f64_4::HalfPackedType>(), OneX<v_f64_4::HalfPackedType>()}};
+#endif
   }
 
   template <>
   v_f64_4 OneW<v_f64_4>() noexcept {
-    return v_f64_4(0.0, 0.0, 0.0, 1.0);
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+    return OneW<v_f64_4::PackedType>();
+#else
+    return {{Zero<v_f64_4::HalfPackedType>(), OneY<v_f64_4::HalfPackedType>()}};
+#endif
   }
 }

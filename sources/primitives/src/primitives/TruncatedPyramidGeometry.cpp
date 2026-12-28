@@ -127,7 +127,7 @@ namespace primitives
             []
             {
                 return TruncatedPyramidGeometry::Span{
-                    Float4(One<Float>(), Zero<Float>(), Zero<Float>(), Zero<Float>()), Zero<ASizeT>(), Zero<ASizeT>()
+                    OneX<Float4>(), Zero<ASizeT>(), Zero<ASizeT>()
                 };
             },
             [](const Float4& span, const Float8& entries, const Float8& exits)

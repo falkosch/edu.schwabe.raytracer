@@ -153,7 +153,7 @@ namespace primitives
             []
             {
                 return SlabSolidGeometry::Span{
-                    Float4(One<Float>(), Zero<Float>(), Zero<Float>(), Zero<Float>()), Zero<ASizeT>(), Zero<ASizeT>()
+                    OneX<Float4>(), Zero<ASizeT>(), Zero<ASizeT>()
                 };
             },
             [](const Float4& span, const Float4& entries, const Float4& exits, const Float4& facings)

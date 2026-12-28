@@ -107,4 +107,24 @@ namespace vectorization {
   v_f64_8 MaskNone<v_f64_8>() noexcept {
     return v_f64_8(MaskNone<v_f64_8::HalfVectorType>());
   }
+
+  template <>
+  v_f64_8 OneX<v_f64_8>() noexcept {
+    return v_f64_8(OneX<v_f64_8::HalfVectorType>());
+  }
+
+  template <>
+  v_f64_8 OneY<v_f64_8>() noexcept {
+    return v_f64_8(OneY<v_f64_8::HalfVectorType>());
+  }
+
+  template <>
+  v_f64_8 OneZ<v_f64_8>() noexcept {
+    return v_f64_8(OneZ<v_f64_8::HalfVectorType>());
+  }
+
+  template <>
+  v_f64_8 OneW<v_f64_8>() noexcept {
+    return v_f64_8(OneW<v_f64_8::HalfVectorType>());
+  }
 }
