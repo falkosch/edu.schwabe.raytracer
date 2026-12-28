@@ -1,0 +1,21 @@
+# pine_sapling_small of Poly Haven (polyhaven.com/a/pine_sapling_small), CC0. Written by tools/make_interior_models.py
+
+newmtl pine_sapling_small_bark
+Kd 0.8 0.8 0.8
+Ks 0.5 0.5 0.5
+Ni 1.5
+Pr 0.775
+Pm 0.000
+map_Kd pine_sapling_small_bark_diff_1k.jpg
+norm pine_sapling_small_bark_nor_gl_1k.jpg
+
+newmtl pine_sapling_small_twig
+Kd 0.8 0.8 0.8
+Ks 0.5 0.5 0.5
+Ni 1.5
+Pr 0.513
+Pm 0.000
+map_Kd pine_sapling_small_twig_diff_1k.jpg
+map_Pr -imfchan g pine_sapling_small_twig_arm_1k.jpg
+map_d pine_sapling_small_twig_alpha_1k.png
+norm pine_sapling_small_twig_nor_gl_1k.jpg

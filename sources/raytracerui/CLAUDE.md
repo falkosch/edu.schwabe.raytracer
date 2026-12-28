@@ -216,11 +216,12 @@ and glass under an image of a sky became today's Outdoors; Procedural was a grid
 - `interior` (`scenes/interior.json`) -- a dark living room in the woods: a glass front (panes of glass along the left
   wall and the back wall's left part) to a forest of 260 firs (one OBJ mesh of 157402 facets that they share, each on a
   bare trunk, slender, turned and scaled; the far ones in plain paler colours in place of fog, the near ones in their
-  file's materials) under a hazy physical sky, weathered boards hanging over an open fire (emissive lathe flames over a
+  file's materials) with 45 ferns, 12 shrubs and 14 young pines before the glass (leaves and needles as cards, cut out)
+  under a hazy physical sky, weathered boards hanging over an open fire (emissive lathe flames over a
   tube light), a long black bench with a television, a wall of boards and dark tiles under a grazing strip, a table of
   polished black marble, two leather sofas, two armchairs, an ottoman, pillows, a side table, two vases and a potted
   plant (OBJ models of Poly Haven, CC0, in their files' materials and images) on a rug, a floor lamp (a spot with a
-  brass-lined housing on a tripod) and five downlights (photometric, with openings) in a ceiling slot. 604 objects, 8
+  brass-lined housing on a tripod) and five downlights (photometric, with openings) in a ceiling slot. 676 objects, 8
   lights, written by `tools/make_interior_scene.py`; its textures (`wood_planks`, `wood_floor_dark`, `marble_black`,
   `rug_grey`: `tools/make_interior_textures.py`) and models (`tools/make_interior_models.py`, in Blender) are in
   `data/`. The test scene for portals: the sky comes in through the glass alone, and the background has two, the left

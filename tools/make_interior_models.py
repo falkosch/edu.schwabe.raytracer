@@ -1,15 +1,14 @@
 # Fetches the Interior scene's models from Poly Haven (polyhaven.com, all CC0) and converts them to what the raytracer
 # reads: an OBJ file with its materials (data/meshes/<name>.obj and .mtl) and the materials' images in data/textures:
-# the colour (map_Kd), the normal map (norm), the roughness where it varies (map_Pr, the green of glTF's packed image)
-# and, for a material glTF masks or blends, its opacity (map_d: leaves as cards): the asset's alpha map, a grey image
-# of its own (Poly Haven's glTF files name a JPEG colour image, which has no alpha), else the colour image's alpha.
-# Runs in Blender (its glTF importer, its OBJ exporter, numpy):
+# the colour (map_Kd), the normal map (norm), the roughness and the metalness where they vary (map_Pr and map_Pm, the
+# green and the blue of glTF's packed image) and, for a material glTF masks or blends, its opacity (map_d: leaves as
+# cards): the asset's alpha map, a grey image of its own (Poly Haven's glTF files name a JPEG colour image, which has no
+# alpha), else the colour image's alpha. Runs in Blender (its glTF importer, its OBJ exporter, numpy):
 #
 #   blender --background --python tools/make_interior_models.py -- <download directory> data
 #
-# A material's metalness is the mean of its glTF texture (a material is a metal or it isn't), its roughness the mean
-# too where the image's values stay within ROUGHNESS_SPREAD of it (an image kept for the scene is 16 MB). The
-# download directory keeps the
+# A material's roughness and metalness are the means of its glTF texture where the image's values stay within
+# ROUGHNESS_SPREAD and METALNESS_SPREAD of them (an image kept for the scene is 16 MB). The download directory keeps the
 # glTF files (an empty directory of their own: they are another site's data); files that are there are not fetched
 # again. In a Blender that is in use, the script removes what it imported, and nothing else.
 import hashlib
@@ -34,9 +33,14 @@ MODELS = [
     ("pachira_aquatica_01", "pachira_aquatica_01", ("_d",)),
     ("fir_sapling", "fir_sapling", ("_a",)),
     ("potted_plant_02", "potted_plant_02", None),
+    ("fern_02", "fern_02", ("_b",)),
+    ("shrub_02", "shrub_02", ("_c",)),
+    ("pine_sapling_small", "pine_sapling_small", ("_a",)),
 ]
 # the standard deviation of a roughness image from which the image is kept in place of its mean
 ROUGHNESS_SPREAD = 0.05
+# the same of a metalness image: bare metal beside paint or rust, not the noise of a surface that is all one of them
+METALNESS_SPREAD = 0.1
 AGENT = {"User-Agent": "obj-asset-fetch/1.0"}
 ADDED = ("objects", "meshes", "materials", "images", "textures", "node_groups", "collections")
 
@@ -75,12 +79,12 @@ def fetch_file(item, path):
             out.write(data)
 
 
-# The asset's alpha map of a material at 1k (the listing's "<part>_alpha", the material "<asset>_<part>"), fetched
-# beside the glTF file's images: its path, or None where the asset has none
+# The asset's alpha map of a material at 1k (the listing's "<part>_alpha", the material "<asset>_<part>", or "Alpha",
+# one for all), fetched beside the glTF file's images: its path, or None where the asset has none
 def alpha_map(asset, material, folder):
     listing = json.load(open(os.path.join(folder, "files.json"), encoding="utf-8"))
     part = material[len(asset) + 1:] if material.lower().startswith(asset.lower() + "_") else material
-    entry = listing.get(part + "_alpha", {}).get("1k", {}).get("png")
+    entry = (listing.get(part + "_alpha") or listing.get("Alpha", {})).get("1k", {}).get("png")
     if not entry:
         return None
     path = os.path.join(folder, "textures", "%s_alpha_1k.png" % material)
@@ -116,11 +120,12 @@ def materials_of(asset, gltf_path):
         roughness = pbr.get("roughnessFactor", 1.0)
         metalness = pbr.get("metallicFactor", 1.0)
         packed = image_of(pbr.get("metallicRoughnessTexture"))
-        varies = False
+        varies = metal_varies = False
         if packed:
             # as glTF packs them: the roughness in green, the metalness in blue
             means, deviations = channel_statistics(packed)
             varies = roughness * float(deviations[1]) >= ROUGHNESS_SPREAD
+            metal_varies = metalness * float(deviations[2]) >= METALNESS_SPREAD
             roughness *= float(means[1])
             metalness *= float(means[2])
         normal = material.get("normalTexture")
@@ -129,8 +134,9 @@ def materials_of(asset, gltf_path):
         alpha = alpha_map(asset, material["name"], folder) if masked else None
         materials[material["name"]] = {
             "color": color, "roughness": roughness, "metalness": metalness,
-            # the image scales with the factor: only where that is 1 it is the roughness itself
+            # the image scales with the factor: only where that is 1 it is the roughness (the metalness) itself
             "roughness_image": packed if varies and pbr.get("roughnessFactor", 1.0) == 1.0 else None,
+            "metalness_image": packed if metal_varies and pbr.get("metallicFactor", 1.0) == 1.0 else None,
             "normal": image_of(normal), "normal_scale": normal.get("scale", 1.0) if normal else 1.0,
             # cut out by the alpha map's grey, or by the colour image's alpha
             "opacity": alpha or (color if masked else None), "opacity_options": "" if alpha else "-imfchan m ",
@@ -190,6 +196,7 @@ def convert(asset, name, endings, downloads, data):
             mtl.write("Pr %.3f\nPm %.3f\n" % (told["roughness"], told["metalness"]))
             image_statement("map_Kd", told["color"])
             image_statement("map_Pr", told["roughness_image"], "-imfchan g ")
+            image_statement("map_Pm", told["metalness_image"], "-imfchan b ")
             image_statement("map_d", told["opacity"], told["opacity_options"])
             image_statement("norm", told["normal"], "" if told["normal_scale"] == 1.0 else "-bm %g " % told["normal_scale"])
     return "%-22s %7d triangles, %s" % (name, triangles, ", ".join(used))

@@ -99,7 +99,7 @@ objects.append({"name": "candle glass", "form": "cylinder", "placement": {"scale
 # --- furniture: models of Poly Haven (CC0; make_interior_models.py), in their files' materials
 SIZES = {"sofa_02": 1.8072, "modern_arm_chair_01": 1.0229, "ottoman_01": 0.8846, "throw_pillows_01": 0.9401, "side_table_01": 0.5507,
          "ceramic_vase_03": 0.4144, "brass_vase_02": 0.5286, "pachira_aquatica_01": 1.902, "fir_sapling": 1.3007,
-         "potted_plant_02": 0.8412}   # the largest extents, metres
+         "potted_plant_02": 0.8412, "fern_02": 0.9897, "shrub_02": 2.2851, "pine_sapling_small": 1.299}   # the largest extents, metres
 def model(name, mesh, position, turn=0, scale=1.0, **extra):
     # stands on the position, turned around the vertical (0: its front to +z), at the scale of its real size
     o = {"name": name, "form": {"type": "mesh", "name": mesh + ".obj", "fit": round(SIZES[mesh] * scale, 4)},
@@ -176,9 +176,24 @@ def scatter(count, xr, zr):
 scatter(110, (-45, -7.5), (-30, 9)); scatter(110, (-20, 8), (-45, -6.5))
 for _ in range(40):
     x, z = random.choice(placed); conifer(x + random.uniform(-2, 2), z + random.uniform(-2, 2), random.uniform(2.5, 6), 0.08)
+# the undergrowth before the glass, in the files' materials (a random sequence of its own: the forest stays as it is)
+under = random.Random(5); grown = []
+def undergrowth(name, mesh, count, apart, scales, far):
+    # up to far metres from the glass, not in a trunk nor in one another
+    n = 0
+    while n < count:
+        out = 0.7 + (far - 0.7) * under.random() ** 1.5
+        x, z = (-W - out, under.uniform(-7, 4.5)) if under.random() < 0.6 else (under.uniform(-8, 1.3), ZB - 0.4 - out)
+        if any((x - u) ** 2 + (z - v) ** 2 < 0.3 for u, v in placed): continue
+        if any((x - u) ** 2 + (z - v) ** 2 < max(apart, a) ** 2 for u, v, a in grown): continue
+        grown.append((x, z, apart)); n += 1
+        model(name, mesh, (round(x, 2), -0.62, round(z, 2)), under.randint(0, 359), round(under.uniform(*scales), 2))
+undergrowth("shrub", "shrub_02", 12, 1.3, (0.5, 0.85), 7)
+undergrowth("young pine", "pine_sapling_small", 14, 0.8, (0.8, 1.7), 8)
+undergrowth("fern", "fern_02", 45, 0.55, (0.8, 1.5), 6)
 
 scene = {"$schema": "scene.schema.json", "name": "Interior",
-         "description": "A dark living room in the woods: a glass front to a conifer forest under a hazy sky, weathered boards over an open fire, a long black bench, polished black marble, grey sofas on a rug. Lit by the sky through the glass (most of the environment's directions end at the walls and the ceiling), the fire, a floor lamp and five downlights in a ceiling slot",
+         "description": "A dark living room in the woods: a glass front to a conifer forest with ferns and shrubs under a hazy sky, weathered boards over an open fire, a long black bench, polished black marble, grey sofas on a rug. Lit by the sky through the glass (most of the environment's directions end at the walls and the ceiling), the fire, a floor lamp and five downlights in a ceiling slot",
          "camera": {"position": [0.55, 1.55, 5.1], "lookAt": [-0.4, 1.05, -2.5], "fieldOfView": 68},
          "background": {"sky": {"latitude": 50, "day": 200, "time": 12.5, "turbidity": 8, "brightness": 22, "ground": lin(0.2, 0.25, 0.16)},
                         "portals": portals},

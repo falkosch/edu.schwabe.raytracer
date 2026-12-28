@@ -8,4 +8,5 @@ Pr 0.512
 Pm 0.026
 map_Kd side_table_01_diff_1k.jpg
 map_Pr -imfchan g side_table_01_arm_1k.jpg
+map_Pm -imfchan b side_table_01_arm_1k.jpg
 norm side_table_01_nor_gl_1k.jpg
