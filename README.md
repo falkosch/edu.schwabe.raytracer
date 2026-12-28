@@ -224,6 +224,72 @@ Most parameters are exposed in ImGui panels. Toggle them with the function keys:
 
 The first rendered frame is auto-saved to `ray-traced.png` in the working directory.
 
+## Reducing noise
+
+Soft shadows, glossy reflections and the light between surfaces come from a limited number of rays. Where these rarely
+find what lights a surface, the image gets grainy or blotchy. Fix the scene first: that helps far more than extra rays.
+
+### 1. Fix the scene (F5)
+
+| What you see | What to do |
+|---|---|
+| Blotchy walls in a room lit through its windows | Give the background a portal per opening: *Portals* > *Add portal*, moved onto the window, as large as it, facing into the room. In Light mode (`3`) a selected portal shows a line to the side it faces; one that faces outwards does nothing. An image and a sky take portals at once, a colour after ticking *Environment light* |
+| Specks around a small glowing object, or it hardly lights anything | Make it a light: an emissive material is found by chance alone. Sphere, box, disc, tube and form lights (any form but the plane, meshes too) get shadow rays of their own and show the glowing object as well |
+| Grain in a material that scatters light (wax, skin, milk) | Use the reflectance profile as its scattering method instead of the random walk, unless light has to pass through the object |
+
+### 2. Add rays where the noise is (F3)
+
+Half the noise takes about four times the rays, so raise the one setting that matters:
+
+| Where the noise is | Setting | Option |
+|---|---|---|
+| Diffuse surfaces lit by other surfaces, corners | *Diffuse Rays* | `--diffuse-samples=<n>` |
+| Soft shadows, light from a sky or an image | *Area Light Rays* | `--area-light-rays=<n>` |
+| Rough metal and plastic, frosted glass | *Glossy Rays* | `--glossy-samples=<n>` |
+| Light focused by glass, thrown by mirrors | *Caustic Photons* | `--caustic-photons=<n>` |
+| Beams and halos in fog | *Fog Points* | `--fog-samples=<n>` |
+| Wax, skin, milk | *Subsurface Points* | `--subsurface-samples=<n>` |
+| Scenes with very many point lights | *Many-Light Picks* | `--many-light-samples=<n>` |
+| Everywhere, jagged edges too | *Super Sampling*, or a full render (**Enter**) | `--super-sampling=<n>`, `--full-render` |
+
+Full renders also give noisy pixels more samples (*Adaptive Rounds*, *Adaptive Threshold*).
+
+### 3. Smooth what is left (F3)
+
+* *Denoise Previews* is on, *Denoise Full Renders* is off: it takes fine detail out of glossy reflections. Turn it on
+  for scenes that are mostly matte.
+* *Glossy Clamp* limits single very bright rays. Lower it against bright specks; the image loses light with them. If a
+  scene looks too dark, compare it with 0 (no limit): a large difference means that the rays rarely find a light, so go
+  back to step 1.
+* *Regularize Paths* (on) hides the lights from mirrors and glass that a rough surface reflects: less glitter, but
+  that light goes missing.
+
+### What it brings
+
+A room with one window under a plain sky colour, as a preview of 512 x 512. The noise is how far two renders with
+different sample patterns differ, in 8-bit steps:
+
+| Room | Noise | CPU time |
+|---|---|---|
+| the colour alone | 4.0 | 3 s |
+| *Environment light* without a portal | 6.3 | 5 s |
+| *Environment light* with a portal | 1.3 | 8 s |
+| the same, *Area Light Rays* 32 to 64 | 1.2 | 10 s |
+| the same, *Diffuse Rays* 32 to 64 | 1.0 | 12 s |
+| the same, *Super Sampling* 1 (2 x 2) | 0.7 | 36 s |
+| the same, full render (3 x 3), not denoised | 0.9 | 61 s |
+| the same, full render, denoised | 0.6 | 62 s |
+
+To see the noise of your own scene, render it with two patterns and flip between the images; `--denoise=0` shows what
+the denoiser hides:
+
+```bash
+../build-release/sources/raytracerui/raytracerui.exe --scene=<id> --exit-after-render --seed=0
+../build-release/sources/raytracerui/raytracerui.exe --scene=<id> --exit-after-render --seed=1
+```
+
+Both write `ray-traced.png`, so copy the first one before the second run.
+
 ## System overview
 
 Nine targets in a layered dependency chain:
