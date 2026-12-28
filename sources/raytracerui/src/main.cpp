@@ -18,8 +18,11 @@
 
 #include <crtdbg.h>
 #include <windows.h>
+#ifdef __clang__
+#include <omp.h>
+#endif
 
-// MAX_TRACE_DEPTH >= 969 causes stack overflows
+// MAX_TRACE_DEPTH > 2000 causes stack overflows (16 MB per thread, set in the root CMakeLists.txt)
 // MAX_TRACE_DEPTH > 31 for most scenes has no significant visual change anymore
 #ifdef NDEBUG
 const Size2 FAST_PREVIEW_SIZE{512, 512};
@@ -190,6 +193,18 @@ namespace
         };
         SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &throttling, sizeof(throttling));
     }
+
+    // MSVC's OpenMP threads take the executable's stack size, those of clang-cl's runtime 4 MB unless told otherwise:
+    // give them the main thread's, before the first parallel region starts them
+    void giveOpenMPThreadsTheMainThreadsStackSize()
+    {
+#ifdef __clang__
+        ULONG_PTR low = 0;
+        ULONG_PTR high = 0;
+        GetCurrentThreadStackLimits(&low, &high);
+        kmp_set_stacksize_s(high - low);
+#endif
+    }
 }
 
 namespace raytracerui
@@ -321,6 +336,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
     logging::Logger::instance().setLogFile("raytracer.log");
     logging::Logger::instance().start();
     keepFullExecutionSpeed();
+    giveOpenMPThreadsTheMainThreadsStackSize();
 
     std::array<TCHAR, MAX_PATH + 1> currentPath{};
     GetCurrentDirectory(MAX_PATH, currentPath.data());

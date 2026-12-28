@@ -163,6 +163,12 @@ else ()
 
 endif ()
 
+# Reserve 16 MB of stack for each thread of the executables (the linker's default is 1 MB): the rays recurse, and in
+# double precision their frames overflowed 1 MB at the default trace depth. Only the pages a thread touches take memory.
+if (MSVC)
+    add_link_options($<$<STREQUAL:$<TARGET_PROPERTY:TYPE>,EXECUTABLE>:/STACK:16777216>)
+endif ()
+
 
 # Copies clang-cl's OpenMP runtime DLL next to the target's output file (nothing to do for the other compilers)
 function(copy_openmp_runtime target)
