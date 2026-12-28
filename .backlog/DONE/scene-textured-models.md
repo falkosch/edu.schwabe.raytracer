@@ -1,7 +1,9 @@
-# Textured 3D models: OBJ files with their materials (done parts)
+# Textured 3D models: OBJ and glTF files with their materials
 
-Carved out of `.backlog/scene-textured-models.md`. Open there: metalness images, the larger models with cutouts,
-averaged tangents, glTF files, the textures' and the facets' memory.
+Moved from `.backlog/scene-textured-models.md` in two rounds: OBJ files with their images, normal maps and cutouts, then
+what was open after them (metalness images, tangents, the cutouts' other users, larger plants, glTF files). The images'
+memory is an item of its own, `.backlog/rendering-packed-textures.md`, the facets' is
+`geometry-mesh-memory-footprint.md`, filtering under minification `rendering-texture-minification.md`.
 
 ## Motivation
 
@@ -113,7 +115,7 @@ The open points as they were:
   nearest hit's smooth normal is bent with the facet's tangents (`NormalMap::bend`), an any hit's isn't.
 - **A texture channel's channel:** `ChannelModel::imageChannel` (`"channel": "red" | "green" | "blue"` in scene
   files, "Channel" in the explorer), compiled to an `HDRImageChannelShader`; `materialOfMesh` gives `map_Pr
-  -imfchan g` to the roughness. A metalness per texel stays open.
+  -imfchan g` to the roughness. A metalness per texel: the second round below.
 - **The explorer** draws a file's material that isn't replaced with its values, not editable, and notes the cutouts
   and the normal map the mesh took from it (`CompiledObjectInfo::meshMaps`).
 - **Assets:** `tools/make_interior_models.py` writes `norm`, `map_Pr -imfchan g` where a roughness image's values
@@ -134,7 +136,81 @@ The open points as they were:
 - The Interior scene, the build before against this one on the same files (the build before reads the colours and
   roughness images, no maps): 1.015 of the CPU time (median of 6 paired rounds; 1.039 with the bend at any hits
   too). The preview 3.3 to 3.9 s as before, 51.7 M shadow rays for 50.8 M and 10267 records for 10064 (the plant).
-  Peak private bytes 784 MB for 542 MB: see the open item's memory point.
+  Peak private bytes 784 MB for 542 MB: see `.backlog/rendering-packed-textures.md`.
+
+## Metalness images, tangents, the cutouts' other users, larger plants, glTF files
+
+The second round, what the models of asset libraries needed beyond the first:
+
+- **Metalness images**: glTF packs the metalness in blue of the image that has the roughness in green. A material was
+  a metal or it wasn't (`MaterialType`), the models took their images' means, `Pm`, and `map_Pm` wasn't read.
+- **Cutouts of the larger models**: `fern_02`, `shrub_02` and `pine_sapling_small` of Poly Haven. A closed mesh's
+  spans (a CSG operand) and a form light's facets knew no cutouts.
+- **Tangents**: a normal map bent by the facet's own tangents, not by the vertices' averaged ones (MikkTSpace) a baker
+  used: the same on flat parts, a facet's step apart where the texture coordinates bend over a curved surface.
+- **glTF files** directly, without the way through Blender.
+
+### Resolution
+
+- Metalness: an eleventh channel of the raytracer's materials (`ObjectShader::Material::metalness`, null in most: one
+  branch per hit), glTF's mix within one material: the F0 is specular (1 - m) + diffusion m, the diffusion keeps 1 - m
+  of itself, per wavelength. In the scene model a plastic's `metalness` (0 to 1) and the channel `metalness`, which
+  takes an image's channel as the roughness does; the explorer shows both where they have an effect. `parseMTL` reads
+  `map_Pm` with its `-imfchan`. An OBJ material with a `Pm` between 0 and 1 is a plastic of that metalness now (a metal
+  from 0.5 on before). `make_interior_models.py` writes `map_Pm -imfchan b` where the image's values spread by 0.1 or
+  more: the side table's and the brass vase's.
+- Tangents: `computeTangents` as MikkTSpace has them (the facets around a corner that agree in position, normal,
+  texture coordinates and side, weighted by their angles), kept per facet corner (`FacetTangents`) for meshes with a
+  normal map alone; a glTF file's own are taken as they are. `NormalMap::bend` takes the tangent interpolated at the
+  hit, the bitangent is the cross product times the side.
+- Cutouts in CSG: a closed mesh's spans keep the crossings in a cut-out part and mark them (`SpanBound::cutOut`):
+  inside and outside stay what they are, the CSG node or layer shows no surface there and the ray goes on.
+- Cutouts on form lights: the light's facets are what the cutouts leave (`Mesh::getCoveredFacets`, `addCoveredParts`:
+  a facet's quarters, again and again, along the outline), so its area, its power and its shadow rays' points are the
+  leaves'. A mesh cut out whole is no light.
+- The three plants (one variant each: 2384, 9234 and 142506 facets), converted with their alpha maps; 45 ferns, 12
+  shrubs and 14 young pines stand before the Interior scene's glass. `fir_tree_01` stays out for its size: 7.8 M
+  facets, an OBJ file far above the repository's 50 MB per file.
+- glTF: `Resources::getMesh` takes `.gltf` and `.glb` files (`Mesh::loadFromGltfFile`, `loadGltf`), read by the
+  project's own code over Boost.JSON: buffers beside the file, inside it or as data URIs, node transforms, every
+  accessor type (interleaved, normalized, sparse), lists, strips and fans, the files' tangents, the metallic-roughness
+  materials with their images (`<file>#<index>` in texture names), alpha modes, `KHR_texture_transform`,
+  `KHR_mesh_quantization`, `KHR_materials_emissive_strength`, `KHR_materials_ior`, `KHR_materials_transmission`. Left
+  out, with a warning in the log: skins, morph targets, vertex colours, points and lines, blending (a cutout at a
+  half), other extensions. Compressed files (Draco, meshopt) and WebP or Basis images don't load, with the reason in
+  the log. A file is checked as it is read: offsets, sizes, counts, indices.
+- The plants go through Blender all the same: Poly Haven's glTF files name colour images without an alpha, their alpha
+  maps are files of their own that glTF has no place for.
+
+### Measured
+
+- The Cornell box, Light Colors and Studio byte-identical, with the same counters. Paired runs (CPU time of the trace,
+  new per old, four threads each on P-cores of their own, previews):
+
+  | Scene                               | Ratio | Standard error | Rounds |
+  |-------------------------------------|-------|----------------|--------|
+  | Cornell box                         | 1.006 | 0.010          | 8      |
+  | Studio                              | 1.005 | 0.021          | 6      |
+  | Forms (CSG)                         | 0.992 | 0.009          | 8      |
+  | Forms, full render                  | 1.009 | 0.022          | 2      |
+  | Textures                            | 0.992 | 0.011          | 4      |
+  | Interior as it was (normal maps)    | 1.003 | 0.018          | 4      |
+  | Mesh Lights                         | 1.007 | 0.025          | 4      |
+  | Form Lights                         | 0.993 | 0.019          | 4      |
+
+- A sampling profile (previews): the normal maps, cutouts and `ObjectShader::shade` together below 0.5 % of the
+  Interior's samples, the CSG code about 2 % of Forms' and 4 % of Mesh Lights' (as a whole, not what the cutouts add),
+  the normal maps and `shade` about 2 % of a glTF model whose every hit has a metalness and a normal map (Forms and
+  the model by 600 and 800 samples only).
+- The Interior scene as it was, by the old and the new code: 12.6 % of the pixels differ, 0.6 % by more than 8 of 255
+  (the normal maps' tangents, the metalness of the table and the vase), the mean the same within 0.002.
+- With the undergrowth: 676 objects for 605, 11 % more node visits, no difference in CPU time that single runs show.
+- The tangents take 48 bytes per facet (96 in double precision), in meshes with a normal map only.
+- Khronos' sample models by eye: Damaged Helmet, Metal Rough Spheres, Box Textured, Normal Tangent Mirror Test,
+  Orientation Test, Alpha Blend Mode Test, Simple Sparse Accessor: their images the right way up, the metalness and
+  roughness of the spheres in order, mirrored normal maps bent as the geometry beside them, the cutoffs at their marks.
+- Tests: 1434 of the raytracing library, 302 of the scene model, 88 of the UI, with MSVC (single and double precision)
+  and clang-cl.
 
 ## Commits
 
@@ -183,3 +259,6 @@ The open points as they were:
   leaves as cards (potted_plant_02 of Poly Haven, CC0, 69806 facets) on the bench. The scene takes 1.5 % more CPU time
   with the maps (paired runs), its peak 784 MB of private bytes for 542 MB (the roughness images as four floats per
   texel)
+- `1fbabcc9` feat: glTF files, metalness images, averaged tangents, and cutouts in CSG forms and form lights
+- `7ab278f7` feat: the Interior scene's undergrowth: ferns, shrubs and young pines before the glass, metalness images on
+  the side table and the brass vase

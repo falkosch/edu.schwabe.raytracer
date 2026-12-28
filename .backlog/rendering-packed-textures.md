@@ -141,7 +141,7 @@ measured.
 
 ## Related backlog items
 
-- `scene-textured-models.md`: the models whose images take the memory
+- `DONE/scene-textured-models.md`: the models whose images take the memory
 - `DONE/rendering-texture-minification.md`: the mip levels and the lookups along a footprint
 - `DONE/resources-cache-eviction.md`: what the resources hold, and for how long
 - `DONE/geometry-mesh-memory-footprint.md`: the facets' memory
