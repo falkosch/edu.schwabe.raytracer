@@ -244,7 +244,15 @@
             "brightness": {
               "description": "The factor of the colour's radiance (a lamp's, a narrow band's or a measured emission's light has luminance 1, as their colours)",
               "type": "number", "minimum": 0, "default": 1
-            }
+            },
+            "environmentLight": {
+              "description": "Whether the colour lights the scene as an environment and a sky do: by shadow rays, through portals and in the fog; else by the diffuse and glossy rays that find it alone",
+              "type": "boolean", "default": false
+            },
+            "portals": {"$ref": "#/$defs/portals"}
+          },
+          "dependentSchemas": {
+            "portals": {"required": ["environmentLight"], "properties": {"environmentLight": {"const": true}}}
           }
         },
         {
@@ -301,7 +309,7 @@
       ]
     },
     "portals": {
-      "description": "The portals of an environment's or a sky's light: rectangles in the openings of a room (its windows and doors). They show nothing and block nothing. The points in front of a portal send more of the background's shadow rays through it, which lowers the noise in a room lit through its openings; the light stays what it is, also with a portal missing or misplaced. At most 32 count.",
+      "description": "The portals of an environment light (an environment's, a sky's, a colour's that lights as one): rectangles in the openings of a room (its windows and doors). They show nothing and block nothing. The points in front of a portal send more of the background's shadow rays through it, which lowers the noise in a room lit through its openings; the light stays what it is, also with a portal missing or misplaced. At most 32 count.",
       "type": "array",
       "items": {
         "type": "object",
@@ -335,12 +343,19 @@
       }
     },
     "ambient": {
-      "description": "Light from everywhere, the stand-in for the light other surfaces reflect where no diffuse rays gather it: it lights a white surface to its brightness",
+      "description": "Light from everywhere, the stand-in for the light other surfaces reflect where no diffuse rays gather it: it lights a white surface to its brightness, or it follows the background",
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "color": {"$ref": "#/$defs/color"},
-        "brightness": {"type": "number", "minimum": 0, "default": 0}
+        "brightness": {"type": "number", "minimum": 0, "default": 0},
+        "backgroundShare": {
+          "description": "The factor of the background's radiance averaged over all directions (a sky's with its sun), in place of a colour and a brightness: 1 as if nothing hid the background",
+          "type": "number", "minimum": 0
+        }
+      },
+      "dependentSchemas": {
+        "backgroundShare": {"properties": {"color": false, "brightness": false}}
       }
     },
     "fog": {
@@ -563,6 +578,7 @@
             "type": {"const": "directional"},
             "direction": {"$ref": "#/$defs/vector3", "description": "Towards the light, any length", "default": [0, 1, 0]},
             "angularRadius": {"type": "number", "minimum": 0, "default": 0, "description": "Degrees; 0 for hard shadows"},
+            "showsDisc": {"type": "boolean", "default": false, "description": "A sun: its disc shows in the background, seen by the camera and in mirrors (with an angular radius above 0)"},
             "anchor": {
               "$ref": "#/$defs/vector3",
               "description": "Where it shows in the scene: the overlay draws its box and direction there, a click on the box picks it; without one only the explorer selects it. It lights from its direction everywhere."

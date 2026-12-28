@@ -20,6 +20,7 @@
 #include <raytracing/geometry/partitioning/treetraverser/WideKDTreeTraverser.h>
 #include <raytracing/scene/object_glows.h>
 #include <raytracing/common/noise/SimplexNoiseGenerator.h>
+#include <raytracing/shading/shaders/ColorEnvironmentShader.h>
 #include <raytracing/shading/shaders/ColorSpectrumBackgroundShader.h>
 #include <raytracing/shading/shaders/ConcatenatingShader.h>
 #include <raytracing/shading/shaders/IntersectionNormalShader.h>
@@ -141,6 +142,28 @@ namespace scenemodel
             }
             product.values.resize(Count);
             return product;
+        }
+
+        // The ambient light with a colour and a brightness of its own: the background's mean radiance times the share
+        // where it follows that (environment: the background as the scene has it, null for a colour that isn't one
+        // and for an image that didn't load). A colour keeps its space, and so its spectrum
+        [[nodiscard]] AmbientLightModel resolvedAmbient(
+            const AmbientLightModel& ambient, const BackgroundModel& background,
+            const raytracer::EnvironmentLight* const environment
+        )
+        {
+            if (!ambient.backgroundShare)
+            {
+                return ambient;
+            }
+            const auto share = std::max(*ambient.backgroundShare, Zero<Float>());
+            if (background.kind == BackgroundKind::Color)
+            {
+                const auto brightness = std::max(background.brightness, Zero<Float>());
+                return {background.color, luminance(toLinearSRGB(background.color)) * brightness * share, {}};
+            }
+            const auto mean = environment ? convert<Float3>(environment->meanRGB()) : Zero<Float3>();
+            return {Color::linearSRGB(x(mean), y(mean), z(mean)), luminance(mean) * share, {}};
         }
 
         [[nodiscard]] std::string objectId(const ObjectModel& model, const ASizeT index)
@@ -651,13 +674,15 @@ namespace scenemodel
                     moved.push_back(emitters[index]);
                 }
             }
-            if (model.ambient != applied->ambient)
-            {
-                setAmbientLight(model.ambient);
-            }
-            if (model.background != applied->background)
+            const auto otherBackground = model.background != applied->background;
+            if (otherBackground)
             {
                 setBackground(model.background);
+            }
+            // (after the background that it may follow)
+            if (model.ambient != applied->ambient || (otherBackground && model.ambient.backgroundShare))
+            {
+                setAmbientLight(model.ambient, model.background);
             }
             if (model.fogs != applied->fogs)
             {
@@ -742,7 +767,7 @@ namespace scenemodel
         resources->startBuild();
 
         setBackground(model.background);
-        setAmbientLight(model.ambient);
+        setAmbientLight(model.ambient, model.background);
         setFogs(model.fogs);
 
         for (auto index = Zero<ASizeT>(); index < model.lights.size(); ++index)
@@ -1512,34 +1537,41 @@ namespace scenemodel
             }
             scene->setBackgroundShader(std::move(shader));
         }
-        else if (const auto source = emittedSpectrum(background.color))
-        {
-            // light of its own spectrum, at luminance 1 as its colour, times the brightness
-            const auto index = colorSpectrumIndex(*source, true);
-            scene->setBackgroundShader(
-                std::make_unique<ColorSpectrumBackgroundShader>(index, std::max(background.brightness, Zero<Float>()))
-            );
-            held.push_back(index);
-        }
-        else if (background.color.space == ColorSpace::Spectrum && background.color.spectrum)
-        {
-            // the light of D65 through a measured colour, at its colour's luminance as the RGB background's, times the
-            // brightness
-            const auto index = colorSpectrumIndex(*background.color.spectrum, true);
-            scene->setBackgroundShader(
-                std::make_unique<ColorSpectrumBackgroundShader>(index, std::max(background.brightness, Zero<Float>()))
-            );
-            held.push_back(index);
-        }
         else
         {
-            scene->setBackgroundShader(std::make_unique<RGBBackgroundShader>(
-                RGBS(constantValue(background.color) * Float4(std::max(background.brightness, Zero<Float>())))
-            ));
+            const auto brightness = std::max(background.brightness, Zero<Float>());
+            const auto rgb = constantValue(background.color) * Float4(brightness);
+            std::unique_ptr<const raytracer::SceneShader::BackgroundShader> shader;
+            if (const auto source = emittedSpectrum(background.color))
+            {
+                // light of its own spectrum, at luminance 1 as its colour, times the brightness
+                const auto index = colorSpectrumIndex(*source, true);
+                shader = std::make_unique<ColorSpectrumBackgroundShader>(index, brightness);
+                held.push_back(index);
+            }
+            else if (background.color.space == ColorSpace::Spectrum && background.color.spectrum)
+            {
+                // the light of D65 through a measured colour, at its colour's luminance as the RGB background's, times
+                // the brightness
+                const auto index = colorSpectrumIndex(*background.color.spectrum, true);
+                shader = std::make_unique<ColorSpectrumBackgroundShader>(index, brightness);
+                held.push_back(index);
+            }
+            else
+            {
+                shader = std::make_unique<RGBBackgroundShader>(RGBS(rgb));
+            }
+            if (background.environmentLight)
+            {
+                auto environment = std::make_unique<ColorEnvironmentShader>(std::move(shader), rgb);
+                light = environment->irradiance(OneY<Float4>()) / Pi<Float>();
+                shader = std::move(environment);
+            }
+            scene->setBackgroundShader(std::move(shader));
         }
-        // the portals of an image or a sky: each rectangle's middle, its edges along the turned x and y axes
+        // the portals of an environment light: each rectangle's middle, its edges along the turned x and y axes
         std::vector<EnvironmentPortal> portals;
-        if (background.kind != BackgroundKind::Color)
+        if (background.isEnvironmentLight())
         {
             portals.reserve(background.portals.size());
             if (background.portals.size() > EnvironmentPortals::MaxPortals)
@@ -1567,8 +1599,9 @@ namespace scenemodel
         environmentBrightness = light;
     }
 
-    void SceneCompiler::setAmbientLight(const AmbientLightModel& ambient)
+    void SceneCompiler::setAmbientLight(const AmbientLightModel& ambientIn, const BackgroundModel& background)
     {
+        const auto ambient = resolvedAmbient(ambientIn, background, scene->environment());
         const auto radiance = RGBS(ambientRadiance(ambient));
         std::vector<UInt_32> held;
         if (const auto source = emittedSpectrum(ambient.color))
@@ -1595,6 +1628,8 @@ namespace scenemodel
             scene->setAmbientLight(radiance);
         }
         holdSpectra(ambientSpectra, std::move(held));
+        std::lock_guard lock(infosMutex);
+        ambientBrightness = std::max(ambient.brightness, Zero<Float>());
     }
 
     std::shared_ptr<const Form> SceneCompiler::fogForm(const FogModel& fog) const
@@ -1749,6 +1784,12 @@ namespace scenemodel
     {
         std::lock_guard lock(infosMutex);
         return environmentBrightness;
+    }
+
+    Float SceneCompiler::ambientLight() const
+    {
+        std::lock_guard lock(infosMutex);
+        return ambientBrightness;
     }
 
     UInt_32 SceneCompiler::colorSpectrumIndex(const SpectrumTable& table, const bool light)

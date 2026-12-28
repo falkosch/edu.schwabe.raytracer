@@ -1199,6 +1199,71 @@ namespace raytracerui::test
             Assert::IsTrue(session.isDirty(), L"edited", LINE_INFO());
         }
 
+        // A colour background as an environment light with its portals, a sun beside it whose disc shows, an ambient
+        // light that follows the background: the rows that have an effect alone show
+        TEST_METHOD(editsAColourBackgroundsLightAndItsSun)
+        {
+            enterDataDirectory();
+            ImGuiFrames frames;
+            SceneExplorer explorer{nullptr};
+            CountedSession counted;
+            auto& session = counted.session;
+            session.open(sceneCatalog()[0], 0, true);
+            Assert::IsTrue(session.model().background.kind == BackgroundKind::Color, L"a colour", LINE_INFO());
+            const auto index = session.model().lights.size();
+            PanelDriver driver{explorer, session};
+
+            const auto failure = driver.run("a colour background's light", [&](ImGuiTestContext* ctx)
+            {
+                const auto& model = session.model();
+                ctx->SetRef("Scene (F5)");
+                const auto background = ctx->ItemInfo("**/Background").ID;
+                const auto ambient = ctx->ItemInfo("**/Ambient light").ID;
+                IM_CHECK(background != 0 && ambient != 0);
+
+                ctx->ItemInputValue(ctx->GetID("Brightness/##value", background), 2.f);
+                ctx->ItemClick(ctx->GetID("Colour/##space", background));
+                ctx->ItemClick("//$FOCUSED/$$5/Blackbody");
+                IM_CHECK(!ctx->ItemExists(ctx->GetID("Portals/###list", background)));
+                ctx->ItemClick(ctx->GetID("Environment light/##value", background));
+                IM_CHECK(model.background.environmentLight);
+                IM_CHECK(counted.scene.environment() != nullptr);
+                IM_CHECK(session.environmentLight() > static_cast<Float>(1.9));
+                IM_CHECK(ctx->ItemExists(ctx->GetID("Portals/###list", background)));
+
+                // the ambient light: its own colour, then the background's times a share
+                IM_CHECK(ctx->ItemExists(ctx->GetID("Brightness/##value", ambient)));
+                ctx->ItemClick(ctx->GetID("From background/##value", ambient));
+                IM_CHECK(model.ambient.backgroundShare == One<Float>());
+                // (the engine keeps an item's info for two frames after it was drawn last)
+                (ctx->Yield)(3);
+                IM_CHECK(!ctx->ItemExists(ctx->GetID("Brightness/##value", ambient)));
+                ctx->ItemInputValue(ctx->GetID("Share/##value", ambient), 0.25f);
+                IM_CHECK(model.ambient.backgroundShare == static_cast<Float>(0.25));
+                IM_CHECK(std::abs(session.ambientLight() - Half<Float>()) < static_cast<Float>(0.01));
+                ctx->ItemInputValue(ctx->GetID("Brightness/##value", background), 4.f);
+                IM_CHECK(std::abs(session.ambientLight() - One<Float>()) < static_cast<Float>(0.02));
+                ctx->ItemClick(ctx->GetID("From background/##value", ambient));
+                IM_CHECK(!model.ambient.backgroundShare);
+                IM_CHECK(session.ambientLight() == Zero<Float>());
+
+                // a sun: its disc needs an angular radius
+                ctx->ItemClick("Add light");
+                ctx->ItemClick("//$FOCUSED/Directional");
+                IM_CHECK(model.lights.size() == index + 1);
+                const auto node = ctx->ItemInfo("**/directional light").ID;
+                IM_CHECK(node != 0);
+                ctx->ItemInputValue(ctx->GetID("Angular radius/##value", node), 0.f);
+                (ctx->Yield)(3);
+                IM_CHECK(!ctx->ItemExists(ctx->GetID("Shows its disc/##value", node)));
+                ctx->ItemInputValue(ctx->GetID("Angular radius/##value", node), 2.f);
+                ctx->ItemClick(ctx->GetID("Shows its disc/##value", node));
+                IM_CHECK(model.lights[index].showsDisc);
+                IM_CHECK(counted.scene.getLights()[index]->showsDisc);
+            });
+            Assert::IsTrue(failure.empty(), failure.c_str(), LINE_INFO());
+        }
+
         // A scene's fogs: added, named and edited, compiled into the scene's, removed; the rows without effect (the
         // place of a fog that is everywhere, the base height without a falloff, the wisps' size without wisps) hidden
         TEST_METHOD(editsAScenesFogsThroughTheirWidgets)

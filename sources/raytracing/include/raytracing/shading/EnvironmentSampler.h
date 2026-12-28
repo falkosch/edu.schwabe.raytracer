@@ -55,6 +55,9 @@ namespace raytracer
         // Whether the environment is black (nothing to sample)
         [[nodiscard]] bool black() const noexcept;
 
+        // The environment's luminance averaged over all directions
+        [[nodiscard]] Float meanLuminance() const noexcept;
+
         // The directions of 8 samples for xi in [0, 1)^2, one per lane, and their densities per solid angle
         Float3x8 sample(const Float8& xiX, const Float8& xiY, Float8& densities) const noexcept;
 

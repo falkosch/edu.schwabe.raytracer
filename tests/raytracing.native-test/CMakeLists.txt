@@ -120,6 +120,7 @@ set(SOURCES
         src/raytracing/shading/brdf/SpecularAlbedo_test.cpp
         src/raytracing/shading/brdf/SpecularFresnel_test.cpp
         src/raytracing/shading/shaders/BoxFacesShader_test.cpp
+        src/raytracing/shading/shaders/ColorEnvironmentShader_test.cpp
         src/raytracing/shading/shaders/ColorSpectrumBackgroundShader_test.cpp
         src/raytracing/shading/shaders/HDRImageChannelShader_test.cpp
         src/raytracing/shading/shaders/SkyShader_test.cpp

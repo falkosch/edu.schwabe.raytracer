@@ -1097,7 +1097,7 @@ Traversers (template on intersection type):
       without falloff) into its cone (`setAngularRadius`, which keeps the sine and cosine the hits take; uniform in
       solid angle), lighting from its direction; its
       highlight is the lobe widened by the cone (Karis 2013), and it has no emitter. One that shows its disc
-      (`LightInfo::showsDisc`: a sky's sun) shows it in the background to the rays that aren't glossy
+      (`LightInfo::showsDisc`: a sky's sun, or a scene's own) shows it in the background to the rays that aren't glossy
       (`Raytracer::trace`, `SpectralContext::discs`: its emittance spread evenly over its cone,
       `angularSolidAngle`), and mirrors leave the highlight to that disc; glossy and diffuse rays skip it, the light's
       highlight and shadow rays are its light there
@@ -1338,18 +1338,22 @@ Traversers (template on intersection type):
   value: a roughness packed in an image's green), `EnvironmentShader`, `SkyShader`, `IntersectionNormalShader`,
   `ColorSpectrumBackgroundShader` (one of the scene's colour spectra times a scale from every direction: a background
   picked as a measured spectrum, a lamp, a narrow band or a measured emission, times its brightness),
+  `ColorEnvironmentShader` (a colour's shader as an environment light),
   `MultiplyByConstShader`, `ConcatenatingShader`, `NoiseGeneratorMap<Octaves>`, `BoxFacesShader` (one value on a box's
   faces of a mask, another elsewhere), `TopCapShader` (one value where the model-space normal
   points along +y, a form's top cap, another elsewhere)
 - `EnvironmentLight` -- the base of the backgrounds that light the scene as a light (`SceneShader::environment()`):
   the radiance towards a direction, an orientation that turns the background's frame into the world's, a brightness
   and an `EnvironmentSampler` in the background's frame (shared by shaders that differ in these two alone); an image
-  (`EnvironmentShader`) or a sky (`SkyShader`). A diffuse or glossy ray that finds the background shares its light
-  with the shadow rays of the hit it left (`environmentWeight`), and so do the rays that carry it on through
-  transmissive surfaces, its refractions, since the shadow rays pass those straight: `Raytrace::lightShare`, a
-  `LightShare` of that hit (the strategies' counts, the ray's direction and density there), whose
-  `backgroundWeight()` `Raytracer::trace` takes where a ray misses everything (and its `emitterWeight` at an area
-  light's emitter, see 8); a reflection drops it, and such rays leave a directional
+  (`EnvironmentShader`), a sky (`SkyShader`) or a colour (`ColorEnvironmentShader`: one even sampler for all of them,
+  so about half of a hit's samples go below its horizon; without it only the diffuse and glossy rays find a colour,
+  and the hits of diffuse rays take none of its light). `meanRGB()` is the radiance averaged over all directions, a
+  sky's with its sun's (by 4096 and 1024 samples of the sampler): what an ambient light that follows it takes. A diffuse
+  or glossy ray that finds the background shares its light with the shadow rays of the hit it left
+  (`environmentWeight`), and so do the rays that carry it on through transmissive surfaces, its refractions, since the
+  shadow rays pass those straight: `Raytrace::lightShare`, a `LightShare` of that hit (the strategies' counts, the ray's
+  direction and density there), whose `backgroundWeight()` `Raytracer::trace` takes where a ray misses everything (and
+  its `emitterWeight` at an area light's emitter, see 8); a reflection drops it, and such rays leave a directional
   light's disc to its shadow rays too. Counted whole, as it was, a sky through a clear pane lit the floor under it
   17 % too bright (4 % with the sun up); the Outdoors and Clear Sky scenes, with their glass, are 0.1 % darker
 - Portals (`EnvironmentPortal`, `EnvironmentPortals`, `SceneShader::setEnvironmentPortals`, at most `MaxPortals` =

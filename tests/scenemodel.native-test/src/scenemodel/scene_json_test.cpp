@@ -106,6 +106,7 @@ namespace scenemodel::test
             sun.type = LightType::Directional;
             sun.direction = Float3(static_cast<Float>(-2.5), static_cast<Float>(3), static_cast<Float>(3));
             sun.angularRadius = static_cast<Float>(0.27);
+            sun.showsDisc = true;
             sun.color = Color::illuminant(ColorSpace::D65);
             sun.gel = Color::linearSRGB(static_cast<Float>(0.9), static_cast<Float>(0.8), static_cast<Float>(0.6));
             sun.brightness = static_cast<Float>(0.45);
@@ -452,7 +453,16 @@ namespace scenemodel::test
             assertError(R"({"background": {"brightness": 2}})",
                         "background: expected one of 'color' (with a 'brightness'), 'environment' or 'sky'");
             assertError(R"({"background": {"color": {"srgb": "#ffffff"}, "portals": []}})",
-                        "background: 'portals' need an 'environment' or a 'sky'");
+                        "background: 'portals' need an 'environment', a 'sky' or a 'color' with 'environmentLight'");
+            assertError(R"({"background": {"color": {"srgb": "#ffffff"}, "environmentLight": false, "portals": []}})",
+                        "background: 'portals' need an 'environment', a 'sky' or a 'color' with 'environmentLight'");
+            assertError(R"({"background": {"sky": {}, "environmentLight": true}})",
+                        "background: 'environmentLight' needs a 'color'");
+            assertError(R"({"ambient": {"backgroundShare": 1, "brightness": 1}})",
+                        "ambient: expected a 'backgroundShare' or a 'color' and a 'brightness'");
+            assertError(R"({"ambient": {"backgroundShare": -1}})",
+                        "ambient.backgroundShare: expected a number of at least 0");
+            assertError(R"({"lights": [{"type": "point", "showsDisc": true}]})", "lights[0]: unknown key 'showsDisc'");
             assertError(R"({"background": {"sky": {}, "portals": [{"size": [1, 2]}]}})",
                         "background.portals[0]: missing key 'position'");
             assertError(R"({"background": {"sky": {}, "portals": [{"position": [0, 0, 0]}]}})",
@@ -600,6 +610,38 @@ namespace scenemodel::test
             auto plain = scene;
             plain.background.kind = BackgroundKind::Color;
             Assert::IsTrue(writeSceneJson(plain).find("portals") == std::string::npos, L"not written", LINE_INFO());
+        }
+
+        // A colour that lights as an environment light, with its portals; an ambient light that follows the background;
+        // a sun's disc: written where they aren't the default, and read back
+        TEST_METHOD(readsAndWritesAColoursLightItsSunAndTheAmbientLightThatFollowsIt)
+        {
+            const auto scene = readOk(
+                R"({"background": {"color": {"linear-srgb": [0.1, 0.2, 0.4]}, "environmentLight": true, "portals": [)"
+                R"({"position": [1, 1, -3], "size": [0.9, 2]}]}, "ambient": {"backgroundShare": 0.25}, "lights": [)"
+                R"({"type": "directional", "angularRadius": 2, "showsDisc": true}]})"
+            );
+            Assert::IsTrue(scene.background.kind == BackgroundKind::Color, L"a colour", LINE_INFO());
+            Assert::IsTrue(scene.background.environmentLight, L"as a light", LINE_INFO());
+            Assert::AreEqual(One<ASizeT>(), scene.background.portals.size(), L"its portal", LINE_INFO());
+            Assert::IsTrue(scene.ambient.backgroundShare == static_cast<Float>(0.25), L"the share", LINE_INFO());
+            Assert::IsTrue(scene.lights[0].showsDisc, L"the disc", LINE_INFO());
+            const auto text = writeSceneJson(scene);
+            Assert::IsTrue(readOk(text) == scene, wide(text).c_str(), LINE_INFO());
+
+            const auto plain = readOk(R"({"background": {"color": {"srgb": "#ffffff"}}, "lights": [)"
+                                      R"({"type": "directional", "angularRadius": 2}]})");
+            Assert::IsFalse(
+                plain.background.environmentLight || plain.ambient.backgroundShare || plain.lights[0].showsDisc,
+                L"off by default", LINE_INFO()
+            );
+            const auto plainText = writeSceneJson(plain);
+            Assert::IsTrue(
+                plainText.find("environmentLight") == std::string::npos
+                    && plainText.find("backgroundShare") == std::string::npos
+                    && plainText.find("showsDisc") == std::string::npos,
+                wide(plainText).c_str(), LINE_INFO()
+            );
         }
 
         // A measured spectrum by a file's name (read once, shared) or written into the scene; written back the same

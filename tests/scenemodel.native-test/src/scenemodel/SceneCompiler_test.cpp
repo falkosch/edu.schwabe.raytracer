@@ -2151,6 +2151,131 @@ namespace scenemodel::test
             model.background.kind = BackgroundKind::Color;
             compiler.apply(model);
             Assert::IsTrue(scene.getEnvironmentPortals().empty(), L"a colour has none", LINE_INFO());
+            model.background.environmentLight = true;
+            model.background.color = Color::grey(One<Float>());
+            compiler.apply(model);
+            Assert::IsFalse(scene.getEnvironmentPortals().empty(), L"one that lights as they do has", LINE_INFO());
+        }
+
+        TEST_METHOD(aColourLightsAsAnEnvironmentWhereItSaysSo)
+        {
+            // an RGB colour and a lamp's, at the colour's luminance times the brightness; off, only what rays see
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            model.background.color = Color::grey(Half<Float>());
+            model.background.brightness = static_cast<Float>(3);
+            compiler.apply(model);
+            Assert::IsNull(scene.environment(), L"a colour", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), compiler.environmentLight(), L"no environment's light", LINE_INFO());
+            const auto context = scene.createSpectralContext(static_cast<Float>(437), static_cast<Float>(6.25));
+            const raytracer::BackgroundQuery query{OneY<Float4>(), context};
+            const auto shown = scene.getBackgroundShader()->sample(scene, query);
+
+            model.background.environmentLight = true;
+            compiler.apply(model);
+            Assert::IsNotNull(scene.environment(), L"an environment light", LINE_INFO());
+            Assert::AreEqual(
+                OneHalf<Float>(), compiler.environmentLight(), static_cast<Float>(2e-3), L"its light", LINE_INFO()
+            );
+            Assert::IsTrue(
+                allTrue(shown.data == scene.getBackgroundShader()->sample(scene, query).data), L"shown as before",
+                LINE_INFO()
+            );
+            model.background.color = Color::ofLamp(raytracer::spectral::Lamp::F11);
+            compiler.apply(model);
+            Assert::AreEqual(
+                static_cast<Float>(3), compiler.environmentLight(), static_cast<Float>(0.02), L"a lamp's", LINE_INFO()
+            );
+            Assert::AreEqual(ASizeT{1}, scene.getColorSpectra().size(), L"its spectrum", LINE_INFO());
+            model.background.environmentLight = false;
+            compiler.apply(model);
+            Assert::IsNull(scene.environment(), L"off again", LINE_INFO());
+        }
+
+        TEST_METHOD(theAmbientLightFollowsTheBackground)
+        {
+            const auto previous = std::filesystem::current_path();
+            std::filesystem::current_path(std::filesystem::path{SCENES_DIRECTORY}.parent_path());
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            // (its own colour and brightness don't count)
+            model.ambient = {Color::grey(One<Float>()), static_cast<Float>(7), Half<Float>()};
+            model.background.color = Color::linearSRGB(One<Float>(), Half<Float>(), Zero<Float>());
+            model.background.brightness = Two<Float>();
+            compiler.apply(model);
+            const auto tolerance = static_cast<Float>(1e-5);
+            const auto assertAmbient = [&](const Float4& expected, const Float allowed, const wchar_t* const name)
+            {
+                const auto actual = scene.getAmbientLight().value;
+                Assert::AreEqual(x(expected), x(actual), allowed, name, LINE_INFO());
+                Assert::AreEqual(y(expected), y(actual), allowed, name, LINE_INFO());
+                Assert::AreEqual(z(expected), z(actual), allowed, name, LINE_INFO());
+            };
+            assertAmbient(
+                Float4(One<Float>(), Half<Float>(), Zero<Float>(), Zero<Float>()), tolerance, L"half of the colour"
+            );
+            Assert::AreEqual(
+                static_cast<Float>(0.2126 + 0.5 * 0.7152), compiler.ambientLight(), static_cast<Float>(1e-4),
+                L"published", LINE_INFO()
+            );
+
+            // the background alone edited: the ambient light goes along
+            model.background.brightness = static_cast<Float>(4);
+            compiler.apply(model);
+            assertAmbient(Float4(Two<Float>(), One<Float>(), Zero<Float>(), Zero<Float>()), tolerance, L"brighter");
+
+            // a lamp's spectrum, shared with the background
+            model.background.color = Color::ofLamp(raytracer::spectral::Lamp::F11);
+            compiler.apply(model);
+            Assert::AreEqual(ASizeT{1}, scene.getColorSpectra().size(), L"one spectrum", LINE_INFO());
+            const auto context = scene.createSpectralContext(static_cast<Float>(437), static_cast<Float>(6.25));
+            const auto shown = scene.getBackgroundShader()
+                                    ->sample(scene, raytracer::BackgroundQuery{OneY<Float4>(), context})
+                                    .data;
+            for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane)
+            {
+                const auto expected = Half<Float>() * shown[lane];
+                Assert::AreEqual(
+                    expected, context.ambient.data[lane], static_cast<Float>(1e-4) * (expected + One<Float>()),
+                    L"its lines", LINE_INFO()
+                );
+            }
+
+            // an image's and a sky's mean, the sky's with its sun: as the background has it, by the hour
+            model.background.kind = BackgroundKind::Environment;
+            model.background.texture = "sunny_sky.hdr";
+            model.background.projection = raytracer::EnvironmentProjection::LatitudeLongitude;
+            model.background.brightness = One<Float>();
+            compiler.apply(model);
+            const auto image = scene.environment()->meanRGB();
+            Assert::IsTrue(y(image) > static_cast<Float>(0.05), L"the image's mean", LINE_INFO());
+            assertAmbient(Half<Float4>() * image, tolerance * static_cast<Float>(10), L"half of the image's mean");
+            model.background.kind = BackgroundKind::Sky;
+            model.background.time = static_cast<Float>(12);
+            compiler.apply(model);
+            const auto noon = compiler.ambientLight();
+            assertAmbient(
+                Half<Float4>() * scene.environment()->meanRGB(), tolerance * static_cast<Float>(10),
+                L"half of the sky's"
+            );
+            model.background.time = static_cast<Float>(5);
+            compiler.apply(model);
+            // (a low sun still sends about a fifth to a third of the noon's light to a surface facing it)
+            Assert::IsTrue(compiler.ambientLight() < Half<Float>() * noon, L"less light in the morning", LINE_INFO());
+
+            // an image that doesn't load is black; the ambient light's own values again
+            model.background.kind = BackgroundKind::Environment;
+            model.background.texture = "no such sky.hdr";
+            compiler.apply(model);
+            std::filesystem::current_path(previous);
+            assertAmbient(Zero<Float4>(), Zero<Float>(), L"black");
+            model.ambient.backgroundShare.reset();
+            compiler.apply(model);
+            assertAmbient(Float4(static_cast<Float>(7)), static_cast<Float>(1e-4), L"its own");
         }
 
         TEST_METHOD(theModelsFogsBecomeTheScenes)

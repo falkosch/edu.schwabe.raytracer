@@ -32,6 +32,10 @@ namespace scenemodel
 
         // Color: the radiance it shows, as picked (not normalized), times the brightness
         Color color{Color::grey(Zero<Float>())};
+        // Color: whether it lights the scene as an environment light, as an image and a sky do (shadow rays to it,
+        // weighed against the diffuse and glossy rays; portals; its light in the fog), else by the diffuse and glossy
+        // rays that find it alone
+        bool environmentLight{false};
 
         // Sky: the place on the planet and the time, which put the sun where it is (sunPosition): the latitude
         // (degrees, -90 to 90, north positive), the day of the year (1: January 1) and the local mean solar time
@@ -47,9 +51,12 @@ namespace scenemodel
         Float turbidity{static_cast<Float>(3)};
         Color ground{Color::grey(static_cast<Float>(0.2))};
 
-        // Environment and sky: the portals their light comes into rooms through (PortalModel). A colour has none: it
-        // lights by the diffuse rays alone.
+        // The portals an environment light comes into rooms through (PortalModel): an image's, a sky's or a colour's
+        // that lights as one (isEnvironmentLight). Another colour's don't count: it lights by the diffuse rays alone.
         std::vector<PortalModel> portals;
+
+        // Whether it lights the scene as an environment light: an image, a sky, a colour that says so
+        [[nodiscard]] bool isEnvironmentLight() const noexcept;
 
         // Compares every member (Float3's == yields a mask per component, so it can't be defaulted)
         [[nodiscard]] bool operator==(const BackgroundModel& other) const noexcept;

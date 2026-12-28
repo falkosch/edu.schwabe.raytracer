@@ -69,6 +69,8 @@ namespace raytracer
 
         spectral::Spectrum sample(const SceneShader& sceneShader, const BackgroundQuery& query) const noexcept override;
 
+        [[nodiscard]] Float4 meanRGB() const noexcept override;
+
         // Whether it is the sky of that elevation, turbidity and ground (its model and sampler would be the same: below
         // the horizon the sky of the sun at the horizon)
         [[nodiscard]] bool shows(Float elevation, Float turbidity, const Float4& groundAlbedo) const noexcept;

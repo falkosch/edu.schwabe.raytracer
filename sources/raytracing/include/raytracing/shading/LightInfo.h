@@ -45,7 +45,7 @@ namespace raytracer
 
         // A directional light's disc shows in the background (SceneShader::directionalDiscs: its emittance spread
         // evenly over its cone) to the rays that aren't glossy, and mirrors reflect it there instead of taking its
-        // highlight: the sun of a sky. Off by default.
+        // highlight: the sun of a sky, or one of the scene's own. Off by default.
         bool showsDisc;
 
         // 0 for a point light. Otherwise a spherical area light of this radius around the position: shadow rays to

@@ -784,6 +784,7 @@ namespace scenemodel
                 info.setAngularRadius(
                     std::max(light.angularRadius, Zero<Float>()) * Pi<Float>() / static_cast<Float>(180)
                 );
+                info.showsDisc = light.showsDisc && light.angularRadius > Zero<Float>();
                 break;
             }
         }

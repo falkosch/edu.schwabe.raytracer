@@ -35,9 +35,9 @@ MessageLoopBasedUI (abstract, Windows message loop)
   (`fogHandle`, a cube 20 pixels wide), the nearest one before anything in the image, and where the image shows no
   object by its box (`fogBox`, the compiler's `fogInfos`), the first that the cursor's ray meets; one that is
   everywhere can't be picked in the window, only in the explorer. Light
-  mode picks a background's portals too (`SelectionKind::Portal`, the image's or the sky's; a colour's don't
-  count), which the image doesn't show: where the cursor points at no light, the first rectangle its ray passes
-  through (`ScreenProjection::rayThrough`, `portalCrossing`), from either side.
+  mode picks a background's portals too (`SelectionKind::Portal`, those of an environment light: an image's,
+  a sky's, or a colour's that lights as one), which the image doesn't show: where the cursor points at no light, the
+  first rectangle its ray passes through (`ScreenProjection::rayThrough`, `portalCrossing`), from either side.
   `ScreenProjection` projects the world onto the window with the camera's frustum, as the raytracer casts its rays (the
   image stretched over the window, row 0 at the bottom), cuts edges off at the near plane and finds the image pixel
   under the cursor. `selection_box.h` gives an object's box (its compiled bounds; none for planes), a light's (its
@@ -52,10 +52,12 @@ MessageLoopBasedUI (abstract, Windows message loop)
   or selected one with a line from its middle to the side it faces, the room's (`portalNormal`); nothing in Camera mode
 - `SceneExplorer` -- the F5 panel: one tree in a table of two columns (the labels in a resizable column fitted to the
   longest label at a material's depth, the values filling the rest). The scene's notes, environment (camera: position,
-  look-at point, field of view, *Use current view*, *Back to it*; ambient light; background color and brightness,
+  look-at point, field of view, *Use current view*, *Back to it*; ambient light (its colour and brightness, or *From
+  background*: the background's mean radiance times a share, with its brightness as a readout); background color and
+  brightness (and *Environment light*: whether it lights as an image and a sky do),
   environment image (its rotation and brightness) or sky (the latitude, the day of the year, the solar time, the axial
   tilt and north, the sun's elevation and azimuth they give, the turbidity, the ground's colour, the brightness), with
-  the light it gives a white surface facing up (and a sky's illuminance in lux), and an image's or a sky's portals
+  the light it gives a white surface facing up (and a sky's illuminance in lux), and an environment light's portals
   (*Portals*: each with its name, position, rotation and size and *Remove*; *Add portal* puts one at the camera's
   look-at point; a click on a portal's label selects it, *Duplicate* and *Delete* take it, and a portal picked in
   the window opens its node)), the fogs (*Fog*: each with its name, distance, colour, anisotropy, shape, falloff height
@@ -66,13 +68,13 @@ MessageLoopBasedUI (abstract, Windows message loop)
   in the window opens its node), then the lights and objects,
   each a
   node whose children are its properties: a light's name, notes, type, position or direction (and a directional light's
-  anchor), a spot's target, emitter, shutter, roll, length, beam and field angles (editable where both outlines have one
-  shape, also with a lens: they set the sizes at the length; where the shapes differ, the shutter tilts or barn doors
-  cut the beam, notes tell where it goes to each side, `scenemodel::spotAngles`), lens and focus, barn doors (opening,
-  distance), tilt, filter, gobo (an image of `data/gobos`, its plane and rotation), reflector and its reflectance,
-  housing and its on-axis brightness (with the bounces and the gobo), a photometric light's target, roll, profile
-  (the files of `data/ies`) and opening (none, the profile's with the scene's units per metre and a note of what the
-  file gives, or a rectangle's or an ellipse's size),
+  anchor and, with an angular radius, whether it shows its disc), a spot's target, emitter, shutter, roll, length, beam
+  and field angles (editable where both outlines have one shape, also with a lens: they set the sizes at the length;
+  where the shapes differ, the shutter tilts or barn doors cut the beam, notes tell where it goes to each side,
+  `scenemodel::spotAngles`), lens and focus, barn doors (opening, distance), tilt, filter, gobo (an image of
+  `data/gobos`, its plane and rotation), reflector and its reflectance, housing and its on-axis brightness (with the
+  bounces and the gobo), a photometric light's target, roll, profile (the files of `data/ies`) and opening (none, the
+  profile's with the scene's units per metre and a note of what the file gives, or a rectangle's or an ellipse's size),
   color, brightness, gel and its color (any light's), radius, length, two-sided, size,
   rotation, glowing faces; an object's name, notes, form (the mesh files of `data/meshes`, OFF files by their names
   and OBJ and glTF files with their extension, whose materials "File's materials" lists by their names: each as the file
@@ -389,7 +391,8 @@ brightness, so resizing them keeps the light. Point and sphere lights fall off a
 the Forms and Meshes scenes' key and fill are directional lights (no falloff). No scene has an ambient light: what
 lights a scene are its lights, its background and what glows in it, and one bounce of interreflection by diffuse rays.
 The ambient light stays a setting of scene files and the explorer (0 by default), the stand-in for the light that no
-diffuse rays gather: all interreflection in Whitted renders, the further bounces otherwise. Until 2026-12-26 each scene
+diffuse rays gather: all interreflection in Whitted renders, the further bounces otherwise; it may follow the
+background. Until 2026-12-26 each scene
 had one, tuned so that a Whitted render was as bright as the default one: without it the Cornell box is 14 % darker,
 Halloween 11 %, the dark spot and showroom scenes up to 20 %, the others 0 to 9 % (their mean display-linear luminance).
 

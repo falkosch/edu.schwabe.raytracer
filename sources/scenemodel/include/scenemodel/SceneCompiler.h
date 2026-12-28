@@ -72,6 +72,10 @@ namespace scenemodel
         // Safe to call from any thread
         [[nodiscard]] Float environmentLight() const;
 
+        // How bright the ambient light as applied last lights a white surface: its brightness, or what it takes of the
+        // background's mean radiance where it follows that. Safe to call from any thread
+        [[nodiscard]] Float ambientLight() const;
+
     private:
         using MaterialShader = raytracer::ObjectShader::MaterialShader;
 
@@ -148,6 +152,7 @@ namespace scenemodel
         std::vector<CompiledObjectInfo> emitterInfos;
         std::vector<CompiledObjectInfo> volumeInfos;
         Float environmentBrightness{};
+        Float ambientBrightness{};
 
         void rebuild(const SceneModel& model);
 
@@ -212,12 +217,13 @@ namespace scenemodel
         ) const;
 
         // The background's shader; an environment of the same image in the same projection as the scene's keeps its
-        // sampler (turning or brightening it builds no new grid)
+        // sampler (turning or brightening it builds no new grid). An ambient light that follows the background is set
+        // after it
         void setBackground(const BackgroundModel& background);
         // The ambient light's radiance, and a measured colour's light (D65 through it) or a lamp's, a narrow band's or a
         // measured emission's spectrum as one of the scene's colour spectra, which the raytracer takes in place of its
         // colour (SceneShader::setAmbientLight)
-        void setAmbientLight(const AmbientLightModel& ambient);
+        void setAmbientLight(const AmbientLightModel& ambient, const BackgroundModel& background);
         // The scene's fogs (SceneShader::setFog): their colours as reflectances, measured ones as colour spectra
         void setFogs(const std::vector<FogModel>& fogs);
         // The glowing objects' light for the fog (SceneShader::setGlows): of all of them where there is a fog now and

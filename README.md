@@ -106,8 +106,8 @@ the pixels are noisy).
   glTF files bring normal maps and cutouts (leaves as cards)
 * Textures, normal maps, cutouts and environments filtered over what each ray stands for (ray cones, mip levels)
 * Environment maps in five projections: fisheye dome, all-sky fisheye, mirror ball, angular map, latitude-longitude;
-  an image or a physical sky (Hosek and Wilkie 2012) with its sun lights the scene, indoors through portals in the
-  windows (Bitterli et al. 2015's rectified coordinates)
+  a colour, an image or a physical sky (Hosek and Wilkie 2012) with its sun lights the scene, indoors through portals in
+  the windows (Bitterli et al. 2015's rectified coordinates)
 * Fog: haze, ground mist with wisps, steam in a box, an ellipsoid or any solid form (CSG forms, closed meshes), in which
   every light's beam, halo and shadows show, the halos of glowing objects too, and whose light falls on the surfaces
   around it (single scattering, sampled by Kulla and Fajardo 2012's equi-angular distances)

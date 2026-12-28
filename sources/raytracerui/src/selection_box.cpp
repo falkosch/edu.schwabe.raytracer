@@ -74,7 +74,7 @@ namespace raytracerui
 
     bool showsPortals(const scenemodel::SceneModel& model) noexcept
     {
-        return model.background.kind != scenemodel::BackgroundKind::Color;
+        return model.background.isEnvironmentLight();
     }
 
     std::array<Float4, 4> portalCorners(const scenemodel::PortalModel& portal) noexcept

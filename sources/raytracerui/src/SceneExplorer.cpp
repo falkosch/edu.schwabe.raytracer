@@ -2222,16 +2222,40 @@ namespace raytracerui
         }
 
         auto ambientChanged = false;
-        if (groupNode("Ambient light", std::format("brightness {:g}", model.ambient.brightness),
+        auto& ambient = model.ambient;
+        if (groupNode("Ambient light", ambient.backgroundShare
+                                           ? std::format("{:g} of the background", *ambient.backgroundShare)
+                                           : std::format("brightness {:g}", ambient.brightness),
                       ImGuiTreeNodeFlags_DefaultOpen))
         {
-            ambientChanged = colorRows(
-                "Colour", model.ambient.color, true,
+            constexpr auto ambientHelp =
                 "Light from everywhere: the stand-in for the light other surfaces reflect where no diffuse rays gather "
-                "it (Whitted ray tracing, and the further bounces at the hits of diffuse rays)"
-            );
-            ambientChanged |= brightnessRow("Brightness", model.ambient.brightness,
-                                            "It lights a white surface to its brightness");
+                "it (Whitted ray tracing, and the further bounces at the hits of diffuse rays)";
+            auto follows = ambient.backgroundShare.has_value();
+            if (row("From background", std::string{ambientHelp} + ". Ticked, it is the background's radiance averaged "
+                                       "over all directions (a sky's with its sun) times a share, and follows its "
+                                       "changes",
+                    [&] { return ImGui::Checkbox("##value", &follows); }))
+            {
+                ambient.backgroundShare = follows ? std::optional(One<Float>()) : std::nullopt;
+                ambientChanged = true;
+            }
+            if (ambient.backgroundShare)
+            {
+                ambientChanged |= brightnessRow(
+                    "Share", *ambient.backgroundShare,
+                    "The factor of the background's mean radiance: 1 as if nothing hid it, less where walls do"
+                );
+                propertyRow("Lights", "How bright the ambient light lights a white surface: comparable with the "
+                                      "lights' brightness");
+                ImGui::TextUnformatted(std::format("a white surface to {:.3g}", session.ambientLight()).c_str());
+            }
+            else
+            {
+                ambientChanged |= colorRows("Colour", ambient.color, true, ambientHelp);
+                ambientChanged |= brightnessRow("Brightness", ambient.brightness,
+                                                "It lights a white surface to its brightness");
+            }
             ImGui::TreePop();
         }
 
@@ -2267,6 +2291,20 @@ namespace raytracerui
                     "The factor of the colour's radiance (a lamp's, a narrow band's or a measured emission's light has "
                     "luminance 1, as their colours)"
                 );
+                backgroundChanged |= row(
+                    "Environment light", "Whether the colour lights the scene as an image or a sky does: by shadow "
+                                         "rays (also without diffuse rays), through portals and in the fog. Else it "
+                                         "lights by the diffuse and glossy rays that find it alone",
+                    [&] { return ImGui::Checkbox("##value", &background.environmentLight); }
+                );
+                if (background.environmentLight)
+                {
+                    propertyRow("Lights", "How bright the background lights a white surface, without shadows: "
+                                          "comparable with the lights' brightness");
+                    ImGui::TextUnformatted(
+                        std::format("a white surface to {:.3g}", session.environmentLight()).c_str()
+                    );
+                }
             }
             else if (background.kind == BackgroundKind::Sky)
             {
@@ -2345,7 +2383,7 @@ namespace raytracerui
                     std::format("a white surface facing up to {:.3g}", session.environmentLight()).c_str()
                 );
             }
-            if (background.kind != BackgroundKind::Color)
+            if (background.isEnvironmentLight())
             {
                 // a new portal at the camera's look-at point, facing +z
                 PortalModel added;
@@ -2518,6 +2556,16 @@ namespace raytracerui
             );
             changed |= dragRow("Angular radius", light.angularRadius, 0.02f, 0.f, 20.f, "%.2f deg",
                                "The sun's is 0.27 degrees; 0 gives hard shadows");
+            if (light.angularRadius > Zero<Float>())
+            {
+                changed |= row(
+                    "Shows its disc", "A sun: its disc shows in the background, to the camera and in mirrors, as "
+                                      "bright as its light spread evenly over the disc", [&]
+                    {
+                        return ImGui::Checkbox("##value", &light.showsDisc);
+                    }
+                );
+            }
             constexpr auto anchorHelp = "Where it shows in the scene: Light mode draws its box and direction there, a "
                                         "click on the box picks it. It lights from its direction everywhere";
             changed |= row("Anchor", anchorHelp, [&]

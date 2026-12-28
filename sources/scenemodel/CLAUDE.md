@@ -17,15 +17,18 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
 
 ## Model (`include/scenemodel/`)
 
-- `SceneModel` -- name, description, `CameraModel`, `BackgroundModel` (a color times its brightness, an environment
-  image or a sky, which light the scene as a light too: the image's texture, projection, horizon radius, rotation in
-  degrees as an object's and brightness, a plain factor of the image's radiance; the sky's place and time on the planet,
-  turbidity, ground colour and brightness, an exposure: 1 shows a white surface facing up white under 100000 lux;
-  `SceneCompiler::environmentLight` tells how bright either lights a white surface facing up, in the lights' units, a
-  sky with its sun; an image's or a sky's `portals`, `PortalModel`s: rectangles in a room's windows and doors by
+- `SceneModel` -- name, description, `CameraModel`, `BackgroundModel` (a color times its brightness, which lights the
+  scene as a light where it says so, `environmentLight`, else by the diffuse and glossy rays that find it alone; or an
+  environment image or a sky, which always do, `isEnvironmentLight`: the image's texture, projection, horizon radius,
+  rotation in degrees as an object's and brightness, a plain factor of the image's radiance; the sky's place and time on
+  the planet, turbidity, ground colour and brightness, an exposure: 1 shows a white surface facing up white under 100000
+  lux; `SceneCompiler::environmentLight` tells how bright each lights a white surface facing up, in the lights' units, a
+  sky with its sun; an environment light's `portals`, `PortalModel`s: rectangles in a room's windows and doors by
   their middle, rotation in degrees as an object's and width and height, unturned in the xy plane and facing +z, the
   side of the room; they show and block nothing, and more of the background's shadow rays go through them),
-  `AmbientLightModel`, `FogModel`s, `LightModel`s, `ObjectModel`s
+  `AmbientLightModel` (a colour and a brightness, or `backgroundShare`: the background's radiance averaged over all
+  directions times that factor, `SceneCompiler::ambientLight` its brightness), `FogModel`s, `LightModel`s,
+  `ObjectModel`s
 - `FogModel` -- air that dims what lies behind it and in which the lights' beams and halos show: a name, the distance
   over which the light falls to 1/e, a colour (the share it scatters: white mist, dark smoke), the anisotropy, a shape
   (everywhere, a box or an ellipsoid by its middle, rotation in degrees and whole sizes, or a `FormModel` by its
@@ -139,7 +142,8 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   `spotAxisBrightness` tells how bright it lights a white surface on its axis 1 from the shutter (with the mirrored
   hull's bounces, the gel and the gobo's luminance where the gobo is given), `spotAngles` where its beam goes to each
   side far away (`SpotAngles`: the field and the part that is even, with the lens, the tilt and the barn doors; without
-  the bounces, the honeycomb and the gobo). A directional light may have an anchor, where the UI shows it (UX only: it
+  the bounces, the honeycomb and the gobo). A directional light may show its disc in the background
+  (`showsDisc`, with an angular radius: a sun) and have an anchor, where the UI shows it (UX only: it
   doesn't compile)
 - `ObjectModel` -- `FormModel`, `PlacementModel` (scale, rotation in degrees, translation of the center or of the
   bottom: `Anchor`), `MaterialModel`, `TextureTransformModel`, and `meshMaterials` (`MeshMaterialModel`s: a name and a
@@ -260,9 +264,12 @@ material's `"metal"` (metal: `"copper"`, `"gold"`, `"aluminium"`, `"iron"`, `"si
 Its `"absorption"` is `{"color": ..., "distance": above 0}` (a dielectric's, left out for clear glass, also read as that
 without the key), its `"scattering"` `{"color": ..., "distance": 0 or more}` (the tint; written where it scatters). A
 colour background may have a `"brightness"` beside its `"color"` (written where it isn't 1; an image's and a sky's are
-inside theirs). An image's or a sky's background may have `"portals"` beside it, a list of
+inside theirs) and `"environmentLight": true` (an error with an image or a sky, which always are one). An
+environment light's background may have `"portals"` beside it, a list of
 `{"name", "position", "rotation", "size": [width, height]}` (the position and a size above 0 required, the rotation
-written where it isn't 0); with a `"color"` they are an error, and a model's portals aren't written for one. The
+written where it isn't 0); with a `"color"` that isn't an environment light they are an error, and a model's portals
+aren't written for one. The `"ambient"` light has a `"color"` and a `"brightness"`, or a `"backgroundShare"` in their
+place. A directional light's `"showsDisc"` is written with an angular radius alone. The
 scene's `"fog"` is a list of `{"name", "distance", "color", "anisotropy", "shape": "everywhere" | "box" | "ellipsoid"
 | "form", "position", "rotation", "size", "softness", "form", "scale", "falloffHeight", "baseHeight", "wisps",
 "wispSize", "wispSeed"}`, all optional but a form shape's `"form"` (as an object's, not a disc); the size needs a box
@@ -303,7 +310,8 @@ brightened keeps its sampler, a sky only turned (north) or brightened, or with t
 elevation, its model and sampler; a sky's sun, a directional light, is the scene's last light, after the model's, and
 changes in place: a background that becomes a sky or stops being one rebuilds; its portals become the scene's,
 `SceneShader::setEnvironmentPortals`: each rectangle's middle and its edges along the turned x and y axes, the first
-`EnvironmentPortals::MaxPortals` = 32, with a warning beyond, none for a colour), and updates the scene graph for the
+`EnvironmentPortals::MaxPortals` = 32, with a warning beyond, none for a colour that isn't an environment light; an
+ambient light that follows the background is set anew with it), and updates the scene graph for the
 objects and glowing objects that moved (`Scene::updateSceneGraph`). Objects of one scattering medium share a group
 (`updateScatteringGroups`, `ObjectShader::setScatteringGroup`): the finite objects with a subsurface channel whose
 `MaterialModel`s are equal and whose world bounds touch or overlap (within `TouchingMargin` = 1e-3 of the larger one's
@@ -329,20 +337,21 @@ colour as one, times the cloudiness. A dielectric's measured absorption colour a
 distance in the constant's w (`transmittanceSpectrum`, `subsurfaceSpectrum`: the raytracer takes the lengths per
 wavelength from them). The ambient light's and the background's measured colours, lamps, narrow bands and measured
 emissions go there as light, held by them (`ambientSpectra`, `backgroundSpectra`): the background a
-`ColorSpectrumBackgroundShader` times its brightness (an RGB colour background too), the ambient light scaled to its
-brightness per the colour's luminance (`setAmbientLight`). Spectra added as light count in the raytracer as banded
-lights do (`SceneShader::addColorSpectrum`'s `light`: the clamp's weights, the line concentration). An emissive
-material's `brightness` scales its emittance: a constant's value (still prepared once), an alone spectrum by
-`ChannelSpectrum::scale`, another shader by a factor. A sky's measured ground gives the model its means over the bands
-(`SkyShader::groundAlbedo`), a spot's measured reflector its `SpotLightGeometry::hullSpectrum` (`compileSpot`). A table
-that nothing holds any more (no channel of the objects' materials, nor the ambient light or the background) frees its
-index for the next new one (`holdSpectra`: an edit in place replaces a table, so a curve dragged in the explorer takes
-two indices in turn); a rebuild starts them anew. A rebuild gives each object its pass index (`pass_index.h`: 1 + the
-model object's index, `LightPassIndexFlag` with the light's index for a glowing object), which the render writes per
-pixel, so the UI picks the model's object or light a pixel shows. `objectInfos()` and `lightInfos()` publish what the
-scene knows of the objects and the lights' glowing objects (`CompiledObjectInfo`: faces, bounds, a mesh's KD-tree nodes
-and depth, its file's materials as the file describes them and the cutouts and normal maps its mesh took from each,
-`meshMaps`, a spot's loaded gobo), under a mutex for any thread.
+`ColorSpectrumBackgroundShader` times its brightness (an RGB colour background too; as an environment light within a
+`ColorEnvironmentShader`), the ambient light scaled to its brightness per the colour's luminance (`setAmbientLight`;
+one that follows a colour background takes that colour's spectrum, an image's or a sky's `meanRGB()`). Spectra added as
+light count in the raytracer as banded lights do (`SceneShader::addColorSpectrum`'s `light`: the clamp's weights, the
+line concentration). An emissive material's `brightness` scales its emittance: a constant's value (still prepared once),
+an alone spectrum by `ChannelSpectrum::scale`, another shader by a factor. A sky's measured ground gives the model its
+means over the bands (`SkyShader::groundAlbedo`), a spot's measured reflector its `SpotLightGeometry::hullSpectrum`
+(`compileSpot`). A table that nothing holds any more (no channel of the objects' materials, nor the ambient light or the
+background) frees its index for the next new one (`holdSpectra`: an edit in place replaces a table, so a curve dragged
+in the explorer takes two indices in turn); a rebuild starts them anew. A rebuild gives each object its pass index
+(`pass_index.h`: 1 + the model object's index, `LightPassIndexFlag` with the light's index for a glowing object), which
+the render writes per pixel, so the UI picks the model's object or light a pixel shows. `objectInfos()` and
+`lightInfos()` publish what the scene knows of the objects and the lights' glowing objects (`CompiledObjectInfo`: faces,
+bounds, a mesh's KD-tree nodes and depth, its file's materials as the file describes them and the cutouts and normal
+maps its mesh took from each, `meshMaps`, a spot's loaded gobo), under a mutex for any thread.
 
 ## Tests
 

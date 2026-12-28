@@ -2,13 +2,17 @@
 #include "../../../stdafx.h"
 
 #include "raytracing/shading/SpectralContext.h"
+#include "raytracing/shading/spectral/conversion.h"
 #include "raytracing/shading/spectral/CumulativeSpectrum.h"
 #include "raytracing/shading/spectral/cmf.h"
 #include "raytracing/shading/spectral/RGBUpsampling.h"
 #include "raytracing/shading/spectral/wavelengths.h"
 
+#include <shading/sampling.h>
+
 #include <cmath>
 #include <numbers>
+#include <span>
 
 namespace raytracer
 {
@@ -165,6 +169,48 @@ namespace raytracer
         return spectral::Spectrum{
             sky::HosekWilkieSky::spectrum(bands, query.spectralContext.wavelengths) * Float8(getBrightness())
         };
+    }
+
+    Float4 SkyShader::meanRGB() const noexcept
+    {
+        // the sky's and the ground's mean spectrum from directions picked by the brightness, its luminance the
+        // sampler's, which has seen all of them
+        constexpr ASizeT Samples = 1024;
+        const auto& sampler = *getDirections();
+        const auto offset = shading::sequenceOffset2D(Zero<UInt_32>());
+        sky::HosekWilkieSky::BandBlocks bands{Zero<Float8>(), Zero<Float8>()};
+        for (auto first = Zero<ASizeT>(); first < Samples; first += Float8::SIZE)
+        {
+            Float8 xiX, xiY, densities;
+            shading::sequencePoints2D(offset, first, xiX, xiY);
+            const auto sampled = sampler.sample(xiX, xiY, densities);
+            const auto weights = select(densities > Zero<Float8>(), One<Float8>() / densities, Zero<Float8>());
+            for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane)
+            {
+                const auto radiance = model->radiance(convert<Float4>(aos(sampled, lane)));
+                bands[0] += radiance[0] * Float8(weights[lane]);
+                bands[1] += radiance[1] * Float8(weights[lane]);
+            }
+        }
+        const auto luminance = sky::HosekWilkieSky::luminanceOf(bands);
+        const auto scale = Float8(luminance > Zero<Float>() ? sampler.meanLuminance() / luminance : Zero<Float>());
+        // the sun's irradiance facing it (its horizontal one per the sine of its elevation) spread over all directions
+        const auto sine = std::sin(model->elevation());
+        const auto sunShare = Float8(
+            elevationRadians > Zero<Float>() ? One<Float>() / (sine * static_cast<Float>(4) * Pi<Float>())
+                                             : Zero<Float>()
+        );
+        const auto& sunLight = model->sunIrradiance();
+        alignas(YMM_ALIGNMENT) std::array<Float, 16> values;
+        store(bands[0] * scale + sunLight[0] * sunShare, values.data());
+        store(bands[1] * scale + sunLight[1] * sunShare, values.data() + 8);
+        // held beyond the bands, as HosekWilkieSky::spectrum
+        const auto mean = spectral::CumulativeSpectrum::measured(
+            static_cast<Float>(320), static_cast<Float>(40),
+            std::span<const Float>(values.data(), sky::HosekWilkieBands)
+        );
+        // (a spectrum beyond sRGB's gamut keeps no negative channel)
+        return max(zeroW(spectral::xyzToDisplayRGB(mean.xyz()).value), Zero<Float4>()) * Float4(getBrightness());
     }
 
     bool SkyShader::shows(const Float elevation, const Float turbidity, const Float4& ground) const noexcept

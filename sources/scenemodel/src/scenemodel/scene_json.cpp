@@ -1627,8 +1627,8 @@ namespace scenemodel
                 case LightType::Directional:
                     keys(
                         *found,
-                        {"name", "description", "type", "direction", "angularRadius", "anchor", "color", "brightness",
-                         "gel"}
+                        {"name", "description", "type", "direction", "angularRadius", "showsDisc", "anchor", "color",
+                         "brightness", "gel"}
                     );
                     break;
                 case LightType::Disc:
@@ -1677,6 +1677,7 @@ namespace scenemodel
                 field(*found, "position", [&](const auto& v) { light.position = vector3(v, false); });
                 field(*found, "direction", [&](const auto& v) { light.direction = vector3(v, false); });
                 field(*found, "angularRadius", [&](const auto& v) { light.angularRadius = nonNegative(v); });
+                field(*found, "showsDisc", [&](const auto& v) { light.showsDisc = boolean(v); });
                 field(*found, "anchor", [&](const auto& v) { light.anchor = vector3(v, false); });
                 field(*found, "color", [&](const auto& v) { light.color = color(v); });
                 field(*found, "brightness", [&](const auto& v) { light.brightness = nonNegative(v); });
@@ -1794,18 +1795,25 @@ namespace scenemodel
                 {
                     return background;
                 }
-                keys(*found, {"color", "brightness", "environment", "sky", "portals"});
-                // a colour's brightness beside it, an image's and a sky's inside theirs; portals for these two
-                const auto kinds =
-                    found->size() - (found->contains("brightness") ? 1 : 0) - (found->contains("portals") ? 1 : 0);
+                keys(*found, {"color", "brightness", "environmentLight", "environment", "sky", "portals"});
+                // a colour's brightness beside it, an image's and a sky's inside theirs; portals for these two and a
+                // colour that lights as an environment light
+                const auto kinds = found->size() - (found->contains("brightness") ? 1 : 0)
+                    - (found->contains("environmentLight") ? 1 : 0) - (found->contains("portals") ? 1 : 0);
                 if (kinds != 1 || (found->contains("brightness") && !found->contains("color")))
                 {
                     fail("expected one of 'color' (with a 'brightness'), 'environment' or 'sky'");
                     return background;
                 }
-                if (found->contains("portals") && found->contains("color"))
+                if (found->contains("environmentLight") && !found->contains("color"))
                 {
-                    fail("'portals' need an 'environment' or a 'sky'");
+                    fail("'environmentLight' needs a 'color'");
+                    return background;
+                }
+                field(*found, "environmentLight", [&](const auto& v) { background.environmentLight = boolean(v); });
+                if (found->contains("portals") && found->contains("color") && !background.environmentLight)
+                {
+                    fail("'portals' need an 'environment', a 'sky' or a 'color' with 'environmentLight'");
                     return background;
                 }
                 field(*found, "portals", [&](const auto& v)
@@ -1897,9 +1905,15 @@ namespace scenemodel
                 AmbientLightModel ambient;
                 if (const auto* found = object(value))
                 {
-                    keys(*found, {"color", "brightness"});
+                    keys(*found, {"color", "brightness", "backgroundShare"});
+                    if (found->contains("backgroundShare") && found->size() > 1)
+                    {
+                        fail("expected a 'backgroundShare' or a 'color' and a 'brightness'");
+                        return ambient;
+                    }
                     field(*found, "color", [&](const auto& v) { ambient.color = color(v); });
                     field(*found, "brightness", [&](const auto& v) { ambient.brightness = nonNegative(v); });
+                    field(*found, "backgroundShare", [&](const auto& v) { ambient.backgroundShare = nonNegative(v); });
                 }
                 return ambient;
             }
@@ -2738,6 +2752,11 @@ namespace scenemodel
                 if (light.angularRadius != Zero<Float>())
                 {
                     object["angularRadius"] = number(light.angularRadius);
+                    // (without an angular radius there is no disc: the choice stays with the model alone)
+                    if (light.showsDisc)
+                    {
+                        object["showsDisc"] = true;
+                    }
                 }
                 if (light.anchor)
                 {
@@ -2947,17 +2966,8 @@ namespace scenemodel
         {
             json::object object;
             const BackgroundModel defaults;
-            if (background.kind == BackgroundKind::Color)
-            {
-                // (a colour has no portals: those of another kind picked before stay with the model alone)
-                object["color"] = color(background.color);
-                if (background.brightness != defaults.brightness)
-                {
-                    object["brightness"] = number(background.brightness);
-                }
-                return object;
-            }
-            if (!background.portals.empty())
+            // (the portals of a colour that is no environment light stay with the model alone)
+            if (background.isEnvironmentLight() && !background.portals.empty())
             {
                 json::array portals;
                 for (const auto& item : background.portals)
@@ -2965,6 +2975,19 @@ namespace scenemodel
                     portals.emplace_back(portal(item));
                 }
                 object["portals"] = std::move(portals);
+            }
+            if (background.kind == BackgroundKind::Color)
+            {
+                object["color"] = color(background.color);
+                if (background.brightness != defaults.brightness)
+                {
+                    object["brightness"] = number(background.brightness);
+                }
+                if (background.environmentLight)
+                {
+                    object["environmentLight"] = true;
+                }
+                return object;
             }
             if (background.kind == BackgroundKind::Sky)
             {
@@ -3221,8 +3244,16 @@ namespace scenemodel
         }
         object["background"] = background(model.background);
         json::object ambient;
-        ambient["color"] = color(model.ambient.color);
-        ambient["brightness"] = number(model.ambient.brightness);
+        if (model.ambient.backgroundShare)
+        {
+            // (in place of the colour and the brightness, which stay with the model alone)
+            ambient["backgroundShare"] = number(*model.ambient.backgroundShare);
+        }
+        else
+        {
+            ambient["color"] = color(model.ambient.color);
+            ambient["brightness"] = number(model.ambient.brightness);
+        }
         object["ambient"] = std::move(ambient);
         if (!model.fogs.empty())
         {

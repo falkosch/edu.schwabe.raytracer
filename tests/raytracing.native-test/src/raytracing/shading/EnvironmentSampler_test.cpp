@@ -83,6 +83,15 @@ namespace raytracer::test {
       Assert::AreEqual(Zero<Float>(), sampler.density(OneY<Float4>()), L"of one", LINE_INFO());
     }
 
+    TEST_METHOD(itsMeanLuminanceIsThatOverAllDirections) {
+      const EnvironmentSampler sky([](const Float4 &direction) {
+        return y(direction) > Zero<Float>() ? static_cast<Float>(3) : One<Float>();
+      });
+      Assert::AreEqual(Two<Float>(), sky.meanLuminance(), static_cast<Float>(1e-4), L"3 above, 1 below", LINE_INFO());
+      const EnvironmentSampler black([](const Float4 &) { return Zero<Float>(); });
+      Assert::AreEqual(Zero<Float>(), black.meanLuminance(), L"black", LINE_INFO());
+    }
+
     TEST_METHOD(itsGridIsAsFineAsTheImage) {
       const auto columns = [](const ASizeT texelsPerTurn) {
         return EnvironmentSampler([](const Float4 &) { return One<Float>(); }, texelsPerTurn).columnCount();

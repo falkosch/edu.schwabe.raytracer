@@ -418,6 +418,12 @@ namespace raytracer
         return empty;
     }
 
+    Float EnvironmentSampler::meanLuminance() const noexcept
+    {
+        // (the cells have the same solid angle)
+        return total / static_cast<Float>(densities.size());
+    }
+
     bool EnvironmentSampler::hasPeaks() const noexcept
     {
         return !peakRings.empty();

@@ -149,18 +149,18 @@ lines of sodium, mercury and neon, narrow bands and laser lines: spectra kept as
 mean over its tent, so that lines between the sampled wavelengths keep their light; the glowing objects in the lamp's
 spectrum; emissive materials, the ambient light and the background in a lamp's spectrum too), a colour gel on any light,
 measured spectra as colours (a table by wavelength: a surface's reflectance, a gel's transmittance, a light's D65
-through it; a light's measured emission as it is), an environment background as a light (an image or a physical sky,
-Hosek and Wilkie 2012, spectral, with its sun as a directional light whose disc shows, placed by the latitude, the date,
-the time and the planet's axial tilt; shadow rays to its directions by its brightness, weighed against the diffuse and
-glossy rays by multiple importance sampling; portals, rectangles in a room's windows that half of those shadow rays go
-through, by the brightness seen through each), shadows through transmissive objects, caustics (the light of the lamps
-that glass and mirrors throw on diffuse surfaces: a lens's focus, a prism's rainbow; by photons), one bounce of diffuse
-interreflection (cosine-weighted rays in place of the ambient light, or interpolated from an irradiance cache),
-subsurface scattering by a reflectance profile (Christensen and Burley 2015, entry points by probe rays, King et al.
-2013) or by a random walk through the object (light through thin parts; touching objects of one medium share their
-light), thin translucency (a diffuse transmission lobe: leaves, paper, lampshades), milk glass, many-light sampling at
-the hits of diffuse rays, adaptive sampling of noisy pixels, textures, environments, cutouts and normal
-maps filtered over each ray's footprint (mip levels, ray cones, up to 16 lookups along a long footprint), an
+through it; a light's measured emission as it is), an environment background as a light (an even colour, an image or a
+physical sky, Hosek and Wilkie 2012, spectral, with its sun as a directional light whose disc shows, placed by the
+latitude, the date, the time and the planet's axial tilt; shadow rays to its directions by its brightness, weighed
+against the diffuse and glossy rays by multiple importance sampling; portals, rectangles in a room's windows that half
+of those shadow rays go through, by the brightness seen through each), shadows through transmissive objects, caustics
+(the light of the lamps that glass and mirrors throw on diffuse surfaces: a lens's focus, a prism's rainbow; by
+photons), one bounce of diffuse interreflection (cosine-weighted rays in place of the ambient light, or interpolated
+from an irradiance cache), subsurface scattering by a reflectance profile (Christensen and Burley 2015, entry points by
+probe rays, King et al. 2013) or by a random walk through the object (light through thin parts; touching objects of one
+medium share their light), thin translucency (a diffuse transmission lobe: leaves, paper, lampshades), milk glass,
+many-light sampling at the hits of diffuse rays, adaptive sampling of noisy pixels, textures, environments, cutouts and
+normal maps filtered over each ray's footprint (mip levels, ray cones, up to 16 lookups along a long footprint), an
 edge-avoiding a-trous denoiser guided by
 normals, depths and albedos, fog (volumes of air that scatter the lights' light once: beams, halos and shadow shafts
 of every light type and of glowing objects, its light on surfaces too, even or with a height falloff, soft edges and

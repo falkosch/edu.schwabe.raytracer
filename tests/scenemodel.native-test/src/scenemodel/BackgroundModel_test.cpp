@@ -22,6 +22,19 @@ namespace scenemodel::test
             Assert::IsTrue(BackgroundModel{} == BackgroundModel{}, L"defaults", LINE_INFO());
         }
 
+        TEST_METHOD(anImageASkyAndAColourThatSaysSoAreEnvironmentLights)
+        {
+            BackgroundModel background;
+            Assert::IsFalse(background.isEnvironmentLight(), L"a colour", LINE_INFO());
+            background.environmentLight = true;
+            Assert::IsTrue(background.isEnvironmentLight(), L"a colour as one", LINE_INFO());
+            background.environmentLight = false;
+            background.kind = BackgroundKind::Environment;
+            Assert::IsTrue(background.isEnvironmentLight(), L"an image", LINE_INFO());
+            background.kind = BackgroundKind::Sky;
+            Assert::IsTrue(background.isEnvironmentLight(), L"a sky", LINE_INFO());
+        }
+
         TEST_METHOD(differsByEveryMember)
         {
             const std::pair<const wchar_t*, std::function<void(BackgroundModel&)>> changes[]{
@@ -38,6 +51,7 @@ namespace scenemodel::test
                 {L"rotation z", [](BackgroundModel& background) { background.rotation[2] += One<Float>(); }},
                 {L"brightness", [](BackgroundModel& background) { background.brightness += One<Float>(); }},
                 {L"color", [](BackgroundModel& background) { background.color = Color::grey(One<Float>()); }},
+                {L"environment light", [](BackgroundModel& background) { background.environmentLight = true; }},
                 {L"latitude", [](BackgroundModel& background) { background.latitude += One<Float>(); }},
                 {L"day", [](BackgroundModel& background) { background.day += One<Float>(); }},
                 {L"time", [](BackgroundModel& background) { background.time += One<Float>(); }},

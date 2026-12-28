@@ -13,7 +13,7 @@ namespace raytracer
     // picks directions by its brightness (SceneShader::sampleEnvironmentLight), weighed against the diffuse and
     // glossy rays. The sampler lies in the background's own frame, which an orientation turns into the world's, and
     // doesn't depend on the brightness, a factor of the radiance: backgrounds that differ in these two alone share it.
-    // An image (EnvironmentShader) or a sky (SkyShader).
+    // An image (EnvironmentShader), a sky (SkyShader) or one colour (ColorEnvironmentShader).
     class EnvironmentLight : public Shader<SceneShader, BackgroundQuery, spectral::Spectrum>
     {
         // the frame's axes in the world (the matrix's columns), and whether they aren't the world's
@@ -75,5 +75,9 @@ namespace raytracer
         // The luminance of the irradiance on a surface facing the unit direction, without shadows (pi times what a
         // white surface there reflects)
         [[nodiscard]] Float irradiance(const Float4& normal) const noexcept;
+
+        // The linear sRGB of its radiance averaged over all directions, a sky's with its sun: the ambient light that
+        // follows it (the light everywhere, without what surfaces hide)
+        [[nodiscard]] virtual Float4 meanRGB() const noexcept = 0;
     };
 }

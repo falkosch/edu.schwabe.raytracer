@@ -42,6 +42,8 @@ namespace raytracer
 
         spectral::Spectrum sample(const SceneShader& sceneShader, const BackgroundQuery& query) const noexcept override;
 
+        [[nodiscard]] Float4 meanRGB() const noexcept override;
+
         [[nodiscard]] bool samplesImage() const noexcept override;
 
         // The linear sRGB radiance towards a unit direction, brightened: the image's at its point, or its mean over a

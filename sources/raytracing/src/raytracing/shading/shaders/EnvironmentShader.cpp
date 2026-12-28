@@ -2,7 +2,10 @@
 #include "../../../stdafx.h"
 
 #include "raytracing/shading/SpectralContext.h"
+#include "raytracing/shading/color/rgb_luminance.h"
 #include "raytracing/shading/shaders/environment_coordinates.h"
+
+#include <shading/sampling.h>
 
 #include <cmath>
 
@@ -51,10 +54,7 @@ namespace raytracer
         setDirections(std::make_shared<const EnvironmentSampler>(
             [this](const Float4& direction)
             {
-                const Float4 weights(
-                    static_cast<Float>(0.2126), static_cast<Float>(0.7152), static_cast<Float>(0.0722), Zero<Float>()
-                );
-                return dot3(imageRGB(direction), weights);
+                return color::rgbLuminance(imageRGB(direction));
             },
             texelsPerTurn(imageIn, projectionIn, horizonRadiusIn)
         ));
@@ -77,6 +77,35 @@ namespace raytracer
         // under D65), a plausible spectrum of the image's colour, not the spectrum of the light it captured. Spectral
         // effects under it (metamerism, dispersion) are the upsampling's, not the scene's
         return query.spectralContext.fromRGB(rgb(query.direction, query.spread));
+    }
+
+    Float4 EnvironmentShader::meanRGB() const noexcept
+    {
+        if (black())
+        {
+            return Zero<Float4>();
+        }
+        // the mean's colour from directions picked by the brightness (a small sun counts as much as it lights), its
+        // luminance the sampler's, which has seen all of the image
+        constexpr ASizeT Samples = 4096;
+        const auto offset = shading::sequenceOffset2D(Zero<UInt_32>());
+        auto sum = Zero<Float4>();
+        for (auto first = Zero<ASizeT>(); first < Samples; first += Float8::SIZE)
+        {
+            Float8 xiX, xiY, densities;
+            shading::sequencePoints2D(offset, first, xiX, xiY);
+            const auto sampled = sampleDirections(xiX, xiY, densities);
+            const auto weights = select(densities > Zero<Float8>(), One<Float8>() / densities, Zero<Float8>());
+            // the image's lookups one by one
+            for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane)
+            {
+                sum += rgb(convert<Float4>(aos(sampled, lane))) * Float4(weights[lane]);
+            }
+        }
+        const auto luminance = color::rgbLuminance(sum);
+        return luminance > Zero<Float>()
+                   ? zeroW(sum) * Float4(getBrightness() * getDirections()->meanLuminance() / luminance)
+                   : Zero<Float4>();
     }
 
     bool EnvironmentShader::samplesImage() const noexcept

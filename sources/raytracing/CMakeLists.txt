@@ -218,6 +218,7 @@ set(SOURCES
         src/raytracing/shading/caustics/bends_light.cpp
         src/raytracing/shading/caustics/trace_caustics.cpp
         src/raytracing/shading/color/color_matrix.cpp
+        src/raytracing/shading/color/rgb_luminance.cpp
         src/raytracing/shading/color/primaries.cpp
         src/raytracing/shading/color/view_transform.cpp
         src/raytracing/shading/shaders/EnvironmentShader.cpp
@@ -229,6 +230,7 @@ set(SOURCES
         src/raytracing/shading/shaders/HDRImageChannelShader.cpp
         src/raytracing/shading/shaders/HDRImageShader.cpp
         src/raytracing/shading/shaders/IntersectionNormalShader.cpp
+        src/raytracing/shading/shaders/ColorEnvironmentShader.cpp
         src/raytracing/shading/shaders/ColorSpectrumBackgroundShader.cpp
         src/raytracing/shading/shaders/RGBBackgroundShader.cpp
         src/raytracing/shading/spectral/CumulativeSpectrum.cpp
@@ -482,6 +484,7 @@ set(HEADERS
         include/raytracing/shading/caustics/bends_light.h
         include/raytracing/shading/caustics/trace_caustics.h
         include/raytracing/shading/color/color_matrix.h
+        include/raytracing/shading/color/rgb_luminance.h
         include/raytracing/shading/color/primaries.h
         include/raytracing/shading/color/view_transform.h
         include/raytracing/shading/spectral/CumulativeSpectrum.h
@@ -517,6 +520,7 @@ set(HEADERS
         include/raytracing/shading/shaders/HDRImageShader.h
         include/raytracing/shading/shaders/IntersectionNormalShader.h
         include/raytracing/shading/shaders/MultiplyByConstShader.h
+        include/raytracing/shading/shaders/ColorEnvironmentShader.h
         include/raytracing/shading/shaders/ColorSpectrumBackgroundShader.h
         include/raytracing/shading/shaders/RGBBackgroundShader.h
         include/raytracing/shading/shaders/TopCapShader.h

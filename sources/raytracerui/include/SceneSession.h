@@ -94,6 +94,10 @@ namespace raytracerui
         // without an environment); any thread
         [[nodiscard]] Float environmentLight() const;
 
+        // How bright the ambient light lights a white surface, as compiled last (what it takes of the background where
+        // it follows that); any thread
+        [[nodiscard]] Float ambientLight() const;
+
         // The raytracer's scene in numbers, as compiled last; any thread
         [[nodiscard]] SceneStatistics statistics() const;
 

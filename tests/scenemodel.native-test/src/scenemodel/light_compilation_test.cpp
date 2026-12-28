@@ -178,6 +178,17 @@ namespace scenemodel::test
             Assert::AreEqual(Zero<Float>(), rgbLuminance(emitterRadiance(model)), L"no glow", LINE_INFO());
         }
 
+        TEST_METHOD(directionalLightsShowTheirDiscWhereTheyHaveOne)
+        {
+            auto model = light(LightType::Directional);
+            model.angularRadius = static_cast<Float>(2);
+            Assert::IsFalse(compileLight(model).showsDisc, L"not by default", LINE_INFO());
+            model.showsDisc = true;
+            Assert::IsTrue(compileLight(model).showsDisc, L"a sun", LINE_INFO());
+            model.angularRadius = Zero<Float>();
+            Assert::IsFalse(compileLight(model).showsDisc, L"without an angular radius", LINE_INFO());
+        }
+
         TEST_METHOD(ambientRadianceIsItsBrightness)
         {
             const AmbientLightModel ambient{

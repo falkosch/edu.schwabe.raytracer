@@ -342,6 +342,30 @@ namespace scenemodel::test
             }
         }
 
+        // A colour as an environment light with portals, a sun's disc, an ambient light that follows the background
+        TEST_METHOD(acceptsAColoursLightItsSunAndTheAmbientLightThatFollowsIt)
+        {
+            const auto schema = sceneSchema();
+            for (
+                const std::string_view text : {
+                    R"({"background": {"color": {"srgb": "#8080ff"}, "environmentLight": true}})",
+                    R"({"background": {"color": {"srgb": "#8080ff"}, "brightness": 2, "environmentLight": false}})",
+                    R"({"background": {"color": {"srgb": "#8080ff"}, "environmentLight": true, "portals": [{"position": [0, 0, 0], "size": [1, 2]}]}})",
+                    R"({"ambient": {"backgroundShare": 0.5}})",
+                    R"({"lights": [{"type": "directional", "angularRadius": 1, "showsDisc": true}]})",
+                })
+            {
+                const auto scene = readSceneJson(text);
+                Assert::IsTrue(scene.has_value(), wide(std::string{text}).c_str(), LINE_INFO());
+                const auto found = violations(schema, jsoncons::json::parse(text));
+                Assert::IsTrue(found.empty(), wide(std::string{text} + "\n" + found).c_str(), LINE_INFO());
+                // and what the writer makes of it
+                const auto written = writeSceneJson(*scene);
+                const auto foundWritten = violations(schema, jsoncons::json::parse(written));
+                Assert::IsTrue(foundWritten.empty(), wide(written + "\n" + foundWritten).c_str(), LINE_INFO());
+            }
+        }
+
         // A texture channel's one channel of its image
         TEST_METHOD(acceptsATextureChannelsImageChannel)
         {
@@ -383,7 +407,13 @@ namespace scenemodel::test
                     R"({"background": {"sky": {}, "portals": [{"position": [0, 0, 0], "size": [1, 0]}]}})",
                     R"({"background": {"sky": {}, "portals": [{"position": [0, 0, 0], "size": [1, 2, 3]}]}})",
                     R"({"background": {"sky": {}, "portals": [{"position": [0, 0, 0], "size": [1, 2], "normal": 1}]}})",
+                    R"({"background": {"color": {"srgb": "#ffffff"}, "environmentLight": false, "portals": []}})",
+                    R"({"background": {"color": {"srgb": "#ffffff"}, "environmentLight": 1}})",
+                    R"({"background": {"sky": {}, "environmentLight": true}})",
                     R"({"ambient": {"brightness": -1}})",
+                    R"({"ambient": {"backgroundShare": -1}})",
+                    R"({"ambient": {"backgroundShare": 1, "brightness": 1}})",
+                    R"({"ambient": {"backgroundShare": 1, "color": {"srgb": "#ffffff"}}})",
                     R"({"fog": {}})",
                     R"({"fog": [{"density": 1}]})",
                     R"({"fog": [{"distance": 0}]})",
@@ -519,6 +549,8 @@ namespace scenemodel::test
                     R"({"lights": [{"type": "point", "opening": {"shape": "profile"}}]})",
                     R"({"lights": [{"type": "point", "anchor": [0, 1, 0]}]})",
                     R"({"lights": [{"type": "directional", "anchor": [0, 1]}]})",
+                    R"({"lights": [{"type": "directional", "showsDisc": 1}]})",
+                    R"({"lights": [{"type": "point", "showsDisc": true}]})",
                     R"({"objects": [{"name": "x"}]})",
                     R"({"objects": [{"form": "sphere", "colour": 1}]})",
                     R"({"objects": [{"form": {"type": "mesh"}}]})",

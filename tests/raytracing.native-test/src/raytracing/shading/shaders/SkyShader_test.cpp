@@ -8,10 +8,12 @@
 #include <raytracing/shading/SpectralContext.h>
 #include <raytracing/shading/shaders/SkyShader.h>
 #include <raytracing/shading/spectral/CumulativeSpectrum.h>
+#include <raytracing/shading/spectral/conversion.h>
 #include <raytracing/shading/spectral/wavelengths.h>
 
 #include <cmath>
 #include <numbers>
+#include <vector>
 
 namespace raytracer::test
 {
@@ -147,6 +149,75 @@ namespace raytracer::test
             Assert::IsTrue(
                 share > static_cast<Float>(0.1) && share < Half<Float>(), L"a clear sky's share", LINE_INFO()
             );
+        }
+
+        TEST_METHOD(itsMeanIsTheRadianceOfTheSkyAndTheSunOverAllDirections)
+        {
+            // against what the shader shows towards 2048 directions spread evenly (a Fibonacci spiral), as the renderer
+            // takes it (at 16 hero wavelengths), and the sun's light spread over all directions; and by the light on
+            // surfaces: their irradiance averaged over all normals is pi times the radiance averaged over all
+            // directions, the sun's too
+            constexpr auto Count = 2048;
+            constexpr auto Heroes = 16;
+            std::vector<Float4> directions;
+            for (auto i = 0; i < Count; ++i)
+            {
+                const auto height = 1.0 - (i + 0.5) * 2.0 / Count;
+                const auto turn = std::fmod(i * 2.39996322972865332, 2.0 * std::numbers::pi);
+                directions.push_back(towards(static_cast<Float>(std::asin(height)), static_cast<Float>(turn)));
+            }
+            const auto luminance = [](const Float4& rgb)
+            {
+                return dot3(
+                    rgb,
+                    Float4(
+                        static_cast<Float>(0.2126), static_cast<Float>(0.7152), static_cast<Float>(0.0722),
+                        Zero<Float>()
+                    )
+                );
+            };
+            const StubSceneShader sceneShader{};
+            for (const auto elevation : {5.0, 35.0, -4.0})
+            {
+                const SkyShader shader(
+                    radians(elevation), radians(40.0), static_cast<Float>(3), grey(static_cast<Float>(0.2)),
+                    Two<Float>()
+                );
+                auto expected = Zero<Float4>();
+                for (auto step = 0; step < Heroes; ++step)
+                {
+                    const auto hero = spectral::LAMBDA_MIN
+                        + spectral::DELTA_LAMBDA * (static_cast<Float>(step) + Half<Float>())
+                            / static_cast<Float>(Heroes);
+                    const SpectralContext context{hero};
+                    auto sum = Zero<Float8>();
+                    for (const auto& direction : directions)
+                    {
+                        sum += shader.sample(sceneShader, BackgroundQuery{direction, context}).data;
+                    }
+                    const auto spectrum = sum * Float8(One<Float>() / static_cast<Float>(Count))
+                        + context.emittanceOf(shader.sun()).data
+                            * Float8(One<Float>() / (static_cast<Float>(4) * Pi<Float>()));
+                    const auto xyz = spectral::spectrumToXYZ(
+                        spectral::Spectrum{spectrum}, spectral::makeXYZContext(hero)
+                    );
+                    expected += spectral::xyzToDisplayRGB(xyz).value;
+                }
+                expected = expected * Float4(One<Float>() / static_cast<Float>(Heroes));
+                const auto mean = shader.meanRGB();
+                const auto tolerance = static_cast<Float>(0.02) * luminance(expected);
+                Assert::AreEqual(x(expected), x(mean), tolerance, L"red", LINE_INFO());
+                Assert::AreEqual(y(expected), y(mean), tolerance, L"green", LINE_INFO());
+                Assert::AreEqual(z(expected), z(mean), tolerance, L"blue", LINE_INFO());
+
+                auto light = Zero<Float>();
+                for (auto index = Zero<ASizeT>(); index < directions.size(); index += 4)
+                {
+                    light += shader.daylight(directions[index]);
+                }
+                light = light * static_cast<Float>(4) / (static_cast<Float>(Count) * Pi<Float>());
+                Assert::AreEqual(light, luminance(mean), static_cast<Float>(0.02) * light, L"the light", LINE_INFO());
+            }
         }
 
         TEST_METHOD(theAzimuthTurnsTheSkyAboutTheVertical)

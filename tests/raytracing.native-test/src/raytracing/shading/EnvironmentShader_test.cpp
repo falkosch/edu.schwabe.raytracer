@@ -8,6 +8,9 @@
 #include <raytracing/shading/spectral/conversion.h>
 #include <raytracing/shading/spectral/wavelengths.h>
 
+#include <cmath>
+#include <numbers>
+
 namespace raytracer::test
 {
     static const Float TEST_HERO = spectral::LAMBDA_MIN + spectral::LAMBDA_RANGE * Half<Float>();
@@ -161,6 +164,48 @@ namespace raytracer::test
                 unturned.irradiance(transpose(orientation) * OneY<Float4>()), turned.irradiance(OneY<Float4>()),
                 static_cast<Float>(1e-4), L"irradiance", LINE_INFO()
             );
+        }
+
+        TEST_METHOD(itsMeanIsTheRadianceOverAllDirections)
+        {
+            // a latitude-longitude image, red above and a dim blue below, with a bright green texel above: each texel
+            // by its solid angle, which its row's heights give; brightened, turned, black
+            HDRImage image{Size2{16, 8}};
+            auto expected = Zero<Float4>();
+            for (auto i = Zero<ASizeT>(); i < 128; ++i)
+            {
+                image[i] = i == 37 ? Float4{Zero<Float>(), static_cast<Float>(50), Zero<Float>(), Zero<Float>()}
+                                   : i < 64 ? OneX<Float4>() : static_cast<Float>(0.25) * OneZ<Float4>();
+            }
+            // the same by many directions, spread evenly (a Fibonacci spiral)
+            const EnvironmentShader shader{
+                image, EnvironmentProjection::LatitudeLongitude, Half<Float>(), Identity<MFloat4x4>(), Two<Float>()
+            };
+            constexpr auto Count = 40000;
+            for (auto i = 0; i < Count; ++i)
+            {
+                const auto height =
+                    One<Float>() - (static_cast<Float>(i) + Half<Float>()) * Two<Float>() / static_cast<Float>(Count);
+                const auto radius = std::sqrt(One<Float>() - height * height);
+                const auto turn = static_cast<Float>(std::fmod(i * 2.39996322972865332, 2.0 * std::numbers::pi));
+                expected += shader.rgb(
+                    Float4(std::cos(turn) * radius, height, std::sin(turn) * radius, Zero<Float>())
+                );
+            }
+            expected = expected * Float4(One<Float>() / static_cast<Float>(Count));
+            const auto assertMean = [&expected](const EnvironmentShader& environment, const wchar_t* const name)
+            {
+                const auto mean = environment.meanRGB();
+                Assert::AreEqual(x(expected), x(mean), static_cast<Float>(0.02) * x(expected), name, LINE_INFO());
+                Assert::AreEqual(y(expected), y(mean), static_cast<Float>(0.02) * y(expected), name, LINE_INFO());
+                Assert::AreEqual(z(expected), z(mean), static_cast<Float>(0.02) * z(expected), name, LINE_INFO());
+                Assert::AreEqual(Zero<Float>(), w(mean), name, LINE_INFO());
+            };
+            assertMean(shader, L"brightened");
+            const auto orientation = rotate(Identity<MFloat4x4>(), static_cast<Float>(70), OneX<Float4>());
+            assertMean(EnvironmentShader{shader, orientation, Two<Float>()}, L"turned");
+            const auto off = EnvironmentShader{shader, orientation, Zero<Float>()}.meanRGB();
+            Assert::IsTrue(allTrue(off == Zero<Float4>()), L"black", LINE_INFO());
         }
 
         TEST_METHOD(brightnessScalesTheRadianceNotTheDensities)

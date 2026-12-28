@@ -139,6 +139,16 @@ namespace scenemodel::test
             }
         }
 
+        TEST_METHOD(differsByShowsDisc)
+        {
+            {
+                auto changed = given();
+                changed.showsDisc = true;
+                Assert::IsFalse(changed == given(), L"changed.showsDisc = true;", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.showsDisc = true;", LINE_INFO());
+            }
+        }
+
         TEST_METHOD(differsByAnchor)
         {
             for (auto component = 0; component < 3; ++component)

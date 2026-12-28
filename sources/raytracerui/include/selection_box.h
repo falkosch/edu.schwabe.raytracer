@@ -44,7 +44,8 @@ namespace raytracerui
     [[nodiscard]] std::optional<primitives::AxisAlignedBoundingBox>
     fogHandle(const scenemodel::FogModel& fog, const ScreenProjection& projection) noexcept;
 
-    // Whether the model's background takes portals (an environment image or a sky; a colour has none that count)
+    // Whether the model's background takes portals (an environment image, a sky or a colour that lights as an
+    // environment light; another colour has none that count)
     [[nodiscard]] bool showsPortals(const scenemodel::SceneModel& model) noexcept;
 
     // The corners of a portal's rectangle in the world, counterclockwise seen from the side it faces (the room's)

@@ -65,6 +65,10 @@ namespace scenemodel
         Float length{One<Float>()};
         bool twoSided{false};
 
+        // Directional lights with an angular radius: whether their disc shows in the background, a sun's (its light
+        // spread evenly over the disc, seen by the camera and in mirrors), whatever the background is
+        bool showsDisc{false};
+
         // Box lights: the full size along its axes (0 along one axis for a rectangle glowing from both sides), the
         // rotation in degrees about x, y and z (as objects rotate; also a disc's, a tube's and a form's) and the faces
         // that glow, faceBit for each

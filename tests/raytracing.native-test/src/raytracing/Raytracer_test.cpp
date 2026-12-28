@@ -28,6 +28,7 @@
 #include <raytracing/shading/spectral/Dispersion.h>
 #include <raytracing/shading/spectral/cmf.h>
 #include <raytracing/shading/shaders/ColorSpectrumBackgroundShader.h>
+#include <raytracing/shading/shaders/ColorEnvironmentShader.h>
 #include <raytracing/shading/shaders/EnvironmentShader.h>
 #include <raytracing/shading/shaders/HDRImageShader.h>
 #include <raytracing/shading/shaders/RGBBackgroundShader.h>
@@ -1428,6 +1429,29 @@ namespace raytracer::test {
           shadowRays, render(true, 0), static_cast<Float>(0.02) * shadowRays, L"without them behind the pane",
           LINE_INFO()
       );
+    }
+
+    TEST_METHOD(aColourLightsAsAnEnvironment) {
+      // The wall under a background of radiance 1: as a plain colour only the diffuse rays find it, as an environment
+      // light the shadow rays bring it alone, and both together count it once
+      const auto render = [](const bool asLight, const ASizeT diffuseSamples) {
+        Scene scene{};
+        setUpEmpty(scene, One<RGBS>());
+        if (asLight) {
+          scene.setBackgroundShader(std::make_unique<ColorEnvironmentShader>(
+              std::make_unique<RGBBackgroundShader>(One<RGBS>()), zeroW(One<Float4>())
+          ));
+        }
+        scene.getSceneObjects().push_back(wall());
+        RaytraceParameters parameters{};
+        parameters.diffuseSamples = diffuseSamples;
+        parameters.areaLightRays = 16;
+        return y(renderWallCenter(scene, parameters, 3));
+      };
+      Assert::AreEqual(Zero<Float>(), render(false, 0), L"a colour without diffuse rays", LINE_INFO());
+      Assert::AreEqual(One<Float>(), render(false, 16), static_cast<Float>(0.03), L"a colour with them", LINE_INFO());
+      Assert::AreEqual(One<Float>(), render(true, 0), static_cast<Float>(0.03), L"by the shadow rays", LINE_INFO());
+      Assert::AreEqual(One<Float>(), render(true, 16), static_cast<Float>(0.03), L"by both", LINE_INFO());
     }
 
     // A portal of 1 x 1 in the plane z = 0 before the wall's center, facing the wall
