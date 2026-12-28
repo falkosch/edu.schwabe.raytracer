@@ -24,7 +24,7 @@ namespace scenemodel
         Float step{};
         std::vector<Float> values;
         // the parametric spectrum the values are of, which the scene file keeps in their place
-        std::optional<SpectrumShape> shape;
+        std::optional<SpectrumShape> shape{};
 
         [[nodiscard]] bool operator==(const SpectrumTable&) const = default;
 

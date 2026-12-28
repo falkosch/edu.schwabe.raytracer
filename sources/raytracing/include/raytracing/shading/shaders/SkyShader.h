@@ -30,7 +30,6 @@ namespace raytracer
         std::shared_ptr<const sky::HosekWilkieSky> model;
         Float elevationRadians;
         Float azimuthRadians;
-        Float userBrightness;
 
         SkyShader(
             std::shared_ptr<const sky::HosekWilkieSky> model, std::shared_ptr<const EnvironmentSampler> directions,

@@ -424,7 +424,7 @@ namespace raytracer::test
             Assert::IsTrue(object.hasImageMaps(), L"the mesh's map", LINE_INFO());
 
             const auto none = Zero<Float>();
-            const auto hitOf = [&object, none]
+            const auto hitOf = [&object]
             {
                 auto hit = SceneIntersection();
                 const RayCast rayCast{

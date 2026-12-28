@@ -8,8 +8,6 @@ namespace raytracer
 {
     namespace
     {
-        constexpr ASizeT Lanes = Float8::SIZE;
-
         // The numbers of an LM-63 file's data, separated by white space or commas
         class NumberReader
         {

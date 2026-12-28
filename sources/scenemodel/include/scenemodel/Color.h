@@ -25,7 +25,7 @@ namespace scenemodel
         // The lamp of the Lamp space
         raytracer::spectral::Lamp lamp{};
         // The table of the Spectrum and Emission spaces, shared by the colours that copy it (compared by its contents)
-        std::shared_ptr<const SpectrumTable> spectrum;
+        std::shared_ptr<const SpectrumTable> spectrum{};
 
         // Compares every member (Float3's == yields a mask per component, so it can't be defaulted)
         [[nodiscard]] bool operator==(const Color& other) const noexcept;

@@ -124,7 +124,7 @@ namespace raytracer
         : EnvironmentLight(azimuthFrame(azimuth), brightness * exposure() * twilight(elevation)),
           model(std::move(modelIn)),
           elevationRadians(clamp(elevation, -Half<Float>() * Pi<Float>(), Half<Float>() * Pi<Float>())),
-          azimuthRadians(azimuth), userBrightness(brightness)
+          azimuthRadians(azimuth)
     {
         setDirections(std::move(directions));
     }
