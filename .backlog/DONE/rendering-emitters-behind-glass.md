@@ -1,7 +1,7 @@
-# Area lights behind glass are counted twice by diffuse rays (done parts)
+# Area lights behind glass are counted twice by diffuse rays
 
-Carved out of `.backlog/rendering-emitters-behind-glass.md`. Open there: the light that glass which bends the rays
-focuses (a lens's caustic), which the straight shadow rays spread as without the lens.
+Moved from `.backlog/rendering-emitters-behind-glass.md` in two parts: the emitters behind glass counted once, and the
+light that glass focuses and mirrors throw ("The focus: caustics by photons", at the end).
 
 ## Motivation
 
@@ -67,7 +67,7 @@ reflects and bends nothing) between them; previews of 512 x 512, the image's mea
   (an emitter found straight adds to the highlight unclamped): a box light of brightness 40 over a floor of rough
   metal (roughness 0.3), 0.12 % darker behind the pane (3.0298 for 3.0335; 3.03749 and 3.03748 unclamped).
 - A lens: what the diffuse and glossy rays find of a light through glass that bends them is dropped or weighed the
-  same way, since the shadow rays took that light along the straight line. The open file has the measurement.
+  same way, since the shadow rays took that light along the straight line. The measurement is in the part at the end.
 
 The lamp scenes (previews of 512 x 512, the image's mean luminance; the floor of rough metal with the light 5 above
 it and 4 back, the pane between them):
@@ -140,3 +140,118 @@ their renders before in place of renders without diffuse rays. All six test DLLs
   With regularizePaths the refractions take the same weights (the glossy rays lost their share): the option is about the
   mirrors after a glossy or diffuse ray. What glass that bends the rays focuses of a light is dropped with it (the
   shadow rays stay straight)
+
+## The focus: caustics by photons
+
+### Motivation
+
+A diffuse or glossy ray that finds an area light's emitter through a transmissive surface adds nothing, or its part
+weighed against the shadow rays, since the hit's shadow rays pass that surface straight and take the light
+(`Raytrace::lightShare`; `DONE/rendering-emitters-behind-glass.md`). Behind a pane that is the light. Behind glass
+that bends the rays it isn't: the shadow rays spread the light as without the glass, and the light the glass
+focuses, which the bent rays found, is dropped for it.
+
+### Measurement
+
+A box light (2 x 2, facing down, brightness 0.5) 5 above a grey ground, black background, no ambient light, and a
+ball of clear glass (radius 1, index 1.5) 3.2 above the ground under the light; previews of 512 x 512, the image's
+mean luminance (the ground under the ball). The reference is an emissive panel in the light's place that the
+ground's diffuse rays find, through the ball too (64 per hit, 4 x 4 samples per pixel, no irradiance records, no
+light), scaled by the two set-ups' ratio without the ball (0.02263 per 0.01443, the light's radiance per the
+panel's, pi / 2):
+
+| Scene                                                   | Mean Y  | Against the reference |
+|---------------------------------------------------------|---------|-----------------------|
+| the light without the ball                              | 0.02263 |                       |
+| the reference with the ball, scaled                     | 0.03236 |                       |
+| the shadow rays alone, straight through the ball        | 0.02033 | -37 %                 |
+| now: the shadow rays, the diffuse rays' emitter dropped | 0.02034 | -37 %                 |
+| before: both                                            | 0.04698 | +45 %                 |
+
+The ball brings 43 % more light into the view than there is without it; the straight shadow rays 10 % less (what
+its faces reflect). Both together, as it was, count the ball's light twice: once spread, once focused.
+
+### Scope
+
+- Shadow rays stay straight (no caustics): what a bent refraction finds of a light is light the shadow rays don't
+  take. Counting it would need the hit to know that its shadow ray to that point is blocked or bent away; dropping
+  it loses the light a lens focuses. Decided by the measurement above for now: dropped, so that the light counts
+  once and a pane, the common case, is right.
+- The focus itself needs both sides: shadow rays that take no light along a straight line which the glass bends
+  away (a pane's faces are parallel, so its line holds; a ball's or a lens's doesn't), and the bent rays' emitters
+  counted whole there. The diffuse rays find a small light through a lens rarely (noise, the firefly clamp, the
+  irradiance records' blotches): light traced from the lamp through the glass (photons) is the other way.
+- The same holds without a lens for small bright lights of any form (neon in chrome or glass; from
+  `DONE/illumination-emissive-surfaces.md`): their caustics are specks, as only diffuse rays find them.
+
+### Tests
+
+- A lamp behind a ball of glass lights the ground under it within a few percent of the reference above, with a
+  shadow around the focus.
+- A pane keeps its light (`aClearPaneKeepsAnAreaLightsEmitterFromTheDiffuseRays`,
+  `aClearPaneKeepsAnAreaLightsHighlight`).
+
+### Related backlog items
+
+- `DONE/rendering-emitters-behind-glass.md`: the emitters behind glass counted once
+- `DONE/illumination-environment-light.md`: the background's share along refractions (part 6)
+- `DONE/rendering-diffuse-interreflection.md`: the diffuse rays and what they skip
+- `DONE/illumination-emissive-surfaces.md`: the area lights and their emitters
+
+### Key files
+
+- `sources/raytracing/src/raytracing/Raytracer.cpp` (`trace`: the emitters a ray finds, `traceTransmission`,
+  `traceRoughTransmission`, `traceDispersedTransmission`)
+- `sources/raytracing/include/raytracing/shading/Raytrace.h` (`glossy`, `weighsEmitters`, `lightShare`),
+  `LightShare.h`
+- `sources/raytracing/src/raytracing/shading/SceneShader.cpp` (`transmitShadowRay`: the shadow rays through
+  transmissive objects)
+- `tests/raytracing.native-test/src/raytracing/Raytracer_test.cpp` (`aClearPaneKeepsAnAreaLightsHighlight`, the
+  pattern)
+
+### Resolution
+
+Photons from the lamps through the glass, the item's other way (`shading/caustics/`; `sources/raytracing/CLAUDE.md`,
+Caustics, has the method): both sides ask one function, `bendsLight`, whether glass bends the light that crosses it.
+Where it does, the shadow rays take nothing and the photons bring what the glass sends on; where it doesn't (a pane)
+all stays as it was. The diffuse rays leave to the photons what they find of a lamp through glass or by a mirror, so
+that caustics are no longer their specks. `causticPhotons` sets their number: 0 in the library, 131072 in the app's
+previews, 4 times as many in its full renders; `--caustic-photons=<n>` and the slider *Caustic Photons*.
+
+Tried and dropped: starts from an additive sequence in five dimensions (a pattern common to all seeds) and discs of a
+fixed number of neighbours (with both changed, the noise under the ball went from 12.6 to 6.9 %); discs without a
+boundary correction (0.71 of the light on the Cornell box's box); blocks of photons sorted by their lights or split by
+their discs' sizes (more or as many blocks per lookup).
+
+| Scene of the measurement above | Mean Y  | Against the reference |
+|--------------------------------|---------|-----------------------|
+| the reference (this session's) | 0.0197  |                       |
+| before                         | 0.01721 | -13 %                 |
+| with photons, two seeds        | 0.01949 | -1 %                  |
+
+The item doesn't tell its camera; in this view the light under the ball is a smaller part of the image, so
+the means are others.
+The irradiance per place under the ball, the reference per the photons' (`Raytracer_test`'s set-up, the lamp's middle
+moved by the shift): the focus 0.0794 for 0.0798, its rim 0.0655 for 0.0695 and 0.0210 for 0.0178 (blurred by the
+discs), the shadow around it 0.00470 for 0.00467 and 0.00341 for 0.00332, beside the ball 0.00716 for 0.00725.
+
+Costs, paired runs of previews (the CPU time per that before): Cornell box 1.080, Studio 1.078, Forms 1.070, Scattering
+1.101, Neon 1.043, Materials 1.358; Light Colors 1.007 and Meshes 0.988 (no glass or mirror that a lamp lights:
+byte-identical), Cornell box with 0 photons 1.001 (byte-identical). Single runs of full renders with 8 and with 2 times
+the photons: Cornell box 1.17 and 1.11, Studio 1.18 and 1.09, Materials 1.71 and 1.54. The noise between two seeds:
+Cornell box 0.92 to 1.55 %, Studio 7.2 to 8.4 %, Materials 2.7 to 2.8 %, the ball's set-up 0.4 to 7.0 % (the focus
+itself, which wasn't there); full renders 0.64 to 0.8 %, 2.5 to 2.9 % and 1.6 to 1.7 %.
+
+What stays as it was, by choice: the environment's light, the fog and glowing objects that are no lights send no photons
+(the first two pass glass straight, the third is what diffuse rays find); a surface inside solid glass takes the lamps'
+light straight; a rough opaque surface's reflection is found by glossy rays alone; infinite planes throw no caustics. An
+absorbing glass takes its share of the light that enters it, but not of what is reflected inside it again (the rays do
+it that way too, which makes a reference of absorbing glass too bright).
+
+Tests: `Raytracer_test` (`aGlassBallFocusesALampsLight`: the focus within 5 %, the shadow around it and the ground
+beside it within 3 % of the reference; `aMirrorThrowsALampsLightOnTheWall`; the two tests of the pane with photons too),
+`bends_light_test`, `CausticCaster_test`, `CausticPhotonTree_test`, `trace_caustics_test`, `scrambled_sobol_point_test`.
+
+### Commits
+
+- `204285aa` feat: caustics by photons: the light of the lamps that glass focuses and mirrors throw on diffuse surfaces

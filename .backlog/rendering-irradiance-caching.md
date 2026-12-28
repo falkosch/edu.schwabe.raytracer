@@ -157,7 +157,7 @@ Read for this item in the parts quoted above, not from end to end:
 - `DONE/rendering-distribution-noise.md`: the cache's first version and what it replaced
 - `DONE/rendering-performance.md`: the records kept between frames
 - `DONE/scene-catalog-review.md`: no ambient light, further bounces left out
-- `rendering-emitters-behind-glass.md`: light focused by glass, which diffuse rays find rarely
+- `DONE/rendering-emitters-behind-glass.md`: light focused by glass and mirrors, which photons bring now
 
 ## Key files
 

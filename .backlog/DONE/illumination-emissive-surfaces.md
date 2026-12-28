@@ -431,7 +431,7 @@ of its light sideways lost it to the cosine's limit; previews took all of an ope
 
 ### Resolution
 
-Not a point of the lights: moved to `.backlog/rendering-emitters-behind-glass.md`, the item of the light that bent or
+Not a point of the lights: moved to `DONE/rendering-emitters-behind-glass.md`, the item of the light that bent or
 reflected rays find.
 
 ## Verification of the parts above (textured lights' points to caustics)
