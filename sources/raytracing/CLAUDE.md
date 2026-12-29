@@ -1259,7 +1259,8 @@ Traversers (template on intersection type):
       (`LightInfo::showsDisc`: a sky's sun, or a scene's own) shows it in the background to the rays that aren't glossy
       (`Raytracer::trace`, `SpectralContext::discs`: its emittance spread evenly over its cone,
       `angularSolidAngle`), and mirrors leave the highlight to that disc; glossy and diffuse rays skip it, the light's
-      highlight and shadow rays are its light there
+      highlight and shadow rays are its light there. In a mirror or behind glass it has a guide of its own for the
+      denoiser (`discLight`, `PixelFeatures`), which spread its one or few pixels over the surface as a white blot
     - a spot light (`LightInfo::spot`, `SpotLightGeometry`: a Lambertian emitter, a disc or a rectangle, in a closed
       black hull whose only opening is the shutter, a disc or a rectangle `length` in front of it, coaxial and parallel
       unless tilted (`shutterTilt`, the shutter's own frame); the light's position is the shutter's center; optionally a

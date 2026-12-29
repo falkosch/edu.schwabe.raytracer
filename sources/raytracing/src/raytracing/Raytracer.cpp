@@ -210,6 +210,22 @@ namespace raytracer
             return white > Zero<Float>() ? spectral::spectralMax(spectrum * visibility) / white : Zero<Float>();
         }
 
+        // The light of the discs of directional lights (a sky's sun) that a ray meets as it leaves the scene. In the
+        // guides one stands apart from the smooth glass or mirror that shows it: with that surface's guides alone its
+        // few pixels, thousands of times as bright as the sky beside them, were outliers that the denoiser spread over
+        // the surface, a white blot
+        [[nodiscard]] spectral::Spectrum discLight(const Raytrace& raytrace) noexcept
+        {
+            // no surface's albedo comes near, nor what a thermal camera has in its place
+            constexpr auto DiscGuide = static_cast<Float>(1e6);
+            const auto light = raytrace.spectralContext->discRadiance(raytrace.rayCast.ray.direction);
+            if (raytrace.features && spectral::spectralMax(light) > Zero<Float>())
+            {
+                raytrace.features->albedo = zeroW(Float4(DiscGuide));
+            }
+            return light;
+        }
+
         // Whether the light that the ray finds where it looks for a light, straight from its origin, is one that the
         // photons bring to the surface where its path began: it comes from an object that casts caustics
         [[nodiscard]] bool leavesToPhotons(const Raytrace& raytrace) noexcept
@@ -2546,7 +2562,7 @@ namespace raytracer
                     raytrace.rayCast.maxDistance,
                     discs.empty() || raytrace.glossy || raytrace.diffuseBounce
                         ? beyond
-                        : beyond + raytrace.spectralContext->discRadiance(direction)
+                        : beyond + discLight(raytrace)
                 };
             }
             // the sky of the time that is looked for
@@ -2567,7 +2583,7 @@ namespace raytracer
             if (!raytrace.glossy && !raytrace.lightShare && !raytrace.spectralContext->discs.empty()
                 && !(raytrace.causticPath && leavesToPhotons(raytrace)))
             {
-                background += raytrace.spectralContext->discRadiance(raytrace.rayCast.ray.direction);
+                background += discLight(raytrace);
             }
             // and an environment light's shadow rays at the hit such a ray left take their share of the background
             if (raytrace.lightShare)

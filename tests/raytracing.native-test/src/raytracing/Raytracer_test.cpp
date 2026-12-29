@@ -42,6 +42,7 @@
 #include <raytracing/shading/shaders/RGBBackgroundShader.h>
 #include <raytracing/shading/spectral/wavelengths.h>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cmath>
@@ -4344,6 +4345,84 @@ namespace raytracer::test {
       HDRImage image{};
       scene.setBackgroundShader(std::make_unique<EnvironmentShader>(image));
       Assert::IsTrue(scene.samplesImages(), L"the background's image", LINE_INFO());
+    }
+
+    // The luminances of a 64 x 64 preview of 20 degrees towards -z
+    [[nodiscard]] static std::vector<Float> previewLuminances(
+        Scene &scene, const bool denoised, const std::shared_ptr<const spectral::SensorResponse> &sensor = nullptr
+    ) {
+      scene.buildSceneGraph();
+      constexpr auto FieldOfView = static_cast<Float>(20);
+      constexpr auto Resolution = ASizeT{64};
+      const auto zPlanes = Float2(static_cast<Float>(0.01), Two<Float>());
+      Camera camera{};
+      camera.setProjection(FieldOfView, Two<Float2>(), zPlanes);
+      camera.translate(Float3(Zero<Float>(), Zero<Float>(), static_cast<Float>(-3.2)));
+      ImageObserver observer{};
+      RaytraceParameters parameters{};
+      parameters.visibilityCutoff = static_cast<Float>(1.0 / 512.0);
+      parameters.maxTraceDepth = 6;
+      parameters.areaLightRays = 1;
+      parameters.denoise = denoised;
+      parameters.textureFiltering = true;
+      parameters.sceneShader = &scene;
+      parameters.cullingOrientation = -1;
+      parameters.resolution = Size2(Resolution, Resolution);
+      parameters.perspectiveZPlanes = zPlanes;
+      parameters.perspectiveFOV = FieldOfView;
+      parameters.samplingFactor = One<Float>();
+      parameters.superSamplingFactor = 0;
+      parameters.sensor = sensor;
+      parameters.observer = &observer;
+      parameters.camera = &camera;
+      Raytracer raytracer{};
+      std::unique_lock lock(observer.mutex);
+      raytracer.trigger(parameters);
+      observer.rendered.wait(lock, [&] { return observer.image != nullptr; });
+      std::vector<Float> luminances;
+      for (auto pixel = Zero<ASizeT>(); pixel < Resolution * Resolution; ++pixel) {
+        luminances.push_back(y(xyzOf(Float4(observer.image->getData() + pixel))));
+      }
+      return luminances;
+    }
+
+    TEST_METHOD(aMirroredSunStaysInADenoisedPreview) {
+      // the sun in a mirror (and as the thermal camera sees it), smaller than a pixel: one ray meets it, thousands of
+      // times as bright as the sky beside it, and the denoiser made a blot of a hundred white pixels of that
+      const auto thermal = spectral::builtInSensor(spectral::Sensor::Thermal);
+      for (const auto &sensor : {std::shared_ptr<const spectral::SensorResponse>(), thermal}) {
+        const auto brightPixels = [&sensor](const bool denoised) {
+          Scene scene{};
+          if (sensor) {
+            setUpHeat(scene);
+          } else {
+            setUpEmpty(scene, Half<RGBS>());
+          }
+          auto mirror = wall();
+          mirror->setDiffusionShader(std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>()));
+          mirror->setSpecularShader(std::make_unique<Resources::ConstMaterialShader>(zeroW(One<Float4>())));
+          mirror->setReflectanceShader(std::make_unique<Resources::ConstMaterialShader>(zeroW(One<Float4>())));
+          mirror->setRoughnessShader(std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>()));
+          if (sensor) {
+            heat(*mirror, {Zero<Float>(), One<Float>(), Zero<Float>()}, AirTemperature);
+          }
+          scene.getSceneObjects().push_back(std::move(mirror));
+          auto sun = flatSun();
+          // the middle of a pixel beside the view's
+          const auto aside = std::tan(Pi<Float>() / static_cast<Float>(18)) / static_cast<Float>(64);
+          sun->direction = normalize3(Float4(aside, aside, One<Float>(), Zero<Float>()));
+          sun->setAngularRadius(static_cast<Float>(0.0035));
+          sun->showsDisc = true;
+          scene.getLights().push_back(std::move(sun));
+          const auto luminances = previewLuminances(scene, denoised, sensor);
+          const auto sky = luminances.front();
+          return std::ranges::count_if(luminances, [sky](const Float l) { return l > Two<Float>() * sky; });
+        };
+        const auto name = sensor ? L"heat" : L"light";
+        const auto plain = brightPixels(false);
+        Assert::IsTrue(plain > 0 && plain <= 4, name, LINE_INFO());
+        Assert::AreEqual(plain, brightPixels(true), name, LINE_INFO());
+      }
     }
   };
 }
