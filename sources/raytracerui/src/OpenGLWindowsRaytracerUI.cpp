@@ -21,6 +21,7 @@
 #include "create_balancer.h"
 #include "float_pixels.h"
 #include "form_name.h"
+#include "render_pass_name.h"
 #include "scene_combo.h"
 #include "selection_box.h"
 #include "selection_overlay.h"
@@ -108,6 +109,8 @@ namespace raytracerui
         ImGui_ImplOpenGL2_Init();
         ImGui::StyleColorsDark();
         ImGui::GetStyle().Alpha = 0.9f;
+
+        start();
     }
 
     OpenGLWindowsRaytracerUI::~OpenGLWindowsRaytracerUI()
@@ -137,6 +140,12 @@ namespace raytracerui
 
     void OpenGLWindowsRaytracerUI::repaint()
     {
+        if (repainting)
+        {
+            repaintAgain = true;
+            return;
+        }
+        repainting = true;
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
         // Render the raytraced image quad
@@ -162,6 +171,13 @@ namespace raytracerui
         ImGui_ImplOpenGL2_RenderDrawData(ImGui::GetDrawData());
 
         wglSwapLayerBuffers(hDC, WGL_SWAP_MAIN_PLANE);
+
+        repainting = false;
+        if (repaintAgain)
+        {
+            repaintAgain = false;
+            InvalidateRect(hWnd, nullptr, FALSE);
+        }
     }
 
     void OpenGLWindowsRaytracerUI::onTogglePanel(const WPARAM key)
@@ -280,7 +296,11 @@ namespace raytracerui
             }
             const auto [sceneChanged, cameraChanged, sensorChanged, displayChanged] =
                 explorer.draw(*session, showExplorer, view);
-            if (sensorChanged || displayChanged)
+            if (session->generation() != cameraGeneration)
+            {
+                // another scene: rendered below, once its camera and sensor are set
+            }
+            else if (sensorChanged || displayChanged)
             {
                 applySceneSensor();
             }
@@ -293,7 +313,11 @@ namespace raytracerui
             {
                 applySceneCamera();
             }
-            if (sceneChanged || sensorChanged)
+            if (session->generation() != cameraGeneration)
+            {
+                // (below)
+            }
+            else if (sceneChanged || sensorChanged)
             {
                 triggerRaytracing(true);
             }
@@ -333,9 +357,6 @@ namespace raytracerui
                 // the render that runs: its pass and the share of it done
                 if (const auto progress = raytracer->getProgress())
                 {
-                    static constexpr const char* PASS_NAMES[] = {
-                        "starting", "irradiance records", "first round", "adaptive rounds", "denoising"
-                    };
                     if (const auto pass = progress->pass(); pass == RenderProgress::Pass::Done)
                     {
                         ImGui::TextUnformatted("Rendering: done");
@@ -343,7 +364,7 @@ namespace raytracerui
                     else
                     {
                         ImGui::Text(
-                            "Rendering: %s %.0f %%", PASS_NAMES[static_cast<size_t>(pass)],
+                            "Rendering: %s %.0f %%", renderPassName(pass),
                             static_cast<double>(progress->fraction()) * 100.0
                         );
                     }
@@ -747,7 +768,11 @@ namespace raytracerui
                     }
                 }
 
-                if (changed)
+                if (session->generation() != cameraGeneration)
+                {
+                    // another scene: rendered below, once its camera and sensor are set
+                }
+                else if (changed)
                 {
                     triggerRaytracing(true);
                 }
@@ -1154,12 +1179,21 @@ namespace raytracerui
             else if (!shownTemperatures)
             {
                 const auto pixels = finishedPixels(progress);
+                if (pixels.empty())
+                {
+                    // no tile yet to take them from (nor to show): they stay for the run once they are taken
+                    return changed;
+                }
                 shownTemperatures = color::automaticSpan(pixels.data(), pixels.size(), *temperatures);
             }
         }
         else if (settings.automaticGain && !shownGain)
         {
             const auto pixels = finishedPixels(progress);
+            if (pixels.empty())
+            {
+                return changed;
+            }
             shownGain = color::automaticGain(pixels.data(), pixels.size());
         }
         const auto gain = settings.automaticGain ? shownGain.value_or(One<Float>()) : One<Float>();

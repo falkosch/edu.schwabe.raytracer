@@ -77,8 +77,8 @@ namespace raytracerui
         // Sets the hovered light or object to what the cursor at the position picks, and repaints where that changes
         void updateHover(const Int2& position);
 
-        // Creates the window and shows it, or with hidden starts the first render as its WM_SIZE would
-        void InitWindow(bool hidden);
+        // Creates the window, not shown yet
+        void InitWindow();
 
         static void InitWindowClass();
 
@@ -159,6 +159,10 @@ namespace raytracerui
         );
 
         ~WindowsRaytracerUI() override;
+
+        // Shows the window, whose WM_SIZE starts the first render, or starts it for a hidden one. Once, by whoever
+        // constructs the window: the render's observer and the messages' handlers are the derived class's
+        void start();
 
         void triggerRaytracing(bool fastPreview) override;
 

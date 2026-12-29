@@ -36,6 +36,11 @@ namespace raytracerui
 
         bool hasPendingResult{false};
 
+        // Whether a frame is being drawn: a file dialog that one of its panels opens runs the window's messages, and
+        // what they ask to be painted waits for the frame's end (repaintAgain), as ImGui has one frame at a time
+        bool repainting{false};
+        bool repaintAgain{false};
+
         // When the last finished render was on the window's texture: with the pass load logged, each render logs
         // the time since (the frame's period, with what lies between the renders) and what this thread took for it
         std::chrono::steady_clock::time_point lastFrameShown{};

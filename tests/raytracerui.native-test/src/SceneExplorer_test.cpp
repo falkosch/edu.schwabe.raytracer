@@ -359,10 +359,14 @@ namespace raytracerui::test
                 ctx->ItemClick("//$FOCUSED/Colour infrared camera");
                 IM_CHECK(camera.sensor == Sensor::ColorInfrared);
                 IM_CHECK(!ctx->ItemExists(palette));
+                IM_CHECK(counted.handOvers == ASizeT{0}); // nothing to compile
+                // the view gives the camera its place alone
+                ctx->ItemClick("**/Use current view");
+                IM_CHECK(camera.sensor == Sensor::ColorInfrared && camera.palette == Palette::Iron);
+                IM_CHECK(camera.automaticGain);
             });
             Assert::IsTrue(failure.empty(), failure.c_str(), LINE_INFO());
             Assert::IsTrue(session.isDirty(), L"edited", LINE_INFO());
-            Assert::AreEqual(ASizeT{0}, counted.handOvers, L"nothing to compile", LINE_INFO());
         }
 
         // The device around an intensifier's or a thermal camera's sensor, each with its own rows, none for the others

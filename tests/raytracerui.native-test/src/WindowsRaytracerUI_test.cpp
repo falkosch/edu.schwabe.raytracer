@@ -107,6 +107,7 @@ namespace raytracerui::test
                 parameters.samplingFactor = One<Float>();
                 parameters.camera = &camera;
                 ui = std::make_unique<HiddenUI>(raytracer, parameters, Size2(64, 64), session, true);
+                ui->start();
 
                 RECT client{};
                 GetClientRect(ui->window(), &client);
@@ -206,6 +207,32 @@ namespace raytracerui::test
                 Assert::IsTrue(fixture.ui->getDisplayMode() == mode, L"the next mode", LINE_INFO());
             }
             Assert::AreEqual(renders, fixture.ui->renders, L"no render", LINE_INFO());
+        }
+
+        // Keys that move the camera while they are held are up again once the window has lost the keyboard: another
+        // window gets the message that they are released
+        TEST_METHOD(keysAreUpOnceTheWindowLosesTheKeyboard)
+        {
+            enterDataDirectory();
+            WindowFixture fixture;
+            constexpr WPARAM MovementTimer = 1;
+            // whether the view moves with the timer that moves it while a key is held
+            const auto moves = [&fixture]
+            {
+                const auto origin = [&fixture] { return fixture.camera.getViewMatrix() * OneW<Float4>(); };
+                const auto before = origin();
+                SendMessage(fixture.ui->window(), WM_TIMER, MovementTimer, 0);
+                return !allTrue(before == origin());
+            };
+            Assert::IsFalse(moves(), L"no key", LINE_INFO());
+            SendMessage(fixture.ui->window(), WM_KEYDOWN, 'W', 0);
+            Assert::IsTrue(moves(), L"held", LINE_INFO());
+            SendMessage(fixture.ui->window(), WM_KEYUP, 'W', 0);
+            Assert::IsFalse(moves(), L"released", LINE_INFO());
+            SendMessage(fixture.ui->window(), WM_KEYDOWN, 'W', 0);
+            SendMessage(fixture.ui->window(), WM_KEYDOWN, 'A', 0);
+            SendMessage(fixture.ui->window(), WM_KILLFOCUS, 0, 0);
+            Assert::IsFalse(moves(), L"another window has the keyboard", LINE_INFO());
         }
 
         // Camera mode leaves the lights and objects alone: it hovers nothing, and a click keeps the selection

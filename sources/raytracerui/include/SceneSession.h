@@ -81,6 +81,8 @@ namespace raytracerui
         // any thread
         [[nodiscard]] std::vector<scenemodel::CompiledObjectInfo> objectInfos() const;
         [[nodiscard]] scenemodel::CompiledObjectInfo objectInfo(ASizeT index) const;
+        // Their bounds alone (none for planes and what wasn't compiled); any thread
+        [[nodiscard]] std::vector<std::optional<primitives::AxisAlignedBoundingBox>> objectBounds() const;
 
         // The same of the glowing objects of the model's lights (none for point and directional lights); any thread
         [[nodiscard]] std::vector<scenemodel::CompiledObjectInfo> lightInfos() const;

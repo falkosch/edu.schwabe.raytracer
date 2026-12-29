@@ -2,6 +2,7 @@
 #include "stdafx.h"
 
 #include <logging.h>
+#include <algorithm>
 #include <cstdlib>
 #include <map>
 #include <raytracing/shading/spectral/built_in_sensor.h>
@@ -47,7 +48,17 @@ namespace raytracerui
         windowHidden = hidden;
         applySceneSensor();
         // main.cpp set the camera up as the start scene's
-        InitWindow(hidden);
+        InitWindow();
+    }
+
+    void WindowsRaytracerUI::start()
+    {
+        if (windowHidden)
+        {
+            delegateReshape();
+            return;
+        }
+        ShowWindow(this->hWnd, SW_SHOWDEFAULT);
     }
 
     WindowsRaytracerUI::~WindowsRaytracerUI()
@@ -97,7 +108,7 @@ namespace raytracerui
         RegisterClassEx(&windowClass);
     }
 
-    void WindowsRaytracerUI::InitWindow(const bool hidden)
+    void WindowsRaytracerUI::InitWindow()
     {
         const auto windowSize = Size2(16, 39) + fastPreviewSize;
         InitWindowClass();
@@ -106,25 +117,21 @@ namespace raytracerui
             CW_USEDEFAULT, static_cast<int>(x(windowSize)), static_cast<int>(y(windowSize)), nullptr, nullptr,
             windowClass.hInstance, this);
         createUIs.insert({this->hWnd, this});
-        if (hidden)
-        {
-            delegateReshape();
-            return;
-        }
-        ShowWindow(this->hWnd, SW_SHOWDEFAULT);
     }
 
     WPARAM WindowsRaytracerUI::run()
     {
         MSG msg{};
         BOOL bRet;
-        while (0 != (bRet = GetMessage(&msg, hWnd, 0, 0)))
+        // the thread's messages, not the window's alone: that is gone before WM_QUIT comes, whose wParam is the exit
+        // code
+        while (0 != (bRet = GetMessage(&msg, nullptr, 0, 0)))
         {
             // catch GetMessage returns due to an error
             if (bRet == -1)
             {
                 // no error handling here
-                break;
+                return WPARAM{1};
             }
 
             TranslateMessage(&msg);
@@ -543,6 +550,17 @@ namespace raytracerui
 
     LRESULT WindowsRaytracerUI::WndProc(const UINT message, const WPARAM wParam, const LPARAM lParam)
     {
+        // a key is up whoever takes the message (a panel with the keyboard), and all are once the window has lost it:
+        // no message tells of what is released in another one
+        if (message == WM_KEYUP || message == WM_SYSKEYUP)
+        {
+            keyDown[wParam & 0xFF] = false;
+        }
+        else if (message == WM_KILLFOCUS)
+        {
+            std::ranges::fill(keyDown, false);
+        }
+
         if (forwardInputMessage(hWnd, message, wParam, lParam))
             return LRESULT{1};
 
@@ -603,7 +621,6 @@ namespace raytracerui
             break;
 
         case WM_KEYUP:
-            keyDown[wParam & 0xFF] = false;
             keyPressed(wParam);
             break;
 

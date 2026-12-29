@@ -217,6 +217,11 @@ namespace raytracerui
         firstImageHDRFile = filename;
     }
 
+    bool RaytracerUI::savedFirstImage() const noexcept
+    {
+        return firstImageSaved;
+    }
+
     void RaytracerUI::setFirstImageSpectralFile(const std::string& filename)
     {
         firstImageSpectralFile = filename;
@@ -274,18 +279,21 @@ namespace raytracerui
             const auto* const bitmap = shownBitmap();
             const auto res = bitmap && bitmap->saveAsPNG("ray-traced.png");
             Log.info([res] { return "ray-traced.png saved: " + std::to_string(res); });
+            firstImageSaved = res;
             if (!firstImageHDRFile.empty())
             {
                 // scene-referred, for comparisons in float: no exposure, 32-bit floats also in OpenEXR
                 const auto saved = bitmap && outputSceneLinear
                     && saveImageFile(firstImageHDRFile, *outputSceneLinear, *bitmap, EXRPixelType::Float);
                 Log.info([fn = firstImageHDRFile, saved] { return fn + " saved: " + std::to_string(saved); });
+                firstImageSaved = firstImageSaved && saved;
             }
             if (!firstImageSpectralFile.empty())
             {
                 const auto saved = renderedSpectra && renderedImage
                     && renderedSpectra->saveAsEXR(*renderedImage, firstImageSpectralFile);
                 Log.info([fn = firstImageSpectralFile, saved] { return fn + " saved: " + std::to_string(saved); });
+                firstImageSaved = firstImageSaved && saved;
             }
         }
     }

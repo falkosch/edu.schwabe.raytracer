@@ -4,6 +4,7 @@ set(SOURCES
         src/CityPlan_test.cpp
         src/CityRandom_test.cpp
         src/LogPanel_test.cpp
+        src/OptionReader_test.cpp
         src/RaytracerUI_test.cpp
         src/RenderDurations_test.cpp
         src/SceneCatalog_test.cpp
@@ -17,6 +18,7 @@ set(SOURCES
         src/image_file_format_test.cpp
         src/preview_resolution_test.cpp
         src/procedural_scene_test.cpp
+        src/render_pass_name_test.cpp
         src/save_image_file_test.cpp
         src/scene_combo_test.cpp
         src/selection_overlay_test.cpp

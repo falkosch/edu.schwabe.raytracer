@@ -1,5 +1,6 @@
 #include "stdafx.h"
 
+#include "OptionReader.h"
 #include "image_file_format.h"
 #include "tests/SceneCatalog.h"
 
@@ -11,11 +12,13 @@
 #include <cctype>
 #include <csignal>
 #include <cstdlib>
+#include <filesystem>
 #include <memory>
 #include <optional>
-#include <sstream>
+#include <span>
 #include <string>
 #include <string_view>
+#include <system_error>
 
 #include <crtdbg.h>
 #include <windows.h>
@@ -135,10 +138,11 @@ constexpr ASizeT TILE_SIZE = 8;
 // --denoise=<0|1>, --full-render-denoise=<0|1>, --irradiance-caching=<0|1>, --texture-filtering=<0|1> and
 // --regularize-paths=<0|1> replace DENOISE, FULL_RENDER_DENOISE, IRRADIANCE_CACHING, TEXTURE_FILTERING and
 // REGULARIZE_PATHS, --pass-load logs the threads' load per pass, --tile-size=<n> replaces TILE_SIZE,
-// --exit-after-render renders without showing the window and exits once the first image is saved as ray-traced.png,
-// --save-hdr=<file> saves the first image also scene-referred (no exposure, before the view transform) as a .pfm, .hdr
-// or .exr file (32-bit floats), --save-spectral=<file>.exr its spectra (8 bins of 50 nm, the spectral layout of Fichet
-// et al. 2021) beside its scene-referred R, G and B.
+// --exit-after-render renders without showing the window and exits once the first image is saved as ray-traced.png
+// (exit code 0; 1 where a file of it isn't saved, 2 for a scene, sensor or value that an option doesn't take, 3 after
+// an abort), --save-hdr=<file> saves the first image also scene-referred (no exposure, before the view transform) as a
+// .pfm, .hdr or .exr file (32-bit floats), --save-spectral=<file>.exr its spectra (8 bins of 50 nm, the spectral layout
+// of Fichet et al. 2021) beside its scene-referred R, G and B.
 constexpr std::string_view SCENE_OPTION = "--scene=";
 constexpr std::string_view SENSOR_OPTION = "--sensor=";
 constexpr std::string_view EXPOSURE_OPTION = "--exposure=";
@@ -181,13 +185,6 @@ static const auto Log = logging::scope("Main");
 
 namespace
 {
-    // the number after the option's name
-    [[nodiscard]] ASizeT parseCount(const std::string& argument, const std::string_view option)
-    {
-        const auto count = argument.substr(option.size());
-        return static_cast<ASizeT>(std::strtoul(count.c_str(), nullptr, 10));
-    }
-
     // Windows throttles a process it takes for background work (no window in the foreground, as with
     // --exit-after-render or behind another window): on the i9-14900KF its threads then crowd on the 16 efficiency
     // cores while the performance cores idle. The render is the app's purpose: opt out of the throttling (high QoS),
@@ -341,25 +338,25 @@ namespace raytracerui
                 Log.error([] { return "non standard exception occurred"; });
             }
 
+            if (exitAfterRender && !ui->savedFirstImage())
+            {
+                Log.error([] { return "Not all of the image's files are saved"; });
+                return LRESULT{1};
+            }
             return static_cast<LRESULT>(returnCode);
         }
     }
 }
 
-int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
+int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int)
 {
     logging::Logger::instance().setLogFile("raytracer.log");
     logging::Logger::instance().start();
     keepFullExecutionSpeed();
     giveOpenMPThreadsTheMainThreadsStackSize();
 
-    std::array<TCHAR, MAX_PATH + 1> currentPath{};
-    GetCurrentDirectory(MAX_PATH, currentPath.data());
-
-    std::wstring wpath(currentPath.data());
-    std::string path(wpath.size(), '\0');
-    std::ranges::transform(wpath, path.begin(), [](const wchar_t c) { return static_cast<char>(c); });
-    Log.info([path] { return "Working directory: " + path; });
+    std::error_code error;
+    Log.info([path = std::filesystem::current_path(error).string()] { return "Working directory: " + path; });
 
     auto sceneIndex = Zero<ASizeT>();
     std::string sceneFile;
@@ -396,8 +393,9 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
     auto cameraKey = int{'A'};
     std::string hdrFile;
     std::string spectralFile;
-    std::istringstream arguments{commandLine};
-    for (std::string argument; arguments >> argument;)
+    raytracerui::OptionReader options;
+    // split as every program's, a quoted path with spaces is one (in UTF-8, the process's code page)
+    for (const std::string argument : std::span(__argv, static_cast<ASizeT>(__argc)).subspan(1))
     {
         if (argument.starts_with(SCENE_OPTION))
         {
@@ -413,6 +411,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
             else
             {
                 Log.error([id] { return "Unknown scene '" + id + "', starting the default scene"; });
+                options.refuse();
             }
         }
         else if (argument.starts_with(SENSOR_OPTION))
@@ -422,74 +421,73 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
             if (!sensor)
             {
                 Log.error([name] { return "Unknown sensor '" + name + "', seeing with the scene's"; });
+                options.refuse();
             }
         }
         else if (argument.starts_with(EXPOSURE_OPTION))
         {
-            const auto stops = argument.substr(EXPOSURE_OPTION.size());
-            exposure = static_cast<Float>(std::strtod(stops.c_str(), nullptr));
+            exposure = options.number(argument, EXPOSURE_OPTION, exposure);
         }
         else if (argument.starts_with(MAX_TRACE_DEPTH_OPTION))
         {
-            tracing.maxTraceDepth = parseCount(argument, MAX_TRACE_DEPTH_OPTION);
+            tracing.maxTraceDepth = options.count(argument, MAX_TRACE_DEPTH_OPTION, tracing.maxTraceDepth);
         }
         else if (argument.starts_with(GLOSSY_SAMPLES_OPTION))
         {
-            tracing.glossySamples = parseCount(argument, GLOSSY_SAMPLES_OPTION);
+            tracing.glossySamples = options.count(argument, GLOSSY_SAMPLES_OPTION, tracing.glossySamples);
         }
         else if (argument.starts_with(AREA_LIGHT_RAYS_OPTION))
         {
-            tracing.areaLightRays = parseCount(argument, AREA_LIGHT_RAYS_OPTION);
+            tracing.areaLightRays = options.count(argument, AREA_LIGHT_RAYS_OPTION, tracing.areaLightRays);
         }
         else if (argument.starts_with(AREA_LIGHT_FIRST_RAYS_OPTION))
         {
-            tracing.areaLightFirstRays = parseCount(argument, AREA_LIGHT_FIRST_RAYS_OPTION);
+            tracing.areaLightFirstRays =
+                options.count(argument, AREA_LIGHT_FIRST_RAYS_OPTION, tracing.areaLightFirstRays);
         }
         else if (argument.starts_with(DIFFUSE_SAMPLES_OPTION))
         {
-            tracing.diffuseSamples = parseCount(argument, DIFFUSE_SAMPLES_OPTION);
+            tracing.diffuseSamples = options.count(argument, DIFFUSE_SAMPLES_OPTION, tracing.diffuseSamples);
         }
         else if (argument.starts_with(SUBSURFACE_SAMPLES_OPTION))
         {
-            tracing.subsurfaceSamples = parseCount(argument, SUBSURFACE_SAMPLES_OPTION);
+            tracing.subsurfaceSamples = options.count(argument, SUBSURFACE_SAMPLES_OPTION, tracing.subsurfaceSamples);
         }
         else if (argument.starts_with(DISPERSION_RAYS_OPTION))
         {
-            tracing.dispersionRays = parseCount(argument, DISPERSION_RAYS_OPTION);
+            tracing.dispersionRays = options.count(argument, DISPERSION_RAYS_OPTION, tracing.dispersionRays);
         }
         else if (argument.starts_with(FOG_SAMPLES_OPTION))
         {
-            tracing.fogSamples = parseCount(argument, FOG_SAMPLES_OPTION);
+            tracing.fogSamples = options.count(argument, FOG_SAMPLES_OPTION, tracing.fogSamples);
         }
         else if (argument.starts_with(CAUSTIC_PHOTONS_OPTION))
         {
-            tracing.causticPhotons = parseCount(argument, CAUSTIC_PHOTONS_OPTION);
+            tracing.causticPhotons = options.count(argument, CAUSTIC_PHOTONS_OPTION, tracing.causticPhotons);
         }
         else if (argument.starts_with(MANY_LIGHT_SAMPLES_OPTION))
         {
-            tracing.manyLightSamples = parseCount(argument, MANY_LIGHT_SAMPLES_OPTION);
+            tracing.manyLightSamples = options.count(argument, MANY_LIGHT_SAMPLES_OPTION, tracing.manyLightSamples);
         }
         else if (argument.starts_with(HEAT_BOUNCES_OPTION))
         {
-            tracing.heatBounces = parseCount(argument, HEAT_BOUNCES_OPTION);
+            tracing.heatBounces = options.count(argument, HEAT_BOUNCES_OPTION, tracing.heatBounces);
         }
         else if (argument.starts_with(SEED_OPTION))
         {
-            tracing.seedOffset = static_cast<UInt_32>(parseCount(argument, SEED_OPTION));
+            tracing.seedOffset = static_cast<UInt_32>(options.count(argument, SEED_OPTION, tracing.seedOffset));
         }
         else if (argument.starts_with(GLOSSY_CLAMP_OPTION))
         {
-            const auto limit = argument.substr(GLOSSY_CLAMP_OPTION.size());
-            tracing.glossyClamp = static_cast<Float>(std::strtod(limit.c_str(), nullptr));
+            tracing.glossyClamp = options.number(argument, GLOSSY_CLAMP_OPTION, tracing.glossyClamp);
         }
         else if (argument.starts_with(VISIBILITY_CUTOFF_OPTION))
         {
-            const auto cutoff = argument.substr(VISIBILITY_CUTOFF_OPTION.size());
-            tracing.visibilityCutoff = static_cast<Float>(std::strtod(cutoff.c_str(), nullptr));
+            tracing.visibilityCutoff = options.number(argument, VISIBILITY_CUTOFF_OPTION, tracing.visibilityCutoff);
         }
         else if (argument.starts_with(REGULARIZE_PATHS_OPTION))
         {
-            tracing.regularizePaths = parseCount(argument, REGULARIZE_PATHS_OPTION) != Zero<ASizeT>();
+            tracing.regularizePaths = options.flag(argument, REGULARIZE_PATHS_OPTION, tracing.regularizePaths);
         }
         else if (argument == PASS_LOAD_OPTION)
         {
@@ -497,36 +495,35 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
         }
         else if (argument.starts_with(DENOISE_OPTION))
         {
-            tracing.denoise = parseCount(argument, DENOISE_OPTION) != Zero<ASizeT>();
+            tracing.denoise = options.flag(argument, DENOISE_OPTION, tracing.denoise);
         }
         else if (argument.starts_with(FULL_RENDER_DENOISE_OPTION))
         {
-            fullRenderDenoise = parseCount(argument, FULL_RENDER_DENOISE_OPTION) != Zero<ASizeT>();
+            fullRenderDenoise = options.flag(argument, FULL_RENDER_DENOISE_OPTION, fullRenderDenoise);
         }
         else if (argument.starts_with(IRRADIANCE_CACHING_OPTION))
         {
-            tracing.irradianceCaching = parseCount(argument, IRRADIANCE_CACHING_OPTION) != Zero<ASizeT>();
+            tracing.irradianceCaching = options.flag(argument, IRRADIANCE_CACHING_OPTION, tracing.irradianceCaching);
         }
         else if (argument.starts_with(TEXTURE_FILTERING_OPTION))
         {
-            tracing.textureFiltering = parseCount(argument, TEXTURE_FILTERING_OPTION) != Zero<ASizeT>();
+            tracing.textureFiltering = options.flag(argument, TEXTURE_FILTERING_OPTION, tracing.textureFiltering);
         }
         else if (argument.starts_with(ADAPTIVE_ROUNDS_OPTION))
         {
-            tracing.adaptiveRounds = parseCount(argument, ADAPTIVE_ROUNDS_OPTION);
+            tracing.adaptiveRounds = options.count(argument, ADAPTIVE_ROUNDS_OPTION, tracing.adaptiveRounds);
         }
         else if (argument.starts_with(ADAPTIVE_THRESHOLD_OPTION))
         {
-            const auto threshold = argument.substr(ADAPTIVE_THRESHOLD_OPTION.size());
-            tracing.adaptiveThreshold = static_cast<Float>(std::strtod(threshold.c_str(), nullptr));
+            tracing.adaptiveThreshold = options.number(argument, ADAPTIVE_THRESHOLD_OPTION, tracing.adaptiveThreshold);
         }
         else if (argument.starts_with(SUPER_SAMPLING_OPTION))
         {
-            superSampling = parseCount(argument, SUPER_SAMPLING_OPTION);
+            superSampling = options.count(argument, SUPER_SAMPLING_OPTION, superSampling);
         }
         else if (argument.starts_with(TILE_SIZE_OPTION))
         {
-            tileSize = parseCount(argument, TILE_SIZE_OPTION);
+            tileSize = options.count(argument, TILE_SIZE_OPTION, tileSize);
         }
         else if (argument == FULL_RENDER_OPTION)
         {
@@ -538,11 +535,11 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
         }
         else if (argument.starts_with(CAMERA_MOVES_OPTION))
         {
-            cameraMoves = parseCount(argument, CAMERA_MOVES_OPTION);
+            cameraMoves = options.count(argument, CAMERA_MOVES_OPTION, cameraMoves);
         }
         else if (argument.starts_with(KEEP_RECORDS_OPTION))
         {
-            keepRecords = parseCount(argument, KEEP_RECORDS_OPTION) != Zero<ASizeT>();
+            keepRecords = options.flag(argument, KEEP_RECORDS_OPTION, keepRecords);
         }
         else if (argument.starts_with(CAMERA_KEY_OPTION))
         {
@@ -571,6 +568,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
             else
             {
                 Log.error([file] { return "Not saving '" + file + "': --save-hdr takes a .pfm, .hdr or .exr file"; });
+                options.refuse();
             }
         }
         else if (argument.starts_with(SAVE_SPECTRAL_OPTION))
@@ -583,6 +581,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
             else
             {
                 Log.error([file] { return "Not saving '" + file + "': --save-spectral takes an .exr file"; });
+                options.refuse();
             }
         }
         else
@@ -597,6 +596,13 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
     if (exitAfterRender)
     {
         raytracerui::reportFailuresWithoutDialogs();
+        if (!options.valid())
+        {
+            // a script would take the image for the one it asked for
+            Log.error([] { return "Not rendering: the options above aren't what they take"; });
+            logging::Logger::instance().stop();
+            return 2;
+        }
     }
 
     const auto result = static_cast<int>(

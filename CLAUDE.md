@@ -231,7 +231,9 @@ there.
 `--save-hdr=<file>` saves that image also scene-referred (PFM, Radiance HDR or OpenEXR, by the extension),
 `--save-spectral=<file>.exr` its spectra (8 bins of 50 nm, the spectral OpenEXR layout of Fichet et al. 2021);
 `--sensor=<name>` (the camera's sensor, also in the explorer),
-`--full-render`, `--exposure=<stops>` and `--max-trace-depth=<n>` are listed in `sources/raytracerui/CLAUDE.md`.
+`--full-render`, `--exposure=<stops>` and `--max-trace-depth=<n>` are listed in `sources/raytracerui/CLAUDE.md`. With
+`--exit-after-render`, an option whose value doesn't read ends the app before it renders (exit code 2), and a file that
+isn't saved gives the exit code 1.
 Runtime-configurable: KD-tree balancer, trace depth, super-sampling, tile size, FOV, interaction mode
 (Camera/Object/Light), display mode (image/timing/depth/spectral: each render keeps all four, a switch repaints
 without rendering, Save As saves the shown one). ImGui panels toggled via F1-F5; F5 is the scene explorer

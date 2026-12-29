@@ -167,6 +167,8 @@ namespace raytracerui
         // the file the first image's spectra are saved to besides ray-traced.png (--save-spectral), empty for none
         std::string firstImageSpectralFile;
 
+        bool firstImageSaved{false};
+
         bool keepIrradianceRecords{true};
 
         ASizeT cameraMoves{};
@@ -268,6 +270,9 @@ namespace raytracerui
         // saves the first image's spectra to this OpenEXR file, 8 bins of 50 nm in the spectral layout of Fichet et al.
         // beside its sRGB-linear R, G and B (SpectralImage::saveAsEXR)
         void setFirstImageSpectralFile(const std::string& filename);
+
+        // Whether the first image is rendered and all its files are written
+        [[nodiscard]] bool savedFirstImage() const noexcept;
 
         void notifyUpdate(const RaytraceConfiguration& configuration) override;
 

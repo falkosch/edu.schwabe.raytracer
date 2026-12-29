@@ -237,6 +237,11 @@ namespace raytracerui
         return worker->compiler.objectInfos();
     }
 
+    std::vector<std::optional<primitives::AxisAlignedBoundingBox>> SceneSession::objectBounds() const
+    {
+        return worker->compiler.objectBounds();
+    }
+
     scenemodel::CompiledObjectInfo SceneSession::objectInfo(const ASizeT index) const
     {
         return worker->compiler.objectInfo(index);

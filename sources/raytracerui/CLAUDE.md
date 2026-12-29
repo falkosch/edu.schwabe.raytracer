@@ -424,6 +424,12 @@ Halloween 11 %, the dark spot and showroom scenes up to 20 %, the others 0 to 9 
 
 ## Command line
 
+The arguments are split as every program's (a quoted path with blanks is one) and in UTF-8, the process's code page by
+its manifest (`src/raytracerui.manifest`), so files have any names. A number that doesn't read (`OptionReader`: a count
+from 0 to 2^32 - 1, 0 or 1, a finite number), another scene, sensor or key than there is: the log says what the option
+takes, and `--exit-after-render` doesn't render. Exit codes: 0, 1 where a file of the first image isn't saved, 2 for an
+option's value, 3 after an abort.
+
 - `--scene=<id>` -- start with that scene instead of the Cornell box; `--scene=<path>.json` opens a scene file (the
   app exits with code 2 when the start scene doesn't read, the log says why)
 - `--sensor=<name>` -- see the start scene with another sensor than its own (`scenemodel::SensorNames`: `observer`,

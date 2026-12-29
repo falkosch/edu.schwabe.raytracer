@@ -2499,8 +2499,11 @@ namespace raytracerui
             propertyRow("");
             if (ImGui::Button("Use current view"))
             {
-                // the look-at point keeps its distance, straight ahead of the view
-                camera = cameraOfView(view.matrix, view.fieldOfView, lookAtDistance(camera));
+                // the look-at point keeps its distance, straight ahead of the view; the sensor and its display stay
+                const auto seen = cameraOfView(view.matrix, view.fieldOfView, lookAtDistance(camera));
+                camera.position = seen.position;
+                camera.lookAt = seen.lookAt;
+                camera.fieldOfView = seen.fieldOfView;
                 session.commit();
             }
             tooltip("The view (moved with WASD and right-drags) becomes the scene's camera");

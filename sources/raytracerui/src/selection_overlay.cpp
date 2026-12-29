@@ -382,10 +382,10 @@ namespace raytracerui
         }
         else
         {
-            const auto objects = session.objectInfos();
+            const auto objects = session.objectBounds();
             for (auto index = Zero<ASizeT>(); index < std::min(model.objects.size(), objects.size()); ++index)
             {
-                addFaint({kind, index}, objectBox(objects[index]));
+                addFaint({kind, index}, objects[index]);
             }
             // Object mode takes the fogs too
             const auto volumes = session.fogInfos();

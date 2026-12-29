@@ -4,6 +4,7 @@ set(SOURCES
         src/LogPanel.cpp
         src/MessageLoopBasedUI.cpp
         src/OpenGLWindowsRaytracerUI.cpp
+        src/OptionReader.cpp
         src/RaytracerUI.cpp
         src/RenderDurations.cpp
         src/SceneExplorer.cpp
@@ -19,6 +20,7 @@ set(SOURCES
         src/image_file_format.cpp
         src/preview_resolution.cpp
         src/property_row.cpp
+        src/render_pass_name.cpp
         src/save_image_file.cpp
         src/scene_combo.cpp
         src/selection_box.cpp
@@ -41,6 +43,7 @@ set(HEADERS
         include/MessageLoopBasedUI.h
         include/MouseButtons.h
         include/OpenGLWindowsRaytracerUI.h
+        include/OptionReader.h
         include/RaytracerUI.h
         include/RenderDurations.h
         include/SceneExplorer.h
@@ -60,6 +63,7 @@ set(HEADERS
         include/image_file_format.h
         include/preview_resolution.h
         include/property_row.h
+        include/render_pass_name.h
         include/save_image_file.h
         include/scene_combo.h
         include/selection_box.h
@@ -102,7 +106,8 @@ target_include_directories(${CORE} PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 
 target_precompile_headers(${CORE} PRIVATE src/stdafx.h)
 
-add_executable(${PROJECT_NAME} src/main.cpp src/stdafx.h)
+# (the linker embeds the manifest: UTF-8 as the process's code page)
+add_executable(${PROJECT_NAME} src/main.cpp src/stdafx.h src/raytracerui.manifest)
 copy_openmp_runtime(${PROJECT_NAME})
 
 target_link_libraries(${PROJECT_NAME} PRIVATE ${CORE})
