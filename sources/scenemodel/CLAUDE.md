@@ -278,6 +278,11 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
 
 ## Scene files (`scene_json.h`, `scene_file.h`)
 
+Two objects of a scene must not have a face in one plane where rays pass from one into the other: which of the two a
+ray finds first is then a matter of its rounding, a pattern of dots in rings (the Infrared Garden's pond, the bottom of
+its water in the plane of its bed's top: some rays met the bed in the water, some below it, each group of wavelengths
+its own; now a millimetre of air lies between them).
+
 `data/scenes/*.json`, described by `data/scenes/scene.schema.json`. The reader allows comments and trailing commas,
 rejects unknown keys and numbers that a `Float` doesn't hold (1e999) and reports the first error with its path
 (`lights[2].color: ...`). `saveSceneFile` writes `<file>.saving` and renames it once it is written whole, so a save that

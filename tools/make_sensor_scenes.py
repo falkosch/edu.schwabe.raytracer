@@ -213,7 +213,8 @@ box("wall's core", (-4.55, 0, -4.07), (4.6, 1.67, -3.93), matte(measured("usgs-c
 add("pond's rim", {"type": "torus", "tubeRadius": 0.09}, matte(measured("usgs-concrete")), (0.35, 0.03, -1.3), (1.25, 1.25, 0.95))
 add("pond", {"type": "cylinder"}, {"type": "dielectric", "glass": "water", "roughness": 0.01, "absorption": {"color": measured("water-1m"), "distance": 0.056}}, (0.35, 0.03, -1.3), (1.18, 0.028, 0.88),
     description="Water takes the near infrared, this one as much as a metre of it: dark")
-add("pond's bed", {"type": "cylinder"}, matte(lin(0.12, 0.13, 0.1), **beyond(0.15)), (0.35, 0.001, -1.3), (1.18, 0.001, 0.88))
+# (a millimetre below the water: in one plane, the rays would find one or the other by their rounding)
+add("pond's bed", {"type": "cylinder"}, matte(lin(0.12, 0.13, 0.1), **beyond(0.15)), (0.35, 0.0005, -1.3), (1.18, 0.0005, 0.88))
 # leaves, living and not
 for i in range(9):
     plant("fir %d behind the wall" % (i + 1), "fir_sapling", (-7 + 1.75 * i + random.uniform(-0.3, 0.3), 0, -7.5 + random.uniform(-1, 1)), random.randrange(360), random.uniform(3, 4.2), "usgs-spruce-needles")
