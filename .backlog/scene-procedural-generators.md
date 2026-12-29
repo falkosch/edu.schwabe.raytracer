@@ -9,13 +9,17 @@ Trees, landscapes and skies that a random seed and a few parameters generate, li
 
 Not by a script that generates the data once and stores it in the scene file, as the scenes do it now:
 `tools/make_interior_scene.py` writes each of the Interior scene's 260 firs with its place, turn and colour into
-`interior.json` (484 KB), `tools/make_outdoors_scene.py` writes `outdoors.json` (219 KB), and the Space Station's stars
-are an image (`star_map.png`). Another seed there means running a script; here it is a number in the scene explorer.
+`interior.json` (484 KB), and `tools/make_outdoors_scene.py` writes `outdoors.json` (219 KB). Another seed there means
+running a script; here it is a number in the scene explorer.
+
+Done: the common parts that skies need, the stars, the Space Station's stars as its background, moons, planets and
+several suns with their eclipses, and the Alien Sky scene on a plane (`DONE/scene-procedural-generators.md`).
 
 ## What there is to build on
 
-- **A seed that gives the same result with every compiler:** `CityRandom` (raytracerui, the Procedural scene): integer
-  hashes, a sequence of its own per part of the city. The std library's distributions differ between compilers.
+- **A seed that gives the same result with every compiler:** `SeededRandom` (raytracing, the Procedural scene): integer
+  hashes, a sequence of its own per part of the city, and `shading::deriveSeeds`, 8 hashes at a time. The std library's
+  distributions differ between compilers.
 - **Noise per hit:** `NoiseGeneratorMap` (Perlin, Simplex, up to 8 octaves), one point at a time and as a grey only: no
   colours by height or slope, no bumps. `WispNoise` is a table built from a seed in half a millisecond, 8 points per
   lookup: a scene with a mist took 118 s of CPU time with it and 200 s with the materials' generators.
@@ -24,21 +28,21 @@ are an image (`star_map.png`). Another seed there means running a script; here i
 - **Leaves:** thin translucency, and cutouts for leaves as cards.
 - **Skies:** `SkyShader` (Hosek and Wilkie, with the sun as a directional light that shows its disc), the sun's place by
   latitude, day, time and axial tilt (`sunPosition`), `EnvironmentLight` with its sampler, and
-  `BackgroundQuery::spread`, the angle over which a ray filters the background. The sky has no twilight, no night, no
-  moon and no clouds.
+  `BackgroundQuery::spread`, the angle over which a ray filters the background. Stars behind the air or without air
+  (`StarsModel`, `sky::StarField`), several suns, moons and planets by their orbits (`celestialPlaces`,
+  `sky::CelestialBody`). The sky has no twilight and no clouds.
 
 ## Common to all three
 
 - **Scene file:** the generator's kind, its seed and its parameters, nothing generated. Saving writes these back. The
   UX model holds them (`FormModel`, `BackgroundModel`); the raytracer gets meshes, forms and shaders as before.
-- **Seed:** `CityRandom` moves to a library that the scene model can use. Each part (a branch, a cell of the sky) hashes
-  its own number, so that a changed parameter doesn't reshuffle everything else. What decides the structure (how many
-  branches, which cell has a star) comes from integers.
+- **Seed:** Each part (a branch, a cell of the sky) hashes its own number, so that a changed parameter doesn't reshuffle
+  everything else. What decides the structure (how many branches, which cell has a star) comes from integers.
 - **Kept by parameters:** what a build generates is held like a file's mesh (`Resources`), by its parameters in place of
   a file name, shared by equal objects, released by the same rule. An edit generates only what it changes, in the
   render's work queue (`enqueueWork`), where the last of several quick edits wins.
-- **Explorer:** the seed with a button for another one; every valid value allowed; controls without effect hidden;
-  the result's size (facets, memory, time to generate) as a readout.
+- **Explorer:** the seed with a button for another one (`seedRow`); every valid value allowed; controls without effect
+  hidden; the result's size (facets, memory, time to generate) as a readout.
 - **Time to generate:** goal, below 100 ms for a tree or a sky, so that dragging a slider stays fluid. A landscape with
   erosion may take longer: a coarser one while dragging, the full one after it.
 
@@ -109,18 +113,9 @@ volumes that say where it must not be. This stays flat: no nesting, however much
 
 ## Skies
 
-What a ray sees that leaves the scene, evaluated by its direction, in layers from the back: stars, planets, suns and
-moons, air, clouds. Each layer is optional: without air it is space.
+What a ray sees that leaves the scene, evaluated by its direction, in layers from the back: stars, planets, suns
+and moons (done), air, clouds. Each layer is optional: without air it is space.
 
-- **Stars:** a grid of cells of equal solid angle; each cell's hash gives its stars: place, brightness, temperature
-  (blackbody). More and fainter ones along a band for a galaxy. A star is smaller than a pixel: it is spread over the
-  ray's filter angle, so that it neither flickers nor depends on the resolution. The denoiser leaves pixels without a
-  surface alone, so stars stay sharp.
-- **Moons and planets:** discs with a surface from noise (maria, craters, bands), a phase and a dark side from the sun's
-  direction, optionally rings. Several of each.
-- **Suns:** several, each a directional light as the sky's sun is now, with a temperature and an angular size.
-- **Placed by cause,** as the sun is: distance, radius, orbital period and inclination give a moon's place, angular size
-  and phase, which are readouts. The stars turn about the celestial pole with the time and the latitude.
 - **Clouds:** thin layers at a height (cirrus) by noise in the direction, and thick ones (cumulus) by marching through a
   density of Perlin and Worley noise (Schneider and Vos 2015, Hillaire 2016). Parameters: seed, cover, kind, base
   height, thickness, density, wind. Two consequences of how the renderer works:
@@ -128,49 +123,50 @@ moons, air, clouds. Each layer is optional: without air it is space.
     - Marching per ray is too expensive for the many diffuse and shadow rays. These take a coarse map of the sky, built
       at load; the camera's and mirrors' rays march. Shadow rays and diffuse rays must see the same map, since they are
       weighed against each other.
-- **Light on the scene:** suns and bright moons as directional lights, dimmed by the clouds before them; the rest
-  through the `EnvironmentSampler`. A sky too dark to matter takes no shadow rays: the Space Station has its stars on a
-  glowing wall because an environment takes shadow rays at every hit.
-- **Moon discs:** `LightInfo::showsDisc` shows an evenly bright disc; a moon needs its pattern and phase there.
+- **Light on the scene:** suns and bright moons are directional lights, to be dimmed by the clouds before them; the rest
+  goes through the `EnvironmentSampler`. A sky without air is no light unless it says so; one with air takes shadow rays
+  at every hit also at night, however dark it is.
+- **Behind glass** the denoiser smooths what the sky shows, as every pixel there has the pane's guides: clouds need
+  their light in the guides, as the stars, moons and planets have it (`Shader::showsPoints`). An environment image has
+  the same flaw today.
 - **Night:** a full moon gives about 2.1e-3 W/m^2, the sun 1.3e3 (Jensen et al. 2000): 19 stops. Hosek and Wilkie's
-  model ends at the horizon, and below it the sky is only dimmed.
+  model ends at the horizon, and below it the sky is only dimmed. The starlit ground shows black: the model's ground
+  reflects the sky's and the sun's light, not the stars'. The air glows by itself too, brighter than the stars together.
+- **Heat without air:** a sky without air counts as a room for the thermal camera. In space a surface radiates to 3 K
+  and loses nothing to the air.
+- **The planet's own orbit** is the Earth's ellipse in every scene (`sunPosition`), and the first sun's distance stays
+  the same over the year: its light doesn't change by the Earth's 7 %. An orbit of its own would be a period, an
+  eccentricity and where it comes nearest, as the moons and further suns have them.
 
 ## Scenes
 
-- **Space Station:** the generated stars as its background, without air, in place of the image on the glowing wall. The
-  planet stays the sphere with NASA's maps. The stars must take no shadow rays there.
 - **Interior:** the landscape and the trees outside the glass in place of the ground plane, the 260 firs with their
   trunks and the undergrowth (592 of its 676 objects). The room is prepared and stays as it is; its box is a level
   clearing at the height of today's ground, 0.6 below the floor.
-- **A new scene, Alien Sky** (`alien-sky`, in the group Sky & Air): everything the sky can show in one view. Dusk over a
-  small generated landscape with water: two suns of different colours near the horizon, two moons in different phases, a
-  planet with rings, the first stars, and clouds lit from below. Moving its time shows day and night. Another planet, as
-  no hour on Earth shows all of it at once.
+- **Alien Sky** (`alien-sky`; its suns, moons, ringed planet and stars are done, over a plane): a small generated
+  landscape with water in place of its ground, and clouds lit from below.
 - **Outdoors** stays as it is, the reference for the clear sky.
 
 ## Order
 
-1. Common parts and stars; the Space Station's stars.
-2. Moons, planets and several suns; the Alien Sky scene, its ground a plane at first.
-3. Bumps from noise and the channel by height and slope.
-4. Landscapes as a mesh, with level clearings, then with erosion; the Alien Sky scene's ground.
-5. Trees, plants on the landscape and the `ground` anchor; the Interior scene.
-6. Clouds: thin layers, then thick ones, then their shadows on the landscape; in the Alien Sky scene.
-7. Cuts, and the landscape as a form of its own if the measurements ask for it.
+1. Bumps from noise and the channel by height and slope.
+2. Landscapes as a mesh, with level clearings, then with erosion; the Alien Sky scene's ground.
+3. Trees, plants on the landscape and the `ground` anchor; the Interior scene.
+4. Clouds: thin layers, then thick ones, then their shadows on the landscape; in the Alien Sky scene.
+5. Cuts, and the landscape as a form of its own if the measurements ask for it.
 
 Each step is a piece of work of its own.
 
 ## Checks
 
-- The same seed gives the same mesh, heights and stars with MSVC and clang-cl (a checksum in the tests); another seed
+- The same seed gives the same mesh and heights with MSVC and clang-cl (a checksum in the tests); another seed
   gives others; a saved and reloaded scene is the same.
 - Trees: no facet without area, no gap where branches meet, bounds that hold the tree. Landscapes: hits of the form
-  against those of its mesh. Skies: the sampler's light against an integral over all directions; a star's light the same
-  at every resolution.
+  against those of its mesh. Skies: the sampler's light against an integral over all directions.
 - Clearings: over many seeds, no ground above a level clearing's height within it, none inside a cut, no plant in
   either; a clearing by name follows its object.
-- Scenes without generators stay byte-identical, with the three check renders. The Space Station and the Interior
-  change: look at them before and after, and compare their time and noise.
+- Scenes without generators stay byte-identical, with the three check renders. The Interior changes: look at it before
+  and after, and compare its time and noise.
 - Performance review as in the root `CLAUDE.md`: noise 8 points at a time, no virtual call per octave, what is constant
   per frame computed there. Measure the noise per hit against a table.
 
