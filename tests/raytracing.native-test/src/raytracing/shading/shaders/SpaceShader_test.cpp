@@ -4,14 +4,14 @@
 
 #include <raytracing/shading/SpectralContext.h>
 #include <raytracing/shading/shaders/ColorEnvironmentShader.h>
-#include <raytracing/shading/shaders/StarsShader.h>
+#include <raytracing/shading/shaders/SpaceShader.h>
 #include <raytracing/shading/spectral/wavelengths.h>
 
 #include <memory>
 
 namespace raytracer::test
 {
-    TEST_CLASS(StarsShaderTest)
+    TEST_CLASS(SpaceShaderTest)
     {
     public:
         // It shows the field's stars turned and brightened, the glow to rays that gather light
@@ -20,7 +20,7 @@ namespace raytracer::test
             const auto field = std::make_shared<const sky::StarField>(8, One<Float>());
             // the field's axes in the world: its pole along +x, its middle along +z
             const auto orientation = MFloat4x4(OneZ<Float4>(), OneX<Float4>(), OneY<Float4>(), OneW<Float4>());
-            const StarsShader shader{sky::PlacedStars(field, orientation, Two<Float>())};
+            const SpaceShader shader{sky::Heavens(sky::PlacedStars(field, orientation, Two<Float>()))};
             const StubSceneShader sceneShader;
             const SpectralContext context{spectral::LAMBDA_MIN + static_cast<Float>(20)};
             const auto spread = static_cast<Float>(0.01);
@@ -50,7 +50,9 @@ namespace raytracer::test
             const sky::PlacedStars stars(
                 std::make_shared<const sky::StarField>(8, One<Float>()), Identity<MFloat4x4>(), static_cast<Float>(1e8)
             );
-            const ColorEnvironmentShader environment{std::make_unique<StarsShader>(stars), stars.meanRGB()};
+            const ColorEnvironmentShader environment{
+                std::make_unique<SpaceShader>(sky::Heavens(stars)), stars.meanRGB()
+            };
             Assert::IsTrue(environment.samplesImage(), L"filtered", LINE_INFO());
             Assert::IsTrue(environment.showsPoints(), L"with points of light", LINE_INFO());
             Assert::IsFalse(environment.black(), L"it lights", LINE_INFO());

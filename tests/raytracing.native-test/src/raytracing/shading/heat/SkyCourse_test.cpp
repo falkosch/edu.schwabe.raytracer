@@ -51,7 +51,7 @@ namespace raytracer::test
             const auto turbidity = static_cast<Float>(3);
             const auto shader = SkyShader(radians(30), radians(40), turbidity, ground(), Two<Float>());
             const auto daylight =
-                SkyShader::daylightAt(radians(30), radians(40), turbidity, ground(), Two<Float>(), context());
+                SkyShader::daylightAt({radians(30), radians(40)}, turbidity, ground(), Two<Float>(), context());
             const auto sun = shader.sun();
             Assert::IsTrue(sun.ofSky, L"a sky's sun", LINE_INFO());
             Assert::IsTrue(allTrue(sun.direction == daylight.sunDirection), L"its place", LINE_INFO());

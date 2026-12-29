@@ -59,9 +59,23 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   raytracer's `sky::StarField` generates the stars, which the compiler keeps while the seed and the galaxy stay
   (`placedStars`). `starOrientation` turns them by the latitude, north and the `siderealTime` (`sun_position.h`: the
   planet's turn under the stars, 4 minutes a day ahead of the sun). `SceneCompiler::starLight` tells how bright they
-  light a white surface. Without `air` (`hasAir()`) a sky is space: the stars alone, or black, all around; no sun, no
-  ground, no light but where it says so (`environmentLight`, as a colour), and the heat goes on as in a room. Taking
-  the air away or giving it back rebuilds the scene (the sun is a light)
+  light a white surface. Without `air` (`hasAir()`) a sky is space: what stands in it, or black, all around; no ground;
+  its suns and moons light it, the stars only where it says so (`environmentLight`, as a colour), and the heat goes on
+  as in a room
+- A sky's suns, moons and planets, placed by cause: `BackgroundModel::sun` (a `SunModel`: temperature, radius, a factor
+  of its light, 0 for none, and of its orbit the distance alone; the Sun by default; `sunPosition` tells where it is),
+  `suns` (further ones, each in an `OrbitModel` around the first: distance in km, period in days, inclination against
+  the planet's orbit, node, and where on it the year begins) and `bodies` (`CelestialBodyModel`: what it circles,
+  `OrbitCenter`, orbit, radius, rock or gas, colour, seed and what shapes its surface, axial tilt, day, `RingsModel`;
+  the Moon by default). `celestial_places.h` (`celestialPlaces`) tells where they stand: circular orbits against the
+  plane in which `sunPosition` moves the sun, moons seen from the ground (6371 km from the planet's middle), their axes,
+  the share of them that the first sun lights. `sky_compilation.h` (`compileSky`) makes the raytracer's
+  `sky::SkyLight`s and `sky::CelestialBody`s: a sun's light by its temperature and size, what lights a body (all suns,
+  and for a moon of the planet earthshine by the Earth's albedo), a sun hidden by a moon by 256 points of its disc
+  (eclipses). A body's own light may be a sky's (moonlight). Not computed: the planet's shadow on its moons, one sun
+  hiding another, elliptical orbits; the heat's course over the day is the first sun's. They are the scene's last
+  lights, after the model's (`skyLightCount`; `SceneCompiler::skyLights`): another number of them rebuilds the scene,
+  else they change in place
 - `CameraModel` -- position, look-at point (level with the horizon: no roll) and vertical field of view; the defaults
   are the start camera the scenes were composed for. `camera_compilation.h` turns it into the raytracer camera's view
   matrix (`compileCamera`) and a view back into a model (`cameraOfView`, at a look-at distance). The UI applies it,
@@ -344,7 +358,12 @@ only with a value), a light's (a number; not a point's or a directional one's, w
 isn't 1; an image's and a sky's are inside theirs) and `"environmentLight": true` (an error with an image or a sky with
 air, which always are one). A sky's `"air": false` and `"stars": {"seed": 1, "brightness": 1e6, "galaxy": 1,
 "galaxyTilt": 62.87, "galaxyNode": 282.86, "galaxyCenter": -32.93}` (all optional, the seed always written; `{}` are
-the default ones). An environment light's background may have `"portals"` beside it, a list of `{"name", "position",
+the default ones), its `"sun": {"temperature": 5772, "radius": km, "brightness": 1, "distance": km}`, `"suns"` (a list
+of such with an orbit, `"distance"` and `"period"` required) and `"bodies"` (a list of `{"name", "around": "planet" |
+"sun", "distance", "period", "inclination", "node", "start", "radius", "surface": "rock" | "gas", "color", "seed",
+"brightness", "plains", "craters", "axialTilt", "rotationPeriod", "rings": {"inner", "outer", "color", "opacity"}}`, all
+optional; a gas one's `"bands"` and `"turbulence"` in place of the plains and craters, an error with the other surface).
+An environment light's background may have `"portals"` beside it, a list of `{"name", "position",
 "rotation", "size": [width, height]}` (the position and a size above 0 required, the rotation written where it isn't 0);
 with a `"color"` or an airless sky that isn't an environment light they are an error, and a model's portals aren't
 written for one. The
@@ -390,8 +409,9 @@ placements, materials (the object's shaders recompiled, with its CSG form's oper
 with their replacements, `numberedMaterials`: the materials a hit's number names,
 `ObjectShader::setOperandMaterials`), texture transforms, the ambient light and the background (an image only turned or
 brightened keeps its sampler, a sky only turned (north) or brightened, or with the sun below the horizon at another
-elevation, its model and sampler; a sky's sun, a directional light, is the scene's last light, after the model's, and
-changes in place: a background that becomes a sky or stops being one rebuilds; its portals become the scene's,
+elevation, its model and sampler; a sky's suns and moons, directional lights, are the scene's last lights, after
+the model's, and change in place: another number of them, as where a background becomes a sky, rebuilds; its portals
+become the scene's,
 `SceneShader::setEnvironmentPortals`: each rectangle's middle and its edges along the turned x and y axes, the first
 `EnvironmentPortals::MaxPortals` = 32, with a warning beyond, none for a colour that isn't an environment light; an
 ambient light that follows the background is set anew with it), and updates the scene graph for the

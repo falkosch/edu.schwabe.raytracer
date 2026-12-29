@@ -247,11 +247,15 @@ set(SOURCES
         src/raytracing/shading/shaders/EnvironmentShader.cpp
         src/raytracing/shading/shaders/EnvironmentLight.cpp
         src/raytracing/shading/shaders/SkyShader.cpp
-        src/raytracing/shading/shaders/StarsShader.cpp
+        src/raytracing/shading/shaders/SpaceShader.cpp
         src/raytracing/shading/sky/HosekWilkieSky.cpp
+        src/raytracing/shading/sky/CelestialBody.cpp
+        src/raytracing/shading/sky/Heavens.cpp
         src/raytracing/shading/sky/PlacedStars.cpp
         src/raytracing/shading/sky/StarField.cpp
         src/raytracing/shading/sky/air_transmittance.cpp
+        src/raytracing/shading/sky/sky_direction.cpp
+        src/raytracing/shading/sky/sunlight.cpp
         src/raytracing/shading/sky/daylight_beyond.cpp
         src/raytracing/shading/sky/hosek_wilkie_data.cpp
         src/raytracing/shading/shaders/environment_coordinates.cpp
@@ -586,11 +590,20 @@ set(HEADERS
         include/raytracing/shading/shaders/EnvironmentShader.h
         include/raytracing/shading/shaders/EnvironmentLight.h
         include/raytracing/shading/shaders/SkyShader.h
-        include/raytracing/shading/shaders/StarsShader.h
+        include/raytracing/shading/shaders/SpaceShader.h
         include/raytracing/shading/sky/HosekWilkieSky.h
+        include/raytracing/shading/sky/BodyLight.h
+        include/raytracing/shading/sky/BodyLook.h
+        include/raytracing/shading/sky/BodyRings.h
+        include/raytracing/shading/sky/CelestialBody.h
+        include/raytracing/shading/sky/Heavens.h
         include/raytracing/shading/sky/PlacedStars.h
+        include/raytracing/shading/sky/SkyLight.h
         include/raytracing/shading/sky/StarField.h
+        include/raytracing/shading/sky/SurfaceKind.h
         include/raytracing/shading/sky/air_transmittance.h
+        include/raytracing/shading/sky/sky_direction.h
+        include/raytracing/shading/sky/sunlight.h
         include/raytracing/shading/sky/daylight_beyond.h
         include/raytracing/shading/sky/hosek_wilkie_data.h
         include/raytracing/shading/shaders/environment_coordinates.h

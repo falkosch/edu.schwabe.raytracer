@@ -134,6 +134,8 @@ Rendered as the gallery is, the thermal images denoised.
 * Environment maps in five projections: fisheye dome, all-sky fisheye, mirror ball, angular map, latitude-longitude;
   a colour, an image or a physical sky (Hosek and Wilkie 2012) with its sun lights the scene, indoors through portals in
   the windows (Bitterli et al. 2015's rectified coordinates)
+* Skies from causes and seeds: suns by their temperature, moons and planets with generated surfaces, phases, rings and
+  eclipses by their orbits, stars as many and as bright as the Earth's sky has; with air or without
 * Fog: haze, ground mist with wisps, steam in a box, an ellipsoid or any solid form (CSG forms, closed meshes), in which
   every light's beam, halo and shadows show, the halos of glowing objects too, and whose light falls on the surfaces
   around it (single scattering, sampled by Kulla and Fajardo 2012's equi-angular distances)

@@ -6,6 +6,7 @@
 #include <vectorization.h>
 
 #include <array>
+#include <memory>
 #include <mutex>
 #include <vector>
 
@@ -25,10 +26,11 @@ namespace raytracer
         static constexpr auto Day = static_cast<Float>(86400);
 
         // places: the sun's elevations and azimuths as SkyShader takes them (x, y; radians), one at least; the
-        // turbidity, the ground's albedo and the brightness are the shader's
+        // turbidity, the ground's albedo and the brightness are the shader's, the sun's light per the Sun's its
+        // SkyLight's
         SkyCourse(
             std::vector<Float2> places, Float turbidity, const std::array<double, sky::HosekWilkieBands>& groundAlbedo,
-            Float brightness
+            Float brightness, std::shared_ptr<const spectral::TabulatedSpectrum> perSunlight = nullptr
         );
 
         // The skies' light at the wavelengths of the radiometer's context (the first one that asks: all have the same)
@@ -42,6 +44,7 @@ namespace raytracer
         Float turbidity;
         std::array<double, sky::HosekWilkieBands> groundAlbedo;
         Float brightness;
+        std::shared_ptr<const spectral::TabulatedSpectrum> perSunlight;
         mutable std::once_flag prepared;
         mutable std::vector<Daylight, AlignedAllocator<Daylight>> skies;
     };

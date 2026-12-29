@@ -42,6 +42,11 @@ namespace raytracer
         return shown->showsPoints();
     }
 
+    Float ColorEnvironmentShader::passesDiscs(const BackgroundQuery& query) const noexcept
+    {
+        return shown->passesDiscs(query);
+    }
+
     Float4 ColorEnvironmentShader::meanRGB() const noexcept
     {
         return radiance;

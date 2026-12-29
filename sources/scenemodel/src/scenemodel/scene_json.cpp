@@ -165,6 +165,16 @@ namespace scenemodel
             Named{raytracer::EnvironmentProjection::AllSkyFisheye, "all-sky-fisheye"},
         };
 
+        constexpr std::array OrbitCenters{
+            Named{OrbitCenter::Planet, "planet"},
+            Named{OrbitCenter::Sun, "sun"},
+        };
+
+        constexpr std::array SurfaceKinds{
+            Named{raytracer::sky::SurfaceKind::Rock, "rock"},
+            Named{raytracer::sky::SurfaceKind::Gas, "gas"},
+        };
+
         constexpr std::array FogShapes{
             Named{raytracer::FogShape::Everywhere, "everywhere"},
             Named{raytracer::FogShape::Box, "box"},
@@ -1953,6 +1963,110 @@ namespace scenemodel
                 return stars;
             }
 
+            // An orbit's values beside what circles it: all but the distance only where the orbit is the object's own
+            void orbit(const json::object& found, OrbitModel& orbit)
+            {
+                field(found, "distance", [&](const auto& v) { orbit.distance = positive(v); });
+                field(found, "period", [&](const auto& v) { orbit.period = positive(v); });
+                field(found, "inclination", [&](const auto& v)
+                {
+                    orbit.inclination = within(v, Zero<Float>(), static_cast<Float>(180));
+                });
+                field(found, "node", [&](const auto& v) { orbit.node = number(v); });
+                field(found, "start", [&](const auto& v) { orbit.start = number(v); });
+            }
+
+            // The sun that the planet circles (first), whose orbit is the year's, or a further one
+            [[nodiscard]] SunModel sun(const json::value& value, const bool first)
+            {
+                SunModel sun;
+                const auto* found = object(value);
+                if (!found)
+                {
+                    return sun;
+                }
+                if (first)
+                {
+                    keys(*found, {"name", "temperature", "radius", "brightness", "distance"});
+                }
+                else
+                {
+                    keys(*found, {"name", "temperature", "radius", "brightness", "distance", "period", "inclination",
+                                  "node", "start"});
+                    if (!found->contains("distance") || !found->contains("period"))
+                    {
+                        fail("a further sun needs its 'distance' and its 'period' around the first one");
+                    }
+                }
+                field(*found, "name", [&](const auto& v) { sun.name = string(v); });
+                field(*found, "temperature", [&](const auto& v) { sun.temperature = positive(v); });
+                field(*found, "radius", [&](const auto& v) { sun.radius = positive(v); });
+                field(*found, "brightness", [&](const auto& v) { sun.brightness = nonNegative(v); });
+                orbit(*found, sun.orbit);
+                return sun;
+            }
+
+            [[nodiscard]] RingsModel rings(const json::value& value)
+            {
+                RingsModel rings;
+                if (const auto* found = object(value))
+                {
+                    keys(*found, {"inner", "outer", "color", "opacity"});
+                    field(*found, "inner", [&](const auto& v) { rings.inner = positive(v); });
+                    field(*found, "outer", [&](const auto& v) { rings.outer = positive(v); });
+                    field(*found, "color", [&](const auto& v) { rings.color = color(v); });
+                    field(*found, "opacity", [&](const auto& v)
+                    {
+                        rings.opacity = within(v, Zero<Float>(), One<Float>());
+                    });
+                }
+                return rings;
+            }
+
+            [[nodiscard]] CelestialBodyModel celestialBody(const json::value& value)
+            {
+                using raytracer::sky::SurfaceKind;
+                CelestialBodyModel body;
+                const auto* found = object(value);
+                if (!found)
+                {
+                    return body;
+                }
+                // (the surface first: it says which values there are)
+                field(*found, "surface", [&](const auto& v) { body.surface = enumeration(v, SurfaceKinds); });
+                if (body.surface == SurfaceKind::Rock)
+                {
+                    keys(*found, {"name", "around", "distance", "period", "inclination", "node", "start", "radius",
+                                  "surface", "color", "seed", "brightness", "plains", "craters", "axialTilt",
+                                  "rotationPeriod", "rings"});
+                }
+                else
+                {
+                    keys(*found, {"name", "around", "distance", "period", "inclination", "node", "start", "radius",
+                                  "surface", "color", "seed", "brightness", "bands", "turbulence", "axialTilt",
+                                  "rotationPeriod", "rings"});
+                }
+                const auto share = [&](const auto& v) { return within(v, Zero<Float>(), One<Float>()); };
+                field(*found, "name", [&](const auto& v) { body.name = string(v); });
+                field(*found, "around", [&](const auto& v) { body.around = enumeration(v, OrbitCenters); });
+                orbit(*found, body.orbit);
+                field(*found, "radius", [&](const auto& v) { body.radius = positive(v); });
+                field(*found, "color", [&](const auto& v) { body.color = color(v); });
+                field(*found, "seed", [&](const auto& v) { body.seed = integer(v, 0, StarsModel::MaxSeed); });
+                field(*found, "brightness", [&](const auto& v) { body.brightness = nonNegative(v); });
+                field(*found, "plains", [&](const auto& v) { body.plains = share(v); });
+                field(*found, "craters", [&](const auto& v) { body.craters = share(v); });
+                field(*found, "bands", [&](const auto& v) { body.bands = share(v); });
+                field(*found, "turbulence", [&](const auto& v) { body.turbulence = share(v); });
+                field(*found, "axialTilt", [&](const auto& v)
+                {
+                    body.axialTilt = within(v, Zero<Float>(), static_cast<Float>(180));
+                });
+                field(*found, "rotationPeriod", [&](const auto& v) { body.rotationPeriod = nonNegative(v); });
+                field(*found, "rings", [&](const auto& v) { body.rings = rings(v); });
+                return body;
+            }
+
             [[nodiscard]] BackgroundModel background(const json::value& value)
             {
                 BackgroundModel background;
@@ -2023,7 +2137,7 @@ namespace scenemodel
                         return;
                     }
                     keys(*sky, {"latitude", "day", "time", "axialTilt", "north", "turbidity", "ground", "brightness",
-                                "air", "stars"});
+                                "air", "sun", "suns", "bodies", "stars"});
                     field(*sky, "latitude", [&](const auto& l)
                     {
                         background.latitude = within(l, static_cast<Float>(-90), static_cast<Float>(90));
@@ -2048,6 +2162,24 @@ namespace scenemodel
                     field(*sky, "ground", [&](const auto& g) { background.ground = color(g); });
                     field(*sky, "brightness", [&](const auto& b) { background.brightness = nonNegative(b); });
                     field(*sky, "air", [&](const auto& a) { background.air = boolean(a); });
+                    field(*sky, "sun", [&](const auto& s) { background.sun = sun(s, true); });
+                    field(*sky, "suns", [&](const auto& s)
+                    {
+                        if (const auto* suns = array(s))
+                        {
+                            elements(*suns, [&](const auto& item) { background.suns.push_back(sun(item, false)); });
+                        }
+                    });
+                    field(*sky, "bodies", [&](const auto& b)
+                    {
+                        if (const auto* bodies = array(b))
+                        {
+                            elements(*bodies, [&](const auto& item)
+                            {
+                                background.bodies.push_back(celestialBody(item));
+                            });
+                        }
+                    });
                     field(*sky, "stars", [&](const auto& s) { background.stars = stars(s); });
                 });
                 return background;
@@ -3328,6 +3460,121 @@ namespace scenemodel
             return object;
         }
 
+        // The orbit's values, those that differ from the defaults, or all of a further sun's; of the first sun's the
+        // distance alone counts
+        void orbit(json::object& object, const OrbitModel& orbit, const OrbitModel& defaults, const bool needed)
+        {
+            const auto write = [&](const char* const key, const Float value, const Float standard, const bool always)
+            {
+                if (value != standard || always)
+                {
+                    object[key] = number(value);
+                }
+            };
+            write("distance", orbit.distance, defaults.distance, needed);
+            write("period", orbit.period, defaults.period, needed);
+            write("inclination", orbit.inclination, defaults.inclination, false);
+            write("node", orbit.node, defaults.node, false);
+            write("start", orbit.start, defaults.start, false);
+        }
+
+        [[nodiscard]] json::value sun(const SunModel& sun, const bool first)
+        {
+            json::object object;
+            const SunModel defaults;
+            if (!sun.name.empty())
+            {
+                object["name"] = text(sun.name);
+            }
+            if (sun.temperature != defaults.temperature)
+            {
+                object["temperature"] = number(sun.temperature);
+            }
+            if (sun.radius != defaults.radius)
+            {
+                object["radius"] = number(sun.radius);
+            }
+            if (sun.brightness != defaults.brightness)
+            {
+                object["brightness"] = number(sun.brightness);
+            }
+            if (!first)
+            {
+                orbit(object, sun.orbit, defaults.orbit, true);
+            }
+            else if (sun.orbit.distance != defaults.orbit.distance)
+            {
+                object["distance"] = number(sun.orbit.distance);
+            }
+            return object;
+        }
+
+        // (the values that the other surface has stay with the model alone)
+        [[nodiscard]] json::value celestialBody(const CelestialBodyModel& body)
+        {
+            json::object object;
+            const CelestialBodyModel defaults;
+            const auto write = [&](const char* const key, const Float value, const Float standard)
+            {
+                if (value != standard)
+                {
+                    object[key] = number(value);
+                }
+            };
+            if (!body.name.empty())
+            {
+                object["name"] = text(body.name);
+            }
+            if (body.around != defaults.around)
+            {
+                object["around"] = nameOf(OrbitCenters, body.around);
+            }
+            orbit(object, body.orbit, defaults.orbit, false);
+            write("radius", body.radius, defaults.radius);
+            object["surface"] = nameOf(SurfaceKinds, body.surface);
+            if (body.color != defaults.color)
+            {
+                object["color"] = color(body.color);
+            }
+            object["seed"] = body.seed;
+            write("brightness", body.brightness, defaults.brightness);
+            if (body.surface == raytracer::sky::SurfaceKind::Rock)
+            {
+                write("plains", body.plains, defaults.plains);
+                write("craters", body.craters, defaults.craters);
+            }
+            else
+            {
+                write("bands", body.bands, defaults.bands);
+                write("turbulence", body.turbulence, defaults.turbulence);
+            }
+            write("axialTilt", body.axialTilt, defaults.axialTilt);
+            write("rotationPeriod", body.rotationPeriod, defaults.rotationPeriod);
+            if (body.rings)
+            {
+                const RingsModel standard;
+                json::object rings;
+                if (body.rings->inner != standard.inner)
+                {
+                    rings["inner"] = number(body.rings->inner);
+                }
+                if (body.rings->outer != standard.outer)
+                {
+                    rings["outer"] = number(body.rings->outer);
+                }
+                if (body.rings->color != standard.color)
+                {
+                    rings["color"] = color(body.rings->color);
+                }
+                if (body.rings->opacity != standard.opacity)
+                {
+                    rings["opacity"] = number(body.rings->opacity);
+                }
+                object["rings"] = std::move(rings);
+            }
+            return object;
+        }
+
         [[nodiscard]] json::value stars(const StarsModel& stars)
         {
             const StarsModel defaults;
@@ -3418,6 +3665,28 @@ namespace scenemodel
                     {
                         object["environmentLight"] = true;
                     }
+                }
+                if (background.sun != defaults.sun)
+                {
+                    sky["sun"] = sun(background.sun, true);
+                }
+                if (!background.suns.empty())
+                {
+                    json::array suns;
+                    for (const auto& item : background.suns)
+                    {
+                        suns.emplace_back(sun(item, false));
+                    }
+                    sky["suns"] = std::move(suns);
+                }
+                if (!background.bodies.empty())
+                {
+                    json::array bodies;
+                    for (const auto& item : background.bodies)
+                    {
+                        bodies.emplace_back(celestialBody(item));
+                    }
+                    sky["bodies"] = std::move(bodies);
                 }
                 if (background.stars)
                 {

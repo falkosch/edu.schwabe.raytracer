@@ -1,0 +1,407 @@
+{
+  "$schema": "scene.schema.json",
+  "name": "Alien Sky",
+  "description": "Dusk on the moon of a ringed giant: a white sun and an orange one that circles it go down together, two small moons stand in other phases, and the first stars come out. Orbits, sizes and the time put them all where they are: move the time or the day in the background's settings, and the suns rise and set, the rings follow, and the moons go through their phases",
+  "camera": {
+    "position": [
+      0,
+      1.5,
+      8.5
+    ],
+    "lookAt": [
+      0,
+      4.2,
+      0
+    ],
+    "fieldOfView": 78
+  },
+  "background": {
+    "sky": {
+      "latitude": -20.0,
+      "day": 262.0,
+      "time": 17.7,
+      "axialTilt": 28.0,
+      "north": -299.8,
+      "turbidity": 2.2,
+      "brightness": 4,
+      "ground": {
+        "linear-srgb": [
+          0.2,
+          0.13,
+          0.085
+        ]
+      },
+      "sun": {
+        "name": "white sun",
+        "temperature": 7500,
+        "radius": 800000,
+        "distance": 290000000.0
+      },
+      "suns": [
+        {
+          "name": "orange sun",
+          "temperature": 3700,
+          "radius": 2300000,
+          "distance": 50000000.0,
+          "period": 37,
+          "inclination": 31.7,
+          "node": 87.07,
+          "start": 243.36
+        }
+      ],
+      "bodies": [
+        {
+          "name": "ringed giant",
+          "distance": 550000,
+          "period": 4.77,
+          "inclination": 35.47,
+          "node": 119.73,
+          "start": 136.23,
+          "radius": 60268,
+          "surface": "gas",
+          "color": {
+            "linear-srgb": [
+              0.72,
+              0.52,
+              0.36
+            ]
+          },
+          "seed": 3,
+          "bands": 0.7,
+          "turbulence": 0.45,
+          "axialTilt": 24,
+          "rotationPeriod": 0.44,
+          "brightness": 1.5,
+          "rings": {}
+        },
+        {
+          "name": "grey moon",
+          "distance": 150000,
+          "period": 6.65,
+          "inclination": 61.31,
+          "node": 101.55,
+          "start": 320.75,
+          "radius": 3500,
+          "surface": "rock",
+          "seed": 2,
+          "brightness": 12
+        },
+        {
+          "name": "red moon",
+          "distance": 230000,
+          "period": 12.6,
+          "inclination": 10.95,
+          "node": 125.37,
+          "start": 171.79,
+          "radius": 3000,
+          "surface": "rock",
+          "color": {
+            "linear-srgb": [
+              0.2,
+              0.12,
+              0.08
+            ]
+          },
+          "seed": 7,
+          "plains": 0.15,
+          "brightness": 12
+        }
+      ],
+      "stars": {
+        "seed": 5,
+        "brightness": 500000.0
+      }
+    }
+  },
+  "objects": [
+    {
+      "name": "ground",
+      "form": "plane",
+      "placement": {
+        "rotation": [
+          -90,
+          0,
+          0
+        ]
+      },
+      "material": {
+        "type": "matte",
+        "color": {
+          "linear-srgb": [
+            0.24,
+            0.15,
+            0.09
+          ]
+        },
+        "heat": {
+          "substance": "sand"
+        }
+      }
+    },
+    {
+      "name": "pool",
+      "form": "disc",
+      "placement": {
+        "scale": [
+          4.6,
+          1,
+          2.6
+        ],
+        "translation": [
+          1.6,
+          0.004,
+          0.2
+        ]
+      },
+      "material": {
+        "type": "plastic",
+        "color": {
+          "linear-srgb": [
+            0.01,
+            0.014,
+            0.018
+          ]
+        },
+        "specular": 0.02,
+        "roughness": 0,
+        "heat": {
+          "substance": "water"
+        }
+      }
+    },
+    {
+      "name": "standing stone 1",
+      "form": {
+        "type": "round-box",
+        "size": [
+          1.1,
+          3.0,
+          0.6
+        ],
+        "rounding": 0.06
+      },
+      "placement": {
+        "rotation": [
+          -2,
+          12,
+          -1.2
+        ],
+        "translation": [
+          -1.4,
+          1.38,
+          -6.4
+        ]
+      },
+      "material": {
+        "type": "plastic",
+        "color": {
+          "linear-srgb": [
+            0.13,
+            0.1,
+            0.09
+          ]
+        },
+        "specular": 0.03,
+        "roughness": 0.85,
+        "heat": {
+          "substance": "stone"
+        }
+      }
+    },
+    {
+      "name": "standing stone 2",
+      "form": {
+        "type": "round-box",
+        "size": [
+          1.2,
+          3.6,
+          0.7
+        ],
+        "rounding": 0.06
+      },
+      "placement": {
+        "rotation": [
+          1,
+          -4,
+          0.6
+        ],
+        "translation": [
+          1.6,
+          1.6800000000000002,
+          -7.4
+        ]
+      },
+      "material": {
+        "type": "plastic",
+        "color": {
+          "linear-srgb": [
+            0.13,
+            0.1,
+            0.09
+          ]
+        },
+        "specular": 0.03,
+        "roughness": 0.85,
+        "heat": {
+          "substance": "stone"
+        }
+      }
+    },
+    {
+      "name": "standing stone 3",
+      "form": {
+        "type": "round-box",
+        "size": [
+          1.0,
+          3.2,
+          0.6
+        ],
+        "rounding": 0.06
+      },
+      "placement": {
+        "rotation": [
+          -3,
+          -24,
+          -1.7999999999999998
+        ],
+        "translation": [
+          4.6,
+          1.48,
+          -6.2
+        ]
+      },
+      "material": {
+        "type": "plastic",
+        "color": {
+          "linear-srgb": [
+            0.13,
+            0.1,
+            0.09
+          ]
+        },
+        "specular": 0.03,
+        "roughness": 0.85,
+        "heat": {
+          "substance": "stone"
+        }
+      }
+    },
+    {
+      "name": "standing stone 4",
+      "form": {
+        "type": "round-box",
+        "size": [
+          1.1,
+          2.8,
+          0.6
+        ],
+        "rounding": 0.06
+      },
+      "placement": {
+        "rotation": [
+          4,
+          -46,
+          2.4
+        ],
+        "translation": [
+          7.0,
+          1.2799999999999998,
+          -3.6
+        ]
+      },
+      "material": {
+        "type": "plastic",
+        "color": {
+          "linear-srgb": [
+            0.13,
+            0.1,
+            0.09
+          ]
+        },
+        "specular": 0.03,
+        "roughness": 0.85,
+        "heat": {
+          "substance": "stone"
+        }
+      }
+    },
+    {
+      "name": "standing stone 5",
+      "form": {
+        "type": "round-box",
+        "size": [
+          0.9,
+          2.2,
+          0.6
+        ],
+        "rounding": 0.06
+      },
+      "placement": {
+        "rotation": [
+          3,
+          30,
+          1.7999999999999998
+        ],
+        "translation": [
+          -4.2,
+          0.9800000000000001,
+          -4.2
+        ]
+      },
+      "material": {
+        "type": "plastic",
+        "color": {
+          "linear-srgb": [
+            0.13,
+            0.1,
+            0.09
+          ]
+        },
+        "specular": 0.03,
+        "roughness": 0.85,
+        "heat": {
+          "substance": "stone"
+        }
+      }
+    },
+    {
+      "name": "fallen stone",
+      "form": {
+        "type": "round-box",
+        "size": [
+          3.0,
+          0.7,
+          0.8
+        ],
+        "rounding": 0.06
+      },
+      "placement": {
+        "rotation": [
+          0,
+          62,
+          0.0
+        ],
+        "translation": [
+          -3.4,
+          0.22999999999999998,
+          -0.6
+        ]
+      },
+      "material": {
+        "type": "plastic",
+        "color": {
+          "linear-srgb": [
+            0.13,
+            0.1,
+            0.09
+          ]
+        },
+        "specular": 0.03,
+        "roughness": 0.85,
+        "heat": {
+          "substance": "stone"
+        }
+      }
+    }
+  ]
+}

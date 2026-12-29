@@ -60,8 +60,11 @@ MessageLoopBasedUI (abstract, Windows message loop)
   sky), its humidity and the scene's units per metre; ambient light (its colour and brightness, or *From background*:
   the background's mean radiance times a share, with its brightness as a readout); background color and brightness (and
   *Environment light*: whether it lights as an image and a sky do), environment image (its rotation and brightness) or
-  sky (*Air*; the latitude, the day of the year, the solar time, the axial tilt and north; with air the sun's elevation
-  and azimuth they give, the turbidity, the ground's colour; *Stars*: their seed with *Another*, brightness, *Galaxy*
+  sky (*Air*; the latitude, the day of the year, the solar time, the axial tilt and north; with air the turbidity and
+  the ground's colour; *Sun*: brightness (0: none), temperature, radius, distance; *Further suns* and *Moons and
+  planets*: lists of nodes with *Remove* and *Add sun*, *Add moon*, *Add planet* (one like Saturn), each with its orbit,
+  size and surface; where each stands, how wide it looks and a body's phase are readouts, `celestialPlaces`, also in the
+  nodes' summaries; *Stars*: their seed with *Another*, brightness, *Galaxy*
   and, with one, its tilt, node and middle, the starlight as a readout; the brightness; without air *Environment
   light*), with the light it gives a white surface facing up (and a sky's illuminance in lux), and an environment
   light's portals (*Portals*: each with its name, position, rotation and size and *Remove*; *Add portal* puts one at the
@@ -382,6 +385,13 @@ and glass under an image of a sky became today's Outdoors; Procedural was a grid
   red. 212 objects, written by `tools/make_outdoors_scene.py`; 0.9 s as a preview. It took the place of two scenes of
   the same five objects, one under this sky (Clear Sky), one under an image of it (`textures/sunny_sky.hdr`, which tests
   still use)
+- `alien-sky` (`scenes/alien-sky.json`) -- everything a sky can show in one view: dusk on the moon of a ringed gas
+  giant, with a white sun (7500 K) and an orange one (3700 K) that circles it, both just above the horizon on the left,
+  the giant 13 degrees wide with rings of 29, two small moons in other phases, the first stars; standing stones, a slab
+  and a still pool on a plane of sand, to become a generated landscape. The orbits put them there at day 262, 17:42 (20
+  degrees south, axial tilt 28): an hour later the suns are down and the stars are out, two hours later the giant sets
+  over the pool, which shows it. The layers' brightnesses are a photographer's: the moons 12, the giant 1.5, the
+  stars 5e5, under an exposure of 4. 0.2 s as a preview
 - `fog-shapes` (`scenes/fog-shapes.json`) -- fogs in the shape of solids, each with a light and an object of its own: a
   box without a ball (a CSG form) with a solid ball in the hollow, whose shadow falls into the fog; a ghost (a closed
   mesh) with an ember inside; a ring with a thin beam through its hole and a rod through it; a pierced cube (a CSG

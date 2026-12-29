@@ -2161,6 +2161,17 @@ namespace raytracer::test {
       Assert::AreEqual(Zero<Float>(), specular(true, Zero<Float>()), L"the mirror shows the disc", LINE_INFO());
       const auto rough = static_cast<Float>(0.3);
       Assert::AreEqual(specular(false, rough), specular(true, rough), L"rough surfaces keep it", LINE_INFO());
+      // a moon that the background draws alike
+      const auto drawn = [](const Float roughness) {
+        auto light = std::make_unique<LightInfo>();
+        light->direction = normalize3(Float4(Zero<Float>(), One<Float>(), Two<Float>(), Zero<Float>()));
+        light->setAngularRadius(static_cast<Float>(0.05));
+        light->emittance = One<RGBS>();
+        light->drawnByBackground = true;
+        return floorLighting(nothing(), std::move(light), 16, roughness, One<Float>()).specular;
+      };
+      Assert::AreEqual(Zero<Float>(), drawn(Zero<Float>()), L"the mirror shows the moon", LINE_INFO());
+      Assert::AreEqual(specular(false, rough), drawn(rough), L"rough surfaces keep its highlight", LINE_INFO());
     }
 
     TEST_METHOD(sphereLightCastsSoftShadows) {

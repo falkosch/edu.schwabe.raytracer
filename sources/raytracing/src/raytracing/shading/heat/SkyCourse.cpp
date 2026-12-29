@@ -7,9 +7,11 @@ namespace raytracer
 {
     SkyCourse::SkyCourse(
         std::vector<Float2> placesIn, const Float turbidityIn,
-        const std::array<double, sky::HosekWilkieBands>& groundAlbedoIn, const Float brightnessIn
+        const std::array<double, sky::HosekWilkieBands>& groundAlbedoIn, const Float brightnessIn,
+        std::shared_ptr<const spectral::TabulatedSpectrum> perSunlightIn
     )
-        : places(std::move(placesIn)), turbidity(turbidityIn), groundAlbedo(groundAlbedoIn), brightness(brightnessIn)
+        : places(std::move(placesIn)), turbidity(turbidityIn), groundAlbedo(groundAlbedoIn), brightness(brightnessIn),
+          perSunlight(std::move(perSunlightIn))
     {
         assert(!places.empty());
     }
@@ -22,9 +24,10 @@ namespace raytracer
                 skies.reserve(places.size());
                 for (const auto& place : places)
                 {
-                    skies.push_back(
-                        SkyShader::daylightAt(x(place), y(place), turbidity, groundAlbedo, brightness, radiometric)
-                    );
+                    const auto sun = sky::SkyLight{
+                        x(place), y(place), static_cast<Float>(sky::HosekWilkieSky::SolarRadius), perSunlight
+                    };
+                    skies.push_back(SkyShader::daylightAt(sun, turbidity, groundAlbedo, brightness, radiometric));
                 }
             }
         );

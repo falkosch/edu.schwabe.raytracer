@@ -506,6 +506,21 @@ namespace scenemodel::test
                         "background.sky.stars.galaxy: expected a number from 0 to 1");
             assertError(R"({"background": {"sky": {"stars": {"count": 9000}}}})",
                         "background.sky.stars: unknown key 'count'");
+            assertError(R"({"background": {"sky": {"sun": {"temperature": 0}}}})",
+                        "background.sky.sun.temperature: expected a number above 0");
+            assertError(R"({"background": {"sky": {"sun": {"period": 40}}}})",
+                        "background.sky.sun: unknown key 'period'");
+            assertError(R"({"background": {"sky": {"suns": [{"distance": 3e7}]}}})",
+                        "background.sky.suns[0]: a further sun needs its 'distance' and its 'period' around the first "
+                        "one");
+            assertError(R"({"background": {"sky": {"bodies": [{}, {"inclination": 181}]}}})",
+                        "background.sky.bodies[1].inclination: expected a number from 0 to 180");
+            assertError(R"({"background": {"sky": {"bodies": [{"bands": 0.5}]}}})",
+                        "background.sky.bodies[0]: unknown key 'bands'");
+            assertError(R"({"background": {"sky": {"bodies": [{"surface": "gas", "craters": 0.5}]}}})",
+                        "background.sky.bodies[0]: unknown key 'craters'");
+            assertError(R"({"background": {"sky": {"bodies": [{"rings": {"opacity": 2}}]}}})",
+                        "background.sky.bodies[0].rings.opacity: expected a number from 0 to 1");
             assertError(R"({"ambient": {"backgroundShare": 1, "brightness": 1}})",
                         "ambient: expected a 'backgroundShare' or a 'color' and a 'brightness'");
             assertError(R"({"ambient": {"backgroundShare": -1}})",
@@ -648,6 +663,56 @@ namespace scenemodel::test
             Assert::IsTrue(written.find("air") == std::string::npos, wide(written).c_str(), LINE_INFO());
             Assert::IsFalse(readOk(R"({"background": {"sky": {}}})").background.stars.has_value(), L"none",
                             LINE_INFO());
+        }
+
+        // A sky's suns, moons and planets with every value they have, and by their defaults
+        TEST_METHOD(readsAndWritesASkysSunsAndBodies)
+        {
+            const auto scene = readOk(
+                R"({"background": {"sky": {"sun": {"name": "A", "temperature": 5000, "radius": 6e5, "brightness": 0.9,)"
+                R"( "distance": 1.4e8}, "suns": [{"name": "B", "temperature": 3400, "radius": 3e5, "brightness": 2,)"
+                R"( "distance": 3e7, "period": 40, "inclination": 12, "node": 30, "start": -20}], "bodies": [)"
+                R"({"name": "moon", "distance": 3e5, "period": 9, "inclination": 170, "node": 3, "start": 4,)"
+                R"( "radius": 2000, "color": {"srgb": "#c0a080"}, "seed": 5, "brightness": 10, "plains": 0.1,)"
+                R"( "craters": 0.7, "axialTilt": 6, "rotationPeriod": 2}, {"name": "giant", "around": "sun",)"
+                R"( "surface": "gas", "bands": 0.8, "turbulence": 0.2, "rings": {"inner": 1.5, "outer": 2.5,)"
+                R"( "color": {"srgb": "#ffffff"}, "opacity": 0.4}}]}}})"
+            );
+            const auto& background = scene.background;
+            Assert::IsTrue(background.sun.name == "A" && background.sun.temperature == static_cast<Float>(5000)
+                               && background.sun.orbit.distance == static_cast<Float>(1.4e8),
+                           L"the sun", LINE_INFO());
+            Assert::AreEqual(One<ASizeT>(), background.suns.size(), L"another", LINE_INFO());
+            Assert::IsTrue(
+                background.suns[0].orbit
+                    == OrbitModel{static_cast<Float>(3e7), static_cast<Float>(40), static_cast<Float>(12),
+                                  static_cast<Float>(30), static_cast<Float>(-20)},
+                L"its orbit", LINE_INFO()
+            );
+            Assert::AreEqual(Two<ASizeT>(), background.bodies.size(), L"two bodies", LINE_INFO());
+            const auto& moon = background.bodies[0];
+            Assert::IsTrue(moon.around == OrbitCenter::Planet && moon.seed == 5
+                               && moon.craters == static_cast<Float>(0.7)
+                               && moon.rotationPeriod == static_cast<Float>(2) && !moon.rings,
+                           L"the moon", LINE_INFO());
+            const auto& giant = background.bodies[1];
+            Assert::IsTrue(giant.around == OrbitCenter::Sun && giant.surface == raytracer::sky::SurfaceKind::Gas
+                               && giant.bands == static_cast<Float>(0.8) && giant.rings
+                               && giant.rings->opacity == static_cast<Float>(0.4),
+                           L"the giant", LINE_INFO());
+            const auto text = writeSceneJson(scene);
+            Assert::IsTrue(readOk(text) == scene, wide(text).c_str(), LINE_INFO());
+            Assert::IsTrue(writeSceneJson(readOk(text)) == text, wide(text).c_str(), LINE_INFO());
+
+            const auto plain = readOk(
+                R"({"background": {"sky": {"sun": {}, "bodies": [{}, {"surface": "gas", "rings": {}}]}}})"
+            );
+            Assert::IsTrue(plain.background.sun == SunModel{}, L"the Sun", LINE_INFO());
+            Assert::IsTrue(plain.background.bodies[0] == CelestialBodyModel{}, L"the Moon", LINE_INFO());
+            Assert::IsTrue(plain.background.bodies[1].rings == RingsModel{}, L"Saturn's rings", LINE_INFO());
+            const auto written = writeSceneJson(plain);
+            Assert::IsTrue(readOk(written) == plain, wide(written).c_str(), LINE_INFO());
+            Assert::IsTrue(written.find("\"sun\"") == std::string::npos, wide(written).c_str(), LINE_INFO());
         }
 
         // A sky's portals: their place, rotation and size, a rotation left out unturned; written back the same

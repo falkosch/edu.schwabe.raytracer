@@ -37,6 +37,8 @@ set(SOURCES
         src/scenemodel/spectrum_compilation_test.cpp
         src/scenemodel/spectrum_file_test.cpp
         src/scenemodel/spot_angles_test.cpp
+        src/scenemodel/celestial_places_test.cpp
+        src/scenemodel/sky_compilation_test.cpp
         src/scenemodel/star_orientation_test.cpp
         src/scenemodel/substance_properties_test.cpp
         src/scenemodel/sun_position_test.cpp

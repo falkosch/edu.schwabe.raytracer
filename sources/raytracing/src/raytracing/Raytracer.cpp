@@ -214,16 +214,27 @@ namespace raytracer
         // guides one stands apart from the smooth glass or mirror that shows it: with that surface's guides alone its
         // few pixels, thousands of times as bright as the sky beside them, were outliers that the denoiser spread over
         // the surface, a white blot
-        [[nodiscard]] spectral::Spectrum discLight(const Raytrace& raytrace) noexcept
+        [[nodiscard]] spectral::Spectrum
+        discLight(const Raytrace& raytrace, const SceneShader& sceneShader) noexcept
         {
             // no surface's albedo comes near, nor what a thermal camera has in its place
             constexpr auto DiscGuide = static_cast<Float>(1e6);
-            const auto light = raytrace.spectralContext->discRadiance(raytrace.rayCast.ray.direction);
-            if (raytrace.features && spectral::spectralMax(light) > Zero<Float>())
+            const auto& direction = raytrace.rayCast.ray.direction;
+            const auto light = raytrace.spectralContext->discRadiance(direction);
+            // (a branch: hardly a ray meets a disc)
+            if (!(spectral::spectralMax(light) > Zero<Float>()))
+            {
+                return light;
+            }
+            if (raytrace.features)
             {
                 raytrace.features->albedo = zeroW(Float4(DiscGuide));
             }
-            return light;
+            const auto* const background = sceneShader.getBackgroundShader();
+            const auto spread = vectorization::abs(raytrace.cone.angle());
+            return background
+                       ? light * background->passesDiscs({direction, *raytrace.spectralContext, spread})
+                       : light;
         }
 
         // Whether the light that the ray finds where it looks for a light, straight from its origin, is one that the
@@ -2562,7 +2573,7 @@ namespace raytracer
                     raytrace.rayCast.maxDistance,
                     discs.empty() || raytrace.glossy || raytrace.diffuseBounce
                         ? beyond
-                        : beyond + discLight(raytrace)
+                        : beyond + discLight(raytrace, *cache.configuration.sceneShader)
                 };
             }
             // the sky of the time that is looked for
@@ -2594,7 +2605,7 @@ namespace raytracer
             if (!raytrace.glossy && !raytrace.lightShare && !raytrace.spectralContext->discs.empty()
                 && !(raytrace.causticPath && leavesToPhotons(raytrace)))
             {
-                background += discLight(raytrace);
+                background += discLight(raytrace, *cache.configuration.sceneShader);
             }
             // and an environment light's shadow rays at the hit such a ray left take their share of the background
             if (raytrace.lightShare)

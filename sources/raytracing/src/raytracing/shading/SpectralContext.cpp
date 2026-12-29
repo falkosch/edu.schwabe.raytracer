@@ -163,11 +163,12 @@ namespace raytracer
                     );
                 }
             }
-            if (light->showsDisc && light->isDirectional() && light->angularSolidAngle() > Zero<Float>())
+            const auto shown = light->angularSolidAngle() * light->discShown;
+            if (light->showsDisc && light->isDirectional() && shown > Zero<Float>())
             {
-                discs.push_back(Disc{
-                    light->direction, light->angularRadiusCosine(), emittance * (One<Float>() / light->angularSolidAngle())
-                });
+                discs.push_back(
+                    Disc{light->direction, light->angularRadiusCosine(), emittance * (One<Float>() / shown)}
+                );
             }
         }
         clampWeights = spectral::Spectrum{One<Float8>() / excess};

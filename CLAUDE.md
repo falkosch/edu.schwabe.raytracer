@@ -154,8 +154,11 @@ physical sky, Hosek and Wilkie 2012, spectral, with its sun as a directional lig
 latitude, the date, the time and the planet's axial tilt; shadow rays to its directions by its brightness, weighed
 against the diffuse and glossy rays by multiple importance sampling; portals, rectangles in a room's windows that half
 of those shadow rays go through, by the brightness seen through each), stars that a seed generates (as many of each
-magnitude and colour as the Earth's sky has, the faint ones as their galaxy's band, turned by the place and the time)
-behind the sky's air or without air as space, which takes no shadow rays, shadows through transmissive objects, caustics
+magnitude and colour as the Earth's sky has, the faint ones as their galaxy's band, turned by the place and the time),
+moons and planets (balls of rock or gas with a surface from noise, their phase, rings, eclipses) and several suns,
+placed by their orbits, behind the sky's air or without air as space, which takes no shadow rays but to its suns and
+moons,
+shadows through transmissive objects, caustics
 (the light of the lamps that glass and mirrors throw on diffuse surfaces: a lens's focus, a prism's rainbow; by
 photons), one bounce of diffuse interreflection (cosine-weighted rays in place of the ambient light, or interpolated
 from an irradiance cache), subsurface scattering by a reflectance profile (Christensen and Burley 2015, entry points by
@@ -194,7 +197,7 @@ halos and round image, a thermal camera's pixels and noise)
   diffusion, reflectance, specular, roughness, transmittance, refractionEta, emittance, subsurface, translucency, a
   film's thickness, metalness),
   concrete shaders (Const,
-  HDRImage, Environment with five projections, Sky, Stars, IntersectionNormal, MultiplyByConst, Concatenating,
+  HDRImage, Environment with five projections, Sky, Space, IntersectionNormal, MultiplyByConst, Concatenating,
   NoiseGeneratorMap, BoxFaces)
 - **Color**: sRGB/Rec.2020 primaries, Bradford chromatic adaptation, AgX and ACES filmic view transforms
 - **Utilities**: RGBS color type, Bitmap, HDRImage, Perlin/Simplex noise, StatisticsCookie, PixelRays, ImageTiles,
@@ -222,7 +225,8 @@ Scattering, Dispersion (prisms, a spectroscope, cut stones, and thin films: a so
 color: Light Colors, Color Rendering (lamps over measured colour patches: metamerism); light sources: Light Shapes,
 Light Textures (images and honeycombs on lights), Form Lights, Mesh Lights (fine meshes and a tube along a path as
 lights), Neon; spots: Spots, Spot Optics, Spot Projections, Spot Reflectors; photometric lights: Photometric,
-Luminaires (with a size); sky and air: Outdoors (a terrace with a sundial under a physical sky with its sun), Fog Shapes
+Luminaires (with a size); sky and air: Outdoors (a terrace with a sundial under a physical sky with its sun), Alien Sky
+(dusk with two suns, two moons, a ringed planet and the first stars, placed by their orbits), Fog Shapes
 (fogs in the shape of CSG forms and a mesh); sensors: Night Yard (an image intensifier, an infrared illuminator),
 Infrared Garden (colour infrared), Thermal Kitchen (heat). All but Procedural and Meshes (built in code) are scene files
 in

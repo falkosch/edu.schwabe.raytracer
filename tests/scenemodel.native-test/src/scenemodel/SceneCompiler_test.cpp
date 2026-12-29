@@ -11,7 +11,7 @@
 #include <raytracing/shading/heat/SkyCourse.h>
 #include <raytracing/shading/heat/radiometer.h>
 #include <raytracing/shading/shaders/IntersectionNormalShader.h>
-#include <raytracing/shading/shaders/StarsShader.h>
+#include <raytracing/shading/shaders/SpaceShader.h>
 #include <raytracing/shading/spectral/built_in_sensor.h>
 #include <raytracing/shading/spectral/lamp_spectrum.h>
 #include <raytracing/shading/spectral/metal_ior.h>
@@ -2950,12 +2950,13 @@ namespace scenemodel::test
             model.background.kind = BackgroundKind::Sky;
             model.background.time = static_cast<Float>(12);
             model.background.air = false;
+            model.background.sun.brightness = Zero<Float>();
             model.background.stars.emplace();
             model.ambient.backgroundShare = One<Float>();
             compiler.apply(model);
             const auto shown = [&]
             {
-                return dynamic_cast<const raytracer::StarsShader*>(scene.getBackgroundShader());
+                return dynamic_cast<const raytracer::SpaceShader*>(scene.getBackgroundShader());
             };
             Assert::AreEqual(One<ASizeT>(), scene.getLights().size(), L"no sun", LINE_INFO());
             Assert::IsNull(scene.environment(), L"no light", LINE_INFO());
@@ -2967,21 +2968,21 @@ namespace scenemodel::test
                 starLight, compiler.ambientLight(), static_cast<Float>(1e-3) * starLight, L"the ambient light's",
                 LINE_INFO()
             );
-            const auto field = shown()->getStars().getField();
+            const auto field = shown()->getHeavens().getStars()->getField();
 
             // turned and brightened, by the sky and by the stars
             model.background.time = static_cast<Float>(15);
             model.background.brightness = Two<Float>();
             model.background.stars->brightness = static_cast<Float>(3);
             compiler.apply(model);
-            Assert::IsTrue(field == shown()->getStars().getField(), L"the field kept", LINE_INFO());
+            Assert::IsTrue(field == shown()->getHeavens().getStars()->getField(), L"the field kept", LINE_INFO());
             Assert::AreEqual(
                 static_cast<Float>(6) * starLight, compiler.starLight(), static_cast<Float>(1e-3) * starLight,
                 L"6 times as bright", LINE_INFO()
             );
             model.background.stars->seed = 2;
             compiler.apply(model);
-            Assert::IsFalse(field == shown()->getStars().getField(), L"others", LINE_INFO());
+            Assert::IsFalse(field == shown()->getHeavens().getStars()->getField(), L"others", LINE_INFO());
 
             // as an environment light, with portals
             model.background.environmentLight = true;
@@ -2998,15 +2999,17 @@ namespace scenemodel::test
             // the same stars behind the air, and the sun
             const auto withoutAir = compiler.starLight();
             model.background.air = true;
+            model.background.sun.brightness = One<Float>();
             compiler.apply(model);
             Assert::AreEqual(Two<ASizeT>(), scene.getLights().size(), L"the sun", LINE_INFO());
             const auto* const sky = dynamic_cast<const raytracer::SkyShader*>(scene.environment());
             Assert::IsNotNull(sky, L"a sky", LINE_INFO());
-            Assert::IsTrue(sky->getStars().has_value(), L"its stars", LINE_INFO());
+            Assert::IsTrue(sky->getHeavens().getStars().has_value(), L"its stars", LINE_INFO());
             Assert::AreEqual(withoutAir, compiler.starLight(), L"as bright before the air", LINE_INFO());
 
             // neither: black
             model.background.air = false;
+            model.background.sun.brightness = Zero<Float>();
             model.background.environmentLight = false;
             model.background.stars.reset();
             compiler.apply(model);
@@ -3014,6 +3017,81 @@ namespace scenemodel::test
             Assert::IsNull(shown(), L"no stars", LINE_INFO());
             Assert::AreEqual(Zero<Float>(), compiler.starLight(), L"no light", LINE_INFO());
             Assert::AreEqual(Zero<Float>(), compiler.ambientLight(), L"nor ambient light", LINE_INFO());
+        }
+
+        // The sky's suns, moons and planets are the scene's last lights: they move in place, one more rebuilds
+        TEST_METHOD(aSkysSunsAndMoonsAreTheLastLights)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            model.lights.emplace_back().name = "point";
+            auto& background = model.background;
+            background.kind = BackgroundKind::Sky;
+            background.time = static_cast<Float>(12);
+            SunModel dwarf;
+            dwarf.temperature = static_cast<Float>(3600);
+            dwarf.orbit.distance = static_cast<Float>(3e7);
+            dwarf.orbit.period = static_cast<Float>(40);
+            background.suns.push_back(dwarf);
+            background.bodies.emplace_back();
+            for (const auto air : {true, false})
+            {
+                background.air = air;
+                background.time = static_cast<Float>(12);
+                compiler.apply(model);
+                const auto& lights = scene.getLights();
+                Assert::AreEqual(static_cast<ASizeT>(4), lights.size(), L"two suns and a moon", LINE_INFO());
+                const auto places = celestialPlaces(background);
+                const auto towards = [](const raytracer::LightInfo& light, const CelestialPlace& place)
+                {
+                    return dot3(light.direction, place.direction) > static_cast<Float>(0.99999);
+                };
+                Assert::IsTrue(towards(*lights[1], places.suns[0]), L"the first sun", LINE_INFO());
+                Assert::IsTrue(towards(*lights[2], places.suns[1]), L"the second", LINE_INFO());
+                Assert::IsTrue(towards(*lights[3], places.bodies[0].place), L"the moon", LINE_INFO());
+                Assert::IsTrue(lights[1]->showsDisc && lights[2]->showsDisc, L"the suns' discs", LINE_INFO());
+                Assert::IsTrue(!lights[3]->showsDisc && lights[3]->drawnByBackground, L"the moon's own", LINE_INFO());
+                Assert::IsTrue(compiler.environmentLight() > Zero<Float>(), L"their light", LINE_INFO());
+
+                // in place
+                const auto* const first = lights[1].get();
+                background.time = static_cast<Float>(14);
+                compiler.apply(model);
+                Assert::IsTrue(first == scene.getLights()[1].get(), L"the same light", LINE_INFO());
+                Assert::IsTrue(towards(*first, celestialPlaces(background).suns[0]), L"moved", LINE_INFO());
+                background.bodies.emplace_back().orbit.start = Zero<Float>();
+                compiler.apply(model);
+                Assert::AreEqual(static_cast<ASizeT>(5), scene.getLights().size(), L"another moon", LINE_INFO());
+                background.bodies.pop_back();
+            }
+        }
+
+        // Without air the sun lights as it does outside it, and the mean light of all directions follows it
+        TEST_METHOD(theSunShinesWithoutAir)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            auto& background = model.background;
+            background.kind = BackgroundKind::Sky;
+            background.air = false;
+            background.latitude = Zero<Float>();
+            background.day = static_cast<Float>(79.5);
+            background.time = static_cast<Float>(12);
+            model.ambient.backgroundShare = One<Float>();
+            compiler.apply(model);
+            // 125000 lx where 100000 are white
+            Assert::AreEqual(static_cast<Float>(1.254), compiler.environmentLight(), static_cast<Float>(0.02),
+                             L"overhead", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(1.254 / 4), compiler.ambientLight(), static_cast<Float>(0.02),
+                             L"spread over all directions", LINE_INFO());
+            background.time = Zero<Float>();
+            compiler.apply(model);
+            Assert::AreEqual(Zero<Float>(), compiler.environmentLight(), L"below", LINE_INFO());
+            Assert::IsTrue(compiler.ambientLight() > static_cast<Float>(0.3), L"it still shines", LINE_INFO());
         }
 
         TEST_METHOD(photometricProfilesComeFromTheDataDirectory)

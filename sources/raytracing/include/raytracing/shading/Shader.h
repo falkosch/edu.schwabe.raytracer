@@ -1,7 +1,11 @@
 #pragma once
 
+#include <vectorization.h>
+
 namespace raytracer
 {
+    using namespace vectorization;
+
     template <typename ContainmentType, typename IntersectionType, typename OutputType>
     class Shader
     {
@@ -22,6 +26,13 @@ namespace raytracer
         [[nodiscard]] virtual bool showsPoints() const noexcept
         {
             return false;
+        }
+
+        // The share of the light of a directional light's disc behind it that it lets through (LightInfo::showsDisc):
+        // a moon before the sun lets none
+        [[nodiscard]] virtual Float passesDiscs(const IntersectionType&) const noexcept
+        {
+            return One<Float>();
         }
     };
 }

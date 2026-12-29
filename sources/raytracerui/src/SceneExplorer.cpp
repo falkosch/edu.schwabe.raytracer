@@ -199,6 +199,12 @@ namespace raytracerui
             {{BackgroundKind::Color, "Colour"}, {BackgroundKind::Environment, "Environment image"},
              {BackgroundKind::Sky, "Sky"}}
         };
+        constexpr std::array<Option<OrbitCenter>, 2> OrbitCenters{
+            {{OrbitCenter::Planet, "The scene's planet"}, {OrbitCenter::Sun, "The sun"}}
+        };
+        constexpr std::array<Option<raytracer::sky::SurfaceKind>, 2> SurfaceKinds{
+            {{raytracer::sky::SurfaceKind::Rock, "Rock"}, {raytracer::sky::SurfaceKind::Gas, "Gas"}}
+        };
         constexpr std::array<Option<raytracer::FogShape>, 4> FogShapes{
             {{raytracer::FogShape::Everywhere, "Everywhere"}, {raytracer::FogShape::Box, "Box"},
              {raytracer::FogShape::Ellipsoid, "Ellipsoid"}, {raytracer::FogShape::Form, "Form"}}
@@ -561,6 +567,18 @@ namespace raytracerui
             return dragRow(label, brightness, speed, 0.f, FLT_MAX, "%.4g", help);
         }
 
+        // A size above 0 of any magnitude: the drag speed follows the value
+        bool sizeRow(const char* label, Float& size, const char* format, const std::string& help = {})
+        {
+            const auto speed = std::max(FLT_MIN, static_cast<float>(size) * 0.005f);
+            if (!dragRow(label, size, speed, FLT_MIN, FLT_MAX, format, help))
+            {
+                return false;
+            }
+            size = std::max(size, static_cast<Float>(FLT_MIN));
+            return true;
+        }
+
         // A seed of what is generated, with a button that takes another one
         bool seedRow(const char* label, int& seed, const std::string& help)
         {
@@ -752,10 +770,19 @@ namespace raytracerui
             return std::format("{:02}:{:02}", minutes / 60, minutes % 60);
         }
 
-        // Where the sky's place and time put the sun
-        [[nodiscard]] SunPosition skySun(const BackgroundModel& background) noexcept
+        // Where a sun, a moon or a planet stands ("32.1 deg high, 203.4 deg from north")
+        [[nodiscard]] std::string placeText(const CelestialPlace& place)
         {
-            return sunPosition(background.latitude, background.day, background.time, background.axialTilt);
+            return place.elevation >= Zero<Float>()
+                       ? std::format("{:.1f} deg high, {:.1f} deg from north", place.elevation, place.azimuth)
+                       : std::format("{:.1f} deg below the horizon", -place.elevation);
+        }
+
+        // Whether a place and a time turn anything of a sky, and its brightness shows
+        [[nodiscard]] bool showsAnything(const BackgroundModel& sky) noexcept
+        {
+            return sky.air || sky.stars || sky.sun.brightness > Zero<Float>() || !sky.suns.empty()
+                || !sky.bodies.empty();
         }
 
         [[nodiscard]] bool isGrey(const Color& color) noexcept
@@ -2119,6 +2146,284 @@ namespace raytracerui
             return changed;
         }
 
+        // The rows of an orbit around what it is around
+        bool orbitRows(OrbitModel& orbit, const std::string& around)
+        {
+            auto changed = sizeRow("Distance", orbit.distance, "%.6g km",
+                                   "The radius of its orbit, a circle, from the middle of " + around);
+            changed |= sizeRow("Period", orbit.period, "%.5g days", "How long it takes once round, against the stars");
+            changed |= dragRow("Inclination", orbit.inclination, 0.1f, 0.f, 180.f, "%.2f deg",
+                               "Its orbit against the planet's around the sun: 0 in one plane with the sun, the "
+                               "Moon's 5.14; beyond 90 it runs backwards",
+                               ImGuiSliderFlags_AlwaysClamp);
+            changed |= dragRow("Node", orbit.node, 0.5f, -360.f, 360.f, "%.1f deg",
+                               "Where it crosses the plane of the planet's orbit northwards: the longitude from the "
+                               "vernal equinox");
+            changed |= dragRow("Start", orbit.start, 0.5f, -360.f, 360.f, "%.1f deg",
+                               "Where on its orbit the year begins: degrees from that crossing");
+            return changed;
+        }
+
+        // The rows of a sun's light, the first one's or a further one's
+        bool sunLightRows(SunModel& sun)
+        {
+            auto changed = brightnessRow("Brightness", sun.brightness,
+                                         "The factor of its light: 1 what its temperature and its size give, 0 no sun");
+            if (sun.brightness > Zero<Float>())
+            {
+                changed |= sizeRow("Temperature", sun.temperature, "%.0f K",
+                                   "Its surface's, which gives its light's colour and power: 3500 a red dwarf, 5772 "
+                                   "the Sun, 10000 a white star");
+                changed |= sizeRow("Radius", sun.radius, "%.6g km", "The Sun's is 695700 km");
+            }
+            return changed;
+        }
+
+        // A node with the rows of the first sun, which the planet circles
+        bool firstSunRows(BackgroundModel& sky, const CelestialPlace& place)
+        {
+            auto& sun = sky.sun;
+            const auto shines = sun.brightness > Zero<Float>();
+            if (!groupNode("Sun", shines ? placeText(place) : "none"))
+            {
+                return false;
+            }
+            auto changed = sunLightRows(sun);
+            // (it is where the others' orbits lie around as well)
+            if (shines || !sky.suns.empty() || !sky.bodies.empty())
+            {
+                changed |= sizeRow("Distance", sun.orbit.distance, "%.6g km",
+                                   "From the planet: the Earth's is 149597870.7 km. The year stays the Earth's");
+            }
+            if (shines)
+            {
+                propertyRow("Place", "Where the place and the time put the sun: its elevation and its azimuth from "
+                                     "north towards east, without the atmosphere's refraction. Below the horizon the "
+                                     "sun is off and the sky of the sunset dims by e per degree (the model has no "
+                                     "twilight)");
+                ImGui::TextUnformatted(
+                    std::format("{}, {}: {}", dateName(sky.day), clockTime(sky.time), placeText(place)).c_str()
+                );
+                propertyRow("Size", "How wide its disc looks: the Sun's half a degree");
+                ImGui::TextUnformatted(std::format("{:.3g} deg", Two<Float>() * place.angularRadius).c_str());
+            }
+            ImGui::TreePop();
+            return changed;
+        }
+
+        // The nodes of a list's entries, each with a button that removes it: titleOf and summaryOf an entry's by its
+        // index, rowsOf its rows (true where they changed it)
+        template <typename Entry>
+        bool entryNodes(std::vector<Entry>& entries, const std::function<std::string(ASizeT)>& titleOf,
+                        const std::function<std::string(ASizeT)>& summaryOf, const std::function<bool(ASizeT)>& rowsOf)
+        {
+            auto changed = false;
+            std::optional<ASizeT> removed;
+            for (auto index = Zero<ASizeT>(); index < entries.size(); ++index)
+            {
+                ImGui::PushID(static_cast<int>(index));
+                if (groupNode((titleOf(index) + "###entry").c_str(), summaryOf(index)))
+                {
+                    changed |= rowsOf(index);
+                    propertyRow("");
+                    if (ImGui::Button("Remove"))
+                    {
+                        removed = index;
+                    }
+                    ImGui::TreePop();
+                }
+                ImGui::PopID();
+            }
+            if (removed)
+            {
+                entries.erase(entries.begin() + static_cast<std::ptrdiff_t>(*removed));
+                changed = true;
+            }
+            return changed;
+        }
+
+        // The rows of the further suns, a button that removes each and one that adds another; places: by all suns
+        bool sunListRows(std::vector<SunModel>& suns, const CelestialPlaces& places)
+        {
+            auto changed = false;
+            ImGui::PushID("Suns");
+            if (groupNode(std::format("Further suns ({})###list", suns.size()).c_str(), ""))
+            {
+                changed = entryNodes<SunModel>(
+                    suns,
+                    [&](const ASizeT index)
+                    {
+                        return suns[index].name.empty() ? std::format("Sun {}", index + 2) : suns[index].name;
+                    },
+                    [&](const ASizeT index)
+                    {
+                        return suns[index].brightness > Zero<Float>() ? placeText(places.suns[index + 1]) : "none";
+                    },
+                    [&](const ASizeT index)
+                    {
+                        auto& sun = suns[index];
+                        const auto& place = places.suns[index + 1];
+                        auto edited = nameRow(sun.name, "");
+                        edited |= sunLightRows(sun);
+                        if (sun.brightness > Zero<Float>())
+                        {
+                            edited |= orbitRows(sun.orbit, "the first sun, which the planet circles");
+                            propertyRow("Place", "Where its orbit and the time put it, from north towards east");
+                            ImGui::TextUnformatted(placeText(place).c_str());
+                            propertyRow("Size", "How wide its disc looks: the Sun's half a degree");
+                            ImGui::TextUnformatted(
+                                std::format("{:.3g} deg", Two<Float>() * place.angularRadius).c_str()
+                            );
+                        }
+                        return edited;
+                    }
+                );
+                propertyRow("", "A sun that circles the first one: near it, the planet has two suns that rise and set "
+                                "together");
+                if (ImGui::Button("Add sun"))
+                {
+                    // a red dwarf close to the first one
+                    auto& added = suns.emplace_back();
+                    added.temperature = static_cast<Float>(3500);
+                    added.radius = static_cast<Float>(450000);
+                    added.orbit.distance = static_cast<Float>(25000000);
+                    added.orbit.period = static_cast<Float>(25);
+                    changed = true;
+                }
+                ImGui::TreePop();
+            }
+            ImGui::PopID();
+            return changed;
+        }
+
+        // The rows of a moon or a planet: those of its own surface alone
+        bool bodyRows(CelestialBodyModel& body, const CelestialBodyPlace& place)
+        {
+            const auto isRock = body.surface == raytracer::sky::SurfaceKind::Rock;
+            auto changed = nameRow(body.name, "");
+            changed |= choiceRow("Around", body.around, OrbitCenters, "What it circles");
+            changed |= orbitRows(body.orbit, body.around == OrbitCenter::Planet ? "the planet" : "the sun");
+            changed |= sizeRow("Radius", body.radius, "%.6g km",
+                               "The Moon's is 1737.4 km, the Earth's 6371, Saturn's 60268");
+            propertyRow("Place", "Where its orbit and the time put it, seen from the ground: its elevation and its "
+                                 "azimuth from north towards east");
+            ImGui::TextUnformatted(placeText(place.place).c_str());
+            propertyRow("Size", "How wide its disc looks: the Moon's half a degree");
+            ImGui::TextUnformatted(std::format("{:.3g} deg", Two<Float>() * place.place.angularRadius).c_str());
+            propertyRow("Phase", "How much of its disc the first sun lights: 0 new, 50 half, 100 full");
+            ImGui::TextUnformatted(
+                std::format("{:.0f} % lit", static_cast<Float>(100) * place.lit).c_str()
+            );
+            changed |= brightnessRow("Brightness", body.brightness,
+                                     "The factor of its light: 1 as faint as it is beside the day's sky");
+            changed |= choiceRow("Surface", body.surface, SurfaceKinds,
+                                 "A ball of rock, evenly bright when it is full, with craters and dark plains, or of "
+                                 "gas, darker towards its edge, with bands of clouds");
+            changed |= seedRow("Surface seed", body.seed, "Another surface");
+            changed |= colorRows("Colour", body.color, false,
+                                 isRock ? "How bright its full disc is per a white screen's in its place (the "
+                                          "geometric albedo): the Moon's is 0.12 to 0.17"
+                                        : "What its clouds reflect");
+            if (isRock)
+            {
+                changed |= sliderRow("Plains", body.plains, 0.f, 1.f, "%.2f",
+                                     "How much of it dark plains of lava cover");
+                changed |= sliderRow("Craters", body.craters, 0.f, 1.f, "%.2f",
+                                     "How rough its craters are: they show where the light grazes, along the edge of "
+                                     "the night");
+            }
+            else
+            {
+                changed |= sliderRow("Bands", body.bands, 0.f, 1.f, "%.2f", "How much its bands differ");
+                if (body.bands > Zero<Float>())
+                {
+                    changed |= sliderRow("Turbulence", body.turbulence, 0.f, 1.f, "%.2f",
+                                         "How much its bands whirl into each other");
+                }
+            }
+            changed |= dragRow("Axis tilt", body.axialTilt, 0.1f, 0.f, 180.f, "%.2f deg",
+                               "Its axis against its orbit's: Saturn's 26.7. The bands and the rings lie about it",
+                               ImGuiSliderFlags_AlwaysClamp);
+            changed |= dragRow("Its day", body.rotationPeriod, 0.01f, 0.f, FLT_MAX, "%.3f days",
+                               "Its turn about its axis, against the stars; 0: it always shows the same side to what "
+                               "it circles, as most moons do",
+                               ImGuiSliderFlags_AlwaysClamp);
+
+            auto ringed = body.rings.has_value();
+            if (row("Rings", "Rings of ice and dust about its equator", [&]
+            {
+                return ImGui::Checkbox("##value", &ringed);
+            }))
+            {
+                body.rings = ringed ? std::optional{RingsModel{}} : std::nullopt;
+                changed = true;
+            }
+            if (body.rings)
+            {
+                changed |= sizeRow("Rings from", body.rings->inner, "%.3g",
+                                   "Where they begin, in the planet's radii from its middle: Saturn's at 1.24");
+                changed |= sizeRow("Rings to", body.rings->outer, "%.3g", "Where they end: Saturn's at 2.27");
+                changed |= sliderRow("Ring density", body.rings->opacity, 0.f, 1.f, "%.2f",
+                                     "The share of the light straight through that the densest ring takes");
+                changed |= colorRows("Ring colour", body.rings->color, false, "What their ice and dust reflect");
+            }
+            return changed;
+        }
+
+        // The rows of the moons and planets, a button that removes each and those that add another
+        bool bodyListRows(std::vector<CelestialBodyModel>& bodies, const CelestialPlaces& places)
+        {
+            auto changed = false;
+            ImGui::PushID("Bodies");
+            if (groupNode(std::format("Moons and planets ({})###list", bodies.size()).c_str(), ""))
+            {
+                changed = entryNodes<CelestialBodyModel>(
+                    bodies,
+                    [&](const ASizeT index)
+                    {
+                        const auto& body = bodies[index];
+                        return !body.name.empty() ? body.name
+                               : body.surface == raytracer::sky::SurfaceKind::Rock
+                                   ? std::format("Moon {}", index + 1)
+                                   : std::format("Planet {}", index + 1);
+                    },
+                    [&](const ASizeT index)
+                    {
+                        const auto& place = places.bodies[index];
+                        return std::format("{}, {:.0f} % lit", placeText(place.place),
+                                           static_cast<Float>(100) * place.lit);
+                    },
+                    [&](const ASizeT index) { return bodyRows(bodies[index], places.bodies[index]); }
+                );
+                propertyRow("", "Its orbit, its size and the time put it where it is, as large and with the phase "
+                                "that it has");
+                if (ImGui::Button("Add moon"))
+                {
+                    bodies.emplace_back();
+                    changed = true;
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Add planet"))
+                {
+                    // Saturn, as near as a moon
+                    auto& added = bodies.emplace_back();
+                    added.surface = raytracer::sky::SurfaceKind::Gas;
+                    added.color = Color::linearSRGB(static_cast<Float>(0.75), static_cast<Float>(0.6),
+                                                    static_cast<Float>(0.42));
+                    added.radius = static_cast<Float>(60268);
+                    added.orbit.distance = static_cast<Float>(1200000);
+                    added.orbit.period = static_cast<Float>(15);
+                    added.axialTilt = static_cast<Float>(26.7);
+                    added.rotationPeriod = static_cast<Float>(0.444);
+                    added.rings.emplace();
+                    changed = true;
+                }
+                ImGui::TreePop();
+            }
+            ImGui::PopID();
+            return changed;
+        }
+
         // The rows of a sky's stars, which it may have or not; light: how bright they light a white surface
         bool starRows(std::optional<scenemodel::StarsModel>& stars, const Float light)
         {
@@ -2619,13 +2924,18 @@ namespace raytracerui
         auto& background = model.background;
         const auto skySummary = [&]
         {
-            if (!background.air)
+            if (!showsAnything(background))
             {
-                return std::format("no air, {}", background.stars ? "stars" : "black");
+                return std::string{"no air, black"};
             }
-            const auto elevation = skySun(background).elevation;
-            return std::format("{}, {}, ", dateName(background.day), clockTime(background.time))
-                   + (elevation >= Zero<Float>() ? std::format("sun at {:.0f} deg", elevation) : "sun down");
+            const auto elevation = sunPosition(
+                background.latitude, background.day, background.time, background.axialTilt
+            ).elevation;
+            return std::string{background.air ? "" : "no air, "}
+                + std::format("{}, {}", dateName(background.day), clockTime(background.time))
+                + (!(background.sun.brightness > Zero<Float>()) ? ""
+                       : elevation >= Zero<Float>() ? std::format(", sun at {:.0f} deg", elevation)
+                                                    : ", sun down");
         };
         const auto backgroundSummary = background.kind == BackgroundKind::Color         ? colorName(background.color)
                                        : background.kind == BackgroundKind::Environment ? background.texture
@@ -2669,12 +2979,11 @@ namespace raytracerui
             else if (background.kind == BackgroundKind::Sky)
             {
                 backgroundChanged |= row(
-                    "Air", "Whether the sky has air, which scatters the sun's light. Without it, it is space, or a "
-                           "moon's sky: black but for the stars, all around and without a sun",
+                    "Air", "Whether the sky has air, which scatters the light of its suns. Without it, it is space, "
+                           "or a moon's sky: black but for what stands in it, all around",
                     [&] { return ImGui::Checkbox("##value", &background.air); }
                 );
-                // (without air and stars there is nothing that a place and a time turn)
-                if (background.air || background.stars)
+                if (showsAnything(background))
                 {
                     backgroundChanged |= dragRow("Latitude", background.latitude, 0.1f, -90.f, 90.f, "%.2f deg",
                                                  "Where the scene lies on the planet: degrees north of the equator, "
@@ -2694,18 +3003,6 @@ namespace raytracerui
                 }
                 if (background.air)
                 {
-                    propertyRow("Sun", "Where the place and the time put the sun: its elevation and its azimuth from "
-                                       "north towards east, without the atmosphere's refraction. Below the horizon the "
-                                       "sun is off and the sky of the sunset dims by e per degree (the model has no "
-                                       "twilight)");
-                    const auto sun = skySun(background);
-                    ImGui::TextUnformatted(
-                        (std::format("{}, {}: ", dateName(background.day), clockTime(background.time))
-                         + (sun.elevation >= Zero<Float>()
-                                ? std::format("{:.1f} deg high, {:.1f} deg from north", sun.elevation, sun.azimuth)
-                                : std::format("{:.1f} deg below the horizon", -sun.elevation)))
-                            .c_str()
-                    );
                     backgroundChanged |= dragRow("Turbidity", background.turbidity, 0.02f, 1.f, 10.f, "%.2f",
                                                  "The haze: 1 a very clear sky, 10 a hazy one");
                     backgroundChanged |= colorRows(
@@ -2713,8 +3010,13 @@ namespace raytracerui
                         "The ground's albedo: it brightens the sky and fills the lower hemisphere"
                     );
                 }
+                // (the places before the edits: the lists' rows take them by the entries' indices)
+                const auto places = celestialPlaces(background);
+                backgroundChanged |= firstSunRows(background, places.suns.front());
+                backgroundChanged |= sunListRows(background.suns, places);
+                backgroundChanged |= bodyListRows(background.bodies, places);
                 backgroundChanged |= starRows(background.stars, session.starLight());
-                if (background.air || background.stars)
+                if (showsAnything(background))
                 {
                     backgroundChanged |= brightnessRow(
                         "Brightness", background.brightness,
@@ -2732,10 +3034,11 @@ namespace raytracerui
                         [&] { return ImGui::Checkbox("##value", &background.environmentLight); }
                     );
                 }
-                if (background.air)
+                if (scenemodel::skyLightCount(background) > Zero<ASizeT>() || background.isEnvironmentLight())
                 {
-                    propertyRow("Lights", "How bright the sun and the sky light a white surface facing up, without "
-                                          "shadows: comparable with the lights' brightness; and their illuminance");
+                    propertyRow("Lights", "How bright the suns, the moons and the sky light a white surface facing up, "
+                                          "without shadows: comparable with the lights' brightness; and their "
+                                          "illuminance");
                     const auto light = session.environmentLight();
                     ImGui::TextUnformatted(
                         (std::format("a white surface facing up to {:.3g}", light)

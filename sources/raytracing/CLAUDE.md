@@ -404,8 +404,8 @@ Sky, five objects under an image of a sky and under a physical one, became one s
 10. Denoising (`denoise`, off in the library and for Whitted ray tracing): the primary rays leave their guides
     (`PixelFeatures` via `Raytrace::features`: the normal, albedo and path length of the first hit that isn't a
     smooth mirror or glass; the albedo is the diffusion's RGB, `ObjectShader::sampleDiffusion`, the same at every hero
-    wavelength, or the stars' light behind such glass, `StarsShader`), summed per pixel; `ATrousDenoiser` filters the
-    image with them (edge-avoiding a-trous
+    wavelength, or the light of the stars, moons and planets behind such glass), summed per pixel;
+    `ATrousDenoiser` filters the image with them (edge-avoiding a-trous
     wavelets, Dammertz et al. 2010, with SVGF's edge-stopping weights, Schied et al. 2017; a pixel's taps are gathered
     and their weights computed 8 at a time, one `exp` per 8 taps; the weights' and the variance's sums in lanes, the
     colours' tap by tap into a sum per block, the variance's 3 x 3 Gaussian a separable prepass per pass,
@@ -1500,7 +1500,7 @@ Traversers (template on intersection type):
   value: a roughness packed in an image's green), `EnvironmentShader`, `SkyShader`, `IntersectionNormalShader`,
   `ColorSpectrumBackgroundShader` (one of the scene's colour spectra times a scale from every direction: a background
   picked as a measured spectrum, a lamp, a narrow band or a measured emission, times its brightness),
-  `ColorEnvironmentShader` (a colour's shader, or stars', as an environment light), `StarsShader` (stars without air),
+  `ColorEnvironmentShader` (a colour's shader, or stars', as an environment light), `SpaceShader` (a sky without air),
   `MultiplyByConstShader`, `ConcatenatingShader`, `NoiseGeneratorMap<Octaves>`, `BoxFacesShader` (one value on a box's
   faces of a mask, another elsewhere), `TopCapShader` (one value where the model-space normal
   points along +y, a form's top cap, another elsewhere)
@@ -1648,9 +1648,28 @@ Traversers (template on intersection type):
   model shared. Tests against the reference code ported to Python (radiances within 0.2 %, near the sun 0.5 %, the sun's
   and the sky's irradiance against numeric integrals, the illuminance within 3 %). Built in 1 to 4 ms. Scene: Clear Sky
   (the Outdoors objects under a spring morning's sky: 0.18 s for the preview, as Outdoors; at night half the shadow
-  rays). It may have stars behind its air (`setStars`), dimmed by it (`sky::airTransmittance`)
-- `StarsShader` -- the sky without air: stars all around, no ground. Not a light: only the diffuse and glossy rays that
-  find it take its light, no hit sends it shadow rays (within a `ColorEnvironmentShader` it is one)
+  rays). It may have stars, moons and planets behind its air (`setHeavens`), dimmed by it (`sky::airTransmittance`), and
+  several lights (`sky::SkyLight`: a sun's or a moon's place, size, light per the Sun's and the share that nothing
+  hides, `uncovered`): the sky is the sum of a model each, the bands scaled by the light per the Sun's (Wilkie and Hosek
+  2013), the sampler built on the sum; a light below a thousandth of the brightest one's gets no model, and such a moon
+  no directional light. `directionalLights()` are the suns with their discs and the moons, whose discs the heavens show
+  (`LightInfo::drawnByBackground`: a mirror leaves its highlight to them, as with `showsDisc`; `discShown` scales a
+  partly hidden sun's disc). One sun as the model has it takes the path it always took: images stay the same bytes
+- `SpaceShader` -- the sky without air: its heavens all around, no ground. Not a light: only the diffuse and glossy rays
+  that find it take its light, no hit sends it shadow rays (within a `ColorEnvironmentShader` it is one); its suns and
+  moons are directional lights (`sky::lightWithoutAir`: the Sun 5772 K, 125 klx). `Shader::passesDiscs` lets a
+  background hide a sun's disc behind a moon
+    - `sky::Heavens` -- the stars, and moons and planets before them, the nearest first: 8 bounding cones per test. Rays
+      that gather light for a surface take the stars' glow alone (the moons light by their directional lights)
+    - `sky::CelestialBody` -- a ball that a ray meets (or misses) at a point, whose surface comes from `WispNoise` at
+      sizes down to the ray's footprint, so no image is needed. Rock by Lommel and Seeliger's law, a full disc evenly
+      bright, times Hapke's retrodirective term and Schoenberg's phase function (as Jensen et al. 2001): the full Moon
+      gives 2.5e-6 of the Sun's light; dark plains, craters of 8 sizes as slopes. Gas by Lambert, bands over the height
+      above its equator, whirled by noise. Rings: a layer that scatters once (Chandrasekhar), lit and seen from either
+      side, thin and dense by noise, their shadow on the ball and the ball's on them. The shares of a footprint smooth
+      every edge; a body smaller than it shows as large as it, with its light. The dark side takes away what is behind
+      it, the air in front stays: by day it is as blue as the sky. `perSunlight()` sums its disc for the directional
+      light
     - `sky::StarField` -- the stars of a seed, neither an image nor a list. 24 magnitudes (-2 to 21), each with a grid
       of
       cells of one solid angle (rings about the galaxy's poles); a cell's hash says whether it holds a star, where, how

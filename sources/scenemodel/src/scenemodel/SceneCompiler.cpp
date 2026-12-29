@@ -12,6 +12,7 @@
 #include "scenemodel/orientation_of.h"
 #include "scenemodel/pass_index.h"
 #include "scenemodel/spectrum_compilation.h"
+#include "scenemodel/sky_compilation.h"
 #include "scenemodel/star_orientation.h"
 #include "scenemodel/sun_position.h"
 
@@ -33,7 +34,9 @@
 #include <raytracing/shading/shaders/IntersectionNormalShader.h>
 #include <raytracing/shading/shaders/NoiseGeneratorMap.h>
 #include <raytracing/shading/shaders/SkyShader.h>
-#include <raytracing/shading/shaders/StarsShader.h>
+#include <raytracing/shading/shaders/SpaceShader.h>
+#include <raytracing/shading/sky/Heavens.h>
+#include <raytracing/shading/sky/sunlight.h>
 #include <raytracing/shading/spectral/lamp_spectrum.h>
 #include <raytracing/shading/weigh_facets_by_image.h>
 #include <raytracing/shading/spectral/wavelengths.h>
@@ -177,11 +180,11 @@ namespace scenemodel
 
         // The ambient light with a colour and a brightness of its own: the background's mean radiance times the share
         // where it follows that (environment: the background as the scene has it, null for one that isn't a light and
-        // for an image that didn't load; starlight: the mean radiance of a sky without air). A colour keeps its space,
-        // and so its spectrum
+        // for an image that didn't load; lightOfSpace: the mean radiance of a sky without air). A colour keeps its
+        // space, and so its spectrum
         [[nodiscard]] AmbientLightModel resolvedAmbient(
             const AmbientLightModel& ambient, const BackgroundModel& background,
-            const raytracer::EnvironmentLight* const environment, const Float4& starlight
+            const raytracer::EnvironmentLight* const environment, const Float4& lightOfSpace
         )
         {
             if (!ambient.backgroundShare)
@@ -195,7 +198,7 @@ namespace scenemodel
                 return {background.color, luminance(toLinearSRGB(background.color)) * brightness * share, {}};
             }
             const auto mean = convert<Float3>(
-                background.kind == BackgroundKind::Sky && !background.air ? starlight
+                background.kind == BackgroundKind::Sky && !background.air ? lightOfSpace
                 : environment                                             ? environment->meanRGB()
                                                                           : Zero<Float4>()
             );
@@ -227,9 +230,9 @@ namespace scenemodel
 
         [[nodiscard]] bool sameStructure(const SceneModel& a, const SceneModel& b)
         {
-            // a sky with air adds its sun to the lights
+            // a sky adds its suns and moons to the lights
             if (a.objects.size() != b.objects.size() || a.lights.size() != b.lights.size()
-                || a.background.hasAir() != b.background.hasAir())
+                || skyLightCount(a.background) != skyLightCount(b.background))
             {
                 return false;
             }
@@ -864,7 +867,7 @@ namespace scenemodel
         lights.clear();
         emitters.clear();
         glowForms.clear();
-        sun = nullptr;
+        skyLights.clear();
         // the materials that had their indices are gone
         spectra.clear();
         freeSpectra.clear();
@@ -906,10 +909,10 @@ namespace scenemodel
             sceneLights.push_back(std::move(info));
         }
         // after the model's lights, which keep their indices
-        if (const auto* const sky = dynamic_cast<const SkyShader*>(scene->environment()))
+        for (const auto& skyLight : skyLightInfos)
         {
-            auto info = std::make_unique<LightInfo>(sky->sun());
-            sun = info.get();
+            auto info = std::make_unique<LightInfo>(skyLight);
+            skyLights.push_back(info.get());
             sceneLights.push_back(std::move(info));
         }
 
@@ -1740,7 +1743,11 @@ namespace scenemodel
         auto light = Zero<Float>();
         std::vector<UInt_32> held;
         const auto stars = placedStars(background);
-        starlight = stars ? stars->meanRGB() : Zero<Float4>();
+        skyLightInfos.clear();
+        if (background.kind != BackgroundKind::Sky)
+        {
+            surfaceNoises.clear();
+        }
         if (background.kind == BackgroundKind::Environment)
         {
             if (const auto* image = resources->getTexture(background.texture))
@@ -1767,43 +1774,20 @@ namespace scenemodel
         }
         else if (background.kind == BackgroundKind::Sky && !background.air)
         {
-            // space: the stars all around, or nothing
-            std::unique_ptr<const raytracer::SceneShader::BackgroundShader> shader;
-            if (stars)
-            {
-                shader = std::make_unique<StarsShader>(*stars);
-            }
-            else
-            {
-                shader = std::make_unique<RGBBackgroundShader>(Zero<RGBS>());
-            }
-            if (background.environmentLight)
-            {
-                auto environment = std::make_unique<ColorEnvironmentShader>(std::move(shader), starlight);
-                light = environment->irradiance(OneY<Float4>()) / Pi<Float>();
-                shader = std::move(environment);
-            }
-            scene->setBackgroundShader(std::move(shader));
+            light = setSpace(background, stars);
         }
         else if (background.kind == BackgroundKind::Sky)
         {
-            const auto place = sunPlace(background, Zero<Float>());
-            const auto elevation = x(place);
-            const auto azimuth = y(place);
-            const auto ground = groundOf(background);
-            const auto* const current = dynamic_cast<const SkyShader*>(scene->environment());
-            auto shader = current && current->shows(elevation, background.turbidity, ground)
-                              ? std::make_unique<SkyShader>(*current, elevation, azimuth, background.brightness)
-                              : std::make_unique<SkyShader>(
-                                    elevation, azimuth, background.turbidity, ground, background.brightness
-                                );
-            shader->setStars(stars);
+            auto compiled = compiledSky(background);
+            auto shader = std::make_unique<SkyShader>(
+                compiled.lights, background.turbidity, groundOf(background), background.brightness,
+                dynamic_cast<const SkyShader*>(scene->environment())
+            );
+            shader->setHeavens(
+                sky::Heavens(stars, std::move(compiled.bodies), std::max(background.brightness, Zero<Float>()))
+            );
             light = shader->daylight(OneY<Float4>()) / Pi<Float>();
-            // the sun in place (a rebuild adds it after the lights)
-            if (sun)
-            {
-                *sun = shader->sun();
-            }
+            skyLightInfos = shader->directionalLights();
             scene->setBackgroundShader(std::move(shader));
         }
         else
@@ -1838,6 +1822,11 @@ namespace scenemodel
             }
             scene->setBackgroundShader(std::move(shader));
         }
+        // the suns and moons in place (a rebuild adds them after the lights)
+        for (auto index = Zero<ASizeT>(); index < std::min(skyLights.size(), skyLightInfos.size()); ++index)
+        {
+            *skyLights[index] = skyLightInfos[index];
+        }
         // the portals of an environment light: each rectangle's middle, its edges along the turned x and y axes
         std::vector<EnvironmentPortal> portals;
         if (background.isEnvironmentLight())
@@ -1869,6 +1858,74 @@ namespace scenemodel
         starBrightness = stars ? stars->meanLuminance() : Zero<Float>();
     }
 
+    CompiledSky SceneCompiler::compiledSky(const BackgroundModel& background)
+    {
+        std::map<UInt_32, std::shared_ptr<const raytracer::WispNoise>> used;
+        auto compiled = compileSky(background, [&](const UInt_32 seed)
+        {
+            auto& noise = used[seed];
+            if (!noise)
+            {
+                const auto found = surfaceNoises.find(seed);
+                noise = found != surfaceNoises.end() ? found->second
+                                                     : std::make_shared<const raytracer::WispNoise>(seed);
+            }
+            return noise;
+        });
+        surfaceNoises = std::move(used);
+        return compiled;
+    }
+
+    Float SceneCompiler::setSpace(const BackgroundModel& background, const std::optional<sky::PlacedStars>& stars)
+    {
+        auto compiled = compiledSky(background);
+        const auto brightness = std::max(background.brightness, Zero<Float>());
+        // the suns' and the moons' light: a moon that gives less than a thousandth of it stays dark
+        constexpr auto LeastShare = static_cast<Float>(1e-3);
+        std::vector<Float> luminances;
+        for (const auto& skyLight : compiled.lights)
+        {
+            skyLightInfos.push_back(sky::lightWithoutAir(skyLight, brightness));
+            luminances.push_back(sky::luminanceOf(*skyLightInfos.back().spectrum) * skyLightInfos.back().intensity);
+        }
+        const auto all = std::reduce(luminances.begin(), luminances.end());
+        auto facingUp = Zero<Float>();
+        auto mean = Zero<Float4>();
+        for (auto index = Zero<ASizeT>(); index < skyLightInfos.size(); ++index)
+        {
+            auto& info = skyLightInfos[index];
+            if (compiled.lights[index].isBody && luminances[index] < LeastShare * all)
+            {
+                info.intensity = Zero<Float>();
+                continue;
+            }
+            facingUp += luminances[index] * max(y(info.direction), Zero<Float>());
+            mean += sky::displayRGB(*info.spectrum)
+                * Float4(info.intensity / (static_cast<Float>(4) * Pi<Float>()));
+        }
+
+        auto heavens = sky::Heavens(stars, std::move(compiled.bodies), brightness);
+        std::unique_ptr<const raytracer::SceneShader::BackgroundShader> shader;
+        if (heavens.empty())
+        {
+            shader = std::make_unique<RGBBackgroundShader>(Zero<RGBS>());
+        }
+        else
+        {
+            shader = std::make_unique<SpaceShader>(std::move(heavens));
+        }
+        const auto ofStars = stars ? stars->meanRGB() : Zero<Float4>();
+        lightOfSpace = ofStars + mean;
+        if (background.environmentLight)
+        {
+            auto environment = std::make_unique<ColorEnvironmentShader>(std::move(shader), ofStars);
+            facingUp += environment->irradiance(OneY<Float4>());
+            shader = std::move(environment);
+        }
+        scene->setBackgroundShader(std::move(shader));
+        return facingUp / Pi<Float>();
+    }
+
     std::optional<sky::PlacedStars> SceneCompiler::placedStars(const BackgroundModel& background)
     {
         if (background.kind != BackgroundKind::Sky || !background.stars)
@@ -1890,7 +1947,7 @@ namespace scenemodel
 
     void SceneCompiler::setAmbientLight(const AmbientLightModel& ambientIn, const BackgroundModel& background)
     {
-        const auto ambient = resolvedAmbient(ambientIn, background, scene->environment(), starlight);
+        const auto ambient = resolvedAmbient(ambientIn, background, scene->environment(), lightOfSpace);
         const auto radiance = RGBS(ambientRadiance(ambient));
         std::vector<UInt_32> held;
         if (const auto source = emittedSpectrum(ambient.color))
@@ -2074,7 +2131,8 @@ namespace scenemodel
                 places.push_back(sunPlace(background, Half<Float>() * static_cast<Float>(index)));
             }
             surroundings.skyCourse = std::make_shared<const raytracer::SkyCourse>(
-                std::move(places), background.turbidity, groundOf(background), background.brightness
+                std::move(places), background.turbidity, groundOf(background), background.brightness,
+                firstSunlight(background)
             );
         }
         scene->setHeatSurroundings(surroundings);

@@ -2,6 +2,7 @@
 
 #include "CompiledFogForm.h"
 #include "CompiledObjectInfo.h"
+#include "CompiledSky.h"
 #include "GlowingForm.h"
 #include "NoiseKind.h"
 #include "SceneModel.h"
@@ -10,6 +11,7 @@
 #include <raytracing/common/noise/NoiseGenerator.h>
 #include <raytracing/scene/Resources.h>
 #include <raytracing/scene/Scene.h>
+#include <raytracing/shading/fog/WispNoise.h>
 #include <raytracing/shading/sky/PlacedStars.h>
 
 #include <map>
@@ -108,8 +110,10 @@ namespace scenemodel
         std::vector<raytracer::SceneObject*> emitters;
         // per light: the form of its glowing object where the light has none, which the object borrows
         std::vector<std::optional<GlowingForm>> glowForms;
-        // A sky's sun, the scene's last light (nullptr without a sky)
-        raytracer::LightInfo* sun{};
+        // A sky's suns, moons and planets, the scene's last lights (skyLightCount): as they are now, and those in the
+        // scene
+        std::vector<raytracer::LightInfo> skyLightInfos;
+        std::vector<raytracer::LightInfo*> skyLights;
 
         // By the model's objects: the shaders that their shaders sample without owning them (products). They live as
         // long as the shaders that use them.
@@ -141,9 +145,12 @@ namespace scenemodel
         std::vector<UInt_32> ambientSpectra;
         std::vector<UInt_32> backgroundSpectra;
 
-        // The background's stars, kept while their seed and galaxy stay, and their mean radiance (linear sRGB)
+        // The background's stars, kept while their seed and galaxy stay, and the noise of its moons' and planets'
+        // surfaces, by their seeds
         std::shared_ptr<const raytracer::sky::StarField> starField;
-        Float4 starlight{Zero<Float4>()};
+        std::map<UInt_32, std::shared_ptr<const raytracer::WispNoise>> surfaceNoises;
+        // The mean radiance of a sky without air, its suns' light with it (linear sRGB)
+        Float4 lightOfSpace{Zero<Float4>()};
 
         // The indices the fogs' measured colours hold
         std::vector<UInt_32> fogSpectra;
@@ -267,6 +274,14 @@ namespace scenemodel
 
         // The stars of a sky as they stand at its place and time, times both their brightnesses; none for others
         [[nodiscard]] std::optional<raytracer::sky::PlacedStars> placedStars(const BackgroundModel& background);
+
+        // A sky's suns, moons and planets (compileSky), with the noises kept that they use
+        [[nodiscard]] CompiledSky compiledSky(const BackgroundModel& background);
+
+        // The background of a sky without air, and its suns and moons as lights (skyLightInfos); how bright they and it
+        // light a white surface facing up
+        [[nodiscard]] Float
+        setSpace(const BackgroundModel& background, const std::optional<raytracer::sky::PlacedStars>& stars);
 
         // The ambient light's radiance, and a measured colour's light (D65 through it) or a lamp's, a narrow band's or a
         // measured emission's spectrum as one of the scene's colour spectra, which the raytracer takes in place of its

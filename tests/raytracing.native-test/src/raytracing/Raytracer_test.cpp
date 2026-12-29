@@ -40,7 +40,7 @@
 #include <raytracing/shading/shaders/EnvironmentShader.h>
 #include <raytracing/shading/shaders/HDRImageShader.h>
 #include <raytracing/shading/shaders/RGBBackgroundShader.h>
-#include <raytracing/shading/shaders/StarsShader.h>
+#include <raytracing/shading/shaders/SpaceShader.h>
 #include <raytracing/shading/spectral/wavelengths.h>
 
 #include <algorithm>
@@ -4350,9 +4350,9 @@ namespace raytracer::test {
 
     // A background that shows another one's light, but doesn't tell of its stars
     struct UntoldStars final : SceneShader::BackgroundShader {
-      StarsShader stars;
+      SpaceShader stars;
 
-      explicit UntoldStars(const sky::PlacedStars &placed) noexcept : stars(placed) {}
+      explicit UntoldStars(const sky::PlacedStars &placed) noexcept : stars(sky::Heavens(placed)) {}
 
       spectral::Spectrum sample(const SceneShader &sceneShader, const BackgroundQuery &query) const noexcept override {
         return stars.sample(sceneShader, query);
@@ -4423,7 +4423,7 @@ namespace raytracer::test {
           std::make_shared<const sky::StarField>(4, Zero<Float>()), Identity<MFloat4x4>(), static_cast<Float>(1e6)
       );
       if (told) {
-        scene.setBackgroundShader(std::make_unique<StarsShader>(stars));
+        scene.setBackgroundShader(std::make_unique<SpaceShader>(sky::Heavens(stars)));
       } else {
         scene.setBackgroundShader(std::make_unique<UntoldStars>(stars));
       }

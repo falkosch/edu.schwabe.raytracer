@@ -109,7 +109,7 @@ scene = {"$schema": "scene.schema.json", "name": "Space Station",
          "description": "A station above the Earth's night side: the low sun through the window, half of the lamps off, a panel open and its cables adrift, red beacons at the end, and nobody there. Behind three open hatches a control room, a laboratory and a storage room, all of it in a closed hull with a docking ring and a truss to its solar arrays. The window's coated glass, measured metals, screens as lights, glasses with coloured liquids, mirrored hulls, a haze that shows the beams, and the planet's air as a shell of blue fog",
          "camera": {"position": rounded(EYE), "lookAt": [-0.86, 1.14, -2.4], "fieldOfView": 72},
          # space: generated stars, which take no shadow rays; the place and the time turn their band into the window
-         "background": {"sky": {"air": False, "latitude": -60, "time": 2, "stars": {"seed": 4, "brightness": 1e6}}},
+         "background": {"sky": {"air": False, "latitude": -60, "time": 2, "sun": {"brightness": 0}, "stars": {"seed": 4, "brightness": 1e6}}},
          "fog": [{"name": "haze", "distance": 70, "anisotropy": 0.4, "shape": "box", "position": [0, 1.2, -1.7], "size": [2.4, 2.4, 6.6]},
                  {"name": "smoke", "distance": 30, "anisotropy": 0.3, "shape": "box", "position": rounded(at(station.LEG_B, 0, 1.2, -2.05)), "rotation": rounded(euler(station.LEG_B)), "size": [2.4, 2.4, 4.3]},
                  {"name": "the planet's air", "distance": 500, "color": lin(0.25, 0.5, 1.0), "shape": "ellipsoid", "position": planet, "size": 2 * RADIUS * 1.022, "softness": 0.02}],

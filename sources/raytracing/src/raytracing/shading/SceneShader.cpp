@@ -2051,10 +2051,11 @@ namespace raytracer
 
         lighting.diffuse += lightContribution * diffuseShare(fresnel, roughness, x(incidence.diffuseIntensity));
         // a mirror reflects a sphere light's emissive sphere instead, and a directional light's disc where the
-        // background shows it
+        // background shows it (or draws it)
         if (const auto isSphereLight = light.radius > Zero<Float>();
             fresnel.reflects()
-            && (!(isSphereLight || (directional && light.showsDisc)) || roughness > brdf::MirrorRoughness))
+            && (!(isSphereLight || (directional && (light.showsDisc || light.drawnByBackground)))
+                || roughness > brdf::MirrorRoughness))
         {
             if (highlight)
             {

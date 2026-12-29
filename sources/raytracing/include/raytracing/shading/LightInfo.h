@@ -48,6 +48,13 @@ namespace raytracer
         // highlight: the sun of a sky, or one of the scene's own. Off by default.
         bool showsDisc;
 
+        // The background draws its disc by itself (a moon with its phase, sky::Heavens): mirrors reflect that, not
+        // taking its highlight, as with a disc that shows
+        bool drawnByBackground{};
+
+        // The share of its disc that shows, while a moon hides the rest: the emittance comes from that share alone
+        Float discShown{One<Float>()};
+
         // A sky's sun (SkyShader::sun): what follows the daylight late takes the sun of its own time instead
         // (SkyCourse)
         bool ofSky{};

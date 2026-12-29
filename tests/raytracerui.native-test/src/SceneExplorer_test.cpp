@@ -1483,7 +1483,7 @@ namespace raytracerui::test
                 ctx->ItemInputValue(ctx->GetID("Galaxy/##value", background), 0.f);
                 IM_CHECK(!shows("Galaxy tilt") && !shows("Galaxy node") && !shows("Galaxy middle"));
 
-                // space: no sun and none of what the air makes, portals where it is a light
+                // space: none of what the air makes, portals where it is a light
                 ctx->ItemClick(ctx->GetID("Air/##value", background));
                 IM_CHECK(!sky.air && counted.scene.environment() == nullptr);
                 IM_CHECK(!shows("Turbidity") && shows("Latitude") && shows("Brightness"));
@@ -1493,7 +1493,82 @@ namespace raytracerui::test
                 (ctx->Yield)(3);
                 IM_CHECK(ctx->ItemExists(ctx->GetID("Portals/###list", background)));
                 ctx->ItemClick(ctx->GetID("Stars/##value", background));
-                IM_CHECK(!sky.stars && !shows("Brightness") && !shows("Latitude"));
+                // (the sun shines without them)
+                IM_CHECK(!sky.stars && shows("Brightness") && shows("Latitude") && !shows("Environment light"));
+                ctx->ItemOpen(ctx->GetID("Sun", background));
+                ctx->ItemInputValue(ctx->GetID("Sun/Brightness/##value", background), 0.f);
+                IM_CHECK(!shows("Brightness") && !shows("Latitude"));
+            });
+            Assert::IsTrue(failure.empty(), failure.c_str(), LINE_INFO());
+        }
+
+        // A sky's suns, moons and planets: added, changed and removed, each a light of the scene, the rows that have an
+        // effect alone
+        TEST_METHOD(editsASkysSunsMoonsAndPlanets)
+        {
+            enterDataDirectory();
+            ImGuiFrames frames;
+            SceneExplorer explorer{nullptr};
+            CountedSession counted;
+            auto& session = counted.session;
+            session.open(sceneCatalog()[0], 0, true);
+            session.edit().background.kind = BackgroundKind::Sky;
+            const auto lampCount = session.model().lights.size();
+            PanelDriver driver{explorer, session};
+
+            const auto failure = driver.run("a sky's suns and moons", [&](ImGuiTestContext* ctx)
+            {
+                const auto& sky = session.model().background;
+                ctx->SetRef("Scene (F5)");
+                const auto background = ctx->ItemInfo("**/Background").ID;
+                IM_CHECK(background != 0);
+                const auto shows = [&](const std::string& path)
+                {
+                    (ctx->Yield)(3);
+                    return ctx->ItemExists(ctx->GetID((path + "/##value").c_str(), background));
+                };
+                const auto open = [&](const char* const path) { ctx->ItemOpen(ctx->GetID(path, background)); };
+                const auto click = [&](const char* const path) { ctx->ItemClick(ctx->GetID(path, background)); };
+
+                open("Sun");
+                ctx->ItemInputValue(ctx->GetID("Sun/Temperature/##value", background), 4000.f);
+                IM_CHECK(sky.sun.temperature == static_cast<Float>(4000));
+                ctx->ItemInputValue(ctx->GetID("Sun/Brightness/##value", background), 0.f);
+                IM_CHECK(!shows("Sun/Temperature") && !shows("Sun/Distance"));
+                ctx->ItemInputValue(ctx->GetID("Sun/Brightness/##value", background), 1.f);
+                IM_CHECK(counted.scene.getLights().size() == lampCount + 1);
+                ctx->ItemClose(ctx->GetID("Sun", background));
+
+                open("Suns/###list");
+                click("Suns/###list/Add sun");
+                IM_CHECK(sky.suns.size() == 1 && counted.scene.getLights().size() == lampCount + 2);
+                open("Suns/###list/$$0/###entry");
+                ctx->ItemInputValue(
+                    ctx->GetID("Suns/###list/$$0/###entry/Inclination/##value", background), 30.f
+                );
+                IM_CHECK(sky.suns[0].orbit.inclination == static_cast<Float>(30));
+                click("Suns/###list/$$0/###entry/Remove");
+                IM_CHECK(sky.suns.empty() && counted.scene.getLights().size() == lampCount + 1);
+                ctx->ItemClose(ctx->GetID("Suns/###list", background));
+
+                open("Bodies/###list");
+                click("Bodies/###list/Add moon");
+                click("Bodies/###list/Add planet");
+                IM_CHECK(sky.bodies.size() == 2 && counted.scene.getLights().size() == lampCount + 3);
+                IM_CHECK(sky.bodies[0] == CelestialBodyModel{} && sky.bodies[1].rings.has_value());
+                const std::string moon = "Bodies/###list/$$0/###entry";
+                open(moon.c_str());
+                IM_CHECK(shows(moon + "/Craters") && !shows(moon + "/Bands") && !shows(moon + "/Rings to"));
+                ctx->ItemInputValue(ctx->GetID((moon + "/Radius/##value").c_str(), background), 5000.f);
+                IM_CHECK(sky.bodies[0].radius == static_cast<Float>(5000));
+                click((moon + "/Rings/##value").c_str());
+                IM_CHECK(sky.bodies[0].rings == RingsModel{} && shows(moon + "/Rings to"));
+                click((moon + "/Surface/##value").c_str());
+                ctx->ItemClick("//$FOCUSED/Gas");
+                IM_CHECK(sky.bodies[0].surface == raytracer::sky::SurfaceKind::Gas);
+                IM_CHECK(!shows(moon + "/Craters") && shows(moon + "/Turbulence"));
+                click((moon + "/Remove").c_str());
+                IM_CHECK(sky.bodies.size() == 1 && counted.scene.getLights().size() == lampCount + 2);
             });
             Assert::IsTrue(failure.empty(), failure.c_str(), LINE_INFO());
         }

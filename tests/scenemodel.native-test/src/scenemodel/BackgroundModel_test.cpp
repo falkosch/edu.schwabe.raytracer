@@ -74,6 +74,9 @@ namespace scenemodel::test
                 {L"turbidity", [](BackgroundModel& background) { background.turbidity += One<Float>(); }},
                 {L"ground", [](BackgroundModel& background) { background.ground = Color::grey(One<Float>()); }},
                 {L"air", [](BackgroundModel& background) { background.air = false; }},
+                {L"sun", [](BackgroundModel& background) { background.sun.temperature = static_cast<Float>(4000); }},
+                {L"suns", [](BackgroundModel& background) { background.suns.emplace_back(); }},
+                {L"bodies", [](BackgroundModel& background) { background.bodies.emplace_back(); }},
                 {L"stars", [](BackgroundModel& background) { background.stars.emplace(); }},
                 {L"portals", [](BackgroundModel& background) { background.portals.emplace_back(); }},
             };

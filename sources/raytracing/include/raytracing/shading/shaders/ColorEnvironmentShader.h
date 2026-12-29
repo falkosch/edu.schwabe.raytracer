@@ -13,7 +13,7 @@ namespace raytracer
     // and the fog scatters its light. It shows what the colour's own shader shows (RGBBackgroundShader,
     // ColorSpectrumBackgroundShader), which without this class lights by the diffuse and glossy rays alone. All
     // directions are alike: all such backgrounds share one sampler, so a new colour builds no grid. It serves stars
-    // without air too (StarsShader), whose glow is even enough
+    // without air too (SpaceShader), whose glow is even enough
     class ColorEnvironmentShader final : public EnvironmentLight
     {
         std::unique_ptr<const SceneShader::BackgroundShader> shown;
@@ -31,6 +31,8 @@ namespace raytracer
         [[nodiscard]] bool samplesImage() const noexcept override;
 
         [[nodiscard]] bool showsPoints() const noexcept override;
+
+        [[nodiscard]] Float passesDiscs(const BackgroundQuery& query) const noexcept override;
 
         [[nodiscard]] Float4 meanRGB() const noexcept override;
     };

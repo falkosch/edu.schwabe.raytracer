@@ -293,7 +293,7 @@
             "sky": {
               "type": "object",
               "additionalProperties": false,
-              "description": "A clear sky (Hosek and Wilkie 2012, spectral) with its sun as a directional light (their solar radiance, 2013), which light the scene, and stars behind it; without air it is space, all around, without a sun. The place on the planet and the time put the sun where it is: the planet turns and goes round the sun in the Earth's orbit, an ellipse. Below the horizon the sun is off and the sky of the sunset dims by e per degree (the model has no twilight).",
+              "description": "A clear sky (Hosek and Wilkie 2012, spectral) with its suns as directional lights (their solar radiance, 2013), which light the scene, and moons, planets and stars behind it; without air it is black but for these, all around. The place on the planet and the time put the sun where it is: the planet turns and goes round the sun in the Earth's orbit, an ellipse. Below the horizon a sun is off and the sky of its sunset dims by e per degree (the model has no twilight).",
               "properties": {
                 "latitude": {"type": "number", "minimum": -90, "maximum": 90, "default": 45, "description": "Where the scene lies on the planet: degrees north of the equator (negative south)"},
                 "day": {"type": "number", "minimum": 1, "maximum": 366, "default": 172, "description": "The day of the year, 1 on January 1: the planet's place in its orbit"},
@@ -303,7 +303,10 @@
                 "turbidity": {"type": "number", "minimum": 1, "maximum": 10, "default": 3, "description": "The haze: 1 a very clear sky, 10 a hazy one"},
                 "ground": {"$ref": "#/$defs/color", "description": "The ground's colour, its albedo: it brightens the sky and fills the lower hemisphere (default linear grey 0.2)"},
                 "brightness": {"type": "number", "minimum": 0, "default": 1, "description": "The exposure: 1 shows a white surface facing up white under 100000 lux of the sun and the sky (a clear noon with the sun overhead)"},
-                "air": {"type": "boolean", "default": true, "description": "Whether it has air, which scatters the sun's light: without it is space or a moon's sky, black but for the stars"},
+                "air": {"type": "boolean", "default": true, "description": "Whether it has air, which scatters the light of its suns: without it is space or a moon's sky, black but for what stands in it"},
+                "sun": {"$ref": "#/$defs/sun"},
+                "suns": {"description": "Further suns, which circle the first one", "type": "array", "items": {"$ref": "#/$defs/furtherSun"}},
+                "bodies": {"description": "Moons and planets", "type": "array", "items": {"$ref": "#/$defs/celestialBody"}},
                 "stars": {"$ref": "#/$defs/stars"}
               }
             },
@@ -322,6 +325,80 @@
           "else": {"properties": {"environmentLight": false}}
         }
       ]
+    },
+    "sun": {
+      "description": "The sun that the planet circles, by default the Earth's: a blackbody, whose light follows from its temperature, its radius and its distance",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string"},
+        "temperature": {"$ref": "#/$defs/sunTemperature"},
+        "radius": {"$ref": "#/$defs/sunRadius"},
+        "brightness": {"$ref": "#/$defs/sunBrightness"},
+        "distance": {"type": "number", "exclusiveMinimum": 0, "default": 149597870.7, "description": "From the planet in km (the year stays the Earth's)"}
+      }
+    },
+    "sunTemperature": {"type": "number", "exclusiveMinimum": 0, "default": 5772, "description": "Its surface's in kelvins: 3500 a red dwarf's, 5772 the Sun's, 10000 a white star's"},
+    "sunRadius": {"type": "number", "exclusiveMinimum": 0, "default": 695700, "description": "In km"},
+    "sunBrightness": {"type": "number", "minimum": 0, "default": 1, "description": "The factor of its light; 0: no sun"},
+    "furtherSun": {
+      "description": "A sun that circles the first one: from the planet it stands beside it, or anywhere in the sky with an orbit larger than the planet's",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["distance", "period"],
+      "properties": {
+        "name": {"type": "string"},
+        "temperature": {"$ref": "#/$defs/sunTemperature"},
+        "radius": {"$ref": "#/$defs/sunRadius"},
+        "brightness": {"$ref": "#/$defs/sunBrightness"},
+        "distance": {"type": "number", "exclusiveMinimum": 0, "description": "From the first sun in km"},
+        "period": {"type": "number", "exclusiveMinimum": 0, "description": "Of its orbit in days"},
+        "inclination": {"$ref": "#/$defs/inclination", "default": 0},
+        "node": {"$ref": "#/$defs/orbitNode", "default": 0},
+        "start": {"$ref": "#/$defs/orbitStart", "default": 0}
+      }
+    },
+    "inclination": {"type": "number", "minimum": 0, "maximum": 180, "description": "Degrees between its orbit and the planet's around the sun; beyond 90 it runs backwards"},
+    "orbitNode": {"type": "number", "description": "Where it crosses the planet's orbital plane northwards: degrees from the vernal equinox"},
+    "orbitStart": {"type": "number", "description": "Where on its orbit the year begins: degrees from that crossing"},
+    "celestialBody": {
+      "description": "A moon or a planet: its orbit and its radius put it where it is, as large and with the phase that it has; its surface comes from a seed. The defaults are much like the Moon's",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string"},
+        "around": {"enum": ["planet", "sun"], "default": "planet", "description": "What it circles: the scene's planet or its sun"},
+        "distance": {"type": "number", "exclusiveMinimum": 0, "default": 384400, "description": "From the middle of what it circles in km"},
+        "period": {"type": "number", "exclusiveMinimum": 0, "default": 27.3217, "description": "Of its orbit against the stars in days"},
+        "inclination": {"$ref": "#/$defs/inclination", "default": 5.14},
+        "node": {"$ref": "#/$defs/orbitNode", "default": 125},
+        "start": {"$ref": "#/$defs/orbitStart", "default": 93},
+        "radius": {"type": "number", "exclusiveMinimum": 0, "default": 1737.4, "description": "In km"},
+        "surface": {"enum": ["rock", "gas"], "default": "rock", "description": "A ball of rock with craters and dark plains, or of gas with bands of clouds"},
+        "color": {"$ref": "#/$defs/color", "description": "Rock: how bright its full disc is per a white screen's in its place (the geometric albedo); gas: what its clouds reflect"},
+        "seed": {"type": "integer", "minimum": 0, "maximum": 1073741824, "default": 1, "description": "Another surface"},
+        "brightness": {"type": "number", "minimum": 0, "default": 1, "description": "The factor of its light: 1 as faint as it is beside the day's sky"},
+        "plains": {"type": "number", "minimum": 0, "maximum": 1, "default": 0.35, "description": "Rock: how much of it dark plains cover"},
+        "craters": {"type": "number", "minimum": 0, "maximum": 1, "default": 1, "description": "Rock: how rough its craters are"},
+        "bands": {"type": "number", "minimum": 0, "maximum": 1, "default": 0.5, "description": "Gas: how much its bands differ"},
+        "turbulence": {"type": "number", "minimum": 0, "maximum": 1, "default": 0.5, "description": "Gas: how much its bands whirl into each other"},
+        "axialTilt": {"type": "number", "minimum": 0, "maximum": 180, "default": 0, "description": "Its axis against its orbit's in degrees"},
+        "rotationPeriod": {"type": "number", "minimum": 0, "default": 0, "description": "Its turn against the stars in days; 0: it always shows the same side to what it circles, as most moons do"},
+        "rings": {
+          "description": "Rings about its equator, by default Saturn's",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "inner": {"type": "number", "exclusiveMinimum": 0, "default": 1.24, "description": "Where they begin, in the planet's radii from its middle"},
+            "outer": {"type": "number", "exclusiveMinimum": 0, "default": 2.27, "description": "Where they end"},
+            "color": {"$ref": "#/$defs/color", "description": "What their ice and dust reflect"},
+            "opacity": {"type": "number", "minimum": 0, "maximum": 1, "default": 0.9, "description": "The share of the light straight through that the densest ring takes"}
+          }
+        }
+      },
+      "if": {"required": ["surface"], "properties": {"surface": {"const": "gas"}}},
+      "then": {"properties": {"plains": false, "craters": false}},
+      "else": {"properties": {"bands": false, "turbulence": false}}
     },
     "stars": {
       "description": "Generated stars, as many of each brightness and colour as the Earth's sky has, the faint ones as the glow of their galaxy's band. The planet's turn moves them: latitude, day, time, axialTilt and north",

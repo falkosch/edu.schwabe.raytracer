@@ -1,9 +1,11 @@
 #pragma once
 
 #include "BackgroundKind.h"
+#include "CelestialBodyModel.h"
 #include "Color.h"
 #include "PortalModel.h"
 #include "StarsModel.h"
+#include "SunModel.h"
 
 #include <raytracing/shading/shaders/EnvironmentProjection.h>
 
@@ -52,9 +54,13 @@ namespace scenemodel
         Float north{};
         Float turbidity{static_cast<Float>(3)};
         Color ground{Color::grey(static_cast<Float>(0.2))};
-        // Sky: whether it has air, which scatters its sun's light; without air it is space, black but for the stars,
-        // all around and without a sun
+        // Sky: whether it has air, which scatters the light of its suns; without air it is black but for what stands
+        // in it, all around: space, or a moon's sky
         bool air{true};
+        // Sky: the sun that the planet circles, further suns around it, and moons and planets (celestialPlaces)
+        SunModel sun;
+        std::vector<SunModel> suns;
+        std::vector<CelestialBodyModel> bodies;
         // Sky: the stars behind the air (none: a sky without)
         std::optional<StarsModel> stars;
 
@@ -62,7 +68,7 @@ namespace scenemodel
         // that lights as one (isEnvironmentLight). Another colour's don't count: it lights by the diffuse rays alone.
         std::vector<PortalModel> portals;
 
-        // Whether it is a sky with air, and so with a sun
+        // Whether it is a sky with air
         [[nodiscard]] bool hasAir() const noexcept;
 
         // Whether it lights the scene as an environment light: an image, a sky with air, a colour or a sky without

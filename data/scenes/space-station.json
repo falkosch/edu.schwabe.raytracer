@@ -20,6 +20,9 @@
       "air": false,
       "latitude": -60,
       "time": 2,
+      "sun": {
+        "brightness": 0
+      },
       "stars": {
         "seed": 4,
         "brightness": 1000000.0

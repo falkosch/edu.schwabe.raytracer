@@ -5,10 +5,12 @@
 #include "../LightInfo.h"
 #include "../heat/Daylight.h"
 #include "../sky/HosekWilkieSky.h"
-#include "../sky/PlacedStars.h"
+#include "../sky/Heavens.h"
+#include "../sky/SkyLight.h"
 
 #include <memory>
-#include <optional>
+#include <span>
+#include <vector>
 
 namespace raytracer
 {
@@ -28,29 +30,56 @@ namespace raytracer
     // facing up white under WhiteIlluminance, so the light falls with the sun as it does outdoors. Below the horizon
     // the sun is off and the sky is that of the sun at the horizon, dimmed by e per degree: the model has no twilight,
     // and its sky would light the scene to the last as at sunset.
-    // Behind the air stars may stand (setStars), dimmed and reddened towards the horizon: by day the sky outshines
-    // them, and at night they are what lights the scene. The sampler doesn't know them: its sky is dark then, but
-    // nowhere black above the horizon.
+    // Several suns, and moons bright enough at night (sky::SkyLight), each light a sky of their own, and the skies add
+    // up (Wilkie and Hosek 2013): the model's bands scaled by the light per the Sun's, one sampler for all of them.
+    // Lights that would give less than a thousandth of the sky are left out.
+    // Behind the air the heavens may stand (setHeavens: stars, moons, planets), dimmed and reddened towards the
+    // horizon: by day the sky outshines the stars, and at night they are what lights the scene. The sampler doesn't
+    // know them: its sky is dark then, but nowhere black above the horizon.
     class SkyShader final : public EnvironmentLight
     {
-        std::shared_ptr<const sky::HosekWilkieSky> model;
-        Float elevationRadians;
-        Float azimuthRadians;
-        std::optional<sky::PlacedStars> stars;
+        // A light's sky: its model, a direction of the shader's frame in the model's, and the factor of its bands
+        struct Source
+        {
+            std::shared_ptr<const sky::HosekWilkieSky> model;
+            MFloat4x4 toItsFrame;
+            sky::HosekWilkieSky::BandBlocks weights;
+        };
+
+        // The lights as given, whether each counts for the sky, and its model (the first one's for a light without a
+        // sky of its own)
+        std::vector<sky::SkyLight> skyLights;
+        std::vector<bool> lightsSky;
+        std::vector<std::shared_ptr<const sky::HosekWilkieSky>> models;
+        // The skies that count; none for the Sun's alone, which is the first model's as it is
+        std::vector<Source, AlignedAllocator<Source>> sources;
+        // Whether a light above the horizon counts: the ground's light is then the sun's most of all
+        bool sunlit;
+        // The brightness of what no twilight dims: a light above the horizon
+        Float exposed;
+        sky::Heavens heavens;
         // whether the stars' glow counts beside the sky's light, for the rays that gather it
         bool starsLight;
 
-        // The light of the stars through the air in the direction (none below the horizon)
-        [[nodiscard]] Float8 starlight(const BackgroundQuery& query) const noexcept;
+        // The radiance per band towards a unit direction of the shader's frame, unbrightened
+        [[nodiscard]] sky::HosekWilkieSky::BandBlocks radianceTowards(const Float4& direction) const noexcept;
+
+        // The light's as a directional light (sun)
+        [[nodiscard]] LightInfo directionalLight(ASizeT index) const;
+
+        // The light of the stars, moons and planets through the air in the direction (none below the horizon)
+        [[nodiscard]] Float8 lightOfHeavens(const BackgroundQuery& query) const noexcept;
 
         // The luminance of the irradiance by the stars' glow on a surface facing the unit direction, and the linear
         // sRGB of its radiance averaged over all directions
         [[nodiscard]] Float starIrradiance(const Float4& normal) const noexcept;
         [[nodiscard]] Float4 meanStarRGB() const noexcept;
 
+        // sampled: whether shadow rays look for it (else it has no sampler)
         SkyShader(
-            std::shared_ptr<const sky::HosekWilkieSky> model, std::shared_ptr<const EnvironmentSampler> directions,
-            Float elevation, Float azimuth, Float brightness
+            std::span<const sky::SkyLight> lights, Float turbidity,
+            const std::array<double, sky::HosekWilkieBands>& groundAlbedo, Float brightness, const SkyShader* previous,
+            bool sampled
         );
 
     public:
@@ -69,6 +98,14 @@ namespace raytracer
             const std::array<double, sky::HosekWilkieBands>& groundAlbedo, Float brightness
         );
 
+        // The same under the lights, one at least, a sun first; previous: a shader whose models and sampler it takes
+        // over where they are the same (nullptr: none)
+        SkyShader(
+            std::span<const sky::SkyLight> lights, Float turbidity,
+            const std::array<double, sky::HosekWilkieBands>& groundAlbedo, Float brightness,
+            const SkyShader* previous = nullptr
+        );
+
         // The ground's albedo per band of the model (320 nm on, 40 nm apart): from its linear sRGB, a reflectance
         // spectrum (spectral::rgbToReflectance) at the bands' wavelengths; from a measured reflectance, its mean over
         // each band's tent, as wide as the bands lie apart (the tents that the model's linear interpolation between the
@@ -83,9 +120,9 @@ namespace raytracer
 
         ~SkyShader() override;
 
-        // The stars behind the air (none: a sky without), their brightness beside a sky of brightness 1
-        void setStars(std::optional<sky::PlacedStars> placedStars) noexcept;
-        [[nodiscard]] const std::optional<sky::PlacedStars>& getStars() const noexcept;
+        // What stands behind the air, its brightness beside a sky of brightness 1
+        void setHeavens(sky::Heavens behindTheAir) noexcept;
+        [[nodiscard]] const sky::Heavens& getHeavens() const noexcept;
 
         spectral::Spectrum sample(const SceneShader& sceneShader, const BackgroundQuery& query) const noexcept override;
 
@@ -93,6 +130,9 @@ namespace raytracer
         [[nodiscard]] bool samplesImage() const noexcept override;
 
         [[nodiscard]] bool showsPoints() const noexcept override;
+
+        // A moon before the sun hides its disc
+        [[nodiscard]] Float passesDiscs(const BackgroundQuery& query) const noexcept override;
 
         [[nodiscard]] Float4 meanRGB() const noexcept override;
 
@@ -105,20 +145,23 @@ namespace raytracer
 
         // The sun as a directional light: its direction, angular radius and spectrum, brightened as the sky, its disc
         // shown in the background (LightInfo::showsDisc); dark and without a disc below the horizon
-        [[nodiscard]] LightInfo sun() const noexcept;
+        [[nodiscard]] LightInfo sun() const;
+
+        // All its lights as directional lights, in the order given; one that counts for nothing (a moon by day) dark
+        [[nodiscard]] std::vector<LightInfo> directionalLights() const;
 
         // The luminance of the irradiance by the sky and the sun on a surface facing the unit direction, without
         // shadows (pi times what a white surface there reflects)
         [[nodiscard]] Float daylight(const Float4& normal) const noexcept;
 
-        // The light of the sky with its sun at a place (elevation, azimuth) at the context's wavelengths, without a
-        // shader's sampler (SkyCourse)
+        // The light of the sky under the sun at the context's wavelengths, without a shader's sampler (SkyCourse)
         [[nodiscard]] static Daylight daylightAt(
-            Float elevation, Float azimuth, Float turbidity,
+            const sky::SkyLight& sun, Float turbidity,
             const std::array<double, sky::HosekWilkieBands>& groundAlbedo, Float brightness,
             const SpectralContext& context
         );
 
+        // The first light's
         [[nodiscard]] const sky::HosekWilkieSky& getModel() const noexcept;
     };
 }
