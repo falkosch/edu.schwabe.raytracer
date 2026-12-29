@@ -372,7 +372,13 @@ namespace scenemodel
             {
                 if (const auto found = maybeNumber(value))
                 {
-                    return *found;
+                    // (1e999 reads as infinity, as does what a Float doesn't hold)
+                    if (std::isfinite(*found))
+                    {
+                        return *found;
+                    }
+                    fail("the number is too large");
+                    return Zero<Float>();
                 }
                 fail("expected a number");
                 return Zero<Float>();
@@ -1006,6 +1012,11 @@ namespace scenemodel
                 if (material.glass && !found->contains("ior"))
                 {
                     material.ior = raytracer::spectral::Dispersion::indexOf(*material.glass);
+                }
+                if (material.type != MaterialType::Dielectric)
+                {
+                    // a glass is a dielectric's: the others have its index alone
+                    material.glass.reset();
                 }
                 field(*found, "abbeNumber", [&](const auto& v)
                 {
@@ -2412,6 +2423,8 @@ namespace scenemodel
                 const auto* key = color.space == ColorSpace::Emission ? "emission" : "spectrum";
                 if (!color.spectrum)
                 {
+                    // (one without a table is black)
+                    object["linear-srgb"] = numbers(Zero<Float3>());
                     break;
                 }
                 if (!color.spectrum->file.empty())

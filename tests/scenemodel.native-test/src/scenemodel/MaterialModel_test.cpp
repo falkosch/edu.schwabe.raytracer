@@ -712,6 +712,7 @@ namespace scenemodel::test
             );
             material.type = MaterialType::Plastic;
             Assert::IsFalse(material.dispersion().disperses(), L"plastic", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(1.7), material.effectiveIor(), L"plastic's own index", LINE_INFO());
         }
 
         TEST_METHOD(anAbbeNumberAtOrBelowTheLeastDoesNotDisperse)

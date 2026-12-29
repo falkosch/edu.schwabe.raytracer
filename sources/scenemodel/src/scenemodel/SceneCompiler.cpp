@@ -257,6 +257,28 @@ namespace scenemodel
             return true;
         }
 
+        // Whether two form lights have the same shape around their positions (FormLightGeometry's form and matrix)
+        [[nodiscard]] bool sameFormLightShape(const LightModel& a, const LightModel& b) noexcept
+        {
+            return a.type == b.type && a.form == b.form && allTrue(a.scale == b.scale)
+                && allTrue(a.rotation == b.rotation);
+        }
+
+        // Whether two lights differ at most in what they send, not in where from and how: a slider's brightness, a
+        // colour
+        [[nodiscard]] bool sameButEmission(const LightModel& a, const LightModel& b)
+        {
+            auto other = b;
+            other.name = a.name;
+            other.description = a.description;
+            other.color = a.color;
+            other.brightness = a.brightness;
+            other.gel = a.gel;
+            other.efficacy = a.efficacy;
+            other.temperature = a.temperature;
+            return a == other;
+        }
+
         // The placement of a light's glowing object and a form light's form: a sphere of its radius or a box of its
         // size and rotation
         [[nodiscard]] bool sameEmitterPlacement(const LightModel& a, const LightModel& b) noexcept
@@ -654,97 +676,141 @@ namespace scenemodel
         assert(shared);
         // kept below: the model before it is compared with it first
         const auto& model = *shared;
+        std::vector<ASizeT> changed;
         // also where a file that didn't load is due to be tried again (another scene, a reload)
-        if (!applied || !sameStructure(*applied, model) || resources->retriesLoads())
+        const auto rebuilt = !applied || !sameStructure(*applied, model) || resources->retriesLoads()
+            || !updateInPlace(model, changed);
+        if (rebuilt)
         {
             rebuild(model);
         }
-        else
-        {
-            std::vector<SceneObject*> moved;
-            // whether an object's bounds or material changed: the objects of one scattering medium may be others now
-            auto regroup = false;
-            std::vector<ASizeT> changed;
-            for (auto index = Zero<ASizeT>(); index < model.objects.size(); ++index)
-            {
-                if (!objects[index])
-                {
-                    continue;
-                }
-                const auto& object = model.objects[index];
-                const auto& previous = applied->objects[index];
-                if (object != previous)
-                {
-                    changed.push_back(index);
-                }
-                if (object.placement != previous.placement)
-                {
-                    placeObject(*objects[index], object);
-                    moved.push_back(objects[index]);
-                    regroup = true;
-                }
-                // the forms differ in their operands' materials alone
-                if (object.material != previous.material || object.form != previous.form
-                    || object.meshMaterials != previous.meshMaterials)
-                {
-                    setMaterial(index, object);
-                    regroup = true;
-                }
-                else if (object.temperature != previous.temperature)
-                {
-                    // (its pattern's shaders are kept with the material's)
-                    setMaterial(index, object);
-                }
-                if (object.textureTransform != previous.textureTransform)
-                {
-                    setTextureTransform(*objects[index], object.textureTransform);
-                }
-            }
-            for (auto index = Zero<ASizeT>(); index < model.lights.size(); ++index)
-            {
-                if (model.lights[index] != applied->lights[index]
-                    && updateLight(index, applied->lights[index], model.lights[index]))
-                {
-                    moved.push_back(emitters[index]);
-                }
-            }
-            const auto otherBackground = model.background != applied->background;
-            if (otherBackground)
-            {
-                setBackground(model.background);
-            }
-            // (after the background that it may follow)
-            if (model.ambient != applied->ambient || (otherBackground && model.ambient.backgroundShare))
-            {
-                setAmbientLight(model.ambient, model.background);
-            }
-            if (model.fogs != applied->fogs)
-            {
-                setFogs(model.fogs);
-            }
-            if (model.heat != applied->heat || otherBackground)
-            {
-                setHeat(model.heat, model.background);
-            }
-            updateGlows(changed);
-            if (!moved.empty())
-            {
-                scene->updateSceneGraph(moved);
-            }
-            if (regroup)
-            {
-                updateScatteringGroups(model);
-            }
-        }
         setPlumes(model);
         applied = std::move(shared);
-        publishInfos();
+        if (rebuilt)
+        {
+            publishInfos();
+        }
+        else
+        {
+            publishInfos(changed);
+        }
+    }
+
+    bool SceneCompiler::updateInPlace(const SceneModel& model, std::vector<ASizeT>& changedOut)
+    {
+        std::vector<SceneObject*> moved;
+        // whether a scattering object's bounds or material changed: the objects of one medium may be others now
+        auto regroup = false;
+        for (auto index = Zero<ASizeT>(); index < model.objects.size(); ++index)
+        {
+            if (!objects[index])
+            {
+                continue;
+            }
+            const auto& object = model.objects[index];
+            const auto& previous = applied->objects[index];
+            if (object == previous)
+            {
+                continue;
+            }
+            changedOut.push_back(index);
+            if (object.placement != previous.placement)
+            {
+                placeObject(*objects[index], object);
+                moved.push_back(objects[index]);
+                regroup = regroup || scatters(index);
+            }
+            // the forms differ in their operands' materials alone
+            if (object.material != previous.material || object.form != previous.form
+                || object.meshMaterials != previous.meshMaterials)
+            {
+                regroup = regroup || scatters(index);
+                setMaterial(index, object);
+                regroup = regroup || scatters(index);
+            }
+            else if (object.temperature != previous.temperature)
+            {
+                // (its pattern's shaders are kept with the material's, its scattering group goes with the material)
+                setMaterial(index, object);
+                regroup = regroup || scatters(index);
+            }
+            if (object.textureTransform != previous.textureTransform)
+            {
+                setTextureTransform(*objects[index], object.textureTransform);
+            }
+        }
+        for (auto index = Zero<ASizeT>(); index < model.lights.size(); ++index)
+        {
+            if (model.lights[index] == applied->lights[index])
+            {
+                continue;
+            }
+            switch (updateLight(index, applied->lights[index], model.lights[index]))
+            {
+            case LightUpdate::Shaded: break;
+            case LightUpdate::Moved: moved.push_back(emitters[index]);
+                break;
+            case LightUpdate::NeedsRebuild: return false;
+            }
+        }
+        const auto otherBackground = model.background != applied->background;
+        if (otherBackground)
+        {
+            setBackground(model.background);
+        }
+        // (after the background that it may follow)
+        if (model.ambient != applied->ambient || (otherBackground && model.ambient.backgroundShare))
+        {
+            setAmbientLight(model.ambient, model.background);
+        }
+        if (model.fogs != applied->fogs)
+        {
+            setFogs(model.fogs);
+        }
+        if (model.heat != applied->heat || otherBackground)
+        {
+            setHeat(model.heat, model.background);
+        }
+        updateGlows(changedOut);
+        if (!moved.empty())
+        {
+            scene->updateSceneGraph(moved);
+        }
+        if (regroup)
+        {
+            updateScatteringGroups(model);
+        }
+        return true;
+    }
+
+    bool SceneCompiler::scatters(const ASizeT index) const noexcept
+    {
+        const auto& object = *objects[index];
+        return object.getSubsurfaceShader()
+            || std::ranges::any_of(object.getOperandMaterials(), [](const ObjectShader::Material& material)
+            {
+                return material.subsurface != nullptr;
+            });
     }
 
     std::vector<CompiledObjectInfo> SceneCompiler::objectInfos() const
     {
         std::lock_guard lock(infosMutex);
         return infos;
+    }
+
+    std::vector<std::optional<AxisAlignedBoundingBox>> SceneCompiler::objectBounds() const
+    {
+        std::lock_guard lock(infosMutex);
+        std::vector<std::optional<AxisAlignedBoundingBox>> bounds(infos.size());
+        for (auto index = Zero<ASizeT>(); index < infos.size(); ++index)
+        {
+            if (const auto& info = infos[index]; info.compiled && !info.infinite)
+            {
+                bounds[index].emplace(oneW(convert<Float4>(info.boundsMin)), oneW(convert<Float4>(info.boundsMax)));
+            }
+        }
+        return bounds;
     }
 
     CompiledObjectInfo SceneCompiler::objectInfo(const ASizeT index) const
@@ -815,7 +881,7 @@ namespace scenemodel
             const auto& light = model.lights[index];
             auto info = std::make_unique<LightInfo>(compiledLight(light));
             info->index = index;
-            const auto glowing = glowingFormOf(light, *info);
+            auto glowing = glowingFormOf(light, *info);
             SceneObject* emitter = nullptr;
             // a photometric light's opening glows; without one it is a point
             const auto opening = light.type == LightType::Photometric && (info->isShape() || info->isForm());
@@ -829,7 +895,7 @@ namespace scenemodel
             }
             lights.push_back(info.get());
             emitters.push_back(emitter);
-            glowForms.push_back(glowing ? glowing->form : nullptr);
+            glowForms.push_back(std::move(glowing));
             sceneLights.push_back(std::move(info));
         }
         // after the model's lights, which keep their indices
@@ -865,34 +931,44 @@ namespace scenemodel
         resources->finishBuild();
     }
 
-    bool SceneCompiler::updateLight(const ASizeT index, const LightModel& previous, const LightModel& light)
+    SceneCompiler::LightUpdate
+    SceneCompiler::updateLight(const ASizeT index, const LightModel& previous, const LightModel& light)
     {
         // assigned in place: the emitter keeps pointing at the light
-        *lights[index] = compiledLight(light);
+        auto compiled = compiledLight(light, &previous, lights[index]);
+        *lights[index] = std::move(compiled);
         lights[index]->index = index;
         auto* emitter = emitters[index];
+        // (a glowing form that is there already stays: its facets and its warning once)
+        auto glowing = light.type == LightType::Form && sameFormLightShape(previous, light)
+                           ? glowForms[index]
+                           : glowingFormOf(light, *lights[index]);
+        if (light.type == LightType::Form
+            && (lights[index]->form || glowing || lightMesh(light)) != (emitter != nullptr))
+        {
+            return LightUpdate::NeedsRebuild;
+        }
         if (!emitter)
         {
-            return false;
+            return LightUpdate::Shaded;
         }
-        const auto glowing = glowingFormOf(light, *lights[index]);
         setEmitterMaterial(*emitter, light, *lights[index], glowing);
         if (light.type == LightType::Form)
         {
-            // the light's form is a new one; the former glowing form goes after the emitter has let go of it
+            // the light's form may be a new one; the former glowing form goes after the emitter has let go of it
             setEmitterForm(*emitter, light, *lights[index], glowing);
-            glowForms[index] = glowing ? glowing->form : nullptr;
+            glowForms[index] = std::move(glowing);
         }
         if (light.type == LightType::Spot)
         {
             // its form depends on its sizes, shapes and housing
             if (sameSpotEmitter(previous, light))
             {
-                return false;
+                return LightUpdate::Shaded;
             }
             emitter->setForm(spotEmitterForm(light));
             placeEmitter(*emitter, light);
-            return true;
+            return LightUpdate::Moved;
         }
         if (light.type == LightType::Photometric)
         {
@@ -901,22 +977,22 @@ namespace scenemodel
                 // an opening with a height: the light's form is a new one
                 emitter->setForm(lights[index]->form->form.get());
                 placeOpeningSolid(*emitter, light, lights[index]->photometric->profile.get());
-                return !sameOpeningEmitter(previous, light);
+                return sameOpeningEmitter(previous, light) ? LightUpdate::Shaded : LightUpdate::Moved;
             }
             const auto& opening = lights[index]->shape;
             if (!opening || sameOpeningEmitter(previous, light))
             {
-                return false;
+                return LightUpdate::Shaded;
             }
             placeOpeningEmitter(*emitter, light, *opening);
-            return true;
+            return LightUpdate::Moved;
         }
         if (sameEmitterPlacement(previous, light))
         {
-            return false;
+            return LightUpdate::Shaded;
         }
         placeEmitter(*emitter, light);
-        return true;
+        return LightUpdate::Moved;
     }
 
     std::unique_ptr<SceneObject> SceneCompiler::createObject(const ObjectModel& model) const
@@ -1221,7 +1297,8 @@ namespace scenemodel
                 materials.push_back(model.objects[index].material);
                 bounds.push_back(worldBounds(*object));
             }
-            if (compiledOperands.empty())
+            const auto scatters = [](const auto& operand) { return operand.subsurface != nullptr; };
+            if (std::ranges::none_of(compiledOperands, scatters))
             {
                 continue;
             }
@@ -1521,12 +1598,15 @@ namespace scenemodel
         return lampPower(light, area, &info);
     }
 
-    LightInfo SceneCompiler::compiledLight(const LightModel& light) const
+    LightInfo SceneCompiler::compiledLight(
+        const LightModel& light, const LightModel* const previous, LightInfo* const previousInfo
+    ) const
     {
         const auto* const mesh = lightMesh(light);
         // a photometric light's profile, which tells its opening too
         const auto profile = light.type == LightType::Photometric ? resources->getProfile(light.profile) : nullptr;
-        auto info = compileLight(light, mesh, meshLookup(), profile);
+        const auto sameShape = previous && light.type == LightType::Form && sameFormLightShape(*previous, light);
+        auto info = compileLight(light, mesh, meshLookup(), profile, sameShape ? &previousInfo->form : nullptr);
         if (light.type == LightType::Form && light.form.kind == FormKind::Mesh)
         {
             if (!mesh)
@@ -1549,8 +1629,18 @@ namespace scenemodel
         {
             Log.error([name = light.profile]
             {
-                return "Photometric light: profile '" + name + "' not found in data/ies";
+                return "Photometric light: no profile '" + name + "', it stays dark";
             });
+        }
+        if (previous && sameButEmission(*previous, light))
+        {
+            // the images' tables and the facets' weights stay with them
+            info.surface = std::move(previousInfo->surface);
+            if (info.spot && previousInfo->spot)
+            {
+                info.spot->gobo = previousInfo->spot->gobo;
+            }
+            return info;
         }
         auto surface = compileLightSurface(light, [this](const std::string& name) -> const raytracer::HDRImage*
         {
@@ -1570,6 +1660,11 @@ namespace scenemodel
             surface->spreadByImages(info);
             // a form light's facets by its image's brightness on them
             raytracer::weighFacetsByImage(info, *surface);
+        }
+        else if (sameShape)
+        {
+            // (those that an image before gave them go with it)
+            raytracer::weighFacetsByImage(info, raytracer::LightSurface{});
         }
         info.surface = std::move(surface);
         if (info.spot && light.spot.gobo)
@@ -2278,57 +2373,93 @@ namespace scenemodel
         return generator;
     }
 
-    void SceneCompiler::publishInfos()
+    namespace
     {
-        const auto infosOf = [](const std::vector<SceneObject*>& compiledObjects)
+        // What the scene knows of the object, null for one that wasn't compiled
+        [[nodiscard]] CompiledObjectInfo infoOf(const SceneObject* const object)
         {
-            std::vector<CompiledObjectInfo> compiled(compiledObjects.size());
-            for (auto index = Zero<ASizeT>(); index < compiledObjects.size(); ++index)
+            CompiledObjectInfo info;
+            if (!object)
             {
-                const auto* object = compiledObjects[index];
-                if (!object)
+                return info;
+            }
+            const auto* form = object->getForm();
+            info.compiled = true;
+            info.faces = form->getFaceCount();
+            info.infinite = form->isInfinite();
+            if (!info.infinite)
+            {
+                const auto bounds =
+                    static_cast<const GeometryNode&>(*object).includeInBounding(AxisAlignedBoundingBox{});
+                info.boundsMin = convert<Float3>(bounds.minimum);
+                info.boundsMax = convert<Float3>(bounds.maximum);
+            }
+            if (const auto* mesh = dynamic_cast<const Mesh*>(form))
+            {
+                if (const auto* graph = mesh->getGraph())
                 {
-                    continue;
+                    info.treeNodes = graph->nodeCount();
+                    info.treeDepth = graph->depth();
                 }
-                auto& info = compiled[index];
-                const auto* form = object->getForm();
-                info.compiled = true;
-                info.faces = form->getFaceCount();
-                info.infinite = form->isInfinite();
-                if (!info.infinite)
+                info.meshMaterials = meshMaterials(*mesh);
+                // the maps the mesh took from its file's materials (not those that didn't load)
+                const auto& described = mesh->getMaterials();
+                info.meshMaps.resize(described.size());
+                for (auto material = Zero<ASizeT>(); material < described.size(); ++material)
                 {
-                    const auto bounds =
-                        static_cast<const GeometryNode&>(*object).includeInBounding(AxisAlignedBoundingBox{});
-                    info.boundsMin = convert<Float3>(bounds.minimum);
-                    info.boundsMax = convert<Float3>(bounds.maximum);
-                }
-                if (const auto* mesh = dynamic_cast<const Mesh*>(form))
-                {
-                    if (const auto* graph = mesh->getGraph())
+                    if (mesh->getCutout(material + One<ASizeT>()))
                     {
-                        info.treeNodes = graph->nodeCount();
-                        info.treeDepth = graph->depth();
+                        info.meshMaps[material].cutout = meshTextureName(described[material].opacityTexture);
                     }
-                    info.meshMaterials = meshMaterials(*mesh);
-                    // the maps the mesh took from its file's materials (not those that didn't load)
-                    const auto& described = mesh->getMaterials();
-                    info.meshMaps.resize(described.size());
-                    for (auto material = Zero<ASizeT>(); material < described.size(); ++material)
+                    if (mesh->getNormalMap(material + One<ASizeT>()))
                     {
-                        if (mesh->getCutout(material + One<ASizeT>()))
-                        {
-                            info.meshMaps[material].cutout = meshTextureName(described[material].opacityTexture);
-                        }
-                        if (mesh->getNormalMap(material + One<ASizeT>()))
-                        {
-                            info.meshMaps[material].normalMap = meshTextureName(described[material].normalTexture);
-                        }
+                        info.meshMaps[material].normalMap = meshTextureName(described[material].normalTexture);
                     }
                 }
             }
+            return info;
+        }
+
+        [[nodiscard]] std::vector<CompiledObjectInfo> infosOf(const std::vector<SceneObject*>& compiledObjects)
+        {
+            std::vector<CompiledObjectInfo> compiled;
+            compiled.reserve(compiledObjects.size());
+            std::ranges::transform(compiledObjects, std::back_inserter(compiled), infoOf);
             return compiled;
-        };
+        }
+    }
+
+    void SceneCompiler::publishInfos()
+    {
         auto compiled = infosOf(objects);
+        {
+            std::lock_guard lock(infosMutex);
+            infos = std::move(compiled);
+        }
+        publishLightInfos();
+    }
+
+    void SceneCompiler::publishInfos(const std::span<const ASizeT> changed)
+    {
+        // the others are as they were: their forms' faces, trees and materials change with a rebuild alone
+        std::vector<CompiledObjectInfo> compiled;
+        compiled.reserve(changed.size());
+        std::ranges::transform(changed, std::back_inserter(compiled), [this](const ASizeT index)
+        {
+            return infoOf(objects[index]);
+        });
+        {
+            std::lock_guard lock(infosMutex);
+            for (auto place = Zero<ASizeT>(); place < changed.size(); ++place)
+            {
+                infos[changed[place]] = std::move(compiled[place]);
+            }
+        }
+        publishLightInfos();
+    }
+
+    void SceneCompiler::publishLightInfos()
+    {
         auto compiledEmitters = infosOf(emitters);
         for (auto index = Zero<ASizeT>(); index < lights.size(); ++index)
         {
@@ -2356,7 +2487,6 @@ namespace scenemodel
             }
         }
         std::lock_guard lock(infosMutex);
-        infos = std::move(compiled);
         emitterInfos = std::move(compiledEmitters);
         volumeInfos = fogBounds;
     }

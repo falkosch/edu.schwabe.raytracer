@@ -71,6 +71,11 @@ namespace scenemodel
         std::vector<double> wavelengths;
         std::vector<Float> values;
         auto lineNumber = Zero<ASizeT>();
+        // (the byte order mark that spreadsheets put before UTF-8)
+        if (constexpr std::string_view ByteOrderMark = "\xEF\xBB\xBF"; text.starts_with(ByteOrderMark))
+        {
+            text.remove_prefix(ByteOrderMark.size());
+        }
         while (!text.empty())
         {
             ++lineNumber;

@@ -47,6 +47,10 @@ namespace scenemodel::test
             Assert::AreEqual(static_cast<Float>(0.75), table->values[2], L"the third", LINE_INFO());
             Assert::AreEqual(One<Float>(), table->values[3], L"an exponent", LINE_INFO());
 
+            // as spreadsheets save UTF-8
+            const auto marked = parseSpectrum("\xEF\xBB\xBF" "400,0.25\n410,0.5\n", "marked");
+            Assert::IsTrue(marked.has_value() && marked->values.size() == 2, L"a byte order mark", LINE_INFO());
+
             const auto single = parseSpectrum("555 0.5", "one");
             Assert::IsTrue(single.has_value() && single->values.size() == 1, L"a single value", LINE_INFO());
         }

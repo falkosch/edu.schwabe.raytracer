@@ -252,6 +252,39 @@ namespace scenemodel::test
             );
         }
 
+        TEST_METHOD(anEditPublishesTheBoundsOfWhatItChanged)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            auto model = litScene();
+            compiler.apply(model);
+            const auto before = compiler.objectBounds();
+            Assert::AreEqual(ASizeT{2}, before.size(), L"per object", LINE_INFO());
+            Assert::IsFalse(before[0].has_value(), L"a plane has none", LINE_INFO());
+
+            model.objects.push_back(model.objects[1]);
+            compiler.apply(model);
+            model.objects[1].placement.translation = Float3(Two<Float>(), NegativeOne<Float>(), Zero<Float>());
+            compiler.apply(model);
+            const auto after = compiler.objectBounds();
+            const auto infos = compiler.objectInfos();
+            Assert::AreEqual(ASizeT{3}, after.size(), L"the new one too", LINE_INFO());
+            Assert::AreEqual(
+                x(before[1]->minimum) + Two<Float>(), x(after[1]->minimum), static_cast<Float>(1e-5), L"moved",
+                LINE_INFO()
+            );
+            Assert::IsTrue(allTrue(after[2]->minimum == before[1]->minimum), L"stayed", LINE_INFO());
+            for (const ASizeT index : {1, 2})
+            {
+                Assert::IsTrue(
+                    allTrue(convert<Float3>(after[index]->minimum) == infos[index].boundsMin)
+                        && allTrue(convert<Float3>(after[index]->maximum) == infos[index].boundsMax),
+                    L"as the infos have them", LINE_INFO()
+                );
+            }
+        }
+
         TEST_METHOD(movesObjectsInPlace)
         {
             auto scene = makeScene();
@@ -3188,6 +3221,90 @@ namespace scenemodel::test
                 objects.at(0)->getForm() == lights.at(0)->form->form.get(), L"the object's too", LINE_INFO()
             );
             std::filesystem::current_path(previous);
+        }
+
+        // What takes long to build stays while only what the light sends changes: a CSG form's facets, an image's table
+        TEST_METHOD(aFormLightsBrightnessLeavesItsFormAndImage)
+        {
+            const auto previous = std::filesystem::current_path();
+            std::filesystem::current_path(std::filesystem::path{SCENES_DIRECTORY}.parent_path());
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            LightModel star;
+            star.type = LightType::Form;
+            star.position = Float3(Zero<Float>(), Two<Float>(), Zero<Float>());
+            star.form = FormModel::of(FormKind::CSG);
+            star.texture.image = "star_field";
+            model.lights.push_back(star);
+            compiler.apply(model);
+
+            const auto& light = *scene.getLights().at(0);
+            const auto& object = *scene.getSceneObjects().at(0);
+            Assert::IsTrue(light.isForm() && light.surface, L"a light with an image", LINE_INFO());
+            const auto picksByImage = [&light]
+            {
+                return !std::get<raytracer::FacetEmitter>(light.form->emitter).weights.empty();
+            };
+            Assert::IsTrue(picksByImage(), L"which picks its facets", LINE_INFO());
+            const auto* const form = light.form->form.get();
+            const auto* const surface = light.surface.get();
+            const auto power = luminance(convert<Float3>(light.emittance.rgb()));
+
+            model.lights[0].brightness = Two<Float>() * model.lights[0].brightness;
+            compiler.apply(model);
+            Assert::AreEqual(
+                Two<Float>() * power, luminance(convert<Float3>(light.emittance.rgb())),
+                static_cast<Float>(1e-4) * power, L"brighter", LINE_INFO()
+            );
+            Assert::IsTrue(light.form->form.get() == form && object.getForm() == form, L"the form", LINE_INFO());
+            Assert::IsTrue(light.surface.get() == surface, L"the image", LINE_INFO());
+
+            model.lights[0].position = Float3(One<Float>(), Two<Float>(), Zero<Float>());
+            compiler.apply(model);
+            Assert::IsTrue(light.form->form.get() == form && object.getForm() == form, L"moved", LINE_INFO());
+            Assert::AreEqual(One<Float>(), x(light.position), L"to its place", LINE_INFO());
+            Assert::IsTrue(picksByImage(), L"with its image", LINE_INFO());
+
+            // without its image, the facets by their light alone again
+            model.lights[0].texture.image.clear();
+            compiler.apply(model);
+            Assert::IsNull(light.surface.get(), L"no image", LINE_INFO());
+            Assert::IsFalse(picksByImage(), L"nor its weights", LINE_INFO());
+            std::filesystem::current_path(previous);
+        }
+
+        // An edit that leaves nothing of a form light, or something again, takes its glowing object away or brings one
+        TEST_METHOD(aFormLightThatBeginsOrEndsToGlowHasItsObject)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            LightModel star;
+            star.type = LightType::Form;
+            star.form = FormModel::of(FormKind::CSG);
+            const auto crater = star.form.operands[1].placement;
+            star.form.operands[1].placement.scale = Float3(static_cast<Float>(10));
+            model.lights.push_back(star);
+            compiler.apply(model);
+            Assert::IsFalse(scene.getLights().at(0)->isForm(), L"cut away whole", LINE_INFO());
+            const auto without = scene.getSceneObjects().size();
+
+            model.lights[0].form.operands[1].placement = crater;
+            compiler.apply(model);
+            Assert::IsTrue(scene.getLights().at(0)->isForm(), L"a light", LINE_INFO());
+            Assert::AreEqual(ASizeT{1}, scene.getSceneObjects().size(), L"its glowing object", LINE_INFO());
+            Assert::IsTrue(
+                scene.getSceneObjects()[0]->getForm() == scene.getLights()[0]->form->form.get(), L"of its form",
+                LINE_INFO()
+            );
+
+            model.lights[0] = star;
+            compiler.apply(model);
+            Assert::IsFalse(scene.getLights().at(0)->isForm(), L"cut away again", LINE_INFO());
+            Assert::AreEqual(without, scene.getSceneObjects().size(), L"as at first", LINE_INFO());
         }
 
         TEST_METHOD(aCSGFormLightOfManyFacetsLightsByATreeOfThem)

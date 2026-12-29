@@ -120,10 +120,13 @@ namespace scenemodel
     // whose surface takes too many facets, none) emits nothing: there are no shadow rays to it (a mesh and a CSG form
     // with a glowingForm still glow). A photometric light takes its profile, which the resources hold (without it, it
     // lights nothing), and with an opening (compileOpening) the opening's shape: its emittance is then the radiance
-    // openingEmitterRadiance tells.
+    // openingEmitterRadiance tells. A form light takes the shape it is given (moved from), none too, instead of
+    // building its form's: that of the same form, scale and rotation as compiled before (5 to 100 ms for a CSG form or
+    // a mesh).
     [[nodiscard]] raytracer::LightInfo compileLight(
         const LightModel& light, const raytracer::Mesh* mesh = nullptr, const MeshLookup& meshes = nullptr,
-        const std::shared_ptr<const raytracer::PhotometricProfile>& profile = nullptr
+        const std::shared_ptr<const raytracer::PhotometricProfile>& profile = nullptr,
+        std::optional<raytracer::FormLightGeometry>* knownShape = nullptr
     );
 
     // The radiance (linear sRGB, w 0) the glowing object of a light shows, through its gel (a spot's opening: its

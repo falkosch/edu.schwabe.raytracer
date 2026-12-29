@@ -142,8 +142,9 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   take their meshes from there too (`compileLight`'s `MeshLookup`), its operands' materials are left out; one whose
   surface takes more than 576 facets (the default layer's 16 holes) lights by a tree as well. One that facets don't
   stand for (their area differs by more than a tenth between 48 and 96 steps) only glows: `glowingForm` gives its
-  form, which the compiler keeps for the glowing object (`glowForms`), and the area of its facets of 96 steps for its
-  radiance; one that isn't finite, or with a mesh that isn't closed, or a layer of more than 64 operands, emits nothing
+  form, which the compiler keeps for the glowing object (`glowForms`, with the area: built and warned of once per
+  form), and the area of its facets of 96 steps for its radiance; one that isn't finite, or with a mesh that isn't
+  closed, or a layer of more than 64 operands, emits nothing
   and has no glowing object. Both with a warning in the log. The compiler takes a form light's radiance from the area
   its compiled light already has (`areaEmitterRadiance`), not from another geometry. A photometric light aims and rolls
   as a spot does and names its profile (`data/ies/<profile>.ies`, which `SceneCompiler` loads); its brightest direction
@@ -278,7 +279,9 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
 ## Scene files (`scene_json.h`, `scene_file.h`)
 
 `data/scenes/*.json`, described by `data/scenes/scene.schema.json`. The reader allows comments and trailing commas,
-rejects unknown keys and reports the first error with its path (`lights[2].color: ...`). The writer leaves out defaults,
+rejects unknown keys and numbers that a `Float` doesn't hold (1e999) and reports the first error with its path
+(`lights[2].color: ...`). `saveSceneFile` writes `<file>.saving` and renames it once it is written whole, so a save that
+fails leaves the old file. The writer leaves out defaults,
 puts what fits in 120 columns on one line, writes floats at their shortest (they read back the same) and 8-bit sRGB
 colors as `#rrggbb`; reading what it wrote gives the same model, and writing that again the same text. A CSG form is
 `{"type": "csg", "operation": ..., "operands": [{"form": ..., "placement": ...}, ...]}`; the reader takes JSON 64 levels
@@ -360,7 +363,10 @@ with its tilt) or with its housing the loft from the emitter's outline (a point 
 `CappedCone` between discs, a `TruncatedPyramid` between rectangles, `Mesh::buildLoftMesh` between a disc and a
 rectangle and for a tilted shutter or barn doors: its top tilted, the flaps as slabs), black paint (0.04) glowing from
 its top cap (`TopCapShader`, the emitter's radiance: the raytracer makes it depend on the direction); a change of its
-placement or luminaire replaces its form. Otherwise, it updates lights (in place: the emitters keep pointing at them),
+placement or luminaire replaces its form. Otherwise, it updates what differs (`updateInPlace`): lights (in place: the
+emitters keep pointing at them; an edit of what a light sends, its brightness, colour or gel, keeps what takes long to
+build, a form light's facets or tree, an image's table and the facets' weights by it, and a move a form light's; a form
+light that begins or stops to glow needs a rebuild, `LightUpdate`),
 placements, materials (the object's shaders recompiled, with its CSG form's operand materials, or its mesh file's
 with their replacements, `numberedMaterials`: the materials a hit's number names,
 `ObjectShader::setOperandMaterials`), texture transforms, the ambient light and the background (an image only turned or

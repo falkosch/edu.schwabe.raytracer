@@ -131,7 +131,7 @@ namespace scenemodel
 
     Float MaterialModel::effectiveIor() const noexcept
     {
-        return glass ? raytracer::spectral::Dispersion::indexOf(*glass) : ior;
+        return type == MaterialType::Dielectric && glass ? raytracer::spectral::Dispersion::indexOf(*glass) : ior;
     }
 
     raytracer::spectral::Dispersion MaterialModel::dispersion() const noexcept

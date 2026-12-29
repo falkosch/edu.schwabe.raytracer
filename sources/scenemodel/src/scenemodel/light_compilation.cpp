@@ -697,12 +697,14 @@ namespace scenemodel
 
     raytracer::LightInfo compileLight(
         const LightModel& light, const raytracer::Mesh* const mesh, const MeshLookup& meshes,
-        const std::shared_ptr<const raytracer::PhotometricProfile>& profile
+        const std::shared_ptr<const raytracer::PhotometricProfile>& profile,
+        std::optional<raytracer::FormLightGeometry>* const knownShape
     )
     {
         raytracer::LightInfo info;
-        auto geometry = light.type == LightType::Form ? formGeometry(light, mesh, meshes)
-                                                      : std::optional<raytracer::FormLightGeometry>();
+        auto geometry = light.type != LightType::Form ? std::optional<raytracer::FormLightGeometry>()
+                        : knownShape                  ? std::move(*knownShape)
+                                                      : formGeometry(light, mesh, meshes);
         if (light.type == LightType::Form && !geometry)
         {
             info.position = position(light.position);

@@ -52,6 +52,10 @@ namespace scenemodel
         // What the scene knows of the model's objects as applied last, by index; safe to call from any thread
         [[nodiscard]] std::vector<CompiledObjectInfo> objectInfos() const;
 
+        // Their bounds alone, none for an infinite object or one that wasn't compiled (without a copy of the mesh
+        // files' materials, for what asks at every frame); safe to call from any thread
+        [[nodiscard]] std::vector<std::optional<primitives::AxisAlignedBoundingBox>> objectBounds() const;
+
         // The same of one object (not compiled where the index is out of range); safe to call from any thread
         [[nodiscard]] CompiledObjectInfo objectInfo(ASizeT index) const;
 
@@ -97,9 +101,8 @@ namespace scenemodel
         std::vector<raytracer::SceneObject*> objects;
         std::vector<raytracer::LightInfo*> lights;
         std::vector<raytracer::SceneObject*> emitters;
-        // per light: the form of its glowing object where the light has none (a GlowingForm's), which the object
-        // borrows
-        std::vector<std::shared_ptr<const raytracer::Form>> glowForms;
+        // per light: the form of its glowing object where the light has none, which the object borrows
+        std::vector<std::optional<GlowingForm>> glowForms;
         // A sky's sun, the scene's last light (nullptr without a sky)
         raytracer::LightInfo* sun{};
 
@@ -166,8 +169,24 @@ namespace scenemodel
 
         void rebuild(const SceneModel& model);
 
-        // Updates the light in place; true where its emitter moved or changed its size
-        [[nodiscard]] bool updateLight(ASizeT index, const LightModel& previous, const LightModel& light);
+        // Brings the scene to a model of the structure of the one applied last, and tells the objects it changed; false
+        // where a light's edit turned out to need a rebuild
+        [[nodiscard]] bool updateInPlace(const SceneModel& model, std::vector<ASizeT>& changedOut);
+
+        // Whether the object or one of its operands' materials scatters below its surface
+        [[nodiscard]] bool scatters(ASizeT index) const noexcept;
+
+        // What updateLight did to the light's emitter: at most its shaders, its placement or size too, or nothing it
+        // can keep (a form light that glows now and didn't before, or the other way around)
+        enum class LightUpdate
+        {
+            Shaded,
+            Moved,
+            NeedsRebuild,
+        };
+
+        // Updates the light in place
+        [[nodiscard]] LightUpdate updateLight(ASizeT index, const LightModel& previous, const LightModel& light);
 
         // The object of its form, placed: setMaterial and setTextureTransform shade it
         [[nodiscard]] std::unique_ptr<raytracer::SceneObject> createObject(const ObjectModel& model) const;
@@ -198,8 +217,12 @@ namespace scenemodel
         ) const;
 
         // compileLight with what comes from the resources: a spot's gobo, a photometric light's profile, a form light's
-        // mesh, a box, disc or tube light's images
-        [[nodiscard]] raytracer::LightInfo compiledLight(const LightModel& light) const;
+        // mesh, a box, disc or tube light's images. A light compiled before gives what it shares with this one: a form
+        // light its shape where that is the same (it is moved from), any light its surface (the images' brightness as
+        // tables) where only the brightness, the colour and the like differ
+        [[nodiscard]] raytracer::LightInfo compiledLight(
+            const LightModel& light, const LightModel* previous = nullptr, raytracer::LightInfo* previousInfo = nullptr
+        ) const;
 
         // The mesh of a form light's form, or none: for its other forms and lights, and where the file isn't there
         [[nodiscard]] const raytracer::Mesh* lightMesh(const LightModel& light) const;
@@ -291,6 +314,9 @@ namespace scenemodel
 
         [[nodiscard]] std::shared_ptr<const raytracer::NoiseGenerator> noiseGenerator(NoiseKind kind, int seed);
 
+        // What the scene knows of the objects for the UI: of all of them, or of those that changed, and of all lights
         void publishInfos();
+        void publishInfos(std::span<const ASizeT> changed);
+        void publishLightInfos();
     };
 }

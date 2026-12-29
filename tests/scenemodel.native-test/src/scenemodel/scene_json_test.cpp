@@ -1603,6 +1603,39 @@ namespace scenemodel::test
             Assert::IsTrue(text.find("0.6528131") != std::string::npos, L"floats at their shortest", LINE_INFO());
         }
 
+        TEST_METHOD(rejectsNumbersThatAFloatDoesntHold)
+        {
+            assertError(R"({"lights": [{"type": "point", "brightness": 1e999}]})", "lights[0].brightness");
+            assertError(R"({"lights": [{"type": "point", "brightness": -1e999}]})", "lights[0].brightness");
+            assertError(R"({"objects": [{"form": "sphere", "placement": {"translation": [0, 1e999, 0]}}]})",
+                        "objects[0].placement.translation");
+        }
+
+        // A colour that is to be a spectrum before one is chosen is black, in the file too
+        TEST_METHOD(aSpectrumWithoutATableIsWrittenAsBlack)
+        {
+            SceneModel scene;
+            scene.lights.emplace_back();
+            scene.lights[0].color.space = ColorSpace::Spectrum;
+            const auto read = readOk(writeSceneJson(scene));
+            Assert::IsTrue(
+                allTrue(toLinearSRGB(read.lights.at(0).color) == Zero<Float3>()), L"black", LINE_INFO()
+            );
+        }
+
+        // Another material's glass gives it its index, which no Abbe number spreads
+        TEST_METHOD(onlyADielectricKeepsItsGlass)
+        {
+            const auto scene = readOk(R"({"objects": [
+                {"form": "sphere", "material": {"type": "plastic", "glass": "sf11"}},
+                {"form": "sphere", "material": {"type": "dielectric", "glass": "sf11"}}]})");
+            const auto index = raytracer::spectral::Dispersion::indexOf(raytracer::spectral::Glass::SF11);
+            Assert::IsFalse(scene.objects[0].material.glass.has_value(), L"plastic", LINE_INFO());
+            Assert::AreEqual(index, scene.objects[0].material.ior, L"its index", LINE_INFO());
+            Assert::IsTrue(scene.objects[1].material.glass == raytracer::spectral::Glass::SF11, L"glass", LINE_INFO());
+            Assert::IsTrue(readOk(writeSceneJson(scene)) == scene, L"round trip", LINE_INFO());
+        }
+
         TEST_METHOD(formsRoundTripAndNameTheirKindAloneByDefault)
         {
             SceneModel scene;
