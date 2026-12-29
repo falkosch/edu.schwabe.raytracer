@@ -49,6 +49,19 @@ the pixels are noisy).
 | ![Outdoors](./docs/screenshots/outdoors.png) | ![Fog Shapes](./docs/screenshots/fog-shapes.png) |
 | **Outdoors** (`outdoors`): a terrace above the sea late on a September afternoon, lit by a physical sky and its sun alone; the time, the day and the place set the sun, and the sundial tells the hour | **Fog Shapes** (`fog-shapes`): fogs in the shape of solids, each with a light of its own: a box without a ball, a ghost with an ember inside, a ring around a beam, a cube with holes around a lamp, a glass ball full of smoke |
 
+## Other sensors
+
+The same scenes as devices see them that take the eye's place, and three scenes made for them (the bottom row).
+Rendered as the gallery is, the thermal images denoised.
+
+| ![Halloween, night vision](./docs/screenshots/halloween-night-vision.png) | ![Halloween, heat](./docs/screenshots/halloween-thermal.png) | ![Outdoors, heat](./docs/screenshots/outdoors-thermal.png) |
+|---|---|---|
+| **Halloween, night vision** (`halloween`, `--sensor=intensifier-3`): candles, the neon sign and the spots' beams in one colour; the ghost, half transparent and without its teal, nearly vanishes before the coffin | **Halloween, heat** (`--sensor=thermal`, 19 to 30 °C): the flames, and what they warm: the cauldron, the pedestal, the wall beside the lantern; the neon sign gives light but hardly any heat | **Outdoors, heat** (`outdoors`, `--sensor=thermal`): what the afternoon sun has warmed, and the cool shadows of the balustrade and the plants; polished gold mirrors the cold sky |
+| ![City, night vision](./docs/screenshots/procedural-night-vision.png) | ![City, heat](./docs/screenshots/procedural-thermal.png) | ![Space Station, heat](./docs/screenshots/space-station-thermal.png) |
+| **Procedural, night vision** (`procedural`, `--sensor=intensifier-3`): the lit windows and the street lamps' glow in the haze | **Procedural, heat** (`--sensor=thermal`): the same view without its lit windows; the street lamps warm the walls and the streets below them | **Space Station, heat** (`space-station`, `--sensor=thermal`): the patch of sunlight on the panels, the window's warm frame, and no Earth behind it: glass is opaque to heat |
+| ![Night Yard](./docs/screenshots/night-yard.png) | ![Infrared Garden](./docs/screenshots/infrared-garden.png) | ![Thermal Kitchen](./docs/screenshots/thermal-kitchen.png) |
+| **Night Yard** (`night-yard`): through an image intensifier's round window, lit by an infrared lamp that the eye doesn't see; someone in black fleece crouches by the fence | **Infrared Garden** (`infrared-garden`): in colour infrared living leaves and grass are red, a plastic fern isn't | **Thermal Kitchen** (`thermal-kitchen`): the pipes of the floor heating, a hand's print on the wall, hot tea and ice water; polished steel mirrors the cook's warm back |
+
 ## Features
 
 ### Light transport
@@ -97,10 +110,13 @@ the pixels are noisy).
 * **Sensors** in the eye's place, in false colours: silicon cameras behind infrared and ultraviolet filters, colour
   infrared film, the image intensifiers of night vision; an infrared illuminator that the eye doesn't see lights their
   images; foliage, fabrics and stone by measured spectra up to 1100 nm
+* **Their devices' look**, by what data sheets tell: a night vision tube's flicker of single photons, its halos around
+  lamps and its round image, a thermal camera's pixels and noise
 * **A thermal camera** (8 to 14 µm): objects glow by their temperature and emissivity, polished metal mirrors the heat
   around it, glass is opaque; the sun and the lamps warm what absorbs their light, lamps warm themselves by their lumens
-  per watt, wind and a clear sky cool; temperature maps, palettes over a range of temperatures, and the temperature
-  under the cursor
+  per watt, wind and a clear sky cool; stone keeps the day's warmth and blurs the shadows on it, metal evens its heat
+  out, by the conductivity and heat capacity of what things are made of; temperature maps, palettes over a range of
+  temperatures, and the temperature under the cursor
 
 ### Geometry and shaders
 
@@ -366,10 +382,13 @@ The measured spectra are data of the International Commission on Illumination (C
 ([DOI 10.25039/CIE.DS.qewfb3kp](https://doi.org/10.25039/CIE.DS.qewfb3kp)) and D75
 ([DOI 10.25039/CIE.DS.9fvcmrk4](https://doi.org/10.25039/CIE.DS.9fvcmrk4)), and the lamps of CIE 015:2018.
 
-The reflectances beyond the visible (`data/spectra/usgs-*.csv`) are from the
-[USGS Spectral Library Version 7](https://doi.org/10.3133/ds1035) (Kokaly et al. 2017, public domain). The sun, the sky
-and the moonlight beyond the visible follow the reference spectra of ASTM G173-03, the Moon's reflectance Kieffer and
-Stone (2005), the dark sky Patat (2003). `built_in_sensor.cpp` names the data sheets of the sensors' responses.
+The reflectances beyond the visible (`data/spectra/usgs-*.csv`) are from the [USGS Spectral Library Version
+7](https://doi.org/10.3133/ds1035) (Kokaly et al. 2017, public domain), skin's (`nist-skin*.csv`) from NIST's [Reference
+Data Set of Human Skin Reflectance](https://doi.org/10.18434/M38597) (Cooksey, Allen and Tsai 2017), water's
+transmittance (`water-1m.csv`) from Segelstein's index (1981) as [refractiveindex.info](https://refractiveindex.info)
+has it (CC0). The sun, the sky and the moonlight beyond the visible follow the reference spectra of ASTM G173-03, the
+Moon's reflectance Kieffer and Stone (2005), the dark sky Patat (2003). `built_in_sensor.cpp` names the data sheets of
+the sensors' responses.
 
 The physical sky is Lukas Hosek and Alexander Wilkie's
 [sky model](https://cgg.mff.cuni.cz/projects/SkylightModelling/) with its coefficients (BSD license).
