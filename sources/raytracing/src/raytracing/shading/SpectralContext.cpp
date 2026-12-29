@@ -22,11 +22,20 @@ namespace raytracer
             return sensor ? sensor->visibilityAt(wavelengths) : spectral::visibilityAt(spectral::cmfAt(wavelengths));
         }
 
+        // How bright the sensor sees a light's spectrum; 0 for the observer, who has the light's luminance
+        [[nodiscard]] Float brightnessTo(
+            const spectral::SensorResponse* const sensor, const spectral::CumulativeSpectrum* const spectrum
+        ) noexcept
+        {
+            return sensor && spectrum ? sensor->brightnessOf(*spectrum) : Zero<Float>();
+        }
+
         // How far a light exceeds white light of its brightness, per wavelength: its radiance there, per the
-        // brightness that the observer (its luminance) or the sensor sees of its spectrum; 1 where they see none
+        // brightness that the observer (its luminance) or the sensor (brightnessTo) sees of its spectrum; 1 where they
+        // see none
         [[nodiscard]] Float8 excessOf(
-            const Float8& radiance, const Float8& white, const spectral::CumulativeSpectrum* const spectrum,
-            const Float luminance, const spectral::SensorResponse* const sensor
+            const Float8& radiance, const Float8& white, const Float brightness, const Float luminance,
+            const spectral::SensorResponse* const sensor
         ) noexcept
         {
             if (!sensor)
@@ -34,12 +43,30 @@ namespace raytracer
                 return radiance / (white * Float8(luminance));
             }
             // (white light of luminance 1 per what the sensor sees of it)
-            const auto brightness = spectrum && sensor->whiteBrightness() > Zero<Float>()
-                                        ? sensor->brightnessOf(*spectrum) / sensor->whiteBrightness()
-                                        : Zero<Float>();
-            const auto reference = white * Float8(brightness);
+            const auto whites = sensor->whiteBrightness();
+            const auto reference = white * Float8(whites > Zero<Float>() ? brightness / whites : Zero<Float>());
             const auto seen = reference > Zero<Float8>();
             return select(seen, radiance / select(seen, reference, One<Float8>()), One<Float8>());
+        }
+
+        // The factor of a light's spectrum, given as its mean over tents of a whole step of the range, to a sensor of
+        // one channel: with it a white surface has the brightness that the sensor sees of the spectrum, whichever
+        // wavelengths the context has. A line between two of them takes part in both, but by their responses, not by
+        // that at the line: what neighbouring pixels saw of a narrow band differed by that. 1 where the tents are
+        // narrower (the contexts' own shares of a line are apart then), for the observer, for several channels, whose
+        // hues a factor doesn't mend, and for a radiometer, which responds alike to all wavelengths
+        [[nodiscard]] Float calibrationOf(
+            const Float brightness, const Float8& mean, const SpectralContext& context,
+            const spectral::SensorResponse* const sensor
+        ) noexcept
+        {
+            if (!sensor || sensor->getChannelCount() != One<ASizeT>() || context.radiometric
+                || context.bandwidth < context.range.step())
+            {
+                return One<Float>();
+            }
+            const auto seen = context.signal.brightnessOf(spectral::Spectrum{mean});
+            return seen > Zero<Float>() ? brightness / seen : One<Float>();
         }
     }
 
@@ -85,13 +112,19 @@ namespace raytracer
         for (auto index = Zero<ASizeT>(); index < colorSpectraIn.size(); ++index)
         {
             const auto& spectrum = *colorSpectraIn[index];
-            const auto mean = spectrum.meanAt(wavelengths, bandwidth, range);
-            colorSpectra.push_back(spectral::Spectrum{mean});
+            auto mean = spectrum.meanAt(wavelengths, bandwidth, range);
             // light, as the banded lights below (one that isn't visible is a sensor's alone)
             const auto luminance = index < colorLightLuminances.size() ? colorLightLuminances[index] : Zero<Float>();
-            if (luminance > Zero<Float>() || (sensor && luminance < Zero<Float>()))
+            const auto isLight = luminance > Zero<Float>() || (sensor && luminance < Zero<Float>());
+            const auto brightness = isLight ? brightnessTo(sensor, &spectrum) : Zero<Float>();
+            if (isLight)
             {
-                excess = max(excess, excessOf(mean, white.data, &spectrum, luminance, sensor));
+                mean *= Float8(calibrationOf(brightness, mean, *this, sensor));
+            }
+            colorSpectra.push_back(spectral::Spectrum{mean});
+            if (isLight)
+            {
+                excess = max(excess, excessOf(mean, white.data, brightness, luminance, sensor));
                 const auto wide = spectral::spectralMax(spectrum.meanAt(wavelengths, step, range));
                 if (bandwidth < step && wide > Zero<Float>())
                 {
@@ -102,16 +135,23 @@ namespace raytracer
         lightEmittance.reserve(lights.size());
         for (const auto& light : lights)
         {
-            const auto emittance = emittanceOf(*light);
+            auto emittance = emittanceOf(*light);
+            const auto isBanded = light->kind == EmitterKind::Banded && light->intensity > Zero<Float>();
+            const auto brightness = isBanded ? brightnessTo(sensor, light->bands.get()) : Zero<Float>();
+            if (sensor && isBanded && light->bands)
+            {
+                const auto mean = light->bands->meanAt(wavelengths, bandwidth, range);
+                emittance = emittance * calibrationOf(brightness, mean, *this, sensor);
+            }
             lightEmittance.push_back(emittance);
-            if (light->kind == EmitterKind::Banded && light->intensity > Zero<Float>())
+            if (isBanded)
             {
                 // (a sensor's brightness is that of the bands themselves, of intensity 1)
                 excess = max(
                     excess,
                     excessOf(
                         sensor ? emittance.data / Float8(light->intensity) : emittance.data, white.data,
-                        light->bands.get(), light->intensity, sensor
+                        brightness, light->intensity, sensor
                     )
                 );
                 const auto wide = spectral::spectralMax(sampleEmitter(*light, wavelengths, step, range));

@@ -1099,8 +1099,15 @@ namespace raytracer
                 return SpectralContexts(strata * (rounds + One<ASizeT>()), heat);
             }
             constexpr auto TentStrata = static_cast<Float>(2);
+            // To a sensor of one channel a line has no hue that wider tents would shift: where the pixels take the
+            // contexts in turn, each wavelength stands for a whole step, so that every pixel has all of the line's
+            // light. (By the narrow tents, half of a preview's pixels had an 850 nm illuminator's and half had not: on
+            // walls the denoiser evens that out, on small round things, whose normals keep it from their neighbours,
+            // it stood as a pattern)
+            const auto greyPixels =
+                sensor && sensor->getChannelCount() == One<ASizeT>() && perSubSample > One<ASizeT>();
             const auto bandwidth =
-                range.step() * min(One<Float>(), TentStrata / static_cast<Float>(strata));
+                greyPixels ? range.step() : range.step() * min(One<Float>(), TentStrata / static_cast<Float>(strata));
             auto contexts = SpectralContexts();
             contexts.reserve(strata * (rounds + One<ASizeT>()));
             for (auto round = Zero<ASizeT>(); round <= rounds; ++round)

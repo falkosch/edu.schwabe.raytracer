@@ -67,7 +67,12 @@ Sky, five objects under an image of a sky and under a physical one, became one s
    seeds). In a preview it lies in about four of the eight pixel contexts: the denoiser evens that out on surfaces
    (the Lamps scene's niches 1.3 to 2.3 % noise, as with the 50 nm boxes; the laser's 2.1 against 1.5) and keeps
    its light and colour (its first pass compares the pixels without that dither, and its taps don't reach over what
-   lies in front of a surface, see 10)
+   lies in front of a surface, see 10), but not on small round things, whose normals keep it from their neighbours:
+   a pattern of pixels. For a sensor of one channel, which shows no hue that wider tents would shift, the pixel
+   contexts' tents are a whole step wide, and a banded light's spectrum is scaled so that a white surface is as bright
+   as the sensor sees the band (`calibrationOf`, `SpectralContext.cpp`): every pixel has all of the line's light, and
+   nothing is dithered (the Night Yard's figure in the light of an 850 nm illuminator: a small ball's pixels up to 30 %
+   off their neighbours, now 1.5 %)
 4. KD-tree traversal finds nearest geometry intersection
 5. `ObjectShader::shade()` evaluates 10 material channels (the eleventh, a film's thickness, is `filmAt`'s), upsamples
    RGB to `Spectrum` by Jakob and Hanika's sigmoid spectra (2019: S(c0 t^2 + c1 t + c2), t the wavelength over the

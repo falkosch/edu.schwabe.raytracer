@@ -80,6 +80,45 @@ namespace raytracer::test
             assertSpectraEqual(Zero<Float8>(), visible.lightEmittance.front().data, L"dark to the eye");
         }
 
+        // To a sensor of one channel, the contexts that a preview's pixels take in turn (each wavelength for a whole
+        // step of the range) see a narrow band's light, a light's and a colour spectrum's, all as bright as the sensor
+        // sees it, whether one of their wavelengths lies in the band or two beside it
+        TEST_METHOD(everyWideContextOfAOneChannelSensorSeesABandAsBrightAsItIs)
+        {
+            constexpr auto Contexts = 8;
+            const auto band = std::make_shared<const spectral::CumulativeSpectrum>(
+                spectral::CumulativeSpectrum::narrowBand(static_cast<Float>(850), static_cast<Float>(40))
+            );
+            for (const auto kind :
+                 {spectral::Sensor::Silicon, spectral::Sensor::Infrared, spectral::Sensor::GalliumArsenideIntensifier})
+            {
+                const auto sensor = spectral::builtInSensor(kind);
+                const auto& range = sensor->getRange();
+                const auto brightness = sensor->brightnessOf(*band);
+                Assert::IsTrue(brightness > static_cast<Float>(0.1), L"it sees the band", LINE_INFO());
+                SceneShader::LightsCollection lights;
+                lights.push_back(std::make_unique<LightInfo>(LightInfo::banded(band, Two<Float>())));
+                for (auto i = 0; i < Contexts; ++i)
+                {
+                    const auto hero =
+                        range.heroAt((static_cast<Float>(i) + Half<Float>()) / static_cast<Float>(Contexts));
+                    const SpectralContext context{
+                        hero, Zero<RGBS>(), lights, range.step(), {band}, {NegativeOne<Float>()}, sensor.get()
+                    };
+                    const auto tolerance = static_cast<Float>(1e-4) * brightness;
+                    Assert::AreEqual(
+                        brightness, context.signal.brightnessOf(context.lightEmittance.front()) / Two<Float>(),
+                        tolerance, L"the light", LINE_INFO()
+                    );
+                    Assert::AreEqual(
+                        brightness, context.signal.brightnessOf(context.colorSpectrum(0)), tolerance,
+                        L"the colour spectrum", LINE_INFO()
+                    );
+                    Assert::AreEqual(One<Float>(), context.lineConcentration, L"no lines apart", LINE_INFO());
+                }
+            }
+        }
+
         TEST_METHOD(withoutSceneLightingHasNoAmbientAndNoLights)
         {
             const SpectralContext context{static_cast<Float>(437)};

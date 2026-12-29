@@ -63,7 +63,8 @@ namespace raytracer
         // stratum). Lights of banded spectra (lamps' lines, narrow bands) give their mean weighted by it
         // (CumulativeSpectrum::meanAt), so that a line lights the strata whose wavelengths lie within the half-width of
         // it by their distance (about four of a full render's nine sub-samples, of a preview's eight pixel contexts),
-        // and every pixel all of its light
+        // and every pixel all of its light. In a preview for a sensor of one channel a step, so that every pixel
+        // context has all of a line's light, which is then as bright as the sensor sees it
         Float bandwidth;
 
         // Per wavelength, at most 1: a white light's radiance (D65) per that of the banded light of the same luminance

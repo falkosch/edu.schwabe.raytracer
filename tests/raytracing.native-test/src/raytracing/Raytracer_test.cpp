@@ -3292,6 +3292,55 @@ namespace raytracer::test {
       );
     }
 
+    TEST_METHOD(aDenoisedPreviewForAOneChannelSensorShowsNoPatternUnderANarrowBand) {
+      // a small white ball in the light of an 850 nm illuminator beside the camera, seen by an image intensifier: its
+      // brightness goes smoothly over it. The denoiser doesn't even out what neighbouring pixels of round things see
+      // apart: by tents that hold the band in half of a preview's pixel contexts, the ball had a pattern of pixels
+      // (up to 30 % off their neighbours)
+      const auto band = narrowBand(static_cast<Float>(850), static_cast<Float>(40));
+      const auto render = [&band](const ASizeT superSampling, ImageObserver &observer) {
+        Scene scene{};
+        setUpEmpty(scene);
+        auto ball = panel(
+            Float3(static_cast<Float>(0.01)), Float3(Zero<Float>(), Zero<Float>(), NegativeOne<Float>()),
+            static_cast<Float>(0.8) * zeroW(One<Float4>())
+        );
+        ball->setForm(std::make_unique<Sphere>());
+        scene.getSceneObjects().push_back(std::move(ball));
+        auto light = std::make_unique<LightInfo>(LightInfo::banded(band, One<Float>()));
+        light->direction = OneZ<Float4>();
+        scene.getLights().push_back(std::move(light));
+        RaytraceParameters parameters{};
+        parameters.sensor = spectral::builtInSensor(spectral::Sensor::GalliumArsenideIntensifier);
+        parameters.areaLightRays = 1;
+        parameters.denoise = true;
+        renderView(scene, parameters, 24, superSampling, observer);
+      };
+      ImageObserver preview{};
+      render(0, preview);
+      ImageObserver full{};
+      render(3, full);
+      // the middle 8 x 8 pixels
+      auto unlike = Zero<Float>();
+      auto previews = Zero<Float>();
+      auto fulls = Zero<Float>();
+      for (auto row = ASizeT{8}; row < 16; ++row) {
+        for (auto column = ASizeT{8}; column < 16; ++column) {
+          const auto at = [row](const ImageObserver &observer, const ASizeT place) {
+            return x(Float4(observer.image->getData() + row * 24 + place));
+          };
+          const auto value = at(preview, column);
+          const auto beside = Half<Float>() * (at(preview, column - 1) + at(preview, column + 1));
+          unlike = std::max(unlike, std::abs(value - beside) / value);
+          previews += value;
+          fulls += at(full, column);
+        }
+      }
+      Assert::IsTrue(fulls > static_cast<Float>(6.4), L"lit", LINE_INFO());
+      Assert::IsTrue(unlike < static_cast<Float>(0.02), L"as its neighbours", LINE_INFO());
+      Assert::AreEqual(One<Float>(), previews / fulls, static_cast<Float>(0.02), L"as bright", LINE_INFO());
+    }
+
     TEST_METHOD(denoisedPreviewPixelsVaryTheirWavelengths) {
       // A single sub-sample per pixel (the fast preview) takes one of 8 hero wavelengths per pixel where the denoiser
       // averages them, so that every 5 x 5 pixels take 64 wavelengths: the saturated red's mean comes out as from
