@@ -297,6 +297,10 @@ namespace vectorization {
   template <>
   v_i32_8 convert<v_i32_8>(const v_f32_8 &v) noexcept;
 
+  // Rounds to the nearest integer likewise, for values from 0 to below 2^31 (whole numbers to hash)
+  template <>
+  v_ui32_8 convert<v_ui32_8>(const v_f32_8 &v) noexcept;
+
   // Between single and double precision and from 32-bit integers to double precision, which is exact but for the
   // rounding to single precision.
 
@@ -317,6 +321,10 @@ namespace vectorization {
 
   template <>
   v_f32_8 convert<v_f32_8>(const v_f64_8 &v) noexcept;
+
+  // Rounds to the nearest integer, halfway cases to the even one, for values from 0 to below 2^31
+  template <>
+  v_ui32_8 convert<v_ui32_8>(const v_f64_8 &v) noexcept;
 
   template <>
   v_f64_4 convert<v_f64_4>(const v_i32_4 &v) noexcept;

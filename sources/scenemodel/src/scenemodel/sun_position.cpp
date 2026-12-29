@@ -25,6 +25,20 @@ namespace scenemodel
             return degrees - 360.0 * std::floor((degrees + 180.0) / 360.0);
         }
 
+        // The mean sun's longitude (degrees) on the day of the year at the time (hours)
+        [[nodiscard]] double meanLongitudeAt(const Float day, const Float time) noexcept
+        {
+            const auto days = static_cast<double>(day) - 1.0 + static_cast<double>(time) / 24.0;
+            return MeanLongitudeAtNewYear + MeanMotion * days;
+        }
+
+        // The mean sun's right ascension (degrees): it runs backwards where the planet turns against its orbit (its
+        // axial tilt in radians)
+        [[nodiscard]] double meanRightAscensionOf(const double meanLongitude, const double tilt) noexcept
+        {
+            return std::cos(tilt) >= 0.0 ? meanLongitude : -meanLongitude;
+        }
+
         // The true anomaly (radians) of a mean anomaly (radians): Kepler's equation E - e sin E = M by Newton's steps
         // (four reach double precision at the Earth's eccentricity)
         [[nodiscard]] double trueAnomaly(const double meanAnomaly) noexcept
@@ -47,10 +61,9 @@ namespace scenemodel
     {
         // one position per sky, scalar, in double as the Almanac's formulas
         const auto hours = static_cast<double>(time);
-        const auto days = static_cast<double>(day) - 1.0 + hours / 24.0;
 
         // the orbit: the mean sun's longitude by the days, the true sun's by its anomaly
-        const auto meanLongitude = MeanLongitudeAtNewYear + MeanMotion * days;
+        const auto meanLongitude = meanLongitudeAt(day, time);
         const auto longitude =
             trueAnomaly((meanLongitude - PerihelionLongitude) * PerDegree) + PerihelionLongitude * PerDegree;
 
@@ -60,8 +73,8 @@ namespace scenemodel
         const auto rightAscension = std::atan2(std::cos(tilt) * std::sin(longitude), std::cos(longitude));
 
         // the turn: the mean sun's hour angle by the time, the true sun's by the equation of time, the mean sun's right
-        // ascension less the true sun's (the mean sun's runs backwards where the planet turns against its orbit)
-        const auto meanRightAscension = std::cos(tilt) >= 0.0 ? meanLongitude : -meanLongitude;
+        // ascension less the true sun's
+        const auto meanRightAscension = meanRightAscensionOf(meanLongitude, tilt);
         const auto hourAngle =
             (15.0 * (hours - 12.0) + aroundZero(meanRightAscension - rightAscension / PerDegree)) * PerDegree;
 
@@ -75,5 +88,14 @@ namespace scenemodel
         const auto elevation = std::asin(std::clamp(up, -1.0, 1.0)) / PerDegree;
         const auto azimuth = std::atan2(east, north) / PerDegree;
         return {static_cast<Float>(elevation), static_cast<Float>(azimuth < 0.0 ? azimuth + 360.0 : azimuth)};
+    }
+
+    Float siderealTime(const Float day, const Float time, const Float axialTilt) noexcept
+    {
+        // the mean sun's right ascension and its hour angle
+        const auto degrees =
+            meanRightAscensionOf(meanLongitudeAt(day, time), static_cast<double>(axialTilt) * PerDegree)
+            + 15.0 * (static_cast<double>(time) - 12.0);
+        return static_cast<Float>(degrees - 360.0 * std::floor(degrees / 360.0));
     }
 }

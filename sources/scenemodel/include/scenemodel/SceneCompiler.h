@@ -10,6 +10,7 @@
 #include <raytracing/common/noise/NoiseGenerator.h>
 #include <raytracing/scene/Resources.h>
 #include <raytracing/scene/Scene.h>
+#include <raytracing/shading/sky/PlacedStars.h>
 
 #include <map>
 #include <memory>
@@ -76,6 +77,10 @@ namespace scenemodel
         // Safe to call from any thread
         [[nodiscard]] Float environmentLight() const;
 
+        // The luminance of the sky's stars as applied last, averaged over all directions: what a white surface among
+        // them, without air and shadows, is lit to; 0 without stars. Safe to call from any thread
+        [[nodiscard]] Float starLight() const;
+
         // An open sky's apparent temperature at the zenith (degrees Celsius): the given one, a clear sky's, 40 degrees
         // below the air's, over a physical sky, or none
         [[nodiscard]] static std::optional<Float>
@@ -135,6 +140,11 @@ namespace scenemodel
         // The index the ambient light's and the background's measured colours hold, none for others
         std::vector<UInt_32> ambientSpectra;
         std::vector<UInt_32> backgroundSpectra;
+
+        // The background's stars, kept while their seed and galaxy stay, and their mean radiance (linear sRGB)
+        std::shared_ptr<const raytracer::sky::StarField> starField;
+        Float4 starlight{Zero<Float4>()};
+
         // The indices the fogs' measured colours hold
         std::vector<UInt_32> fogSpectra;
 
@@ -165,6 +175,7 @@ namespace scenemodel
         std::vector<CompiledObjectInfo> emitterInfos;
         std::vector<CompiledObjectInfo> volumeInfos;
         Float environmentBrightness{};
+        Float starBrightness{};
         Float ambientBrightness{};
 
         void rebuild(const SceneModel& model);
@@ -253,6 +264,10 @@ namespace scenemodel
         // sampler (turning or brightening it builds no new grid). An ambient light that follows the background is set
         // after it
         void setBackground(const BackgroundModel& background);
+
+        // The stars of a sky as they stand at its place and time, times both their brightnesses; none for others
+        [[nodiscard]] std::optional<raytracer::sky::PlacedStars> placedStars(const BackgroundModel& background);
+
         // The ambient light's radiance, and a measured colour's light (D65 through it) or a lamp's, a narrow band's or a
         // measured emission's spectrum as one of the scene's colour spectra, which the raytracer takes in place of its
         // colour (SceneShader::setAmbientLight)

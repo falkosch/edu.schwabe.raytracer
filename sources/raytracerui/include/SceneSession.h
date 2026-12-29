@@ -96,6 +96,10 @@ namespace raytracerui
         // without an environment); any thread
         [[nodiscard]] Float environmentLight() const;
 
+        // How bright the sky's stars light a white surface among them, without air and shadows, as compiled last (0
+        // without stars); any thread
+        [[nodiscard]] Float starLight() const;
+
         // How bright the ambient light lights a white surface, as compiled last (what it takes of the background where
         // it follows that); any thread
         [[nodiscard]] Float ambientLight() const;

@@ -1,8 +1,7 @@
 #include "tests/CityPlan.h"
 #include "../stdafx.h"
 
-#include "tests/CityRandom.h"
-
+#include <raytracing/common/SeededRandom.h>
 #include <raytracing/common/float_array.h>
 
 #include <algorithm>
@@ -60,7 +59,7 @@ namespace raytracerui
             };
         }
 
-        void cutStreets(CityPlan& plan, const CityPlan::Area& area, const int level, CityRandom& random)
+        void cutStreets(CityPlan& plan, const CityPlan::Area& area, const int level, SeededRandom& random)
         {
             const auto size = area.size();
             const auto length = max(size);
@@ -79,7 +78,7 @@ namespace raytracerui
             cutStreets(plan, parts.after, level + 1, random);
         }
 
-        void cutLots(CityPlan& plan, const CityPlan::Area& area, const Float longest, CityRandom& random)
+        void cutLots(CityPlan& plan, const CityPlan::Area& area, const Float longest, SeededRandom& random)
         {
             const auto size = area.size();
             if (max(size) <= longest)
@@ -123,7 +122,7 @@ namespace raytracerui
         }
 
         // Trees at random places of the park, each kept if it is far enough from those before
-        void plantTrees(CityPlan& plan, const CityPlan::Area& park, CityRandom random)
+        void plantTrees(CityPlan& plan, const CityPlan::Area& park, SeededRandom random)
         {
             const auto first = static_cast<std::ptrdiff_t>(plan.trees.size());
             const auto size = park.size();
@@ -168,7 +167,7 @@ namespace raytracerui
     CityPlan CityPlan::of(const UInt_32 seed)
     {
         CityPlan plan;
-        const CityRandom random{seed};
+        const SeededRandom random{seed};
         auto streets = random.part(StreetsPart);
         cutStreets(plan, {Float2(-HalfSize), Float2(HalfSize)}, 0, streets);
 

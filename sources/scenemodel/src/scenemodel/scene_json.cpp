@@ -1932,6 +1932,27 @@ namespace scenemodel
                 return portal;
             }
 
+            [[nodiscard]] StarsModel stars(const json::value& value)
+            {
+                StarsModel stars;
+                const auto* found = object(value);
+                if (!found)
+                {
+                    return stars;
+                }
+                keys(*found, {"seed", "brightness", "galaxy", "galaxyTilt", "galaxyNode", "galaxyCenter"});
+                field(*found, "seed", [&](const auto& v) { stars.seed = integer(v, 0, StarsModel::MaxSeed); });
+                field(*found, "brightness", [&](const auto& v) { stars.brightness = nonNegative(v); });
+                field(*found, "galaxy", [&](const auto& v) { stars.galaxy = within(v, Zero<Float>(), One<Float>()); });
+                field(*found, "galaxyTilt", [&](const auto& v)
+                {
+                    stars.galaxyTilt = within(v, Zero<Float>(), static_cast<Float>(180));
+                });
+                field(*found, "galaxyNode", [&](const auto& v) { stars.galaxyNode = number(v); });
+                field(*found, "galaxyCenter", [&](const auto& v) { stars.galaxyCenter = number(v); });
+                return stars;
+            }
+
             [[nodiscard]] BackgroundModel background(const json::value& value)
             {
                 BackgroundModel background;
@@ -1941,8 +1962,8 @@ namespace scenemodel
                     return background;
                 }
                 keys(*found, {"color", "brightness", "environmentLight", "environment", "sky", "portals"});
-                // a colour's brightness beside it, an image's and a sky's inside theirs; portals for these two and a
-                // colour that lights as an environment light
+                // a colour's brightness beside it, an image's and a sky's inside theirs; portals for these two, and for
+                // a colour and a sky without air that light as an environment light
                 const auto kinds = found->size() - (found->contains("brightness") ? 1 : 0)
                     - (found->contains("environmentLight") ? 1 : 0) - (found->contains("portals") ? 1 : 0);
                 if (kinds != 1 || (found->contains("brightness") && !found->contains("color")))
@@ -1950,15 +1971,19 @@ namespace scenemodel
                     fail("expected one of 'color' (with a 'brightness'), 'environment' or 'sky'");
                     return background;
                 }
-                if (found->contains("environmentLight") && !found->contains("color"))
+                const auto* const skyValue = found->if_contains("sky");
+                const auto* const air =
+                    skyValue && skyValue->is_object() ? skyValue->get_object().if_contains("air") : nullptr;
+                const auto airless = air && air->is_bool() && !air->get_bool();
+                if (found->contains("environmentLight") && !found->contains("color") && !airless)
                 {
-                    fail("'environmentLight' needs a 'color'");
+                    fail("'environmentLight' needs a 'color' or a 'sky' without 'air'");
                     return background;
                 }
                 field(*found, "environmentLight", [&](const auto& v) { background.environmentLight = boolean(v); });
-                if (found->contains("portals") && found->contains("color") && !background.environmentLight)
+                if (found->contains("portals") && (found->contains("color") || airless) && !background.environmentLight)
                 {
-                    fail("'portals' need an 'environment', a 'sky' or a 'color' with 'environmentLight'");
+                    fail("'portals' need an 'environment', a 'sky' with air or an 'environmentLight'");
                     return background;
                 }
                 field(*found, "portals", [&](const auto& v)
@@ -1997,7 +2022,8 @@ namespace scenemodel
                     {
                         return;
                     }
-                    keys(*sky, {"latitude", "day", "time", "axialTilt", "north", "turbidity", "ground", "brightness"});
+                    keys(*sky, {"latitude", "day", "time", "axialTilt", "north", "turbidity", "ground", "brightness",
+                                "air", "stars"});
                     field(*sky, "latitude", [&](const auto& l)
                     {
                         background.latitude = within(l, static_cast<Float>(-90), static_cast<Float>(90));
@@ -2021,6 +2047,8 @@ namespace scenemodel
                     });
                     field(*sky, "ground", [&](const auto& g) { background.ground = color(g); });
                     field(*sky, "brightness", [&](const auto& b) { background.brightness = nonNegative(b); });
+                    field(*sky, "air", [&](const auto& a) { background.air = boolean(a); });
+                    field(*sky, "stars", [&](const auto& s) { background.stars = stars(s); });
                 });
                 return background;
             }
@@ -3300,6 +3328,27 @@ namespace scenemodel
             return object;
         }
 
+        [[nodiscard]] json::value stars(const StarsModel& stars)
+        {
+            const StarsModel defaults;
+            json::object object;
+            // (the seed also where it is the default: it is what the stars are)
+            object["seed"] = stars.seed;
+            const auto write = [&object](const char* const name, const Float value, const Float usual)
+            {
+                if (value != usual)
+                {
+                    object[name] = number(value);
+                }
+            };
+            write("brightness", stars.brightness, defaults.brightness);
+            write("galaxy", stars.galaxy, defaults.galaxy);
+            write("galaxyTilt", stars.galaxyTilt, defaults.galaxyTilt);
+            write("galaxyNode", stars.galaxyNode, defaults.galaxyNode);
+            write("galaxyCenter", stars.galaxyCenter, defaults.galaxyCenter);
+            return object;
+        }
+
         [[nodiscard]] json::value background(const BackgroundModel& background)
         {
             json::object object;
@@ -3361,6 +3410,18 @@ namespace scenemodel
                 if (background.brightness != defaults.brightness)
                 {
                     sky["brightness"] = number(background.brightness);
+                }
+                if (!background.air)
+                {
+                    sky["air"] = false;
+                    if (background.environmentLight)
+                    {
+                        object["environmentLight"] = true;
+                    }
+                }
+                if (background.stars)
+                {
+                    sky["stars"] = stars(*background.stars);
                 }
                 object["sky"] = std::move(sky);
                 return object;

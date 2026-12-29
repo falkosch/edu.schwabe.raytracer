@@ -24,7 +24,8 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   rotation in degrees as an object's and brightness, a plain factor of the image's radiance; the sky's place and time on
   the planet, turbidity, ground colour and brightness, an exposure: 1 shows a white surface facing up white under 100000
   lux; `SceneCompiler::environmentLight` tells how bright each lights a white surface facing up, in the lights' units, a
-  sky with its sun; an environment light's `portals`, `PortalModel`s: rectangles in a room's windows and doors by
+  sky with its sun; a sky may have `stars` and be without `air`, see below; an environment light's `portals`,
+  `PortalModel`s: rectangles in a room's windows and doors by
   their middle, rotation in degrees as an object's and width and height, unturned in the xy plane and facing +z, the
   side of the room; they show and block nothing, and more of the background's shadow rays go through them),
   `AmbientLightModel` (a colour and a brightness, or `backgroundShare`: the background's radiance averaged over all
@@ -51,6 +52,16 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   analemma; beyond 90 degrees of tilt the planet turns against its orbit (the mean sun's right ascension runs
   backwards). No refraction. Tests against the Astronomical Almanac's low-precision formula (0.02 degrees; it agrees
   within 0.006), the equation of time's extremes (February 11, November 3), the solstices' noon sun, the polar night
+- A sky's stars (`StarsModel`, none by default): their seed, a brightness (the factor of their light under the sky's
+  exposure: 1 as faint as beside the day's sky, 1e5 to 1e6 as a camera shows them at night), how much they gather in a
+  galaxy's band and how that lies in the sky (its tilt against the equator, the right ascension of its node, its
+  middle's angle from there; the Milky Way's by default). Only these are in the model and the scene file: the
+  raytracer's `sky::StarField` generates the stars, which the compiler keeps while the seed and the galaxy stay
+  (`placedStars`). `starOrientation` turns them by the latitude, north and the `siderealTime` (`sun_position.h`: the
+  planet's turn under the stars, 4 minutes a day ahead of the sun). `SceneCompiler::starLight` tells how bright they
+  light a white surface. Without `air` (`hasAir()`) a sky is space: the stars alone, or black, all around; no sun, no
+  ground, no light but where it says so (`environmentLight`, as a colour), and the heat goes on as in a room. Taking
+  the air away or giving it back rebuilds the scene (the sun is a light)
 - `CameraModel` -- position, look-at point (level with the horizon: no roll) and vertical field of view; the defaults
   are the start camera the scenes were composed for. `camera_compilation.h` turns it into the raytracer camera's view
   matrix (`compileCamera`) and a view back into a model (`cameraOfView`, at a look-at distance). The UI applies it,
@@ -330,10 +341,13 @@ only with a value), a light's (a number; not a point's or a directional one's, w
 `"efficacy"` (not a directional one's); a fog's `"dropletSize"`; the scene's `"heat"` (`{"air": 8, "sky": -35, "wind":
 2, "whiteIlluminance": 500, "dailyRange": 11, "humidity": 50, "unitsPerMeter": 1}`). A colour background may have a
 `"brightness"` beside its `"color"` (written where it
-isn't 1; an image's and a sky's are inside theirs) and `"environmentLight": true` (an error with an image or a sky,
-which always are one). An environment light's background may have `"portals"` beside it, a list of `{"name", "position",
+isn't 1; an image's and a sky's are inside theirs) and `"environmentLight": true` (an error with an image or a sky with
+air, which always are one). A sky's `"air": false` and `"stars": {"seed": 1, "brightness": 1e6, "galaxy": 1,
+"galaxyTilt": 62.87, "galaxyNode": 282.86, "galaxyCenter": -32.93}` (all optional, the seed always written; `{}` are
+the default ones). An environment light's background may have `"portals"` beside it, a list of `{"name", "position",
 "rotation", "size": [width, height]}` (the position and a size above 0 required, the rotation written where it isn't 0);
-with a `"color"` that isn't an environment light they are an error, and a model's portals aren't written for one. The
+with a `"color"` or an airless sky that isn't an environment light they are an error, and a model's portals aren't
+written for one. The
 `"ambient"` light has a `"color"` and a `"brightness"`, or a `"backgroundShare"` in their place. A directional light's
 `"showsDisc"` is written with an angular radius alone. The scene's `"fog"` is a list of `{"name", "distance", "color",
 "anisotropy", "shape": "everywhere" | "box" | "ellipsoid"

@@ -11,6 +11,7 @@
 #include <raytracing/shading/heat/SkyCourse.h>
 #include <raytracing/shading/heat/radiometer.h>
 #include <raytracing/shading/shaders/IntersectionNormalShader.h>
+#include <raytracing/shading/shaders/StarsShader.h>
 #include <raytracing/shading/spectral/built_in_sensor.h>
 #include <raytracing/shading/spectral/lamp_spectrum.h>
 #include <raytracing/shading/spectral/metal_ior.h>
@@ -2933,6 +2934,86 @@ namespace scenemodel::test
             compiler.apply(model);
             Assert::AreEqual(One<ASizeT>(), scene.getLights().size(), L"the point light alone", LINE_INFO());
             Assert::IsNull(scene.environment(), L"no environment", LINE_INFO());
+        }
+
+        // Space: stars alone, no sun and no light that shadow rays look for, unless the sky says so. The stars turn and
+        // brighten in place, by the field that they have; air brings the sun
+        TEST_METHOD(aSkyWithoutAirShowsItsStarsAlone)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            LightModel point;
+            point.name = "point";
+            model.lights.push_back(point);
+            model.background.kind = BackgroundKind::Sky;
+            model.background.time = static_cast<Float>(12);
+            model.background.air = false;
+            model.background.stars.emplace();
+            model.ambient.backgroundShare = One<Float>();
+            compiler.apply(model);
+            const auto shown = [&]
+            {
+                return dynamic_cast<const raytracer::StarsShader*>(scene.getBackgroundShader());
+            };
+            Assert::AreEqual(One<ASizeT>(), scene.getLights().size(), L"no sun", LINE_INFO());
+            Assert::IsNull(scene.environment(), L"no light", LINE_INFO());
+            Assert::IsNotNull(shown(), L"stars", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), compiler.environmentLight(), L"nor its light", LINE_INFO());
+            const auto starLight = compiler.starLight();
+            Assert::IsTrue(starLight > Zero<Float>(), L"their light", LINE_INFO());
+            Assert::AreEqual(
+                starLight, compiler.ambientLight(), static_cast<Float>(1e-3) * starLight, L"the ambient light's",
+                LINE_INFO()
+            );
+            const auto field = shown()->getStars().getField();
+
+            // turned and brightened, by the sky and by the stars
+            model.background.time = static_cast<Float>(15);
+            model.background.brightness = Two<Float>();
+            model.background.stars->brightness = static_cast<Float>(3);
+            compiler.apply(model);
+            Assert::IsTrue(field == shown()->getStars().getField(), L"the field kept", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(6) * starLight, compiler.starLight(), static_cast<Float>(1e-3) * starLight,
+                L"6 times as bright", LINE_INFO()
+            );
+            model.background.stars->seed = 2;
+            compiler.apply(model);
+            Assert::IsFalse(field == shown()->getStars().getField(), L"others", LINE_INFO());
+
+            // as an environment light, with portals
+            model.background.environmentLight = true;
+            model.background.portals.emplace_back();
+            compiler.apply(model);
+            Assert::IsNotNull(scene.environment(), L"a light", LINE_INFO());
+            Assert::IsTrue(scene.getBackgroundShader()->showsPoints(), L"with its stars", LINE_INFO());
+            Assert::AreEqual(One<ASizeT>(), scene.getEnvironmentPortals().size(), L"its portal", LINE_INFO());
+            Assert::AreEqual(
+                compiler.starLight(), compiler.environmentLight(), static_cast<Float>(1e-3) * compiler.starLight(),
+                L"as bright", LINE_INFO()
+            );
+
+            // the same stars behind the air, and the sun
+            const auto withoutAir = compiler.starLight();
+            model.background.air = true;
+            compiler.apply(model);
+            Assert::AreEqual(Two<ASizeT>(), scene.getLights().size(), L"the sun", LINE_INFO());
+            const auto* const sky = dynamic_cast<const raytracer::SkyShader*>(scene.environment());
+            Assert::IsNotNull(sky, L"a sky", LINE_INFO());
+            Assert::IsTrue(sky->getStars().has_value(), L"its stars", LINE_INFO());
+            Assert::AreEqual(withoutAir, compiler.starLight(), L"as bright before the air", LINE_INFO());
+
+            // neither: black
+            model.background.air = false;
+            model.background.environmentLight = false;
+            model.background.stars.reset();
+            compiler.apply(model);
+            Assert::AreEqual(One<ASizeT>(), scene.getLights().size(), L"no sun", LINE_INFO());
+            Assert::IsNull(shown(), L"no stars", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), compiler.starLight(), L"no light", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), compiler.ambientLight(), L"nor ambient light", LINE_INFO());
         }
 
         TEST_METHOD(photometricProfilesComeFromTheDataDirectory)

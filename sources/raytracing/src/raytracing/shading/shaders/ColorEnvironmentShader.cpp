@@ -32,6 +32,16 @@ namespace raytracer
         return shown->sample(sceneShader, query);
     }
 
+    bool ColorEnvironmentShader::samplesImage() const noexcept
+    {
+        return shown->samplesImage();
+    }
+
+    bool ColorEnvironmentShader::showsPoints() const noexcept
+    {
+        return shown->showsPoints();
+    }
+
     Float4 ColorEnvironmentShader::meanRGB() const noexcept
     {
         return radiance;

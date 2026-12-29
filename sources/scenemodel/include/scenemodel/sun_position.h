@@ -15,4 +15,8 @@ namespace scenemodel
     // draw the analemma over the year. Without the atmosphere's refraction. For the Earth within 0.01 degrees of the
     // Astronomical Almanac's formula.
     [[nodiscard]] SunPosition sunPosition(Float latitude, Float day, Float time, Float axialTilt) noexcept;
+
+    // The right ascension (degrees, within [0, 360)) of the stars that culminate then: how far the planet has turned
+    // under them. A day of the stars is 4 minutes shorter than the sun's, so they rise earlier every day
+    [[nodiscard]] Float siderealTime(Float day, Float time, Float axialTilt) noexcept;
 }

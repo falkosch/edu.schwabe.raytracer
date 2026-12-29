@@ -9,6 +9,7 @@ set(SOURCES
         src/raytracing/common/save_exr_test.cpp
         src/raytracing/common/save_radiance_hdr_test.cpp
         src/raytracing/common/RGBS_test.cpp
+        src/raytracing/common/SeededRandom_test.cpp
         src/raytracing/common/SpectralImage_test.cpp
         src/raytracing/common/LaneBlocks_test.cpp
         src/raytracing/FogImage_test.cpp
@@ -126,7 +127,10 @@ set(SOURCES
         src/raytracing/shading/shaders/ColorSpectrumBackgroundShader_test.cpp
         src/raytracing/shading/shaders/HDRImageChannelShader_test.cpp
         src/raytracing/shading/shaders/SkyShader_test.cpp
+        src/raytracing/shading/shaders/StarsShader_test.cpp
         src/raytracing/shading/sky/HosekWilkieSky_test.cpp
+        src/raytracing/shading/sky/StarField_test.cpp
+        src/raytracing/shading/sky/air_transmittance_test.cpp
         src/raytracing/shading/sky/daylight_beyond_test.cpp
         src/raytracing/shading/shaders/TopCapShader_test.cpp
         src/raytracing/shading/shaders/environment_coordinates_test.cpp

@@ -382,6 +382,15 @@ namespace vectorization {
   }
 
   template <>
+  v_ui32_8 convert<v_ui32_8>(const v_f32_8 &v) noexcept {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+    return _mm256_cvtps_epi32(v.components);
+#else
+    return {{_mm_cvtps_epi32(v.components.lo), _mm_cvtps_epi32(v.components.hi)}};
+#endif
+  }
+
+  template <>
   v_f64_4 convert<v_f64_4>(const v_f32_4 &v) noexcept {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     return _mm256_cvtps_pd(v.components);
@@ -453,6 +462,22 @@ namespace vectorization {
     );
 #else
     return v_f64_8(convert<v_f64_4>(v_ui32_4(v.components.lo)), convert<v_f64_4>(v_ui32_4(v.components.hi)));
+#endif
+  }
+
+  template <>
+  v_ui32_8 convert<v_ui32_8>(const v_f64_8 &v) noexcept {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+    return _mm256_insertf128_si256(
+        _mm256_castsi128_si256(_mm256_cvtpd_epi32(v.components.lo)), _mm256_cvtpd_epi32(v.components.hi), 1
+    );
+#else
+    const auto lower = lowerHalf(v);
+    const auto upper = upperHalf(v);
+    return {{
+        _mm_unpacklo_epi64(_mm_cvtpd_epi32(lower.components.lo), _mm_cvtpd_epi32(lower.components.hi)),
+        _mm_unpacklo_epi64(_mm_cvtpd_epi32(upper.components.lo), _mm_cvtpd_epi32(upper.components.hi))
+    }};
 #endif
   }
 

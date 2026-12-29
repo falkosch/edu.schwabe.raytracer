@@ -5,8 +5,10 @@
 #include "../LightInfo.h"
 #include "../heat/Daylight.h"
 #include "../sky/HosekWilkieSky.h"
+#include "../sky/PlacedStars.h"
 
 #include <memory>
+#include <optional>
 
 namespace raytracer
 {
@@ -26,11 +28,25 @@ namespace raytracer
     // facing up white under WhiteIlluminance, so the light falls with the sun as it does outdoors. Below the horizon
     // the sun is off and the sky is that of the sun at the horizon, dimmed by e per degree: the model has no twilight,
     // and its sky would light the scene to the last as at sunset.
+    // Behind the air stars may stand (setStars), dimmed and reddened towards the horizon: by day the sky outshines
+    // them, and at night they are what lights the scene. The sampler doesn't know them: its sky is dark then, but
+    // nowhere black above the horizon.
     class SkyShader final : public EnvironmentLight
     {
         std::shared_ptr<const sky::HosekWilkieSky> model;
         Float elevationRadians;
         Float azimuthRadians;
+        std::optional<sky::PlacedStars> stars;
+        // whether the stars' glow counts beside the sky's light, for the rays that gather it
+        bool starsLight;
+
+        // The light of the stars through the air in the direction (none below the horizon)
+        [[nodiscard]] Float8 starlight(const BackgroundQuery& query) const noexcept;
+
+        // The luminance of the irradiance by the stars' glow on a surface facing the unit direction, and the linear
+        // sRGB of its radiance averaged over all directions
+        [[nodiscard]] Float starIrradiance(const Float4& normal) const noexcept;
+        [[nodiscard]] Float4 meanStarRGB() const noexcept;
 
         SkyShader(
             std::shared_ptr<const sky::HosekWilkieSky> model, std::shared_ptr<const EnvironmentSampler> directions,
@@ -67,7 +83,16 @@ namespace raytracer
 
         ~SkyShader() override;
 
+        // The stars behind the air (none: a sky without), their brightness beside a sky of brightness 1
+        void setStars(std::optional<sky::PlacedStars> placedStars) noexcept;
+        [[nodiscard]] const std::optional<sky::PlacedStars>& getStars() const noexcept;
+
         spectral::Spectrum sample(const SceneShader& sceneShader, const BackgroundQuery& query) const noexcept override;
+
+        // The stars are spread over the ray's footprint, as an image is filtered over it
+        [[nodiscard]] bool samplesImage() const noexcept override;
+
+        [[nodiscard]] bool showsPoints() const noexcept override;
 
         [[nodiscard]] Float4 meanRGB() const noexcept override;
 

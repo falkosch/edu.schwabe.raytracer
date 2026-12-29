@@ -77,6 +77,15 @@ namespace shading::test {
       }
     }
 
+    TEST_METHOD(deriveSeedsHashesSeedsAndValuesPerLane) {
+      const auto seeds = UInt8_32(0u, 1u, 2u, 0x12345678u, 0xffffffffu, 77u, 77u, 9u);
+      const auto values = UInt8_32(0u, 1u, 0xffffffffu, 5u, 0u, 3u, 4u, 0x80000000u);
+      const auto lanes = deriveSeeds(seeds, values);
+      for (ASizeT lane = 0; lane < 8; ++lane) {
+        Assert::AreEqual(deriveSeed(seeds[lane], values[lane]), lanes[lane], L"each lane", LINE_INFO());
+      }
+    }
+
     TEST_METHOD(deriveSeedKeepsItsValues) {
       // values of the scalar implementation before the SIMD lanes: the sample patterns of the images stay
       Assert::AreEqual(0xae6f80f1u, deriveSeed(0u, 0u), L"seed 0, value 0", LINE_INFO());

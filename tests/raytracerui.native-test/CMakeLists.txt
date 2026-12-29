@@ -2,7 +2,6 @@ project("raytracerui.native-test" LANGUAGES CXX VERSION 1.0.0)
 
 set(SOURCES
         src/CityPlan_test.cpp
-        src/CityRandom_test.cpp
         src/LogPanel_test.cpp
         src/OptionReader_test.cpp
         src/RaytracerUI_test.cpp

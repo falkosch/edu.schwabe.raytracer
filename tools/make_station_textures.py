@@ -1,6 +1,6 @@
 # Writes the Space Station scene's images (data/textures): the planet by day with clouds and by night with its cities' lights
-# (planet_day.jpg, planet_night.jpg), the stars (star_map.png), the solar cells, the prints on the panels and the screen
-# (station_cells.png, station_labels.png, station_screen.png). Needs numpy and Pillow.
+# (planet_day.jpg, planet_night.jpg), the solar cells, the prints on the panels and the screen (station_cells.png,
+# station_labels.png, station_screen.png). Needs numpy and Pillow. (The stars are the scene's background, from a seed.)
 #
 #   python tools/make_station_textures.py <download directory> data
 #
@@ -57,13 +57,6 @@ def planet():
     night = np.clip((night - 0.27) / 0.73, 0, 1) ** 1.5 * (1 - 0.75 * cloud)                    # the lights without the moonlit land
     Image.fromarray(np.round(encoded(night[..., None] * np.array([1.0, 0.62, 0.27], np.float32)) * 255).astype(np.uint8)).save(DATA + "/textures/planet_night.jpg", quality=88)
 
-def stars():
-    r = np.random.default_rng(4); w, h = 4096, 2048; image = np.zeros((h, w, 3), np.float32); n = 5200
-    y = np.arcsin(r.uniform(-1, 1, n)); x = r.uniform(0, w, n).astype(int); y = ((0.5 - y / math.pi) * h).astype(int).clip(0, h - 1)
-    bright = 0.02 + 0.98 * r.random(n) ** 14; warm = r.random(n)[:, None]
-    image[y, x] = bright[:, None] * (np.array([1.0, 0.8, 0.6]) * warm + np.array([0.7, 0.84, 1.0]) * (1 - warm))
-    Image.fromarray(np.round(encoded(image) * 255).astype(np.uint8)).save(DATA + "/textures/star_map.png", optimize=True)
-
 def cells():
     """a string of cells with cut corners: blue silicon in a silver grid"""
     n = 256; image = Image.new("RGB", (n, n), (150, 120, 74)); d = ImageDraw.Draw(image); k = 4; s = n // k; r = np.random.default_rng(2)
@@ -103,4 +96,4 @@ def screen():
     for k, (color, base, end) in enumerate(((cyan, 285, 285), ((240, 190, 70), 320, 318), (red, 300, 376))):
         points = [(20 + i * 5, base + (end - base) * max(0, (i - 60) / 60) ** 2 + 5 * math.sin(i * 0.35 + 2 * k) + r.normal(0, 1.2)) for i in range(121)]; d.line(points, fill=color, width=3)
     d.line([(20, 256), (20, 386), (w - 16, 386)], fill=dim, width=2); image.save(DATA + "/textures/station_screen.png", optimize=True)
-planet(); stars(); cells(); labels(); screen()
+planet(); cells(); labels(); screen()

@@ -60,11 +60,13 @@ MessageLoopBasedUI (abstract, Windows message loop)
   sky), its humidity and the scene's units per metre; ambient light (its colour and brightness, or *From background*:
   the background's mean radiance times a share, with its brightness as a readout); background color and brightness (and
   *Environment light*: whether it lights as an image and a sky do), environment image (its rotation and brightness) or
-  sky (the latitude, the day of the year, the solar time, the axial tilt and north, the sun's elevation and azimuth they
-  give, the turbidity, the ground's colour, the brightness), with the light it gives a white surface facing up (and a
-  sky's illuminance in lux), and an environment light's portals (*Portals*: each with its name, position, rotation and
-  size and *Remove*; *Add portal* puts one at the camera's look-at point; a click on a portal's label selects it,
-  *Duplicate* and *Delete* take it, and a portal picked in the window opens its node)), the fogs (*Fog*: each with its
+  sky (*Air*; the latitude, the day of the year, the solar time, the axial tilt and north; with air the sun's elevation
+  and azimuth they give, the turbidity, the ground's colour; *Stars*: their seed with *Another*, brightness, *Galaxy*
+  and, with one, its tilt, node and middle, the starlight as a readout; the brightness; without air *Environment
+  light*), with the light it gives a white surface facing up (and a sky's illuminance in lux), and an environment
+  light's portals (*Portals*: each with its name, position, rotation and size and *Remove*; *Add portal* puts one at the
+  camera's look-at point; a click on a portal's label selects it, *Duplicate* and *Delete* take it, and a portal picked
+  in the window opens its node)), the fogs (*Fog*: each with its
   name, distance, colour, anisotropy, shape, falloff height and wisps, and what these bring: a box's or an ellipsoid's
   position, rotation, size and softness, a form's position, rotation, scale, softness (hidden for a form without bounds)
   and the form itself (an operand's rows, without materials), the base height, the wisps' size and seed; *Remove* and
@@ -209,8 +211,9 @@ and glass under an image of a sky became today's Outdoors; Procedural was a grid
   windows' panes have a film against
   reflections (of magnesium fluoride, 105 nm); behind it the station's wing with its solar arrays, the planet (a sphere
   of radius 1000 with NASA's Blue Marble as its diffusion and Black Marble as its emittance, turned so that Sicily lies
-  in the window's lower part, at night), its air (an ellipsoid of blue fog) and stars (an image on a glowing wall far
-  away: an environment would take shadow rays at every hit). The corridor's inside is one mesh with a material per part
+  in the window's lower part, at night), its air (an ellipsoid of blue fog) and generated stars (the background, a
+  sky without air: no light, so no hit sends shadow rays to it; the galaxy's band stands behind the wing, by the
+  latitude and the time). The corridor's inside is one mesh with a material per part
   (`station_interior.obj`, 176000 facets): the boxes of several meshes overlapped, and rays had to enter each of them.
   Each room is a mesh too (49000 to 59000 facets) and the hull another; joined into one with the corridor, rays took 2
   to 8 % longer.
@@ -267,9 +270,9 @@ and glass under an image of a sky became today's Outdoors; Procedural was a grid
   centers, and adds cars and signs, all in a haze under a moon. The windows are two images
   (`tools/make_city_textures.py`: what glows and the wall around it) of which each wall shows a part of its own.
   `proceduralScene(seed)` gives other cities (the catalog's is seed 6, for its view), the same one for a seed with every
-  compiler: `CityRandom`'s numbers are integer hashes (24 bits scaled exactly), each part of the city takes a sequence
-  of its own, and two numbers never go into one call's arguments (the compilers evaluate them in different orders).
-  The stress test for many objects and point lights
+  compiler: `raytracer::SeededRandom`'s numbers are integer hashes (24 bits scaled exactly), each part of the city takes
+  a sequence of its own, and two numbers never go into one call's arguments (the compilers evaluate them in different
+  orders). The stress test for many objects and point lights
 
 ### Materials
 

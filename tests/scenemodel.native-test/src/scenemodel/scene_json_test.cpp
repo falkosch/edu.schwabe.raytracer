@@ -491,11 +491,21 @@ namespace scenemodel::test
             assertError(R"({"background": {"brightness": 2}})",
                         "background: expected one of 'color' (with a 'brightness'), 'environment' or 'sky'");
             assertError(R"({"background": {"color": {"srgb": "#ffffff"}, "portals": []}})",
-                        "background: 'portals' need an 'environment', a 'sky' or a 'color' with 'environmentLight'");
+                        "background: 'portals' need an 'environment', a 'sky' with air or an 'environmentLight'");
             assertError(R"({"background": {"color": {"srgb": "#ffffff"}, "environmentLight": false, "portals": []}})",
-                        "background: 'portals' need an 'environment', a 'sky' or a 'color' with 'environmentLight'");
+                        "background: 'portals' need an 'environment', a 'sky' with air or an 'environmentLight'");
             assertError(R"({"background": {"sky": {}, "environmentLight": true}})",
-                        "background: 'environmentLight' needs a 'color'");
+                        "background: 'environmentLight' needs a 'color' or a 'sky' without 'air'");
+            assertError(R"({"background": {"sky": {"air": true}, "environmentLight": true}})",
+                        "background: 'environmentLight' needs a 'color' or a 'sky' without 'air'");
+            assertError(R"({"background": {"sky": {"air": false}, "portals": []}})",
+                        "background: 'portals' need an 'environment', a 'sky' with air or an 'environmentLight'");
+            assertError(R"({"background": {"sky": {"stars": {"seed": -1}}}})",
+                        "background.sky.stars.seed: expected a whole number from 0 to 1073741824");
+            assertError(R"({"background": {"sky": {"stars": {"galaxy": 1.5}}}})",
+                        "background.sky.stars.galaxy: expected a number from 0 to 1");
+            assertError(R"({"background": {"sky": {"stars": {"count": 9000}}}})",
+                        "background.sky.stars: unknown key 'count'");
             assertError(R"({"ambient": {"backgroundShare": 1, "brightness": 1}})",
                         "ambient: expected a 'backgroundShare' or a 'color' and a 'brightness'");
             assertError(R"({"ambient": {"backgroundShare": -1}})",
@@ -609,6 +619,35 @@ namespace scenemodel::test
             const auto box = writeSceneJson(hidden);
             Assert::IsTrue(box.find("csg") == std::string::npos, wide(box).c_str(), LINE_INFO());
             Assert::IsTrue(box.find("scale") == std::string::npos, wide(box).c_str(), LINE_INFO());
+        }
+
+        // A sky's stars and whether it has air: what isn't the default is written, and the seed
+        TEST_METHOD(readsAndWritesASkysStars)
+        {
+            const auto scene = readOk(
+                R"({"background": {"environmentLight": true, "sky": {"air": false, "stars": {"seed": 7,)"
+                R"( "brightness": 1e6, "galaxy": 0.25, "galaxyTilt": 90, "galaxyNode": 10, "galaxyCenter": -20}}}})"
+            );
+            const auto& background = scene.background;
+            Assert::IsTrue(background.kind == BackgroundKind::Sky && !background.air, L"space", LINE_INFO());
+            Assert::IsTrue(background.environmentLight, L"a light", LINE_INFO());
+            const auto expected = StarsModel{
+                7, static_cast<Float>(1e6), static_cast<Float>(0.25), static_cast<Float>(90), static_cast<Float>(10),
+                static_cast<Float>(-20)
+            };
+            Assert::IsTrue(background.stars == expected, L"its stars", LINE_INFO());
+            const auto text = writeSceneJson(scene);
+            Assert::IsTrue(readOk(text) == scene, wide(text).c_str(), LINE_INFO());
+
+            const auto night = readOk(R"({"background": {"sky": {"stars": {}}}})");
+            Assert::IsTrue(night.background.air && night.background.stars == StarsModel{}, L"defaults", LINE_INFO());
+            const auto written = writeSceneJson(night);
+            Assert::IsTrue(readOk(written) == night, wide(written).c_str(), LINE_INFO());
+            Assert::IsTrue(written.find(R"("stars": {"seed": 1})") != std::string::npos, wide(written).c_str(),
+                           LINE_INFO());
+            Assert::IsTrue(written.find("air") == std::string::npos, wide(written).c_str(), LINE_INFO());
+            Assert::IsFalse(readOk(R"({"background": {"sky": {}}})").background.stars.has_value(), L"none",
+                            LINE_INFO());
         }
 
         // A sky's portals: their place, rotation and size, a rotation left out unturned; written back the same

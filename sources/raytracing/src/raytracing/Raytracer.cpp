@@ -2575,8 +2575,19 @@ namespace raytracer
             // small sun spread over the cone would count beside theirs
             auto background = cache.configuration.sceneShader->sampleBackground(
                 raytrace.rayCast.ray.direction, *raytrace.spectralContext,
-                raytrace.lightShare ? Zero<Float>() : vectorization::abs(raytrace.cone.angle())
+                raytrace.lightShare ? Zero<Float>() : vectorization::abs(raytrace.cone.angle()),
+                raytrace.glossy || raytrace.diffuseBounce || raytrace.lightShare != nullptr
             );
+            // stars that smooth glass or a mirror shows: every pixel would have the pane's guides alone, and each star
+            // would be the outlier that the denoiser spreads over the pane. By their light as a display encodes it,
+            // roughly: the difference that shows between two dark pixels counts
+            if (raytrace.features && cache.configuration.sceneShader->getBackgroundShader()
+                && cache.configuration.sceneShader->getBackgroundShader()->showsPoints())
+            {
+                const auto shown = raytrace.spectralContext->signal.displayOf(background).value;
+                raytrace.features->albedo =
+                    zeroW(vectorization::sqrt(min(max(shown, Zero<Float4>()), One<Float4>())));
+            }
             // the discs of directional lights (a sky's sun), whose light glossy and diffuse rays take as the lights',
             // as do the rays that carry them on through transmissive surfaces: the lights' shadow rays pass those too
             // (and with photons those that smooth mirrors sent on from a diffuse surface: the light is theirs)

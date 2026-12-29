@@ -3,9 +3,11 @@
 #include "BackgroundKind.h"
 #include "Color.h"
 #include "PortalModel.h"
+#include "StarsModel.h"
 
 #include <raytracing/shading/shaders/EnvironmentProjection.h>
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -34,7 +36,7 @@ namespace scenemodel
         Color color{Color::grey(Zero<Float>())};
         // Color: whether it lights the scene as an environment light, as an image and a sky do (shadow rays to it,
         // weighed against the diffuse and glossy rays; portals; its light in the fog), else by the diffuse and glossy
-        // rays that find it alone
+        // rays that find it alone. A sky without air likewise
         bool environmentLight{false};
 
         // Sky: the place on the planet and the time, which put the sun where it is (sunPosition): the latitude
@@ -50,12 +52,21 @@ namespace scenemodel
         Float north{};
         Float turbidity{static_cast<Float>(3)};
         Color ground{Color::grey(static_cast<Float>(0.2))};
+        // Sky: whether it has air, which scatters its sun's light; without air it is space, black but for the stars,
+        // all around and without a sun
+        bool air{true};
+        // Sky: the stars behind the air (none: a sky without)
+        std::optional<StarsModel> stars;
 
         // The portals an environment light comes into rooms through (PortalModel): an image's, a sky's or a colour's
         // that lights as one (isEnvironmentLight). Another colour's don't count: it lights by the diffuse rays alone.
         std::vector<PortalModel> portals;
 
-        // Whether it lights the scene as an environment light: an image, a sky, a colour that says so
+        // Whether it is a sky with air, and so with a sun
+        [[nodiscard]] bool hasAir() const noexcept;
+
+        // Whether it lights the scene as an environment light: an image, a sky with air, a colour or a sky without
+        // that says so
         [[nodiscard]] bool isEnvironmentLight() const noexcept;
 
         // Compares every member (Float3's == yields a mask per component, so it can't be defaulted)

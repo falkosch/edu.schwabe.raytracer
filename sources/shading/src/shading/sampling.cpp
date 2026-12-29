@@ -43,7 +43,12 @@ namespace shading
     UInt8_32 deriveSeeds(const UInt_32 seed, const UInt_32 firstValue) noexcept
     {
         const auto values = UInt8_32(firstValue) + UInt8_32(0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u);
-        return hash(UInt8_32(seed) ^ hash(values + UInt8_32(ValueSpread)));
+        return deriveSeeds(UInt8_32(seed), values);
+    }
+
+    UInt8_32 deriveSeeds(const UInt8_32& seeds, const UInt8_32& values) noexcept
+    {
+        return hash(seeds ^ hash(values + UInt8_32(ValueSpread)));
     }
 
     UInt4_32 sequenceOffset2D(const UInt_32 seed) noexcept

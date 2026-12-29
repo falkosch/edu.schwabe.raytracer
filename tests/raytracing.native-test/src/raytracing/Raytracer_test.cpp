@@ -40,6 +40,7 @@
 #include <raytracing/shading/shaders/EnvironmentShader.h>
 #include <raytracing/shading/shaders/HDRImageShader.h>
 #include <raytracing/shading/shaders/RGBBackgroundShader.h>
+#include <raytracing/shading/shaders/StarsShader.h>
 #include <raytracing/shading/spectral/wavelengths.h>
 
 #include <algorithm>
@@ -4347,6 +4348,19 @@ namespace raytracer::test {
       Assert::IsTrue(scene.samplesImages(), L"the background's image", LINE_INFO());
     }
 
+    // A background that shows another one's light, but doesn't tell of its stars
+    struct UntoldStars final : SceneShader::BackgroundShader {
+      StarsShader stars;
+
+      explicit UntoldStars(const sky::PlacedStars &placed) noexcept : stars(placed) {}
+
+      spectral::Spectrum sample(const SceneShader &sceneShader, const BackgroundQuery &query) const noexcept override {
+        return stars.sample(sceneShader, query);
+      }
+
+      [[nodiscard]] bool samplesImage() const noexcept override { return true; }
+    };
+
     // The luminances of a 64 x 64 preview of 20 degrees towards -z
     [[nodiscard]] static std::vector<Float> previewLuminances(
         Scene &scene, const bool denoised, const std::shared_ptr<const spectral::SensorResponse> &sensor = nullptr
@@ -4384,6 +4398,47 @@ namespace raytracer::test {
         luminances.push_back(y(xyzOf(Float4(observer.image->getData() + pixel))));
       }
       return luminances;
+    }
+
+    // Its luminances through a clear pane, stars behind it
+    [[nodiscard]] static std::vector<Float> starsBehindAPane(const bool told, const bool denoised) {
+      Scene scene{};
+      setUpEmpty(scene);
+      auto pane = std::make_unique<SceneObject>("pane");
+      pane->setForm(std::make_unique<Box>());
+      pane->scale(Float3(Two<Float>(), Two<Float>(), static_cast<Float>(0.01)));
+      pane->setDiffusionShader(std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>()));
+      pane->setReflectanceShader(std::make_unique<Resources::ConstMaterialShader>(zeroW(One<Float4>())));
+      pane->setSpecularShader(std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>()));
+      pane->setRoughnessShader(std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>()));
+      pane->setEmittanceShader(std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>()));
+      pane->setTransmittanceShader(
+          std::make_unique<Resources::ConstMaterialShader>(zeroW(Float4(static_cast<Float>(1e6))))
+      );
+      pane->setRefractionEtaShader(std::make_unique<Resources::ConstMaterialShader>(
+          RefractionIndices::refractionEta(RefractionIndices::Vacuum, static_cast<Float>(1.5))
+      ));
+      scene.getSceneObjects().push_back(std::move(pane));
+      const sky::PlacedStars stars(
+          std::make_shared<const sky::StarField>(4, Zero<Float>()), Identity<MFloat4x4>(), static_cast<Float>(1e6)
+      );
+      if (told) {
+        scene.setBackgroundShader(std::make_unique<StarsShader>(stars));
+      } else {
+        scene.setBackgroundShader(std::make_unique<UntoldStars>(stars));
+      }
+      return previewLuminances(scene, denoised);
+    }
+
+    TEST_METHOD(starsBehindGlassStayInADenoisedPreview) {
+      // the pane's guides are the same at every pixel, so a star was the bright outlier that the denoiser spreads
+      const auto plain = starsBehindAPane(true, false);
+      const auto kept = starsBehindAPane(true, true);
+      const auto spread = starsBehindAPane(false, true);
+      const auto star = static_cast<ASizeT>(std::ranges::max_element(plain) - plain.begin());
+      Assert::IsTrue(plain[star] > static_cast<Float>(0.05), L"a star in the view", LINE_INFO());
+      Assert::IsTrue(kept[star] > static_cast<Float>(0.8) * plain[star], L"it stays", LINE_INFO());
+      Assert::IsTrue(spread[star] < Half<Float>() * plain[star], L"spread where untold", LINE_INFO());
     }
 
     TEST_METHOD(aMirroredSunStaysInADenoisedPreview) {

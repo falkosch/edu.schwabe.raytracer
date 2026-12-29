@@ -2,6 +2,7 @@
 #include "../../../stdafx.h"
 
 #include "raytracing/shading/SpectralContext.h"
+#include "raytracing/shading/sky/air_transmittance.h"
 #include "raytracing/shading/sky/daylight_beyond.h"
 #include "raytracing/shading/spectral/conversion.h"
 #include "raytracing/shading/spectral/CumulativeSpectrum.h"
@@ -94,6 +95,28 @@ namespace raytracer
         {
             return Float4(Zero<Float>(), std::sin(elevation), -std::cos(elevation), Zero<Float>());
         }
+
+        // The sum of a function over directions evenly spread over the upper half of the sky, times their solid angle:
+        // f(direction)
+        template <typename T, typename Function>
+        [[nodiscard]] T overSky(const Function& function) noexcept
+        {
+            constexpr auto Heights = 12;
+            constexpr auto Azimuths = 24;
+            auto sum = Zero<T>();
+            for (auto height = 0; height < Heights; ++height)
+            {
+                const auto up = (static_cast<Float>(height) + Half<Float>()) / static_cast<Float>(Heights);
+                const auto level = vectorization::sqrt(One<Float>() - up * up);
+                for (auto step = 0; step < Azimuths; ++step)
+                {
+                    const auto place = static_cast<Float>(step) / static_cast<Float>(Azimuths);
+                    const auto turn = Two<Float>() * Pi<Float>() * place;
+                    sum += function(Float4(level * std::sin(turn), up, level * std::cos(turn), Zero<Float>()));
+                }
+            }
+            return sum * T(Two<Float>() * Pi<Float>() / static_cast<Float>(Heights * Azimuths));
+        }
     }
 
     std::array<double, sky::HosekWilkieBands> SkyShader::groundAlbedo(const Float4& rgb) noexcept
@@ -125,7 +148,7 @@ namespace raytracer
         : EnvironmentLight(azimuthFrame(azimuth), brightness * exposure() * twilight(elevation)),
           model(std::move(modelIn)),
           elevationRadians(clamp(elevation, -Half<Float>() * Pi<Float>(), Half<Float>() * Pi<Float>())),
-          azimuthRadians(azimuth)
+          azimuthRadians(azimuth), starsLight(false)
     {
         setDirections(std::move(directions));
     }
@@ -164,22 +187,87 @@ namespace raytracer
 
     SkyShader::~SkyShader() = default;
 
+    void SkyShader::setStars(std::optional<sky::PlacedStars> placedStars) noexcept
+    {
+        // the least share of the sky's light that counts: by day the shadow rays to the sky don't look for stars
+        constexpr auto LeastShare = static_cast<Float>(1e-4);
+        stars = std::move(placedStars);
+        starsLight = stars && stars->meanLuminance() > LeastShare * getBrightness() * getDirections()->meanLuminance();
+    }
+
+    const std::optional<sky::PlacedStars>& SkyShader::getStars() const noexcept
+    {
+        return stars;
+    }
+
+    Float8 SkyShader::starlight(const BackgroundQuery& query) const noexcept
+    {
+        const auto height = y(query.direction);
+        return height < Zero<Float>() ? Zero<Float8>()
+                                      : stars->radiance(query)
+                * sky::airTransmittance(height, model->turbidity(), query.spectralContext.wavelengths);
+    }
+
+    Float SkyShader::starIrradiance(const Float4& normal) const noexcept
+    {
+        // the air's transmittance where the eye sees best
+        const auto wavelengths = Float8(static_cast<Float>(555));
+        return overSky<Float>(
+            [&](const Float4& direction)
+            {
+                return stars->glowLuminance(direction) * max(dot3(direction, normal), Zero<Float>())
+                    * x1(sky::airTransmittance(y(direction), model->turbidity(), wavelengths));
+            }
+        );
+    }
+
+    Float4 SkyShader::meanStarRGB() const noexcept
+    {
+        // (the air's transmittance at the middles of red, green and blue)
+        const auto wavelengths = Float8(
+            Float4(static_cast<Float>(610), static_cast<Float>(550), static_cast<Float>(465), static_cast<Float>(550))
+        );
+        const auto passed = overSky<Float4>(
+            [&](const Float4& direction)
+            {
+                return Float4(stars->glowLuminance(direction))
+                    * lowerHalf(sky::airTransmittance(y(direction), model->turbidity(), wavelengths));
+            }
+        );
+        const auto mean = stars->meanLuminance();
+        return mean > Zero<Float>()
+                   ? stars->meanRGB() * passed / Float4(static_cast<Float>(4) * Pi<Float>() * mean)
+                   : Zero<Float4>();
+    }
+
+    bool SkyShader::samplesImage() const noexcept
+    {
+        return stars.has_value();
+    }
+
+    bool SkyShader::showsPoints() const noexcept
+    {
+        return stars.has_value();
+    }
+
     spectral::Spectrum SkyShader::sample(const SceneShader&, const BackgroundQuery& query) const noexcept
     {
         const auto direction = toFrame(query.direction);
         const auto& context = query.spectralContext;
         const auto radiance = sky::HosekWilkieSky::spectrum(model->radiance(direction), context.wavelengths)
             * Float8(getBrightness());
+        // (a branch: few skies have stars)
+        const auto ofStars = stars && (starsLight || !query.gathersLight) ? starlight(query) : Zero<Float8>();
         if (context.range.isVisible())
         {
-            return spectral::Spectrum{radiance};
+            return spectral::Spectrum{radiance + ofStars};
         }
         // to a sensor the light beyond the model's bands: the sky's, and below the horizon the ground's, most of which
         // is the sun's
         const auto beyond = y(direction) < Zero<Float>() && model->elevation() > Zero<Float>()
                                 ? sky::sunBeyond(context.wavelengths)
                                 : sky::skyBeyond(context.wavelengths);
-        return spectral::Spectrum{radiance * beyond};
+        return spectral::Spectrum{radiance * beyond + ofStars};
     }
 
     Float4 SkyShader::meanRGB() const noexcept
@@ -221,7 +309,9 @@ namespace raytracer
             std::span<const Float>(values.data(), sky::HosekWilkieBands)
         );
         // (a spectrum beyond sRGB's gamut keeps no negative channel)
-        return max(zeroW(spectral::xyzToDisplayRGB(mean.xyz()).value), Zero<Float4>()) * Float4(getBrightness());
+        const auto ofSky =
+            max(zeroW(spectral::xyzToDisplayRGB(mean.xyz()).value), Zero<Float4>()) * Float4(getBrightness());
+        return stars ? ofSky + meanStarRGB() : ofSky;
     }
 
     bool SkyShader::shows(const Float elevation, const Float turbidity, const Float4& ground) const noexcept
@@ -262,7 +352,8 @@ namespace raytracer
         const auto sunLight = sine > Zero<Float>() && sunCosine > Zero<Float>()
                                   ? sky::HosekWilkieSky::luminanceOf(sun) / sine * sunCosine
                                   : Zero<Float>();
-        return irradiance(normal) + getBrightness() * sunLight;
+        const auto ofSky = irradiance(normal) + getBrightness() * sunLight;
+        return stars ? ofSky + starIrradiance(normal) : ofSky;
     }
 
     Daylight SkyShader::daylightAt(

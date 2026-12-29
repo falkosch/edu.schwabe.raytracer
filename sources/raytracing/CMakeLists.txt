@@ -26,6 +26,7 @@ set(SOURCES
         src/raytracing/common/HDRImage.cpp
         src/raytracing/common/PassIndexMap.cpp
         src/raytracing/common/RGBS.cpp
+        src/raytracing/common/SeededRandom.cpp
         src/raytracing/common/RefractionIndices.cpp
         src/raytracing/common/SpectralImage.cpp
         src/raytracing/common/StatisticsCookie.cpp
@@ -246,7 +247,11 @@ set(SOURCES
         src/raytracing/shading/shaders/EnvironmentShader.cpp
         src/raytracing/shading/shaders/EnvironmentLight.cpp
         src/raytracing/shading/shaders/SkyShader.cpp
+        src/raytracing/shading/shaders/StarsShader.cpp
         src/raytracing/shading/sky/HosekWilkieSky.cpp
+        src/raytracing/shading/sky/PlacedStars.cpp
+        src/raytracing/shading/sky/StarField.cpp
+        src/raytracing/shading/sky/air_transmittance.cpp
         src/raytracing/shading/sky/daylight_beyond.cpp
         src/raytracing/shading/sky/hosek_wilkie_data.cpp
         src/raytracing/shading/shaders/environment_coordinates.cpp
@@ -314,6 +319,7 @@ set(HEADERS
         include/raytracing/common/Image.h
         include/raytracing/common/PassIndexMap.h
         include/raytracing/common/RGBS.h
+        include/raytracing/common/SeededRandom.h
         include/raytracing/common/RefractionIndices.h
         include/raytracing/common/SpectralImage.h
         include/raytracing/common/TextureWrap.h
@@ -580,7 +586,11 @@ set(HEADERS
         include/raytracing/shading/shaders/EnvironmentShader.h
         include/raytracing/shading/shaders/EnvironmentLight.h
         include/raytracing/shading/shaders/SkyShader.h
+        include/raytracing/shading/shaders/StarsShader.h
         include/raytracing/shading/sky/HosekWilkieSky.h
+        include/raytracing/shading/sky/PlacedStars.h
+        include/raytracing/shading/sky/StarField.h
+        include/raytracing/shading/sky/air_transmittance.h
         include/raytracing/shading/sky/daylight_beyond.h
         include/raytracing/shading/sky/hosek_wilkie_data.h
         include/raytracing/shading/shaders/environment_coordinates.h

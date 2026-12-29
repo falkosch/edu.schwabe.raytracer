@@ -58,4 +58,6 @@
 #include "scenemodel/spectrum_compilation.h"
 #include "scenemodel/spectrum_file.h"
 #include "scenemodel/spot_angles.h"
+#include "scenemodel/StarsModel.h"
+#include "scenemodel/star_orientation.h"
 #include "scenemodel/sun_position.h"

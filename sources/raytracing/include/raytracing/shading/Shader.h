@@ -16,5 +16,12 @@ namespace raytracer
         {
             return false;
         }
+
+        // Whether it shows points of light smaller than a pixel (stars): behind glass, the denoiser takes them for
+        // noise, unless they are in its guides
+        [[nodiscard]] virtual bool showsPoints() const noexcept
+        {
+            return false;
+        }
     };
 }

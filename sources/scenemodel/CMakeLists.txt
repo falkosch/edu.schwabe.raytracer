@@ -41,6 +41,7 @@ set(SOURCES
         src/scenemodel/substance_properties.cpp
         src/scenemodel/spectrum_file.cpp
         src/scenemodel/spot_angles.cpp
+        src/scenemodel/star_orientation.cpp
         src/scenemodel/sun_position.cpp
 )
 
@@ -118,6 +119,8 @@ set(HEADERS
         include/scenemodel/substance_properties.h
         include/scenemodel/spectrum_file.h
         include/scenemodel/spot_angles.h
+        include/scenemodel/StarsModel.h
+        include/scenemodel/star_orientation.h
         include/scenemodel/sun_position.h
         src/stdafx.h
 )

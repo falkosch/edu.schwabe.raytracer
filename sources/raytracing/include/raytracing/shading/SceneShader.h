@@ -97,9 +97,10 @@ namespace raytracer
             Float heroLambda, Float bandwidth = spectral::DELTA_LAMBDA, const spectral::SensorResponse* sensor = nullptr
         ) const;
 
-        // The background's radiance in the direction, an image's filtered over the angle spread (BackgroundQuery)
+        // The background's radiance in the direction, an image's filtered over the angle spread; as a ray that gathers
+        // light finds it, or one that looks at it (BackgroundQuery)
         spectral::Spectrum sampleBackground(
-            const Float4& rayDirection, const SpectralContext& spectralContext, Float spread = Zero<Float>()
+            const Float4& rayDirection, const SpectralContext& spectralContext, Float spread, bool gathersLight
         ) const noexcept;
 
         // The environment (an image or a sky) the background shows, which lights the scene as a light too; none for a

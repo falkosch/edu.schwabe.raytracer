@@ -272,6 +272,11 @@ namespace raytracerui
         return worker->compiler.environmentLight();
     }
 
+    Float SceneSession::starLight() const
+    {
+        return worker->compiler.starLight();
+    }
+
     Float SceneSession::ambientLight() const
     {
         return worker->compiler.ambientLight();

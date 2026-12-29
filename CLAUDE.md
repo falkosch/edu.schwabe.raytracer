@@ -153,7 +153,9 @@ through it; a light's measured emission as it is), an environment background as 
 physical sky, Hosek and Wilkie 2012, spectral, with its sun as a directional light whose disc shows, placed by the
 latitude, the date, the time and the planet's axial tilt; shadow rays to its directions by its brightness, weighed
 against the diffuse and glossy rays by multiple importance sampling; portals, rectangles in a room's windows that half
-of those shadow rays go through, by the brightness seen through each), shadows through transmissive objects, caustics
+of those shadow rays go through, by the brightness seen through each), stars that a seed generates (as many of each
+magnitude and colour as the Earth's sky has, the faint ones as their galaxy's band, turned by the place and the time)
+behind the sky's air or without air as space, which takes no shadow rays, shadows through transmissive objects, caustics
 (the light of the lamps that glass and mirrors throw on diffuse surfaces: a lens's focus, a prism's rainbow; by
 photons), one bounce of diffuse interreflection (cosine-weighted rays in place of the ambient light, or interpolated
 from an irradiance cache), subsurface scattering by a reflectance profile (Christensen and Burley 2015, entry points by
@@ -192,7 +194,7 @@ halos and round image, a thermal camera's pixels and noise)
   diffusion, reflectance, specular, roughness, transmittance, refractionEta, emittance, subsurface, translucency, a
   film's thickness, metalness),
   concrete shaders (Const,
-  HDRImage, Environment with five projections, Sky, IntersectionNormal, MultiplyByConst, Concatenating,
+  HDRImage, Environment with five projections, Sky, Stars, IntersectionNormal, MultiplyByConst, Concatenating,
   NoiseGeneratorMap, BoxFaces)
 - **Color**: sRGB/Rec.2020 primaries, Bradford chromatic adaptation, AgX and ACES filmic view transforms
 - **Utilities**: RGBS color type, Bitmap, HDRImage, Perlin/Simplex noise, StatisticsCookie, PixelRays, ImageTiles,
@@ -211,7 +213,8 @@ goes into `LightInfo`, `SceneObject` or the shaders. See `sources/scenemodel/CLA
 
 Win32+OpenGL+ImGui application. Predefined scenes (dropdown, or `--scene=<id>`; `--scene=<file>.json` opens a scene
 file), in groups of related ones: the reference scenes Cornell Box (default) and Studio (a glass dragon, metals, two
-softboxes); the showcases Space Station (a corridor above the Earth's night side, the low sun through its window, red
+softboxes); the showcases Space Station (a corridor above the Earth's night side, the low sun and generated stars
+through its window, red
 beacons in a haze, a control room, a laboratory and a storage room behind its hatches), Interior (a dark living room with a glass front to a forest, lit by the sky through the glass,
 a fire and lamps) and Halloween (with fog); geometry: Forms, Meshes, Procedural (a city at night that a seed
 generates, 10000 objects and 628 point lights in a haze); materials: Materials & Noise, Textures,
@@ -498,7 +501,7 @@ scene's cut stones and its films' thickness as images (`soap_film.png`, `oil_fil
 `city_facade.png`);
 `tools/make_station_models.py` the Space Station scene's meshes (`station_*.obj`) with the rooms' images, by
 `station_kit.py` (what they share) and a file per room (`station_control_room.py`, `station_lab.py`, `station_storage.py`),
-`tools/make_station_textures.py` its images (`station_*.png`, `star_map.png`) and the planet's (`planet_day.jpg`,
+`tools/make_station_textures.py` its images (`station_*.png`) and the planet's (`planet_day.jpg`,
 `planet_night.jpg`, from NASA's Blue Marble and Black Marble, which the README credits), `tools/make_station_scene.py`
 its scene file; the three need numpy and Pillow;
 `tools/make_texture_cards.py` the leaf cards with the potted

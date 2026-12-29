@@ -13,6 +13,9 @@ namespace shading
     // deriveSeed(seed, firstValue + i) in lane i, for the 8 values from firstValue on: the same hash in SIMD lanes
     UInt8_32 deriveSeeds(UInt_32 seed, UInt_32 firstValue) noexcept;
 
+    // deriveSeed(seeds[i], values[i]) in lane i
+    UInt8_32 deriveSeeds(const UInt8_32& seeds, const UInt8_32& values) noexcept;
+
     // The point index of a low-discrepancy sequence in [0, 1)^2 (x, y; Roberts' R2), shifted by the seed
     // (Cranley-Patterson rotation): the first n points spread evenly for any n, and every seed gives its own pattern.
     // The sums are integers in 0.32 fixed point: the points are the same in the SIMD lanes and on every compiler, with

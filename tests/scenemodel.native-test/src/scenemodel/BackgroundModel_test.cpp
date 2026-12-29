@@ -35,6 +35,20 @@ namespace scenemodel::test
             Assert::IsTrue(background.isEnvironmentLight(), L"a sky", LINE_INFO());
         }
 
+        // A sky has air, and so a sun and light, unless it says no: space lights as a colour does, where it says so
+        TEST_METHOD(aSkyWithoutAirIsALightWhereItSaysSo)
+        {
+            BackgroundModel background;
+            Assert::IsFalse(background.hasAir(), L"a colour", LINE_INFO());
+            background.kind = BackgroundKind::Sky;
+            Assert::IsTrue(background.hasAir(), L"a sky", LINE_INFO());
+            background.air = false;
+            Assert::IsFalse(background.hasAir(), L"space", LINE_INFO());
+            Assert::IsFalse(background.isEnvironmentLight(), L"no light", LINE_INFO());
+            background.environmentLight = true;
+            Assert::IsTrue(background.isEnvironmentLight(), L"a light", LINE_INFO());
+        }
+
         TEST_METHOD(differsByEveryMember)
         {
             const std::pair<const wchar_t*, std::function<void(BackgroundModel&)>> changes[]{
@@ -59,6 +73,8 @@ namespace scenemodel::test
                 {L"north", [](BackgroundModel& background) { background.north += One<Float>(); }},
                 {L"turbidity", [](BackgroundModel& background) { background.turbidity += One<Float>(); }},
                 {L"ground", [](BackgroundModel& background) { background.ground = Color::grey(One<Float>()); }},
+                {L"air", [](BackgroundModel& background) { background.air = false; }},
+                {L"stars", [](BackgroundModel& background) { background.stars.emplace(); }},
                 {L"portals", [](BackgroundModel& background) { background.portals.emplace_back(); }},
             };
             for (const auto& [name, change] : changes)
@@ -67,6 +83,27 @@ namespace scenemodel::test
                 change(changed);
                 Assert::IsFalse(changed == BackgroundModel{}, name, LINE_INFO());
                 Assert::IsTrue(changed != BackgroundModel{}, name, LINE_INFO());
+            }
+        }
+
+        TEST_METHOD(differsByEveryMemberOfItsStars)
+        {
+            const std::pair<const wchar_t*, std::function<void(StarsModel&)>> changes[]{
+                {L"seed", [](StarsModel& stars) { ++stars.seed; }},
+                {L"brightness", [](StarsModel& stars) { stars.brightness += One<Float>(); }},
+                {L"galaxy", [](StarsModel& stars) { stars.galaxy = Half<Float>(); }},
+                {L"galaxy tilt", [](StarsModel& stars) { stars.galaxyTilt += One<Float>(); }},
+                {L"galaxy node", [](StarsModel& stars) { stars.galaxyNode += One<Float>(); }},
+                {L"galaxy centre", [](StarsModel& stars) { stars.galaxyCenter += One<Float>(); }},
+            };
+            BackgroundModel given;
+            given.stars.emplace();
+            for (const auto& [name, change] : changes)
+            {
+                auto changed = given;
+                Assert::IsTrue(changed == given, L"equal", LINE_INFO());
+                change(*changed.stars);
+                Assert::IsFalse(changed == given, name, LINE_INFO());
             }
         }
     };

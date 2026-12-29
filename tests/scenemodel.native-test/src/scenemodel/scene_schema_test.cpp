@@ -382,7 +382,8 @@ namespace scenemodel::test
             }
         }
 
-        // A colour as an environment light with portals, a sun's disc, an ambient light that follows the background
+        // A colour as an environment light with portals, a sky's stars, one without air, a sun's disc, an ambient light
+        // that follows the background
         TEST_METHOD(acceptsAColoursLightItsSunAndTheAmbientLightThatFollowsIt)
         {
             const auto schema = sceneSchema();
@@ -391,6 +392,10 @@ namespace scenemodel::test
                     R"({"background": {"color": {"srgb": "#8080ff"}, "environmentLight": true}})",
                     R"({"background": {"color": {"srgb": "#8080ff"}, "brightness": 2, "environmentLight": false}})",
                     R"({"background": {"color": {"srgb": "#8080ff"}, "environmentLight": true, "portals": [{"position": [0, 0, 0], "size": [1, 2]}]}})",
+                    R"({"background": {"sky": {"stars": {}}}})",
+                    R"({"background": {"sky": {"air": true, "stars": {"seed": 3}}, "portals": []}})",
+                    R"({"background": {"sky": {"air": false}}})",
+                    R"({"background": {"sky": {"air": false, "stars": {"seed": 7, "brightness": 1e6, "galaxy": 0.25, "galaxyTilt": 90, "galaxyNode": 10, "galaxyCenter": -20}}, "environmentLight": true, "portals": []}})",
                     R"({"ambient": {"backgroundShare": 0.5}})",
                     R"({"lights": [{"type": "directional", "angularRadius": 1, "showsDisc": true}]})",
                 })
@@ -482,6 +487,14 @@ namespace scenemodel::test
                     R"({"background": {"color": {"srgb": "#ffffff"}, "environmentLight": false, "portals": []}})",
                     R"({"background": {"color": {"srgb": "#ffffff"}, "environmentLight": 1}})",
                     R"({"background": {"sky": {}, "environmentLight": true}})",
+                    R"({"background": {"sky": {"air": true}, "environmentLight": true}})",
+                    R"({"background": {"sky": {"air": false}, "portals": []}})",
+                    R"({"background": {"sky": {"air": false}, "environmentLight": false, "portals": []}})",
+                    R"({"background": {"sky": {"stars": {"seed": -1}}}})",
+                    R"({"background": {"sky": {"stars": {"galaxy": 1.5}}}})",
+                    R"({"background": {"sky": {"stars": {"brightness": -1}}}})",
+                    R"({"background": {"sky": {"stars": {"galaxyTilt": 181}}}})",
+                    R"({"background": {"sky": {"stars": {"count": 9000}}}})",
                     R"({"ambient": {"brightness": -1}})",
                     R"({"ambient": {"backgroundShare": -1}})",
                     R"({"ambient": {"backgroundShare": 1, "brightness": 1}})",

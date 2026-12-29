@@ -27,7 +27,6 @@ set(SOURCES
         src/selection_overlay.cpp
         src/tests/CityBuilder.cpp
         src/tests/CityPlan.cpp
-        src/tests/CityRandom.cpp
         src/tests/SceneCatalog.cpp
         src/tests/meshes_scene.cpp
         src/tests/procedural_scene.cpp
@@ -70,7 +69,6 @@ set(HEADERS
         include/selection_overlay.h
         include/tests/CityBuilder.h
         include/tests/CityPlan.h
-        include/tests/CityRandom.h
         include/tests/SceneCatalog.h
         include/tests/SceneEntry.h
         include/tests/meshes_scene.h

@@ -404,7 +404,8 @@ Sky, five objects under an image of a sky and under a physical one, became one s
 10. Denoising (`denoise`, off in the library and for Whitted ray tracing): the primary rays leave their guides
     (`PixelFeatures` via `Raytrace::features`: the normal, albedo and path length of the first hit that isn't a
     smooth mirror or glass; the albedo is the diffusion's RGB, `ObjectShader::sampleDiffusion`, the same at every hero
-    wavelength), summed per pixel; `ATrousDenoiser` filters the image with them (edge-avoiding a-trous
+    wavelength, or the stars' light behind such glass, `StarsShader`), summed per pixel; `ATrousDenoiser` filters the
+    image with them (edge-avoiding a-trous
     wavelets, Dammertz et al. 2010, with SVGF's edge-stopping weights, Schied et al. 2017; a pixel's taps are gathered
     and their weights computed 8 at a time, one `exp` per 8 taps; the weights' and the variance's sums in lanes, the
     colours' tap by tap into a sum per block, the variance's 3 x 3 Gaussian a separable prepass per pass,
@@ -1499,7 +1500,7 @@ Traversers (template on intersection type):
   value: a roughness packed in an image's green), `EnvironmentShader`, `SkyShader`, `IntersectionNormalShader`,
   `ColorSpectrumBackgroundShader` (one of the scene's colour spectra times a scale from every direction: a background
   picked as a measured spectrum, a lamp, a narrow band or a measured emission, times its brightness),
-  `ColorEnvironmentShader` (a colour's shader as an environment light),
+  `ColorEnvironmentShader` (a colour's shader, or stars', as an environment light), `StarsShader` (stars without air),
   `MultiplyByConstShader`, `ConcatenatingShader`, `NoiseGeneratorMap<Octaves>`, `BoxFacesShader` (one value on a box's
   faces of a mask, another elsewhere), `TopCapShader` (one value where the model-space normal
   points along +y, a form's top cap, another elsewhere)
@@ -1647,7 +1648,30 @@ Traversers (template on intersection type):
   model shared. Tests against the reference code ported to Python (radiances within 0.2 %, near the sun 0.5 %, the sun's
   and the sky's irradiance against numeric integrals, the illuminance within 3 %). Built in 1 to 4 ms. Scene: Clear Sky
   (the Outdoors objects under a spring morning's sky: 0.18 s for the preview, as Outdoors; at night half the shadow
-  rays)
+  rays). It may have stars behind its air (`setStars`), dimmed by it (`sky::airTransmittance`)
+- `StarsShader` -- the sky without air: stars all around, no ground. Not a light: only the diffuse and glossy rays that
+  find it take its light, no hit sends it shadow rays (within a `ColorEnvironmentShader` it is one)
+    - `sky::StarField` -- the stars of a seed, neither an image nor a list. 24 magnitudes (-2 to 21), each with a grid
+      of
+      cells of one solid angle (rings about the galaxy's poles); a cell's hash says whether it holds a star, where, how
+      bright and how hot (64 blackbodies, as many of each as in the Yale Bright Star Catalogue). How many there are by
+      magnitude and galactic latitude follows that catalogue to magnitude 6.5 and Megill and Roach's integrated
+      starlight
+      (1961) beyond (a fit, within 11 %): 0.35 mlx on a surface facing up. `galaxy` blends from as many everywhere (0)
+      to
+      that band (1), at the same light
+    - A star is spread over the ray's angle (`BackgroundQuery::spread`; the kernel (1 - r^2 / R^2)^2, R that angle, at
+      least an arc minute): its light is the same at every resolution (within 3 %) and doesn't flicker between pixels
+      (4 to 7 % by where it lies between them). The magnitudes whose stars are too many to be told apart at that angle
+      show as the glow they add up to, with clouds of stars and dust in it (`WispNoise`, their mean along a latitude 1)
+    - Rays that gather light for a surface (`BackgroundQuery::gathersLight`: glossy, diffuse and shadow rays) take the
+      glow of all of them, without single stars and clouds: they would find a star once in a million, and then all of it
+    - `sky::PlacedStars` -- a field turned and brightened (skies that differ in these alone share it). Its light is per
+      the sky's (`SkyShader::WhiteIlluminance`): beside a day's sky stars are as faint as outdoors, and show from a
+      brightness of 1e5 to 1e6 on. 5.5 ms to generate, 0.7 us of CPU time per ray, as the physical sky takes
+    - Behind smooth glass and in mirrors the denoiser would take a star for a noisy pixel (every pixel there has the
+      pane's guides): `Shader::showsPoints` has their light, as a display encodes it, stand in for the albedo
+      (`PixelFeatures`). An image of an environment behind glass still has the pane's guides alone
 
 ### BRDF (`shading/brdf/`)
 
@@ -1712,6 +1736,8 @@ Traversers (template on intersection type):
 ### Common (`common/`)
 
 - `RGBS` -- RGB color wrapper over Float4 with arithmetic operators
+- `SeededRandom` -- numbers from integer hashes, the same with every compiler, for what a seed generates (the Procedural
+  scene's city): each part takes a sequence of its own. (The stars hash 8 cells at a time: `shading::deriveSeeds`)
 - `LaneBlocks<Size>` -- up to Size values in an array of `Float8` blocks, read and written 8 at a time (`block(first)`)
   and one by one (`[i]`): what an `alignas(YMM_ALIGNMENT) Float name[Size]` loaded in blocks would be
   (`SpotLightPatch`'s corners); `data()` for a `gather` by the values' indices (a polygon's corners a number of

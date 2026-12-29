@@ -1,8 +1,8 @@
 #pragma once
 
 #include "CityPlan.h"
-#include "CityRandom.h"
 
+#include <raytracing/common/SeededRandom.h>
 #include <scenemodel.h>
 #include <vectorization.h>
 
@@ -11,6 +11,7 @@
 
 namespace raytracerui {
   using namespace vectorization;
+  using raytracer::SeededRandom;
 
   // Builds a city at night on the plan of its seed (CityPlan) by a small grammar. A building on a lot is by its height
   // a house (a hipped roof), flats (two bodies through each other) or a tower (tiers, each smaller than the one below,
@@ -32,7 +33,7 @@ namespace raytracerui {
 
     scenemodel::SceneModel& scene;
     CityPlan plan;
-    CityRandom random;
+    SeededRandom random;
 
     // Where the city is high, and how high per the highest
     struct Center {
@@ -64,31 +65,31 @@ namespace raytracerui {
 
     void layGround();
 
-    void raiseBuilding(const CityPlan::Area& lot, const std::string& number, CityRandom numbers);
+    void raiseBuilding(const CityPlan::Area& lot, const std::string& number, SeededRandom numbers);
 
     void raiseHouse(
-        const CityPlan::Area& lot, const std::string& number, int floors, const Color& color, CityRandom& numbers
+        const CityPlan::Area& lot, const std::string& number, int floors, const Color& color, SeededRandom& numbers
     );
 
     void raiseFlats(
         const Float2& at, const Float2& halfSize, const std::string& number, int floors, const Color& color,
-        CityRandom& numbers
+        SeededRandom& numbers
     );
 
     void raiseTower(
         const Float2& at, const Float2& lotHalfSize, const std::string& number, int floors, const Color& color,
-        CityRandom& numbers
+        SeededRandom& numbers
     );
 
     // A box or a cylinder with windows all around, and the roof on it
     void raiseStorey(
         const std::string& name, FormKind kind, const Float2& at, Float bottom, const Float2& halfSize, int floors,
-        const MaterialModel& walls, bool offices, CityRandom& numbers
+        const MaterialModel& walls, bool offices, SeededRandom& numbers
     );
 
     // Coolers, and on some roofs a water tank
     void furnishRoof(
-        const Float2& at, const Float2& halfSize, Float bottom, const std::string& name, CityRandom& numbers
+        const Float2& at, const Float2& halfSize, Float bottom, const std::string& name, SeededRandom& numbers
     );
 
     // Dashes along the middle of the wider streets
@@ -101,7 +102,7 @@ namespace raytracerui {
     void driveCars();
 
     void driveCar(
-        const std::string& name, const Float2& at, const Float2& direction, CityRandom& numbers,
+        const std::string& name, const Float2& at, const Float2& direction, SeededRandom& numbers,
         const MaterialModel& headlight, const MaterialModel& taillight
     );
 

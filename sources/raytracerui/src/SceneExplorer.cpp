@@ -561,6 +561,30 @@ namespace raytracerui
             return dragRow(label, brightness, speed, 0.f, FLT_MAX, "%.4g", help);
         }
 
+        // A seed of what is generated, with a button that takes another one
+        bool seedRow(const char* label, int& seed, const std::string& help)
+        {
+            constexpr auto MaxSeed = 1 << 30;
+            return row(label, help, [&]
+            {
+                const auto& style = ImGui::GetStyle();
+                constexpr auto* Another = "Another";
+                const auto button = ImGui::CalcTextSize(Another).x + 2.f * style.FramePadding.x;
+                ImGui::SetNextItemWidth(
+                    std::max(ImGui::GetContentRegionAvail().x - button - style.ItemInnerSpacing.x, 1.f)
+                );
+                auto changed = ImGui::InputInt("##value", &seed);
+                ImGui::SameLine(0.f, style.ItemInnerSpacing.x);
+                if (ImGui::Button(Another))
+                {
+                    seed = static_cast<int>(shading::deriveSeed(static_cast<UInt_32>(seed), 0) % MaxSeed);
+                    changed = true;
+                }
+                seed = std::clamp(seed, 0, MaxSeed);
+                return changed;
+            });
+        }
+
         // A name: Enter takes it (a renamed object rebuilds the scene, so typing doesn't)
         bool nameRow(std::string& name, const std::string& help)
         {
@@ -2090,16 +2114,49 @@ namespace raytracerui
                     fog.wispSize = std::max(fog.wispSize, static_cast<Float>(FLT_MIN));
                     changed = true;
                 }
-                changed |= row("Wisp seed", "Another pattern of the wisps", [&]
-                {
-                    if (!ImGui::InputInt("##value", &fog.wispSeed))
-                    {
-                        return false;
-                    }
-                    fog.wispSeed = std::clamp(fog.wispSeed, 0, 1 << 30);
-                    return true;
-                });
+                changed |= seedRow("Wisp seed", fog.wispSeed, "Another pattern of the wisps");
             }
+            return changed;
+        }
+
+        // The rows of a sky's stars, which it may have or not; light: how bright they light a white surface
+        bool starRows(std::optional<scenemodel::StarsModel>& stars, const Float light)
+        {
+            auto given = stars.has_value();
+            auto changed = row("Stars", "Generated stars, as many of each brightness and colour as the Earth's sky "
+                                        "has, turned by the place and the time", [&]
+            {
+                return ImGui::Checkbox("##value", &given);
+            });
+            if (changed)
+            {
+                stars = given ? std::optional{scenemodel::StarsModel{}} : std::nullopt;
+            }
+            if (!stars)
+            {
+                return changed;
+            }
+            changed |= seedRow("Star seed", stars->seed, "Other stars and clouds of them");
+            changed |= brightnessRow(
+                "Star brightness", stars->brightness,
+                "The factor of their light: at 1 they are as faint as beside the day's sky, and can't be seen; a "
+                "camera shows them at night by an exposure of 100000 to 1000000 times the day's"
+            );
+            changed |= sliderRow("Galaxy", stars->galaxy, 0.f, 1.f, "%.2f",
+                                 "How much the faint stars gather in a band: 0 as many everywhere, 1 as in the Milky "
+                                 "Way, with its clouds of stars and dust");
+            if (stars->galaxy > Zero<Float>())
+            {
+                changed |= dragRow("Galaxy tilt", stars->galaxyTilt, 0.2f, 0.f, 180.f, "%.2f deg",
+                                   "The angle between the band and the planet's equator: 62.87 for the Milky Way");
+                changed |= dragRow("Galaxy node", stars->galaxyNode, 0.5f, -360.f, 360.f, "%.2f deg",
+                                   "The right ascension at which the band crosses the equator northwards: 282.86");
+                changed |= dragRow("Galaxy middle", stars->galaxyCenter, 0.5f, -360.f, 360.f, "%.2f deg",
+                                   "Where the band is brightest: degrees along it from that crossing, -32.93");
+            }
+            propertyRow("Starlight", "How bright all the stars light a white surface among them: comparable with the "
+                                     "lights' brightness");
+            ImGui::TextUnformatted(std::format("a white surface to {:.2g}", light).c_str());
             return changed;
         }
 
@@ -2562,6 +2619,10 @@ namespace raytracerui
         auto& background = model.background;
         const auto skySummary = [&]
         {
+            if (!background.air)
+            {
+                return std::format("no air, {}", background.stars ? "stars" : "black");
+            }
             const auto elevation = skySun(background).elevation;
             return std::format("{}, {}, ", dateName(background.day), clockTime(background.time))
                    + (elevation >= Zero<Float>() ? std::format("sun at {:.0f} deg", elevation) : "sun down");
@@ -2607,57 +2668,87 @@ namespace raytracerui
             }
             else if (background.kind == BackgroundKind::Sky)
             {
-                backgroundChanged |= dragRow("Latitude", background.latitude, 0.1f, -90.f, 90.f, "%.2f deg",
-                                             "Where the scene lies on the planet: degrees north of the equator, "
-                                             "negative south");
-                backgroundChanged |= dragRow("Day of year", background.day, 0.25f, 1.f, 366.f, "%.0f",
-                                             "The planet's place in its orbit: 1 on January 1, 172 on June 21");
-                backgroundChanged |= dragRow("Solar time", background.time, 0.01f, 0.f, 24.f, "%.2f h",
-                                             "The planet's turn: the local mean solar time in hours, 12 when the mean "
-                                             "sun culminates (a sundial differs by the equation of time, up to 16 "
-                                             "minutes)");
-                backgroundChanged |= dragRow("Axial tilt", background.axialTilt, 0.05f, 0.f, 180.f, "%.2f deg",
-                                             "The planet's axis against its orbit, which brings the seasons: the "
-                                             "Earth's 23.44; beyond 90 the planet turns against its orbit");
-                backgroundChanged |= dragRow("North", background.north, 0.5f, -360.f, 360.f, "%.1f deg",
-                                             "Where north lies in the scene, about the vertical: 0 towards -z (the "
-                                             "start camera's view), 90 towards +x");
-                propertyRow("Sun", "Where the place and the time put the sun: its elevation and its azimuth from north "
-                                   "towards east, without the atmosphere's refraction. Below the horizon the sun is "
-                                   "off and the sky of the sunset dims by e per degree (the model has no twilight)");
-                const auto sun = skySun(background);
-                ImGui::TextUnformatted(
-                    (std::format("{}, {}: ", dateName(background.day), clockTime(background.time))
-                     + (sun.elevation >= Zero<Float>()
-                            ? std::format("{:.1f} deg high, {:.1f} deg from north", sun.elevation, sun.azimuth)
-                            : std::format("{:.1f} deg below the horizon", -sun.elevation)))
-                        .c_str()
+                backgroundChanged |= row(
+                    "Air", "Whether the sky has air, which scatters the sun's light. Without it, it is space, or a "
+                           "moon's sky: black but for the stars, all around and without a sun",
+                    [&] { return ImGui::Checkbox("##value", &background.air); }
                 );
-                backgroundChanged |= dragRow("Turbidity", background.turbidity, 0.02f, 1.f, 10.f, "%.2f",
-                                             "The haze: 1 a very clear sky, 10 a hazy one");
-                backgroundChanged |= colorRows(
-                    "Ground", background.ground, false,
-                    "The ground's albedo: it brightens the sky and fills the lower hemisphere"
-                );
-                backgroundChanged |= brightnessRow(
-                    "Brightness", background.brightness,
-                    "The exposure: 1 shows a white surface facing up white under 100000 lux of the sun and the sky (a "
-                    "clear noon with the sun overhead), so the light falls with the sun as it does outdoors"
-                );
-                propertyRow("Lights", "How bright the sun and the sky light a white surface facing up, without "
-                                      "shadows: comparable with the lights' brightness; and their illuminance");
-                const auto light = session.environmentLight();
-                ImGui::TextUnformatted(
-                    (std::format("a white surface facing up to {:.3g}", light)
-                     + (background.brightness > Zero<Float>()
-                            ? std::format(
-                                  " ({:.0f} lx)",
-                                  static_cast<double>(light / background.brightness)
-                                      * raytracer::SkyShader::WhiteIlluminance
-                              )
-                            : std::string{}))
-                        .c_str()
-                );
+                // (without air and stars there is nothing that a place and a time turn)
+                if (background.air || background.stars)
+                {
+                    backgroundChanged |= dragRow("Latitude", background.latitude, 0.1f, -90.f, 90.f, "%.2f deg",
+                                                 "Where the scene lies on the planet: degrees north of the equator, "
+                                                 "negative south");
+                    backgroundChanged |= dragRow("Day of year", background.day, 0.25f, 1.f, 366.f, "%.0f",
+                                                 "The planet's place in its orbit: 1 on January 1, 172 on June 21");
+                    backgroundChanged |= dragRow("Solar time", background.time, 0.01f, 0.f, 24.f, "%.2f h",
+                                                 "The planet's turn: the local mean solar time in hours, 12 when the "
+                                                 "mean sun culminates (a sundial differs by the equation of time, up "
+                                                 "to 16 minutes)");
+                    backgroundChanged |= dragRow("Axial tilt", background.axialTilt, 0.05f, 0.f, 180.f, "%.2f deg",
+                                                 "The planet's axis against its orbit, which brings the seasons: the "
+                                                 "Earth's 23.44; beyond 90 the planet turns against its orbit");
+                    backgroundChanged |= dragRow("North", background.north, 0.5f, -360.f, 360.f, "%.1f deg",
+                                                 "Where north lies in the scene, about the vertical: 0 towards -z (the "
+                                                 "start camera's view), 90 towards +x");
+                }
+                if (background.air)
+                {
+                    propertyRow("Sun", "Where the place and the time put the sun: its elevation and its azimuth from "
+                                       "north towards east, without the atmosphere's refraction. Below the horizon the "
+                                       "sun is off and the sky of the sunset dims by e per degree (the model has no "
+                                       "twilight)");
+                    const auto sun = skySun(background);
+                    ImGui::TextUnformatted(
+                        (std::format("{}, {}: ", dateName(background.day), clockTime(background.time))
+                         + (sun.elevation >= Zero<Float>()
+                                ? std::format("{:.1f} deg high, {:.1f} deg from north", sun.elevation, sun.azimuth)
+                                : std::format("{:.1f} deg below the horizon", -sun.elevation)))
+                            .c_str()
+                    );
+                    backgroundChanged |= dragRow("Turbidity", background.turbidity, 0.02f, 1.f, 10.f, "%.2f",
+                                                 "The haze: 1 a very clear sky, 10 a hazy one");
+                    backgroundChanged |= colorRows(
+                        "Ground", background.ground, false,
+                        "The ground's albedo: it brightens the sky and fills the lower hemisphere"
+                    );
+                }
+                backgroundChanged |= starRows(background.stars, session.starLight());
+                if (background.air || background.stars)
+                {
+                    backgroundChanged |= brightnessRow(
+                        "Brightness", background.brightness,
+                        "The exposure of all of the sky: 1 shows a white surface facing up white under 100000 lux of "
+                        "the sun and the sky (a clear noon with the sun overhead), so the light falls with the sun as "
+                        "it does outdoors"
+                    );
+                }
+                if (!background.air && background.stars)
+                {
+                    backgroundChanged |= row(
+                        "Environment light", "Whether the stars light the scene as a sky with air does: by shadow "
+                                             "rays, through portals and in the fog. Else they light by the diffuse and "
+                                             "glossy rays that find them alone",
+                        [&] { return ImGui::Checkbox("##value", &background.environmentLight); }
+                    );
+                }
+                if (background.air)
+                {
+                    propertyRow("Lights", "How bright the sun and the sky light a white surface facing up, without "
+                                          "shadows: comparable with the lights' brightness; and their illuminance");
+                    const auto light = session.environmentLight();
+                    ImGui::TextUnformatted(
+                        (std::format("a white surface facing up to {:.3g}", light)
+                         + (background.brightness > Zero<Float>()
+                                ? std::format(
+                                      " ({:.0f} lx)",
+                                      static_cast<double>(light / background.brightness)
+                                          * raytracer::SkyShader::WhiteIlluminance
+                                  )
+                                : std::string{}))
+                            .c_str()
+                    );
+                }
             }
             else
             {
@@ -3497,7 +3588,7 @@ namespace raytracerui
             "warms what absorbs it and the lamps. A living room 50, an office 500, the sun 100000; at 0 light warms "
             "nothing"
         );
-        if (background.kind == BackgroundKind::Sky)
+        if (background.hasAir())
         {
             changed |= dragRow("Daily range", heat.dailyRange, 0.05f, 0.f, FLT_MAX, "%.1f deg C",
                                "By how many degrees the air gets warmer from the night to the afternoon, the warmest "
@@ -3874,15 +3965,7 @@ namespace raytracerui
         case ChannelKind::Noise:
             changed |= choiceRow("Noise", channel.noise, NoiseKinds);
             changed |= row("Octaves", {}, [&] { return ImGui::SliderInt("##value", &channel.octaves, 1, 8); });
-            changed |= row("Seed", {}, [&]
-            {
-                if (!ImGui::InputInt("##value", &channel.seed))
-                {
-                    return false;
-                }
-                channel.seed = std::clamp(channel.seed, 0, 1 << 30);
-                return true;
-            });
+            changed |= seedRow("Seed", channel.seed, "Another pattern of the noise");
             break;
 
         case ChannelKind::Normals: noteRow("The surface normal as a colour");

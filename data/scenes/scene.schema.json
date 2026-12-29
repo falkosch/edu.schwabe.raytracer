@@ -235,7 +235,7 @@
       ]
     },
     "background": {
-      "description": "What rays that leave the scene see: one colour (a radiance, not normalized), an environment image or a clear sky with its sun",
+      "description": "What rays that leave the scene see: one colour (a radiance, not normalized), an environment image, a clear sky with its sun, or stars",
       "oneOf": [
         {
           "type": "object",
@@ -293,7 +293,7 @@
             "sky": {
               "type": "object",
               "additionalProperties": false,
-              "description": "A clear sky (Hosek and Wilkie 2012, spectral) with its sun as a directional light (their solar radiance, 2013), which light the scene. The place on the planet and the time put the sun where it is: the planet turns and goes round the sun in the Earth's orbit, an ellipse. Below the horizon the sun is off and the sky of the sunset dims by e per degree (the model has no twilight).",
+              "description": "A clear sky (Hosek and Wilkie 2012, spectral) with its sun as a directional light (their solar radiance, 2013), which light the scene, and stars behind it; without air it is space, all around, without a sun. The place on the planet and the time put the sun where it is: the planet turns and goes round the sun in the Earth's orbit, an ellipse. Below the horizon the sun is off and the sky of the sunset dims by e per degree (the model has no twilight).",
               "properties": {
                 "latitude": {"type": "number", "minimum": -90, "maximum": 90, "default": 45, "description": "Where the scene lies on the planet: degrees north of the equator (negative south)"},
                 "day": {"type": "number", "minimum": 1, "maximum": 366, "default": 172, "description": "The day of the year, 1 on January 1: the planet's place in its orbit"},
@@ -302,13 +302,39 @@
                 "north": {"type": "number", "default": 0, "description": "Where north lies in the scene, degrees about the vertical: 0 towards -z (the start camera's view), 90 towards +x"},
                 "turbidity": {"type": "number", "minimum": 1, "maximum": 10, "default": 3, "description": "The haze: 1 a very clear sky, 10 a hazy one"},
                 "ground": {"$ref": "#/$defs/color", "description": "The ground's colour, its albedo: it brightens the sky and fills the lower hemisphere (default linear grey 0.2)"},
-                "brightness": {"type": "number", "minimum": 0, "default": 1, "description": "The exposure: 1 shows a white surface facing up white under 100000 lux of the sun and the sky (a clear noon with the sun overhead)"}
+                "brightness": {"type": "number", "minimum": 0, "default": 1, "description": "The exposure: 1 shows a white surface facing up white under 100000 lux of the sun and the sky (a clear noon with the sun overhead)"},
+                "air": {"type": "boolean", "default": true, "description": "Whether it has air, which scatters the sun's light: without it is space or a moon's sky, black but for the stars"},
+                "stars": {"$ref": "#/$defs/stars"}
               }
             },
+            "environmentLight": {
+              "description": "Without air: whether the stars light the scene as an environment does, by shadow rays, through portals and in the fog; else by the diffuse and glossy rays that find them alone",
+              "type": "boolean", "default": false
+            },
             "portals": {"$ref": "#/$defs/portals"}
-          }
+          },
+          "if": {"properties": {"sky": {"required": ["air"], "properties": {"air": {"const": false}}}}},
+          "then": {
+            "dependentSchemas": {
+              "portals": {"required": ["environmentLight"], "properties": {"environmentLight": {"const": true}}}
+            }
+          },
+          "else": {"properties": {"environmentLight": false}}
         }
       ]
+    },
+    "stars": {
+      "description": "Generated stars, as many of each brightness and colour as the Earth's sky has, the faint ones as the glow of their galaxy's band. The planet's turn moves them: latitude, day, time, axialTilt and north",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seed": {"type": "integer", "minimum": 0, "maximum": 1073741824, "default": 1, "description": "Other stars and clouds"},
+        "brightness": {"type": "number", "minimum": 0, "default": 1, "description": "The factor of their light under the sky's exposure: 1 as faint as beside the day's sky; 1e5 to 1e6 as a camera shows them at night"},
+        "galaxy": {"type": "number", "minimum": 0, "maximum": 1, "default": 1, "description": "How much the faint stars gather in a band: 0 as many everywhere, 1 as in the Milky Way"},
+        "galaxyTilt": {"type": "number", "minimum": 0, "maximum": 180, "default": 62.87, "description": "Degrees between the band's plane and the planet's equator"},
+        "galaxyNode": {"type": "number", "default": 282.86, "description": "The right ascension in degrees at which the band crosses the equator northwards"},
+        "galaxyCenter": {"type": "number", "default": -32.93, "description": "Where along the band its middle lies, its brightest part: degrees from that crossing"}
+      }
     },
     "portals": {
       "description": "The portals of an environment light (an environment's, a sky's, a colour's that lights as one): rectangles in the openings of a room (its windows and doors). They show nothing and block nothing. The points in front of a portal send more of the background's shadow rays through it, which lowers the noise in a room lit through its openings; the light stays what it is, also with a portal missing or misplaced. At most 32 count.",

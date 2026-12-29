@@ -1,19 +1,19 @@
-#include "raytracerui_tests.h"
+#include "raytracing_tests.h"
 
-#include <tests/CityRandom.h>
+#include <raytracing/common/SeededRandom.h>
 
 #include <array>
 
-namespace raytracerui::test
+namespace raytracer::test
 {
-    TEST_CLASS (CityRandomTest)
+    TEST_CLASS (SeededRandomTest)
     {
         public
         :
         // A seed's numbers are the same with every compiler and in both precisions: 24 bits of an integer hash
         TEST_METHOD(aSeedGivesItsNumbers)
         {
-            CityRandom random{6};
+            SeededRandom random{6};
             for (const auto expected : {16556915, 8685428, 7654348, 7816352})
             {
                 Assert::AreEqual(
@@ -24,7 +24,7 @@ namespace raytracerui::test
 
         TEST_METHOD(numbersLieWithinTheirBounds)
         {
-            CityRandom random{17};
+            SeededRandom random{17};
             constexpr auto Count = 20000;
             auto sum = Zero<Float_64>();
             std::array<int, 5> whole{};
@@ -50,12 +50,12 @@ namespace raytracerui::test
         // A part's numbers don't depend on how many the whole or the other parts have taken
         TEST_METHOD(partsHaveNumbersOfTheirOwn)
         {
-            CityRandom random{5};
+            SeededRandom random{5};
             auto first = random.part(0);
             auto second = random.part(1);
             const auto expected = first.next();
             Assert::AreNotEqual(expected, second.next(), L"another part", LINE_INFO());
-            Assert::AreNotEqual(expected, CityRandom{5}.next(), L"the whole", LINE_INFO());
+            Assert::AreNotEqual(expected, SeededRandom{5}.next(), L"the whole", LINE_INFO());
             static_cast<void>(random.next()); // the count of the whole moves on
             Assert::AreEqual(expected, random.part(0).next(), L"the part again", LINE_INFO());
         }

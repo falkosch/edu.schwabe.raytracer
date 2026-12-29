@@ -7,6 +7,7 @@
 #include <raytracing/shading/LightInfo.h>
 #include <raytracing/shading/SpectralContext.h>
 #include <raytracing/shading/shaders/SkyShader.h>
+#include <raytracing/shading/sky/air_transmittance.h>
 #include <raytracing/shading/sky/daylight_beyond.h>
 #include <raytracing/shading/spectral/CumulativeSpectrum.h>
 #include <raytracing/shading/spectral/built_in_sensor.h>
@@ -14,6 +15,7 @@
 #include <raytracing/shading/spectral/wavelengths.h>
 
 #include <cmath>
+#include <memory>
 #include <numbers>
 #include <vector>
 
@@ -372,6 +374,63 @@ namespace raytracer::test
             Assert::IsTrue(
                 grey02.shows(radians(30.0), static_cast<Float>(3), grey(static_cast<Float>(0.2))), L"by RGB",
                 LINE_INFO()
+            );
+        }
+
+        // Stars behind the air: what they send, dimmed by it, beside the sky's own light, and none below the horizon
+        TEST_METHOD(starsShineThroughTheAir)
+        {
+            const sky::PlacedStars stars(
+                std::make_shared<const sky::StarField>(5, One<Float>()), Identity<MFloat4x4>(), Two<Float>()
+            );
+            const auto shaderAt = [](const double elevation)
+            {
+                return SkyShader(
+                    radians(elevation), Zero<Float>(), static_cast<Float>(3), grey(static_cast<Float>(0.2)),
+                    One<Float>()
+                );
+            };
+            const auto plain = shaderAt(-30.0);
+            auto starry = shaderAt(-30.0);
+            starry.setStars(stars);
+            Assert::IsTrue(starry.samplesImage() && !plain.samplesImage(), L"filtered over the rays", LINE_INFO());
+            const StubSceneShader sceneShader{};
+            for (const auto elevation : {80.0, 40.0, 5.0})
+            {
+                const auto direction = towards(radians(elevation), One<Float>());
+                for (const auto gathers : {false, true})
+                {
+                    const BackgroundQuery query{direction, testContext(), static_cast<Float>(0.01), gathers};
+                    const auto expected = plain.sample(sceneShader, query).data
+                        + stars.radiance(query)
+                            * sky::airTransmittance(y(direction), static_cast<Float>(3), testContext().wavelengths);
+                    assertSameLanes(
+                        expected, starry.sample(sceneShader, query).data, static_cast<Float>(1e-5), L"at night"
+                    );
+                }
+            }
+            const auto down = towards(radians(-20.0), One<Float>());
+            assertSameLanes(sampled(plain, down), sampled(starry, down), Zero<Float>(), L"the ground");
+
+            // at night they light: less than their mean, by what the air takes (their band lies along the horizon here)
+            const auto light = starry.daylight(OneY<Float4>()) - plain.daylight(OneY<Float4>());
+            const auto mean = stars.meanLuminance() * Pi<Float>();
+            Assert::IsTrue(light > static_cast<Float>(0.2) * mean && light < mean, L"their light", LINE_INFO());
+            const auto rgb = starry.meanRGB() - plain.meanRGB();
+            Assert::IsTrue(
+                y(rgb) > static_cast<Float>(0.1) * stars.meanLuminance()
+                    && y(rgb) < Half<Float>() * stars.meanLuminance(),
+                L"their mean", LINE_INFO()
+            );
+            Assert::IsTrue(x(rgb) > z(rgb), L"reddened", LINE_INFO());
+
+            // by day the rays that gather the sky's light leave them out
+            const auto day = shaderAt(40.0);
+            auto starryDay = shaderAt(40.0);
+            starryDay.setStars(stars);
+            const BackgroundQuery query{towards(radians(60.0), One<Float>()), testContext(), Zero<Float>(), true};
+            assertSameLanes(
+                day.sample(sceneShader, query).data, starryDay.sample(sceneShader, query).data, Zero<Float>(), L"by day"
             );
         }
 

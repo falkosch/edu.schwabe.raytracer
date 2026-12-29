@@ -16,12 +16,14 @@
     "fieldOfView": 72
   },
   "background": {
-    "color": {
-      "linear-srgb": [
-        0,
-        0,
-        0
-      ]
+    "sky": {
+      "air": false,
+      "latitude": -60,
+      "time": 2,
+      "stars": {
+        "seed": 4,
+        "brightness": 1000000.0
+      }
     }
   },
   "fog": [
@@ -1919,44 +1921,6 @@
                 ]
               }
             ]
-          }
-        }
-      }
-    },
-    {
-      "name": "stars",
-      "description": "A backdrop: an environment would send shadow rays for its little light",
-      "form": "box",
-      "placement": {
-        "scale": [
-          4000.0,
-          2000.0,
-          1.0
-        ],
-        "rotation": [
-          0.0,
-          45.0,
-          0.0
-        ],
-        "translation": [
-          -2113.2481,
-          261.4672,
-          -2113.2481
-        ]
-      },
-      "material": {
-        "type": "emissive",
-        "color": {
-          "linear-srgb": [
-            0.5,
-            0.5,
-            0.5
-          ]
-        },
-        "brightness": 0.5,
-        "channels": {
-          "emittance": {
-            "texture": "star_map.png"
           }
         }
       }

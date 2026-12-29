@@ -184,7 +184,7 @@ namespace raytracerui
 
     void CityBuilder::raiseStorey(
         const std::string& name, const FormKind kind, const Float2& at, const Float bottom, const Float2& halfSize,
-        const int floors, const MaterialModel& walls, const bool offices, CityRandom& numbers
+        const int floors, const MaterialModel& walls, const bool offices, SeededRandom& numbers
     )
     {
         // (the image's part picked at random)
@@ -204,7 +204,7 @@ namespace raytracerui
         stand(name + ", roof", kind, at, bottom + height, halfSize + Float2(Overhang), RoofHeight, roof);
     }
 
-    void CityBuilder::raiseBuilding(const CityPlan::Area& lot, const std::string& number, CityRandom numbers)
+    void CityBuilder::raiseBuilding(const CityPlan::Area& lot, const std::string& number, SeededRandom numbers)
     {
         const auto center = centralityAt(lot.middle());
         const auto chance = numbers.next();
@@ -230,7 +230,8 @@ namespace raytracerui
     }
 
     void CityBuilder::raiseHouse(
-        const CityPlan::Area& lot, const std::string& number, const int floors, const Color& color, CityRandom& numbers
+        const CityPlan::Area& lot, const std::string& number, const int floors, const Color& color,
+        SeededRandom& numbers
     )
     {
         const auto name = "house " + number;
@@ -250,7 +251,7 @@ namespace raytracerui
 
     void CityBuilder::raiseFlats(
         const Float2& at, const Float2& halfSize, const std::string& number, const int floors, const Color& color,
-        CityRandom& numbers
+        SeededRandom& numbers
     )
     {
         const auto name = "flats " + number;
@@ -269,7 +270,7 @@ namespace raytracerui
 
     void CityBuilder::raiseTower(
         const Float2& at, const Float2& lotHalfSize, const std::string& number, const int floors, const Color& color,
-        CityRandom& numbers
+        SeededRandom& numbers
     )
     {
         const auto name = "tower " + number;
@@ -340,7 +341,7 @@ namespace raytracerui
     }
 
     void CityBuilder::furnishRoof(
-        const Float2& at, const Float2& halfSize, const Float bottom, const std::string& name, CityRandom& numbers
+        const Float2& at, const Float2& halfSize, const Float bottom, const std::string& name, SeededRandom& numbers
     )
     {
         const auto somewhere = [&]
@@ -544,7 +545,7 @@ namespace raytracerui
     }
 
     void CityBuilder::driveCar(
-        const std::string& name, const Float2& at, const Float2& direction, CityRandom& numbers,
+        const std::string& name, const Float2& at, const Float2& direction, SeededRandom& numbers,
         const MaterialModel& headlight, const MaterialModel& taillight
     )
     {

@@ -293,7 +293,8 @@ namespace raytracer
                     Float perDensity;
                     direction = scatter.pickDirection(candidates, densities, brightness, lane, x(pick), perDensity);
                     distance = std::numeric_limits<Float>::max();
-                    fluence = scene.sampleBackground(direction, context).data * spectral::SpectralVector(perDensity);
+                    fluence = scene.sampleBackground(direction, context, Zero<Float>(), true).data
+                        * spectral::SpectralVector(perDensity);
                     return perDensity > Zero<Float>();
                 }
 

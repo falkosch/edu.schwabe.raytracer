@@ -1438,6 +1438,66 @@ namespace raytracerui::test
             Assert::IsTrue(session.isDirty(), L"edited", LINE_INFO());
         }
 
+        // A sky's stars and its air: the rows that have an effect alone show, and another seed gives others
+        TEST_METHOD(editsASkysStarsAndItsAir)
+        {
+            enterDataDirectory();
+            ImGuiFrames frames;
+            SceneExplorer explorer{nullptr};
+            CountedSession counted;
+            auto& session = counted.session;
+            session.open(sceneCatalog()[0], 0, true);
+            session.edit().background.kind = BackgroundKind::Sky;
+            PanelDriver driver{explorer, session};
+
+            const auto failure = driver.run("a sky's stars", [&](ImGuiTestContext* ctx)
+            {
+                const auto& sky = session.model().background;
+                ctx->SetRef("Scene (F5)");
+                const auto background = ctx->ItemInfo("**/Background").ID;
+                IM_CHECK(background != 0);
+                const auto shows = [&](const char* const label)
+                {
+                    // (the engine keeps an item's info for two frames after it was drawn last)
+                    (ctx->Yield)(3);
+                    return ctx->ItemExists(ctx->GetID((std::string{label} + "/##value").c_str(), background));
+                };
+                IM_CHECK(shows("Turbidity") && !shows("Environment light") && !shows("Star seed"));
+
+                ctx->ItemClick(ctx->GetID("Stars/##value", background));
+                IM_CHECK(sky.stars == StarsModel{});
+                const auto starLight = session.starLight();
+                IM_CHECK(starLight > Zero<Float>());
+                ctx->ItemInputValue(ctx->GetID("Star brightness/##value", background), 1000.f);
+                IM_CHECK(session.starLight() > static_cast<Float>(999) * starLight);
+                const auto seed = sky.stars->seed;
+                ctx->ItemClick(ctx->GetID("Star seed/Another", background));
+                IM_CHECK(sky.stars->seed != seed && sky.stars->seed >= 0 && sky.stars->seed <= StarsModel::MaxSeed);
+                ctx->ItemInputValue(ctx->GetID("Star seed/##value", background), 12);
+                IM_CHECK(sky.stars->seed == 12);
+
+                // the band's place without a band
+                IM_CHECK(shows("Galaxy tilt"));
+                ctx->ItemInputValue(ctx->GetID("Galaxy tilt/##value", background), 90.f);
+                IM_CHECK(sky.stars->galaxyTilt == static_cast<Float>(90));
+                ctx->ItemInputValue(ctx->GetID("Galaxy/##value", background), 0.f);
+                IM_CHECK(!shows("Galaxy tilt") && !shows("Galaxy node") && !shows("Galaxy middle"));
+
+                // space: no sun and none of what the air makes, portals where it is a light
+                ctx->ItemClick(ctx->GetID("Air/##value", background));
+                IM_CHECK(!sky.air && counted.scene.environment() == nullptr);
+                IM_CHECK(!shows("Turbidity") && shows("Latitude") && shows("Brightness"));
+                IM_CHECK(!ctx->ItemExists(ctx->GetID("Portals/###list", background)));
+                ctx->ItemClick(ctx->GetID("Environment light/##value", background));
+                IM_CHECK(sky.environmentLight && counted.scene.environment() != nullptr);
+                (ctx->Yield)(3);
+                IM_CHECK(ctx->ItemExists(ctx->GetID("Portals/###list", background)));
+                ctx->ItemClick(ctx->GetID("Stars/##value", background));
+                IM_CHECK(!sky.stars && !shows("Brightness") && !shows("Latitude"));
+            });
+            Assert::IsTrue(failure.empty(), failure.c_str(), LINE_INFO());
+        }
+
         // A colour background as an environment light with its portals, a sun beside it whose disc shows, an ambient
         // light that follows the background: the rows that have an effect alone show
         TEST_METHOD(editsAColourBackgroundsLightAndItsSun)

@@ -604,10 +604,10 @@ namespace raytracer
     }
 
     spectral::Spectrum SceneShader::sampleBackground(
-        const Float4& rayDirection, const SpectralContext& spectralContext, const Float spread
+        const Float4& rayDirection, const SpectralContext& spectralContext, const Float spread, const bool gathersLight
     ) const noexcept
     {
-        return backgroundShader->sample(*this, BackgroundQuery{rayDirection, spectralContext, spread});
+        return backgroundShader->sample(*this, BackgroundQuery{rayDirection, spectralContext, spread, gathersLight});
     }
 
     // Computes the lighting of a facet in the scene.
@@ -1799,7 +1799,7 @@ namespace raytracer
                 if (peaks)
                 {
                     // a peak's sample counts by its light whether it arrives or not
-                    radiance = sampleBackground(direction, spectralContext).data;
+                    radiance = sampleBackground(direction, spectralContext, Zero<Float>(), true).data;
                     const auto luminance = spectralContext.signal.brightnessOf(spectral::Spectrum{radiance});
                     if (!(luminance > Zero<Float>()))
                     {
@@ -1819,7 +1819,8 @@ namespace raytracer
                 {
                     continue;
                 }
-                radiance = (peaks ? radiance : sampleBackground(direction, spectralContext).data) * lit;
+                radiance =
+                    (peaks ? radiance : sampleBackground(direction, spectralContext, Zero<Float>(), true).data) * lit;
                 diffuse += radiance * spectral::SpectralVector(diffuseWeights[lane])
                     * diffuseShareOf(fresnel, diffuseTerms, lane);
                 if (glossy)
