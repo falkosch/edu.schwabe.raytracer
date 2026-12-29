@@ -513,6 +513,19 @@ namespace raytracerui
                     changed = true;
                 }
 
+                // a thermal camera's further bounces of heat: the most rays in a row that the hits of a diffuse ray's
+                // path send on, 0 for one bounce
+                if (parameters.sensor && parameters.sensor->getRange().isThermal()
+                    && parameters.diffuseSamples > Zero<ASizeT>())
+                {
+                    auto heatBounces = static_cast<int>(parameters.heatBounces);
+                    if (ImGui::SliderInt("Heat Bounces", &heatBounces, 0, 64))
+                    {
+                        parameters.heatBounces = static_cast<ASizeT>(heatBounces);
+                        changed = true;
+                    }
+                }
+
                 // fog: the most points of a ray at which it scatters the lights' light, 0 for fixed ones without
                 // shadows
                 if (!session->model().fogs.empty())

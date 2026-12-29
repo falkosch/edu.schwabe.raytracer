@@ -242,6 +242,12 @@ namespace raytracer
             const Raytrace& incidentRaytrace, Float maxDistance, RaytracerCache& cache, BRDFParameters& brdf
         );
 
+        // A thermal camera's further bounces: one more diffuse ray from the hit of a diffuse ray, as often as the
+        // surface sends heat on
+        static void traceHeatBounce(
+            const Raytrace& incidentRaytrace, Float maxDistance, RaytracerCache& cache, BRDFParameters& brdf
+        );
+
         // Subsurface scattering: replaces the lights' diffuse light at the hit by that at up to subsurfaceSamples
         // points around it, weighed by the reflectance profile of the surface's mean free paths. diffuseRays: the
         // rays the hit gathers its indirect light with, as sampleLighting takes them

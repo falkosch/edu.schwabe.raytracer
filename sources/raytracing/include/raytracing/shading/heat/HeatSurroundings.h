@@ -10,6 +10,7 @@ namespace raytracer
     using namespace vectorization;
 
     class SkyCourse;
+    class HeatPlumes;
 
     // What a scene's objects stand in as a thermal camera sees it (kelvin): the air, whose temperature every object
     // and the ground beyond them has that isn't given one and that nothing warms or cools (SurfaceBalance), and the
@@ -41,6 +42,9 @@ namespace raytracer
 
         // The physical sky's way over the last day, whose light warmed the surfaces then; null without one
         std::shared_ptr<const SkyCourse> skyCourse{};
+
+        // The warm air that rises from what is warmer than the air; null where nothing is, or in wind
+        std::shared_ptr<const HeatPlumes> plumes{};
 
         // How many of the scene's units a metre has
         Float unitsPerMeter{One<Float>()};

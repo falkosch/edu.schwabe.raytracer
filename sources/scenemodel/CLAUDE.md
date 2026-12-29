@@ -91,6 +91,13 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   that leaves as light, a white LED about 100). What isn't light (`lampHeat`) warms the lamp's glowing object
   (`lampPower`, over its whole surface or the spot's hull, `hullArea`), a filament's four fifths leave as infrared
   (`LightInfo::infrared`), which warms what the light falls on: a candle of 0.3 lm/W lights little and heats much.
+  What its fixture keeps of the radiated power warms the lamp too (`fixtureShare`, times
+  `LampHeat::radiatedWattsPerLumen`): a gel by a radiometer's reading of the light with and without it (a dyed gel
+  passes the near infrared: a blue one takes a fifth of a filament's power), a spot's hull and honeycomb by 2048 rays
+  from its emitter through its shutter (a mirror lining sends its share on), a softbox's honeycomb by its slope.
+  What is warmer than the air has a plume of rising warm air (`SceneCompiler::setPlumes`, the raytracer's
+  `HeatPlumes`: objects held at a temperature by what their surface gives the air, lamps by their body's power, point
+  lights by `lampPower` at a point), in still air only (`HeatModel::wind` 0).
   `LightModel::temperature` is the glowing object's where it is given; `CompiledObjectInfo::celsius` tells what it comes
   to. A fog's `dropletSize` (micrometres, 10 by default) tells how much of the heat it takes (`dropletHeatShare`, van de
   Hulst: haze hardly any, dense fog all). All of it changes in place

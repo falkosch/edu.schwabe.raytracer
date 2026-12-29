@@ -7,6 +7,7 @@
 
 #include <raytracing/shading/PortalView.h>
 #include <raytracing/shading/fog/Fog.h>
+#include <raytracing/shading/heat/HeatPlumes.h>
 #include <raytracing/shading/heat/SkyCourse.h>
 #include <raytracing/shading/heat/radiometer.h>
 #include <raytracing/shading/shaders/IntersectionNormalShader.h>
@@ -1532,6 +1533,62 @@ namespace scenemodel::test
             model.objects[0].temperature = {};
             compiler.apply(model);
             Assert::IsFalse(kelvin(1).has_value(), L"the air's again", LINE_INFO());
+        }
+
+        // Warm air rises from what is held warmer than the air, from lamps and from point lights, in still air
+        TEST_METHOD(whatIsWarmHasAPlume)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            compiler.apply(model);
+            Assert::IsTrue(scene.getHeatSurroundings().plumes == nullptr, L"nothing warm: none", LINE_INFO());
+
+            ObjectModel kettle;
+            kettle.form.kind = FormKind::Sphere;
+            kettle.placement.scale = Float3(static_cast<Float>(0.1));
+            kettle.placement.translation = Float3(One<Float>(), Two<Float>(), static_cast<Float>(3));
+            kettle.temperature.celsius = static_cast<Float>(90);
+            model.objects.push_back(kettle);
+            ObjectModel ice = kettle;
+            ice.temperature.celsius = Zero<Float>();
+            model.objects.push_back(ice);
+            ObjectModel shelf = kettle;
+            shelf.temperature = {};
+            model.objects.push_back(shelf);
+            compiler.apply(model);
+            const auto plumes = scene.getHeatSurroundings().plumes;
+            Assert::IsTrue(plumes != nullptr, L"the kettle's", LINE_INFO());
+            Assert::AreEqual(One<ASizeT>(), plumes->size(), L"not the ice's or the shelf's", LINE_INFO());
+            const auto above = Float4(One<Float>(), static_cast<Float>(2.5), static_cast<Float>(3), One<Float>());
+            const auto excess = x1(plumes->at(Zero<ASizeT>(), above).excess);
+            // a sphere of 0.126 m^2 at 70 K above the air gives about 50 W to it: some kelvins 0.4 m above
+            Assert::IsTrue(excess > One<Float>() && excess < static_cast<Float>(20),
+                           (L"warm air above it: " + std::to_wstring(excess)).c_str(), LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(2.1), y(plumes->source(Zero<ASizeT>())), static_cast<Float>(0.01),
+                             L"from its top", LINE_INFO());
+
+            LightModel candle;
+            candle.type = LightType::Point;
+            candle.color = Color::blackbody(static_cast<Float>(1900));
+            candle.position = Float3(static_cast<Float>(-2), Zero<Float>(), Zero<Float>());
+            model.lights.push_back(candle);
+            LightModel bulb;
+            bulb.type = LightType::Sphere;
+            bulb.color = Color::blackbody(static_cast<Float>(2856));
+            model.lights.push_back(bulb);
+            compiler.apply(model);
+            Assert::AreEqual(ASizeT{3}, scene.getHeatSurroundings().plumes->size(), L"the lights' too", LINE_INFO());
+
+            model.heat.wind = One<Float>();
+            compiler.apply(model);
+            Assert::IsTrue(scene.getHeatSurroundings().plumes == nullptr, L"the wind takes them", LINE_INFO());
+            model.heat.wind = Zero<Float>();
+            model.objects[0].temperature.celsius = static_cast<Float>(20);
+            model.lights.clear();
+            compiler.apply(model);
+            Assert::IsTrue(scene.getHeatSurroundings().plumes == nullptr, L"as warm as the air: none", LINE_INFO());
         }
 
         // The wind, the light's power, lamps by their efficacy, conductances, materials' own temperatures and the

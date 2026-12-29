@@ -49,6 +49,9 @@ namespace raytracer
         // radiation, and with what passes inside (W / (m^2 K)): still air's flow is that of 10 kelvins at least, as
         // near the air's temperature what warms the surface next decides
         [[nodiscard]] Float airLosses(Float kelvin) const noexcept;
+        // The air's part of them alone: what it takes from a surface of the temperature, or gives one that is colder
+        // than it (warm air around it: HeatPlumes)
+        [[nodiscard]] Float convected(Float kelvin) const noexcept;
         [[nodiscard]] Float losses(Float kelvin) const noexcept;
     };
 }

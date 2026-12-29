@@ -54,6 +54,10 @@ namespace raytracer
         // trace no diffuse rays of their own (one bounce of interreflection) and keep the ambient light
         bool diffuseBounce;
 
+        // How many further bounces of heat lie behind the ray (RaytraceBaseParameters::heatBounces): 0 for a diffuse
+        // ray, one more for each ray that a hit along its path sent on
+        UInt_32 heatBounce;
+
         // A diffuse ray, or a ray that smooth mirrors and glass sent on from one: the light of an emitter that it finds
         // through an object that casts caustics is the photons' (SpectralContext::caustics). A reflection off a rough
         // surface from outside ends it: that surface has the light by its highlight, which no photon brings

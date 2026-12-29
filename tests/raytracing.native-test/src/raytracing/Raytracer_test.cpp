@@ -25,6 +25,7 @@
 #include <raytracing/shading/color/primaries.h>
 #include <raytracing/shading/fog/FogVolume.h>
 #include <raytracing/shading/heat/HeatContext.h>
+#include <raytracing/shading/heat/HeatPlumes.h>
 #include <raytracing/shading/heat/SkyCourse.h>
 #include <raytracing/shading/heat/SurfaceBalance.h>
 #include <raytracing/shading/heat/TemperatureScale.h>
@@ -1968,6 +1969,91 @@ namespace raytracer::test {
           cooled > AirTemperature + static_cast<Float>(25) && cooled < Kelvin - static_cast<Float>(10),
           L"between the walls and the air", LINE_INFO()
       );
+    }
+
+    // The enclosure of warmSurroundingsWarmWhatIsNotHeld with one wall of 330 K, the one behind the camera, and five
+    // that nothing holds, without air: all of them get as warm as the one, as nothing else takes their heat. The wall
+    // seen gets half of it by way of the others, over many bounces (with one, it reads 321 K, and 297 K where they emit 0.3), whatever they emit: what
+    // they don't take up they reflect
+    TEST_METHOD(heatGetsAroundByWayOfWhatIsNotHeld) {
+      constexpr auto Kelvin = static_cast<Float>(330);
+      constexpr auto Half = static_cast<Float>(6);
+      constexpr auto Thin = static_cast<Float>(0.001);
+      const auto none = Zero<Float>();
+      const auto black = HeatSurface{One<Float>(), none, One<Float>()};
+      for (const auto &surface : {black, HeatSurface{static_cast<Float>(0.3), none, One<Float>()}}) {
+        Scene scene{};
+        setUpEmpty(scene);
+        auto surroundings = HeatSurroundings{AirTemperature, std::nullopt};
+        surroundings.buoyancy = none;
+        scene.setHeatSurroundings(surroundings);
+        auto seen = wall();
+        heat(*seen, surface, std::nullopt);
+        scene.getSceneObjects().push_back(std::move(seen));
+        for (auto axis = Zero<ASizeT>(); axis < ASizeT{3}; ++axis) {
+          for (const auto side : {-Half, Half}) {
+            auto halfExtents = Float3(Half, Half, Half);
+            halfExtents[axis] = Thin;
+            auto center = Zero<Float3>();
+            center[axis] = side;
+            auto enclosing = panel(halfExtents, center, Zero<Float4>());
+            const auto held = axis == ASizeT{2} && side > none;
+            heat(*enclosing, held ? black : surface, held ? std::optional(Kelvin) : std::nullopt);
+            scene.getSceneObjects().push_back(std::move(enclosing));
+          }
+        }
+        RaytraceParameters parameters{};
+        parameters.diffuseSamples = 64;
+        parameters.glossySamples = 32;
+        // (the test's threads have a small stack; of the paths one in a hundred is still on its way then: 0.2 K)
+        parameters.maxTraceDepth = 24;
+        parameters.heatBounces = 24;
+        parameters.sensor = spectral::builtInSensor(spectral::Sensor::Thermal);
+        const auto temperature =
+            parameters.sensor->getTemperatures()->temperature(y(renderWallCenter(scene, parameters, 5)));
+        Assert::AreEqual(Kelvin, temperature, static_cast<Float>(2.5), L"as warm as the one wall", LINE_INFO());
+      }
+    }
+
+    // A wall above a candle, in still air: where the plume passes it is warmer, by what the air gives it. A shelf
+    // between the two takes the warm air in its place
+    TEST_METHOD(warmAirWarmsWhatStandsInIt) {
+      const auto render = [](const bool plume, const bool shelf) {
+        Scene scene{};
+        setUpHeat(scene);
+        auto surroundings = scene.getHeatSurroundings();
+        if (plume) {
+          HeatPlume candle;
+          candle.top = Float4(Zero<Float>(), NegativeOne<Float>(), static_cast<Float>(-0.9), One<Float>());
+          candle.source = candle.top;
+          candle.power = static_cast<Float>(40);
+          surroundings.plumes = std::make_shared<const HeatPlumes>(
+              std::span<const HeatPlume>(&candle, 1), surroundings.air, One<Float>()
+          );
+        }
+        scene.setHeatSurroundings(surroundings);
+        auto seen = wall();
+        heat(*seen, {One<Float>(), Zero<Float>(), One<Float>()}, std::nullopt);
+        scene.getSceneObjects().push_back(std::move(seen));
+        if (shelf) {
+          auto board = panel(
+              Float3(Half<Float>(), static_cast<Float>(0.01), static_cast<Float>(0.2)),
+              Float3(Zero<Float>(), -Half<Float>(), static_cast<Float>(-0.8)), Zero<Float4>()
+          );
+          heat(*board, {One<Float>(), Zero<Float>(), One<Float>()}, AirTemperature);
+          scene.getSceneObjects().push_back(std::move(board));
+        }
+        return wallTemperature(scene);
+      };
+      Assert::AreEqual(AirTemperature, render(false, false), static_cast<Float>(0.05), L"the air's", LINE_INFO());
+      const auto warmed = render(true, false);
+      // (a metre above 40 W: 3 K on the axis, 2 K a tenth of a metre beside it, of which the wall's radiation gives
+      // most back)
+      Assert::IsTrue(
+          warmed > AirTemperature + static_cast<Float>(0.2) && warmed < AirTemperature + static_cast<Float>(2),
+          (L"warmed by the air: " + std::to_wstring(warmed - AirTemperature)).c_str(), LINE_INFO()
+      );
+      Assert::AreEqual(AirTemperature, render(true, true), static_cast<Float>(0.05), L"behind a shelf", LINE_INFO());
     }
 
     TEST_METHOD(fogTakesTheHeatsShareOfItsDepth) {

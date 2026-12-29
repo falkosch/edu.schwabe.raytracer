@@ -240,6 +240,12 @@ namespace scenemodel
         // a say in: a physical sky's course over the last day too (raytracer::SkyCourse)
         void setHeat(const HeatModel& heat, const BackgroundModel& background);
 
+        // The warm air above what is warmer than the air (raytracer::HeatPlumes, in the scene's heat surroundings):
+        // the objects that are held at a temperature and the lights' glowing objects, by what their surfaces give to
+        // the air, and the point lights, which have no surface, by all that isn't light. In still air; after the
+        // objects and lights are placed and the heat is set
+        void setPlumes(const SceneModel& model);
+
         // A temperature with its pattern's shaders
         [[nodiscard]] raytracer::ObjectTemperature
         compileTemperature(const TemperatureModel& model, std::vector<std::unique_ptr<const MaterialShader>>& inner);

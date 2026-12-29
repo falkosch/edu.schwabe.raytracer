@@ -742,11 +742,25 @@ Sky, five objects under an image of a sky and under a physical one, became one s
       `HeatConduction::response`). Lamps have been on for ever. Its watts:
       `HeatSurroundings::illuminance`, the lux under which a white surface shows as white, times `wattsPerLux`; beyond
       1100 nm `LightInfo::infrared` times as much (a sun 1.25, a filament about 2.7). Of the hits of diffuse rays one of
-      four takes the light, four times as strong. Not counted: what a gel or a lampshade absorbs
+      four takes the light, four times as strong. What a gel, a honeycomb or a spot's hull keeps of a lamp's light
+      warms the lamp (scenemodel's `fixtureShare`, in `ObjectTemperature::power`)
     - What it absorbs of warmer surroundings' heat radiation warms it too: it sends `radiatedShare` of that back (two
       thirds in still air, the rest goes to the air), a diffusion on top of what it reflects, so the diffuse rays that
       find the reflection find this (`warmthOf`). Linear in the difference: exact near the surface's temperature, little
       off up to 600 K. A held surface sends nothing back
+    - Heat goes on from the hits of diffuse rays (`traceHeatBounce`): one ray more by chance, the hit's diffuse albedo
+      with what it sends back (through a sheet by its translucency), up to `heatBounces` rays in a row
+      (`Raytrace::heatBounce` counts them; 0 in the library: one bounce, the app's 1), so a path ends where it is taken
+      up and surfaces of low emissivity pass on what they mirror diffusely. A wall among walls that take up nothing
+      reads the one held wall's 330 K with 24 of them (297 to 321 K with none)
+    - Warm air rises (`HeatPlumes`, `HeatSurroundings::plumes`: a `HeatPlume` per warm thing, by scenemodel's
+      `SceneCompiler::setPlumes`): above each source a plume by Heskestad's fits, the excess on its axis
+      9.1 (T / (g cp^2 rho^2))^(1/3) Q^(2/3) z^(-5/3) and the speed 3.4 (g / (cp rho T))^(1/3) Q^(1/3) z^(-1/3) above a
+      virtual origin, a normal distribution to the sides (half at 0.12 z), at most the source's excess; 8 plumes per
+      block in lanes, a branch for the hits outside all of them. A hit in one (`warmByAir`, with an any-hit ray to the
+      plume's source: a shelf shields what is above it) has warmer air that moves: more convection, and the excess as
+      power in its balance. Only in still air, and not for surfaces held at a temperature. The camera doesn't see the
+      air itself
     - Lamps: `HeatProperties::wattsPerLumen` (what glows) and `ObjectTemperature::power` (a light's glowing object) are
       what the light's power leaves in the body. The sun's disc shows at 5772 K through what the sky's air lets pass
       (`HeatContext::passedBySky`), to rays that smooth surfaces sent alone: a glossy ray in ten thousand would find it,
@@ -766,7 +780,10 @@ Sky, five objects under an image of a sky and under a physical one, became one s
       its watts, a free surface among walls of 330 K without air theirs (`Raytracer_test`). Cost: the observer's check
       scenes as before; a thermal preview takes 0.65 to 1.1 of the observer's time (1.5 in the Night Yard, nearly black
       to the eye), 34 to 67 % more CPU time than with a steady state by the light at the hit alone (0.4 to 0.75): the
-      samples of time and place with their shadow and diffuse rays. The heat's own computations are about a tenth
+      samples of time and place with their shadow and diffuse rays. The heat's own computations are about a tenth.
+      One further bounce of heat adds 22 % (Thermal Kitchen), 31 % (Cornell box) and 37 % (Halloween) to a thermal
+      preview's CPU time and 10 to 16 % to its noise before the denoiser, all of them 25, 87 and 110 % and no more
+      noise; the plumes aren't measurable
 
 ## Subsystems
 

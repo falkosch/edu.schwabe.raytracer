@@ -101,6 +101,16 @@ namespace raytracer
         return radiatedPerKelvin(emissivity, kelvin) + convection + flow * root;
     }
 
+    Float SurfaceBalance::convected(const Float kelvin) const noexcept
+    {
+        constexpr auto Least = static_cast<Float>(10);
+        constexpr auto RootOfLeast = static_cast<Float>(2.154434690031884);
+        const auto difference = kelvin - air;
+        const auto flow = difference < Zero<Float>() ? sinking : rising;
+        const auto size = vectorization::abs(difference);
+        return convection + flow * (size > Least ? std::cbrt(size) : RootOfLeast);
+    }
+
     Float SurfaceBalance::losses(const Float kelvin) const noexcept
     {
         return airLosses(kelvin) + conductance;

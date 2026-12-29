@@ -24,9 +24,18 @@ namespace scenemodel
     // How much a directional light, a sun, radiates in all per what its spectrum has from 350 to 1100 nm
     [[nodiscard]] Float sunInfrared(const Color& color);
 
+    // The share of what a lamp radiates that its fixture takes and that warms it: a gel what it doesn't let through
+    // (by the light's spectrum from 350 to 1100 nm through the gel's), and with the compiled light (may be null) a
+    // spot's black hull what doesn't leave through the shutter (the emitter's light by the cosine, from points all over
+    // it; a mirrored hull what its lining doesn't reflect, the rest counts as leaving), a honeycomb what its cells
+    // take (a spot's, a softbox's). Not counted: a tilt, a lens, barn doors, a gobo, images on the light
+    [[nodiscard]] Float fixtureShare(const LightModel& light, const raytracer::LightInfo* compiled = nullptr);
+
     // The power (W per square metre of its surface) that warms a light's glowing object, per lux under which a white
-    // surface shows as white. The area: that of its whole surface, over which the heat spreads
-    [[nodiscard]] Float lampPower(const LightModel& light, Float area);
+    // surface shows as white: what isn't radiated, and what the fixture takes of the rest (fixtureShare). The area:
+    // that of its whole surface, over which the heat spreads
+    [[nodiscard]] Float
+    lampPower(const LightModel& light, Float area, const raytracer::LightInfo* compiled = nullptr);
 
     // The surface of a spot's hull, of its emitter and its opening
     [[nodiscard]] Float hullArea(const raytracer::SpotLightGeometry& spot) noexcept;

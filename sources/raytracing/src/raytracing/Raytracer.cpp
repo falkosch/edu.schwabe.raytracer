@@ -29,6 +29,7 @@
 #include "raytracing/shading/fog/Fog.h"
 #include "raytracing/shading/fog/PrimaryFog.h"
 #include "raytracing/shading/fog/scatter_in_fog.h"
+#include "raytracing/shading/heat/HeatPlumes.h"
 #include "raytracing/shading/heat/SkyCourse.h"
 #include "raytracing/shading/heat/radiometer.h"
 #include "raytracing/shading/spectral/SensorResponse.h"
@@ -352,6 +353,12 @@ namespace raytracer
         constexpr UInt_32 WarmthSampleSeeds = 0xf900u;
         constexpr UInt_32 WarmthRaySeeds = 0xfa00u;
         constexpr UInt_32 WarmthRaySequenceSeed = 0xfb00u;
+
+        // The further bounces of heat (traceHeatBounce): whether a diffuse ray's hit sends one on, the ray's seed and
+        // its sequence's
+        constexpr UInt_32 HeatBounceSeed = 0xfc00u;
+        constexpr UInt_32 HeatBounceRaySeeds = 0xfd00u;
+        constexpr UInt_32 HeatBounceSequenceSeed = 0xfe00u;
 
         // The seeds of a thin translucent surface's far side: its lights' samples, its diffuse rays and their sequence
         constexpr UInt_32 TranslucentSeed = 0xe000u;
@@ -2129,6 +2136,50 @@ namespace raytracer
         return {nearest.depth, color};
     }
 
+    // The warm air of the plumes around a hit (HeatPlumes): faster air takes more, as wind does, and warmer air gives
+    // the surface what it would take from one as much colder. Of each plume that has something there, where the way
+    // to its source is free: what stands in between, a shelf above a heater, takes the warm air in its place
+    static void warmByAir(
+        const HeatPlumes& plumes, const SceneIntersection& intersection, const SceneShader& sceneShader,
+        SurfaceHeat& surfaceHeat
+    ) noexcept
+    {
+        constexpr auto NearlyAll = static_cast<Float>(0.999);
+        auto excess = Zero<Float>();
+        auto speed = Zero<Float>();
+        for (auto block = Zero<ASizeT>(); block < plumes.blockCount(); ++block)
+        {
+            const auto air = plumes.at(block, intersection.vertex);
+            // the lanes of the plumes that warm the air here, as bits
+            auto warm = static_cast<UInt_32>(isNegative(air.excess > Float8(HeatPlumes::LeastExcess)));
+            for (; warm != Zero<UInt_32>(); warm &= warm - One<UInt_32>())
+            {
+                const auto lane = static_cast<ASizeT>(std::countr_zero(warm));
+                const auto toSource = plumes.source(block * Float8::SIZE + lane) - intersection.vertex;
+                const auto distance = length3(toSource);
+                const auto ray = RayCast(
+                    Ray(intersection.vertex, toSource / Float4(distance)), cullingOrientationToMask(Zero<Int>()),
+                    Size2(reinterpret_cast<ASizeT>(intersection.object), reinterpret_cast<ASizeT>(intersection.node)),
+                    NearlyAll * distance
+                );
+                SceneIntersection blocker;
+                if (!outOfReach(ray, sceneShader.findAnyIntersection(ray, &intersection, blocker)))
+                {
+                    continue;
+                }
+                excess += air.excess[lane];
+                speed = max(speed, air.speed[lane]);
+            }
+        }
+        if (!(excess > Zero<Float>()))
+        {
+            return;
+        }
+        auto& balance = surfaceHeat.balance;
+        balance.convection += HeatSurroundings::ConvectionPerWind * speed;
+        surfaceHeat.power += balance.convected(balance.air - excess) * excess;
+    }
+
     Raytracer::HeatSheet Raytracer::heatSheetAt(
         const SceneIntersection& intersection, const SurfaceHeat& surfaceHeat, const Float unitsPerMeter,
         const Float air
@@ -2520,7 +2571,13 @@ namespace raytracer
         SurfaceHeat surfaceHeat;
         if (heat)
         {
-            surfaceHeat = objectShader.surfaceHeatAt(brdf.intersection, heat->getHeatSurroundings());
+            const auto& surroundings = heat->getHeatSurroundings();
+            surfaceHeat = objectShader.surfaceHeatAt(brdf.intersection, surroundings);
+            // a branch: few scenes have plumes
+            if (surroundings.plumes && !surfaceHeat.held)
+            {
+                warmByAir(*surroundings.plumes, brdf.intersection, *cache.configuration.sceneShader, surfaceHeat);
+            }
             brdf.surface = objectShader.shadeHeat(brdf.intersection, *raytrace.spectralContext, surfaceHeat);
         }
         else
@@ -2751,6 +2808,10 @@ namespace raytracer
             traceTranslucency(raytrace, maxDistance, diffuseRays, cache, brdf);
         }
         traceDiffuseReflection(raytrace, maxDistance, cache, brdf);
+        if (heat && raytrace.diffuseBounce)
+        {
+            traceHeatBounce(raytrace, maxDistance, cache, brdf);
+        }
         if (recording)
         {
             return {brdf.viewDistance, spectral::Spectrum::zero()};
@@ -2825,6 +2886,7 @@ namespace raytracer
         // glossy after a glossy reflection
         reflectedRaytrace.glossy = rough || (cache.configuration.regularizePaths && incidentRaytrace.glossy);
         reflectedRaytrace.diffuseBounce = incidentRaytrace.diffuseBounce;
+        reflectedRaytrace.heatBounce = incidentRaytrace.heatBounce;
         reflectedRaytrace.causticPath = incidentRaytrace.causticPath && !rough;
         reflectedRaytrace.features = features;
         reflectedRaytrace.lanes = incidentRaytrace.lanes;
@@ -2962,6 +3024,7 @@ namespace raytracer
             // (inside glass the way goes on as the photons' does)
             reflectedRaytrace.causticPath = incidentRaytrace.causticPath && !anyTrue(facesViewer);
             reflectedRaytrace.diffuseBounce = incidentRaytrace.diffuseBounce;
+            reflectedRaytrace.heatBounce = incidentRaytrace.heatBounce;
             reflectedRaytrace.weighsEmitters = weighsEmitters;
             reflectedRaytrace.lanes = incidentRaytrace.lanes;
             lightShare.direction = direction;
@@ -3561,6 +3624,9 @@ namespace raytracer
             raytrace.importance = importance;
             raytrace.glossy = true;
             raytrace.diffuseBounce = true;
+            // (a diffuse ray's own hit has none behind it; traceHeatBounce's rays come from a path's hit)
+            raytrace.heatBounce = incidentRaytrace.diffuseBounce ? incidentRaytrace.heatBounce + One<UInt_32>()
+                                                                 : Zero<UInt_32>();
             raytrace.causticPath = true;
             lightShare.direction = direction;
             lightShare.rayDensity = densities[lane];
@@ -3658,6 +3724,56 @@ namespace raytracer
             irradiance += indirect * uniformDiffuseShare(brdf);
         }
         brdf.lighting.translucent = irradiance;
+    }
+
+    // The further bounces of heat: the hit of a thermal camera's diffuse ray sends one ray on, as often as its base
+    // reflects and sends back heat (Russian roulette by that albedo: what the ray finds counts as it is, so the paths
+    // end by themselves, after three hits on average between walls that the air alone cools), up to heatBounces rays
+    // in a row. Light has one bounce and
+    // the ambient light for the rest; heat has no such stand-in, and what a wall sends on of a heater's warmth warms
+    // the next wall. Through a sheet (its translucency) the ray leaves from the far side, as often as that has a share
+    void Raytracer::traceHeatBounce(
+        const Raytrace& incidentRaytrace, const Float maxDistance, RaytracerCache& cache, BRDFParameters& brdf
+    )
+    {
+        const auto& configuration = cache.configuration;
+        if (incidentRaytrace.heatBounce >= configuration.heatBounces || configuration.diffuseSamples == Zero<ASizeT>()
+            || incidentRaytrace.traceDepth >= configuration.maxTraceDepth || maxDistance <= Zero<Float>())
+        {
+            return;
+        }
+        // (heat's lanes are alike but for Planck's law: one albedo for all)
+        const auto share = uniformDiffuseShare(brdf);
+        const auto albedo = min(
+            spectral::spectralMax(spectral::Spectrum{brdf.surface.diffusion.data * brdf.diffuseCoupling * share}),
+            One<Float>()
+        );
+        const auto number = x(sequencePoint2D(deriveSeed(incidentRaytrace.seed, HeatBounceSeed), Zero<ASizeT>()));
+        if (!(number < albedo))
+        {
+            return;
+        }
+        const auto& intersection = brdf.intersection;
+        const auto facesViewer = intersection.smoothedNdotI < Zero<Float4>();
+        // of the hits that send a ray on, the first share from the far side
+        const auto farShare = spectral::spectralMax(brdf.surface.translucency);
+        const auto through = number < albedo * farShare;
+        auto origin = intersection;
+        auto normal = select(facesViewer, intersection.smoothedNormal, -intersection.smoothedNormal);
+        auto geometricNormal = select(facesViewer, intersection.surfaceNormal, -intersection.surfaceNormal);
+        if (through)
+        {
+            static_cast<void>(farSideOf(intersection, origin));
+            normal = origin.smoothedNormal;
+            geometricNormal = origin.surfaceNormal;
+        }
+        const auto chance = albedo * (through ? farShare : One<Float>() - farShare);
+        const auto irradiance = gatherIrradiance(
+            LambertLobe(normal), origin, geometricNormal, incidentRaytrace, maxDistance, One<ASizeT>(),
+            incidentRaytrace.visibilityIndex, incidentRaytrace.importance, HeatBounceRaySeeds,
+            HeatBounceSequenceSeed, cache
+        ) * share * (One<Float>() / chance);
+        (through ? brdf.lighting.translucent : brdf.lighting.diffuse) += irradiance;
     }
 
     // Gathers the light of other surfaces at a diffuse hit (one bounce of interreflection): up to diffuseSamples rays
@@ -3973,6 +4089,7 @@ namespace raytracer
         refractedRaytrace.importance = transmissionImportance;
         refractedRaytrace.glossy = cache.configuration.regularizePaths && incidentRaytrace.glossy;
         refractedRaytrace.diffuseBounce = incidentRaytrace.diffuseBounce;
+        refractedRaytrace.heatBounce = incidentRaytrace.heatBounce;
         refractedRaytrace.features = features;
         refractedRaytrace.lanes = incidentRaytrace.lanes;
         refractedRaytrace.lightShare = incidentRaytrace.lightShare;
@@ -4113,6 +4230,7 @@ namespace raytracer
             refractedRaytrace.importance = groupImportance;
             refractedRaytrace.glossy = cache.configuration.regularizePaths && incidentRaytrace.glossy;
             refractedRaytrace.diffuseBounce = incidentRaytrace.diffuseBounce;
+            refractedRaytrace.heatBounce = incidentRaytrace.heatBounce;
             refractedRaytrace.features = group == guideGroup ? features : nullptr;
             refractedRaytrace.lanes = laneBits(groupFirst, groupLast);
             refractedRaytrace.lightShare = incidentRaytrace.lightShare;
@@ -4293,6 +4411,7 @@ namespace raytracer
             refractedRaytrace.importance = transmissionImportance;
             refractedRaytrace.glossy = cache.configuration.regularizePaths && incidentRaytrace.glossy;
             refractedRaytrace.diffuseBounce = incidentRaytrace.diffuseBounce;
+            refractedRaytrace.heatBounce = incidentRaytrace.heatBounce;
             refractedRaytrace.lanes = incidentRaytrace.lanes;
             refractedRaytrace.lightShare = incidentRaytrace.lightShare;
             refractedRaytrace.bent = bent;

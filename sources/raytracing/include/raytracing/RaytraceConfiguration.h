@@ -30,6 +30,7 @@ namespace raytracer {
       this->fogSamples = parameters.fogSamples;
       this->causticPhotons = parameters.causticPhotons;
       this->manyLightSamples = parameters.manyLightSamples;
+      this->heatBounces = parameters.heatBounces;
       this->seedOffset = parameters.seedOffset;
       this->glossyClamp = parameters.glossyClamp;
       this->regularizePaths = parameters.regularizePaths;

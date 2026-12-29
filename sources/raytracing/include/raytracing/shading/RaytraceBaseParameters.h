@@ -73,6 +73,12 @@ namespace raytracer {
     // their unshadowed diffuse light, unbiased (SceneShader::sampleLighting). 0 takes every light.
     ASizeT manyLightSamples;
 
+    // A thermal camera's further bounces of heat: the most rays in a row that the hits of a diffuse ray's path send on,
+    // each as often as its hit reflects and sends back heat (Raytracer::traceHeatBounce). 0 is one bounce, as light
+    // has: what those hits reflect is the air's. More show what surfaces of low emissivity pass on, for more rays
+    // (thermal previews of the Cornell box: 1.2 times the time with 1, 1.65 with all). Other sensors ignore it.
+    ASizeT heatBounces;
+
     // Picks the sample pattern of the distribution ray tracing: 0 is the default, other values render the same image
     // with other samples (e.g. to measure its noise). Whitted ray tracing doesn't sample and ignores it.
     UInt_32 seedOffset;

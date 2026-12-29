@@ -146,5 +146,22 @@ namespace raytracer::test
             const auto mirror = SurfaceBalance{Air, Air, Zero<Float>(), Zero<Float>(), Zero<Float>()};
             Assert::AreEqual(Zero<Float>(), mirror.radiatedShare(Air), L"no emissivity: none", LINE_INFO());
         }
+
+        TEST_METHOD(theAirTakesItsPartOfTheLosses)
+        {
+            auto floor = SurfaceBalance{Air, Air, static_cast<Float>(2.8), Zero<Float>(), static_cast<Float>(0.9)};
+            floor.setBuoyancy(One<Float>(), One<Float>());
+            const auto black = SurfaceBalance{Air, Air, Zero<Float>(), Zero<Float>(), static_cast<Float>(0.9)};
+            for (const auto difference : floatArray({-40.0, -5.0, 0.0, 5.0, 40.0}))
+            {
+                const auto kelvin = Air + difference;
+                Assert::AreEqual(
+                    floor.airLosses(kelvin) - black.airLosses(kelvin), floor.convected(kelvin),
+                    static_cast<Float>(1e-4), L"without the radiation", LINE_INFO()
+                );
+            }
+            Assert::IsTrue(floor.convected(Air + static_cast<Float>(40)) > floor.convected(Air - static_cast<Float>(40)),
+                           L"a warm floor's air leaves, a cold one's stays", LINE_INFO());
+        }
     };
 }

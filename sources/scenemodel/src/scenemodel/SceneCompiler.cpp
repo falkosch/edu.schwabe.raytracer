@@ -22,6 +22,7 @@
 #include <raytracing/geometry/partitioning/treebalancer/ObjectSAHKDTreeBalancer.h>
 #include <raytracing/geometry/partitioning/treetraverser/WideKDTreeTraverser.h>
 #include <raytracing/scene/object_glows.h>
+#include <raytracing/shading/heat/HeatPlumes.h>
 #include <raytracing/shading/heat/SkyCourse.h>
 #include <raytracing/shading/heat/water_vapour.h>
 #include <raytracing/common/noise/SimplexNoiseGenerator.h>
@@ -735,6 +736,7 @@ namespace scenemodel
                 updateScatteringGroups(model);
             }
         }
+        setPlumes(model);
         applied = std::move(shared);
         publishInfos();
     }
@@ -1516,7 +1518,7 @@ namespace scenemodel
             break;
         default: break;
         }
-        return lampPower(light, area);
+        return lampPower(light, area, &info);
     }
 
     LightInfo SceneCompiler::compiledLight(const LightModel& light) const
@@ -1930,6 +1932,105 @@ namespace scenemodel
                 std::move(places), background.turbidity, groundOf(background), background.brightness
             );
         }
+        scene->setHeatSurroundings(surroundings);
+    }
+
+    namespace
+    {
+        // The area of the ellipsoid in the bounds (Thomsen's formula, within 1.1 %): a sphere's own, a flat form's two
+        // sides, of a box two thirds
+        [[nodiscard]] Float ellipsoidArea(const AxisAlignedBoundingBox& bounds) noexcept
+        {
+            constexpr auto Exponent = 1.6075;
+            const auto halves = Half<Float4>() * (bounds.maximum - bounds.minimum);
+            const auto a = std::pow(static_cast<double>(x(halves)), Exponent);
+            const auto b = std::pow(static_cast<double>(y(halves)), Exponent);
+            const auto c = std::pow(static_cast<double>(z(halves)), Exponent);
+            return static_cast<Float>(4.0 * Pi<double>() * std::pow((a * b + a * c + b * c) / 3.0, 1.0 / Exponent));
+        }
+    }
+
+    void SceneCompiler::setPlumes(const SceneModel& model)
+    {
+        auto surroundings = scene->getHeatSurroundings();
+        std::vector<raytracer::HeatPlume> plumes;
+        // wind carries the warm air away, and without air (no buoyancy) none rises
+        if (!(model.heat.wind > Zero<Float>()) && surroundings.buoyancy > Zero<Float>())
+        {
+            const auto air = surroundings.air;
+            const auto perSquareMeter = One<Float>() / (surroundings.unitsPerMeter * surroundings.unitsPerMeter);
+            // what a surface of the temperature gives to the air around its bounds
+            const auto add = [&](const SceneObject& object, const SurfaceBalance& balance, const Float kelvin)
+            {
+                const auto bounds = worldBounds(object);
+                if (!(kelvin > air) || !object.isFinite())
+                {
+                    return;
+                }
+                const auto extent = zeroW(bounds.maximum - bounds.minimum);
+                const auto middle = Half<Float4>() * (bounds.maximum + bounds.minimum);
+                constexpr auto Lift = static_cast<Float>(0.01);
+                raytracer::HeatPlume plume;
+                plume.top = blend<false, true, false, false>(middle, bounds.maximum);
+                plume.source = plume.top + OneY<Float4>() * Float4(Lift * max(extent));
+                plume.excess = kelvin - air;
+                plume.power = balance.convected(kelvin) * plume.excess * ellipsoidArea(bounds) * perSquareMeter;
+                plume.diameter = std::sqrt(x(extent) * z(extent)) / surroundings.unitsPerMeter;
+                plumes.push_back(plume);
+            };
+            // (their sides')
+            auto still = SurfaceBalance{air, air};
+            still.setBuoyancy(Zero<Float>(), surroundings.buoyancy);
+            for (auto index = Zero<ASizeT>(); index < model.objects.size(); ++index)
+            {
+                const auto& temperature = model.objects[index].temperature;
+                if (!objects[index] || !temperature.celsius)
+                {
+                    continue;
+                }
+                auto balance = still;
+                balance.inside = kelvinOf(*temperature.celsius);
+                if (!temperature.conductance)
+                {
+                    add(*objects[index], balance, balance.inside);
+                    continue;
+                }
+                balance.conductance = *temperature.conductance;
+                balance.emissivity = objects[index]->getHeatProperties().emissivity;
+                add(*objects[index], balance, balance.temperature(Zero<Float>()));
+            }
+            for (auto index = Zero<ASizeT>(); index < model.lights.size(); ++index)
+            {
+                const auto& light = model.lights[index];
+                if (emitters[index])
+                {
+                    const auto& temperature = emitters[index]->getTemperature();
+                    auto balance = still;
+                    balance.emissivity = emitters[index]->getHeatProperties().emissivity;
+                    add(
+                        *emitters[index], balance,
+                        temperature.kelvin.value_or(
+                            balance.temperature(temperature.power * surroundings.illuminance)
+                        )
+                    );
+                }
+                else if (light.type == LightType::Point)
+                {
+                    raytracer::HeatPlume plume;
+                    plume.top = convert<Float4>(light.position);
+                    plume.source = plume.top;
+                    plume.power = lampPower(light, One<Float>(), lights[index]) * surroundings.illuminance * perSquareMeter;
+                    plumes.push_back(plume);
+                }
+            }
+        }
+        const auto warm = std::ranges::any_of(
+            plumes, [](const raytracer::HeatPlume& plume) { return plume.power > Zero<Float>(); }
+        );
+        surroundings.plumes = warm ? std::make_shared<const raytracer::HeatPlumes>(
+                                         plumes, surroundings.air, surroundings.unitsPerMeter
+                                     )
+                                   : nullptr;
         scene->setHeatSurroundings(surroundings);
     }
 

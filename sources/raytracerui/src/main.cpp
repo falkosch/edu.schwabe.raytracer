@@ -66,6 +66,10 @@ constexpr ASizeT DISPERSION_RAYS = 8;
 // a scene has more (0 for all)
 constexpr ASizeT MANY_LIGHT_SAMPLES = 32;
 
+// a thermal camera's further bounces of heat: the most rays in a row that the hits of a diffuse ray's path send on (0
+// for one bounce, as light has)
+constexpr ASizeT HEAT_BOUNCES = 1;
+
 // fog: the most points of a ray, with a shadow ray to a light each, at which a scene's fog scatters light towards it (0
 // for fixed points without shadows)
 constexpr ASizeT FOG_SAMPLES = 8;
@@ -123,9 +127,9 @@ constexpr ASizeT TILE_SIZE = 8;
 // ending in .json), --sensor=<name> sees it with another sensor than its own (scenemodel::SensorNames),
 // --exposure=<stops> scales the displayed image by 2^stops, --max-trace-depth=<n>,
 // --glossy-samples=<n>, --area-light-rays=<n>, --diffuse-samples=<n>, --subsurface-samples=<n>, --dispersion-rays=<n>,
-// --many-light-samples=<n>, --fog-samples=<n>, --caustic-photons=<n> and --super-sampling=<n> replace MAX_TRACE_DEPTH,
-// GLOSSY_SAMPLES, AREA_LIGHT_RAYS, DIFFUSE_SAMPLES, SUBSURFACE_SAMPLES, DISPERSION_RAYS, MANY_LIGHT_SAMPLES,
-// FOG_SAMPLES, CAUSTIC_PHOTONS and SUPER_SAMPLING_FACTOR, --full-render renders the first image like Enter does (at
+// --many-light-samples=<n>, --heat-bounces=<n>, --fog-samples=<n>, --caustic-photons=<n> and --super-sampling=<n>
+// replace MAX_TRACE_DEPTH, GLOSSY_SAMPLES, AREA_LIGHT_RAYS, DIFFUSE_SAMPLES, SUBSURFACE_SAMPLES, DISPERSION_RAYS,
+// MANY_LIGHT_SAMPLES, HEAT_BOUNCES, FOG_SAMPLES, CAUSTIC_PHOTONS and SUPER_SAMPLING_FACTOR, --full-render renders the first image like Enter does (at
 // least FULL_RENDER_SUPER_SAMPLING_FACTOR), --seed=<n> picks another sample pattern of the distribution ray tracing (0
 // is the default), --adaptive-rounds=<n> and --adaptive-threshold=<x> replace ADAPTIVE_ROUNDS and ADAPTIVE_THRESHOLD,
 // --denoise=<0|1>, --full-render-denoise=<0|1>, --irradiance-caching=<0|1>, --texture-filtering=<0|1> and
@@ -146,6 +150,7 @@ constexpr std::string_view DIFFUSE_SAMPLES_OPTION = "--diffuse-samples=";
 constexpr std::string_view SUBSURFACE_SAMPLES_OPTION = "--subsurface-samples=";
 constexpr std::string_view DISPERSION_RAYS_OPTION = "--dispersion-rays=";
 constexpr std::string_view MANY_LIGHT_SAMPLES_OPTION = "--many-light-samples=";
+constexpr std::string_view HEAT_BOUNCES_OPTION = "--heat-bounces=";
 constexpr std::string_view FOG_SAMPLES_OPTION = "--fog-samples=";
 constexpr std::string_view CAUSTIC_PHOTONS_OPTION = "--caustic-photons=";
 constexpr std::string_view SEED_OPTION = "--seed=";
@@ -284,6 +289,7 @@ namespace raytracerui
             parameters.subsurfaceSamples = tracing.subsurfaceSamples;
             parameters.dispersionRays = tracing.dispersionRays;
             parameters.manyLightSamples = tracing.manyLightSamples;
+            parameters.heatBounces = tracing.heatBounces;
             parameters.fogSamples = tracing.fogSamples;
             parameters.causticPhotons = tracing.causticPhotons;
             parameters.seedOffset = tracing.seedOffset;
@@ -370,6 +376,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
     tracing.subsurfaceSamples = SUBSURFACE_SAMPLES;
     tracing.dispersionRays = DISPERSION_RAYS;
     tracing.manyLightSamples = MANY_LIGHT_SAMPLES;
+    tracing.heatBounces = HEAT_BOUNCES;
     tracing.fogSamples = FOG_SAMPLES;
     tracing.causticPhotons = CAUSTIC_PHOTONS;
     tracing.glossyClamp = GLOSSY_CLAMP;
@@ -461,6 +468,10 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
         else if (argument.starts_with(MANY_LIGHT_SAMPLES_OPTION))
         {
             tracing.manyLightSamples = parseCount(argument, MANY_LIGHT_SAMPLES_OPTION);
+        }
+        else if (argument.starts_with(HEAT_BOUNCES_OPTION))
+        {
+            tracing.heatBounces = parseCount(argument, HEAT_BOUNCES_OPTION);
         }
         else if (argument.starts_with(SEED_OPTION))
         {

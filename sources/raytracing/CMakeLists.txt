@@ -234,6 +234,7 @@ set(SOURCES
         src/raytracing/shading/heat/HeatConduction.cpp
         src/raytracing/shading/heat/HeatContext.cpp
         src/raytracing/shading/heat/HeatReflection.cpp
+        src/raytracing/shading/heat/HeatPlumes.cpp
         src/raytracing/shading/heat/SkyCourse.cpp
         src/raytracing/shading/heat/SurfaceBalance.cpp
         src/raytracing/shading/heat/SurfaceHeat.cpp
@@ -535,6 +536,9 @@ set(HEADERS
         include/raytracing/shading/heat/HeatReflection.h
         include/raytracing/shading/heat/HeatSurroundings.h
         include/raytracing/shading/heat/ObjectTemperature.h
+        include/raytracing/shading/heat/HeatPlume.h
+        include/raytracing/shading/heat/HeatPlumes.h
+        include/raytracing/shading/heat/PlumeAir.h
         include/raytracing/shading/heat/SkyCourse.h
         include/raytracing/shading/heat/SurfaceBalance.h
         include/raytracing/shading/heat/SurfaceHeat.h

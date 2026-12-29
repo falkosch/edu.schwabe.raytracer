@@ -277,6 +277,7 @@ Half the noise takes about four times the rays, so raise the one setting that ma
 | Beams and halos in fog | *Fog Points* | `--fog-samples=<n>` |
 | Wax, skin, milk | *Subsurface Points* | `--subsurface-samples=<n>` |
 | Scenes with very many point lights | *Many-Light Picks* | `--many-light-samples=<n>` |
+| Heat between surfaces that mirror it (thermal camera) | *Heat Bounces* | `--heat-bounces=<n>` |
 | Everywhere, jagged edges too | *Super Sampling*, or a full render (**Enter**) | `--super-sampling=<n>`, `--full-render` |
 
 Full renders also give noisy pixels more samples (*Adaptive Rounds*, *Adaptive Threshold*).

@@ -144,6 +144,7 @@ set(SOURCES
         src/raytracing/shading/heat/HeatConduction_test.cpp
         src/raytracing/shading/heat/HeatContext_test.cpp
         src/raytracing/shading/heat/HeatReflection_test.cpp
+        src/raytracing/shading/heat/HeatPlumes_test.cpp
         src/raytracing/shading/heat/SkyCourse_test.cpp
         src/raytracing/shading/heat/SurfaceBalance_test.cpp
         src/raytracing/shading/heat/SurfaceHeat_test.cpp

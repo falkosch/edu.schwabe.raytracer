@@ -85,6 +85,100 @@ namespace scenemodel::test
             Assert::AreEqual(Zero<Float>(), lampPower(light, Zero<Float>()), L"without a surface none", LINE_INFO());
         }
 
+        // What a gel doesn't let through stays in the lamp: nothing without one or through a clear one, all of the
+        // light behind a black one. A blue one takes a fifth of what a filament radiates, which is infrared for the
+        // most part: that passes it, as it passes dyed film; of a daylight colour more
+        TEST_METHOD(aGelsShareOfTheLightWarmsTheLamp)
+        {
+            LightModel light;
+            light.type = LightType::Sphere;
+            light.color = blackbody(2856);
+            Assert::AreEqual(Zero<Float>(), fixtureShare(light), L"no fixture", LINE_INFO());
+            const auto bare = lampPower(light, One<Float>());
+            light.gel = Color::linearSRGB(One<Float>(), One<Float>(), One<Float>());
+            Assert::AreEqual(Zero<Float>(), fixtureShare(light), static_cast<Float>(1e-3), L"a clear gel", LINE_INFO());
+            light.gel = Color::linearSRGB(static_cast<Float>(0.02), static_cast<Float>(0.05), One<Float>());
+            const auto blue = fixtureShare(light);
+            assertBetween(0.1, 0.4, blue, L"a blue gel before a filament");
+            const auto heat = lampHeat(light.color, light.efficacy);
+            Assert::AreEqual(
+                bare + static_cast<Float>(4) * Pi<Float>() * heat.radiatedWattsPerLumen * blue,
+                lampPower(light, One<Float>()), static_cast<Float>(1e-3) * bare, L"its share of what radiates",
+                LINE_INFO()
+            );
+            Assert::IsTrue(lampPower(light, One<Float>()) > OneHalf<Float>() * bare, L"half as much again",
+                           LINE_INFO());
+            auto led = light;
+            led.color = Color{};
+            Assert::IsTrue(fixtureShare(led) > blue + static_cast<Float>(0.1), L"of a daylight colour more",
+                           LINE_INFO());
+            light.gel = Color::linearSRGB(Zero<Float>(), Zero<Float>(), Zero<Float>());
+            assertBetween(0.97, 1.0, fixtureShare(light), L"a black one takes all");
+        }
+
+        // A spot's black hull takes what doesn't leave through the shutter: of a point emitter's light, which falls
+        // off by the cosine, the share 1 - r^2 / (r^2 + l^2); a mirror's lining gives back what it reflects
+        TEST_METHOD(aSpotsHullTakesWhatDoesNotLeave)
+        {
+            LightModel light;
+            light.type = LightType::Spot;
+            light.target = Float3(Zero<Float>(), NegativeOne<Float>(), Zero<Float>());
+            light.spot.emitter.radius = Zero<Float>();
+            light.spot.shutter.radius = One<Float>();
+            light.spot.length = One<Float>();
+            auto info = raytracer::LightInfo();
+            info.spot = compileSpot(light);
+            Assert::AreEqual(Half<Float>(), fixtureShare(light, &info), static_cast<Float>(0.01), L"a point's half",
+                             LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), fixtureShare(light), L"unknown without the compiled light", LINE_INFO());
+
+            // discs of the radius 1 a distance of 1 apart see each other by the form factor (3 - sqrt(5)) / 2
+            light.spot.emitter.radius = One<Float>();
+            info.spot = compileSpot(light);
+            Assert::AreEqual(
+                static_cast<Float>(1 - 0.381966), fixtureShare(light, &info), static_cast<Float>(0.01), L"a disc's",
+                LINE_INFO()
+            );
+            const auto black = lampPower(light, One<Float>(), &info);
+            Assert::IsTrue(black > lampPower(light, One<Float>()), L"which warms it", LINE_INFO());
+
+            light.spot.reflector = Color::linearSRGB(static_cast<Float>(0.9), static_cast<Float>(0.9), static_cast<Float>(0.9));
+            info.spot = compileSpot(light);
+            Assert::AreEqual(
+                static_cast<Float>((1 - 0.381966) * 0.1), fixtureShare(light, &info), static_cast<Float>(0.01),
+                L"a mirror's lining a tenth of it", LINE_INFO()
+            );
+
+            light.spot.reflector = std::nullopt;
+            light.spot.filter = SpotFilter::Honeycomb;
+            light.spot.cutoffAngle = static_cast<Float>(30);
+            info.spot = compileSpot(light);
+            Assert::IsTrue(fixtureShare(light, &info) > static_cast<Float>(0.75), L"a honeycomb more", LINE_INFO());
+        }
+
+        // A softbox's grid takes the light to the sides
+        TEST_METHOD(aHoneycombTakesTheLightToTheSides)
+        {
+            const auto compiled = [](const LightModel& model)
+            {
+                auto info = compileLight(model);
+                info.surface = compileLightSurface(model, [](const std::string&) { return nullptr; });
+                return info;
+            };
+            LightModel light;
+            light.type = LightType::Disc;
+            light.honeycomb = static_cast<Float>(45);
+            const auto info = compiled(light);
+            // the mean of (1 - |tan u|)(1 - |tan v|) where both are above 0, over the directions by the cosine
+            assertBetween(0.7, 0.9, fixtureShare(light, &info), L"a grid of 45 degrees");
+            light.honeycomb = static_cast<Float>(80);
+            const auto wide = compiled(light);
+            Assert::IsTrue(fixtureShare(light, &wide) < fixtureShare(light, &info), L"a wide one less", LINE_INFO());
+            light.honeycomb = Zero<Float>();
+            const auto none = compiled(light);
+            Assert::AreEqual(Zero<Float>(), fixtureShare(light, &none), L"none without", LINE_INFO());
+        }
+
         TEST_METHOD(sunsRadiateInTheInfraredToo)
         {
             Assert::AreEqual(raytracer::LightInfo::SunInfrared, sunInfrared(Color{}), L"the sun's", LINE_INFO());

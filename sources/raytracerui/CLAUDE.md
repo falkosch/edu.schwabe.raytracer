@@ -467,6 +467,9 @@ Halloween 11 %, the dark spot and showroom scenes up to 20 %, the others 0 to 9 
   their mean index: no rainbow; a Config slider)
 - `--many-light-samples=<n>` -- replace `MANY_LIGHT_SAMPLES`, the most point lights a diffuse ray's hit traces shadow
   rays to: with more, it picks that many by their light (the Procedural scene's 628; 0 for all; a Config slider)
+- `--heat-bounces=<n>` -- replace `HEAT_BOUNCES` (1), the most rays in a row that the hits of a thermal camera's
+  diffuse rays send on: heat that gets around by way of several surfaces (0 for one bounce, as light has; more for
+  rooms of bare metal, at more rays; a Config slider, *Heat Bounces*, only with the thermal camera)
 - `--fog-samples=<n>` -- replace `FOG_SAMPLES`, the most samples of the lights' light that a scene's fog scatters
   towards a ray, a shadow ray each (0 for fixed points without shadows: beams without shafts; a Config slider, *Fog
   Points*, only in scenes with fog)
