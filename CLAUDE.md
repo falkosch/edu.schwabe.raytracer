@@ -342,8 +342,8 @@ Normal logs right after start (the `Pass` lines only with `--pass-load`):
 [0.069] - INFO Raytracer : Raytrace 1 (512x512):
 [0.153] - INFO Raytracer : Pass caustics: 0.0301s, 21.8 cores busy (0.656s CPU)
 [0.153] - INFO Raytracer : Caustics: 31107 photons landed of 131072
-[0.177] - INFO Raytracer : Pass records 32: 0.0237s, 32 threads busy 0.0000/0.0070/0.0236s (min/mean/max), imbalance 3.36, tail 0.0236s, 29.1 cores busy (0.688s CPU)
-[0.214] - INFO Raytracer : Pass records 16: 0.0358s, 32 threads busy 0.0148/0.0237/0.0358s (min/mean/max), imbalance 1.51, tail 0.0210s, 24.0 cores busy (0.859s CPU)
+[0.168] - INFO Raytracer : Pass records 32: 0.0147s, 32 threads busy 0.0098/0.0111/0.0147s (min/mean/max), imbalance 1.32, tail 0.0049s, 17.0 cores busy (0.250s CPU)
+[0.214] - INFO Raytracer : Pass records 16: 0.0283s, 32 threads busy 0.0202/0.0236/0.0283s (min/mean/max), imbalance 1.20, tail 0.0081s, 16.0 cores busy (0.453s CPU)
 [0.280] - INFO Raytracer : Pass records 8: 0.0653s, 32 threads busy 0.0509/0.0575/0.0652s (min/mean/max), imbalance 1.13, tail 0.0143s, 27.3 cores busy (1.781s CPU)
 [0.425] - INFO Raytracer : Pass records 4: 0.1409s, 32 threads busy 0.1268/0.1321/0.1409s (min/mean/max), imbalance 1.07, tail 0.0141s, 31.7 cores busy (4.469s CPU)
 [0.432] - INFO Raytracer : Irradiance cache: 6479 records
@@ -353,9 +353,9 @@ Normal logs right after start (the `Pass` lines only with `--pass-load`):
 [0.671] - INFO Raytracer : Duration: 0.602210s
 [0.673] - INFO UI : primaryRays 262144/0
 [0.673] - INFO UI : secondaryRays 6098461/627943
-[0.673] - INFO UI : shadowRays 13774082/12197225
-[0.673] - INFO UI : objectShadowRays 13942259/11759465
-[0.673] - INFO UI : kdTree nodesVisited=89464553 rootOverlapMisses=14
+[0.673] - INFO UI : shadowRays 13774269/12197225
+[0.673] - INFO UI : objectShadowRays 13934756/11752149
+[0.673] - INFO UI : kdTree nodesVisited=89466957 rootOverlapMisses=14
 [0.673] - INFO UI : Saving ray-traced image ...
 [0.691] - INFO UI : ray-traced.png saved: 1
 ```

@@ -66,10 +66,14 @@ namespace raytracer
 
         // The distances along 8 rays from a point outside it (relative to its center) in unit directions to where they
         // meet it, infinite where they miss it
-        [[nodiscard]] Float8 distances(const Float4& fromCenter, const Float3x8& directions) const noexcept;
+        [[nodiscard]] Float8 distances(
+            const Float4& fromCenter, const Float3x8& directions, ASizeT count = Float8::SIZE
+        ) const noexcept;
 
         // The distances to where they leave it for the first time
-        [[nodiscard]] Float8 exitDistances(const Float4& fromCenter, const Float3x8& directions) const noexcept;
+        [[nodiscard]] Float8 exitDistances(
+            const Float4& fromCenter, const Float3x8& directions, ASizeT count = Float8::SIZE
+        ) const noexcept;
 
         // The distance along one ray
         [[nodiscard]] Float distance(const Float4& fromCenter, const Float4& direction) const noexcept;
@@ -93,6 +97,8 @@ namespace raytracer
     private:
         // The distances to the nearest side of the surface that the culling orientation leaves (none culled: 0)
         [[nodiscard]] Float8
-        seenDistances(const Float4& fromCenter, const Float3x8& directions, Int cullingOrientation) const noexcept;
+        seenDistances(
+            const Float4& fromCenter, const Float3x8& directions, Int cullingOrientation, ASizeT count
+        ) const noexcept;
     };
 }

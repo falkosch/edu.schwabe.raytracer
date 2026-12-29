@@ -2,6 +2,7 @@
 
 #include "RaytraceOutput.h"
 #include "RaytraceParameters.h"
+#include "scene/Camera.h"
 
 namespace raytracer {
   using namespace vectorization;
@@ -11,6 +12,9 @@ namespace raytracer {
    */
   struct RaytraceConfiguration : RaytraceParameters, RaytraceOutput {
     ASizeT runId;
+
+    // The camera as it was when the render was asked for: its owner moves it on while the render waits and runs
+    Camera view;
 
     RaytraceConfiguration() noexcept;
 
@@ -55,6 +59,9 @@ namespace raytracer {
       this->sensor = parameters.sensor;
       this->observer = parameters.observer;
       this->camera = parameters.camera;
+      if (parameters.camera) {
+        view = *parameters.camera;
+      }
 
       return *this;
     }

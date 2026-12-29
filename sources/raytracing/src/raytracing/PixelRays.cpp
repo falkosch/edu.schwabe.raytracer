@@ -19,12 +19,12 @@ namespace raytracer
         const auto inverseResolution = reciprocal(convert<Float4>(configuration.resolution));
 
         // x-increments
-        nearRightDir = configuration.camera->getVFNearRightDirection() * xxxx(inverseResolution);
-        farRightDir = configuration.camera->getVFFarRightDirection() * xxxx(inverseResolution);
+        nearRightDir = configuration.view.getVFNearRightDirection() * xxxx(inverseResolution);
+        farRightDir = configuration.view.getVFFarRightDirection() * xxxx(inverseResolution);
 
         // y-increments
-        nearBottomDir = configuration.camera->getVFNearBottomDirection() * yyyy(inverseResolution);
-        farBottomDir = configuration.camera->getVFFarBottomDirection() * yyyy(inverseResolution);
+        nearBottomDir = configuration.view.getVFNearBottomDirection() * yyyy(inverseResolution);
+        farBottomDir = configuration.view.getVFFarBottomDirection() * yyyy(inverseResolution);
 
         // Super-sampling anti-aliasing parameters
         ssLength = calculateSuperSamplingLengths(configuration.superSamplingFactor);
@@ -46,9 +46,9 @@ namespace raytracer
 
         // add an offset to the top-left-point to correct sample-positioning
         nearTopLeft =
-            multiplyAdd(Half<Float4>(), ssNearRightDir + ssNearBottomDir, configuration.camera->getVFNearTopLeft());
+            multiplyAdd(Half<Float4>(), ssNearRightDir + ssNearBottomDir, configuration.view.getVFNearTopLeft());
         farTopLeft =
-            multiplyAdd(Half<Float4>(), ssFarRightDir + ssFarBottomDir, configuration.camera->getVFFarTopLeft());
+            multiplyAdd(Half<Float4>(), ssFarRightDir + ssFarBottomDir, configuration.view.getVFFarTopLeft());
 
         // a sub-sample's square on the planes, as wide as its steps' geometric mean, and the planes' distance
         viewDirection = normalize3(zeroW(cross3(farBottomDir, farRightDir)));

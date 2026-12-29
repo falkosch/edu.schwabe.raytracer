@@ -48,8 +48,12 @@ namespace raytracer
             bool separateContexts = false
         );
 
-        // The index of the spectral context, or contextCount for one without records
+        // The index of the spectral context, or one that has no records
         [[nodiscard]] ASizeT contextIndex(const SpectralContext* context) const noexcept;
+
+        // Whether queries of the context of that index find records: the first contextCount ones, and the later
+        // contexts of setContexts
+        [[nodiscard]] bool hasRecords(ASizeT contextIndex) const noexcept;
 
         [[nodiscard]] ASizeT getContextCount() const noexcept;
 
@@ -73,8 +77,10 @@ namespace raytracer
         // kept apart or not
         [[nodiscard]] bool fits(ASizeT contextCount, ASizeT contextsPerSet, bool separateContexts) const noexcept;
 
-        // The next frame's contexts, of the same wavelengths: the records are kept between frames
-        void setContexts(const SpectralContext* contexts) noexcept;
+        // The next frame's contexts, of the same wavelengths: the records are kept between frames. laterContexts: how
+        // many contexts after these take the records of those at their place modulo contextCount, at their own
+        // wavelengths (the further rounds of adaptive sampling); none where the contexts are kept apart
+        void setContexts(const SpectralContext* contexts, ASizeT laterContexts = 0) noexcept;
 
         // The irradiance at the point of the normal interpolated from the records of the context's set valid there
         // (at the context's wavelengths), and their coverage: the sum of their weights times the accuracy (1 for a
@@ -143,6 +149,7 @@ namespace raytracer
 
         const SpectralContext* contexts;
         ASizeT contextCount;
+        ASizeT laterContexts{};
         ASizeT contextsPerSet;
         Float accuracy;
         bool separateContexts;

@@ -180,6 +180,34 @@ namespace raytracer::test
             assertSpectrum(expected, meanLight(treeOf(photons), context), 0.02, L"both lights'", LINE_INFO());
         }
 
+        TEST_METHOD(photonsOfManyLightsKeepTheirEmittances)
+        {
+            // four lights in turn, two pairs of which share a place in a lookup's sums
+            const auto lights = scene();
+            for (const auto brightness : {static_cast<Float>(3), Half<Float>()})
+            {
+                auto light = std::make_unique<LightInfo>();
+                light->emittance = brightness * One<RGBS>();
+                lights->getLights().push_back(std::move(light));
+            }
+            auto photons = CausticPhotonTree::Photons();
+            for (const auto light : {0u, 2u, 1u, 3u})
+            {
+                const auto of = evenPhotons(light);
+                photons.insert(photons.end(), of.begin(), of.end());
+            }
+            const auto context = contextAt(*lights, Half<Float>());
+            auto emittance = Zero<spectral::SpectralVector>();
+            for (const auto& each : context.lightEmittance)
+            {
+                emittance = emittance + each.data;
+            }
+            assertSpectrum(
+                fluxAt(context.heroLambda) * emittance, meanLight(treeOf(photons), context), 0.02, L"all four lights'",
+                LINE_INFO()
+            );
+        }
+
         TEST_METHOD(theOtherSideAndWhatLiesAboveStayDark)
         {
             const auto lights = scene();

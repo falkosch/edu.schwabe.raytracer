@@ -733,14 +733,20 @@ namespace raytracer
         if (const auto lastShadowedByObject = shadowCache[lightIndex].lastShadowedByObject)
         {
             statistics.objectShadowRays += One<ASizeT>();
-            if (!outOfReach(
-                shadowRay, lastShadowedByObject->findAnyIntersection(shadowRay, &intersection, shadowNearest)))
+            // (the object's own test doesn't name it, the scene's does)
+            shadowNearest.object = lastShadowedByObject;
+            const auto hit = !outOfReach(
+                shadowRay, lastShadowedByObject->findAnyIntersection(shadowRay, &intersection, shadowNearest)
+            );
+            // only opaque hits get an object in here, but it may have transmissive parts too (a window's frame and
+            // pane)
+            if (hit && !transmissiveShader(shadowNearest))
             {
                 // Update shadow caching info, maybe intersection node changed
                 shadowCache[lightIndex] = PerLightShadowCache(*shadowNearest.node, *lastShadowedByObject);
                 return Zero<spectral::SpectralVector>();
             }
-            statistics.objectMissedShadowRays += One<ASizeT>();
+            statistics.objectMissedShadowRays += static_cast<ASizeT>(!hit);
 
             // shadow test failed for cached hint for shadowing object, reset info of intersection
             shadowNearest.node = intersection.node;
@@ -1018,6 +1024,37 @@ namespace raytracer
         lighting.diffuse += emittance * intensity;
     }
 
+    bool SceneShader::findOpaqueInside(
+        const RayCast& chord, const SceneIntersection& entry, SceneIntersection& occluder
+    ) const noexcept
+    {
+        constexpr ASizeT MaxObjects = 8;
+        occluder = entry;
+        if (outOfReach(chord, findAnyIntersection(chord, &entry, occluder)))
+        {
+            return false;
+        }
+        // the any hit may be transmissive with something opaque before or behind it: then one after the other
+        auto ray = chord;
+        auto origin = entry;
+        for (auto object = Zero<ASizeT>(); transmissiveShader(occluder); ++object)
+        {
+            occluder = origin;
+            const auto distance = findNearestIntersection(ray, &origin, occluder);
+            if (object == MaxObjects || outOfReach(ray, distance))
+            {
+                return false;
+            }
+            ray = RayCast(
+                Ray(occluder.vertex, ray.ray.direction), ray.cullingMask,
+                Size2(reinterpret_cast<ASizeT>(occluder.object), reinterpret_cast<ASizeT>(occluder.node)),
+                ray.maxDistance - distance
+            );
+            origin = occluder;
+        }
+        return true;
+    }
+
     spectral::SpectralVector SceneShader::transmitShadowRay(
         const RayCast& shadowRay, const SceneIntersection& intersection, const ASizeT lightIndex,
         const SpectralContext& spectralContext, PerLightShadowCache::ShadowCacheType& shadowCache,
@@ -1080,15 +1117,25 @@ namespace raytracer
             const auto chord = entry.object->findNearestIntersection(inside, &entry, exit);
             const auto absorbingDistance = spectral::SpectralVector(min(chord, inside.maxDistance));
             fraction *= beerLambertTransmittance(absorbingDistance, absorptionLengths);
-            if (outOfReach(inside, chord))
-            {
-                // the light is inside the object
-                return arrived();
-            }
-            if (!passesBent && bendsLight(entry.smoothedNormal, exit.smoothedNormal, eta))
+            const auto leaves = !outOfReach(inside, chord);
+            if (leaves && !passesBent && bendsLight(entry.smoothedNormal, exit.smoothedNormal, eta))
             {
                 // the photons bring what it sends elsewhere
                 return Zero<spectral::SpectralVector>();
+            }
+            // what lies inside the object (a stone in a pond), or behind a surface without an exit (a disc as a pane)
+            auto way = inside;
+            way.cullingMask = outsideCulling;
+            way.maxDistance = min(chord, inside.maxDistance);
+            if (auto occluder = SceneIntersection(); findOpaqueInside(way, entry, occluder))
+            {
+                shadowCache[lightIndex] = PerLightShadowCache(*occluder.node, *occluder.object);
+                return Zero<spectral::SpectralVector>();
+            }
+            if (!leaves)
+            {
+                // the light is inside the object
+                return arrived();
             }
             fraction *= interfaceTransmission(
                 *shader, exit, shader->sampleRefractionEta(exit), spectralContext, dot3v(exit.smoothedNormal, direction)
@@ -1162,12 +1209,32 @@ namespace raytracer
         {
             return spectralContext.skyCourse && light.ofSky;
         };
+        // the lights that the picks are among: those that go one by one through addPointLight
+        const auto isPicked = [&sampledArea, &withoutSun](const LightInfo& light)
+        {
+            return !(sampledArea(light) || light.isShape() || light.isForm() || isPatchLight(light)
+                || withoutSun(light));
+        };
         // a point light's share of the picks: its unshadowed diffuse light
         const auto pickWeight = [&spectralContext](const PointLightIncidence& incidence, const ASizeT lightIndex)
         {
             return x(incidence.attenuatedDiffuseIntensity)
                 * horizontalSum(spectralContext.lightEmittance[lightIndex].data);
         };
+
+        // the ambient light, of the diffuse base under a specular lobe what it leaves of light from all directions. A
+        // branch: most scenes have none, and the lobe's average costs each hit a table lookup, under a film eight of
+        // its reflectances (a tenth of the time of a scene whose glass is all under films)
+        const auto ambientShare = fresnel.reflects() && spectral::spectralMax(spectralContext.ambient) > Zero<Float>()
+                                      ? One<spectral::SpectralVector>() - fresnel.averageAlbedo(roughness)
+                                      : One<spectral::SpectralVector>();
+        auto lighting = LightShading(spectralContext.ambient * ambientShare);
+        // Seen from inside its object, a surface gets no light from outside: the object is in its way, and no shadow
+        // ray would find that (it starts where it leaves the object).
+        if (dot3(intersection.surfaceNormal, incidentRay.rayCast.ray.direction) > Zero<Float>())
+        {
+            return lighting;
+        }
 
         // With more point lights than pointLightSamples, that many picks among them: systematic sampling of their
         // weights (picks at the offset and every stride after it along their running sum, one random offset per
@@ -1204,14 +1271,16 @@ namespace raytracer
         Float8 laneWeights;
         auto lanesLit = Zero<UInt_32>();
         auto pickStride = Zero<Float>();
-        if (pointLightSamples > Zero<ASizeT>() && !byTree)
+        // (the pass over the lights only where there may be more of them than picks: how many is the frame's)
+        if (pointLightSamples > Zero<ASizeT>() && !byTree
+            && lightLanes.pointLightCount(areaLightRays == Zero<ASizeT>()) > pointLightSamples)
         {
             auto pointLights = Zero<ASizeT>();
             auto weightSum = Zero<Float>();
             for (auto lightIndex = Zero<ASizeT>(); lightIndex < lights.size(); ++lightIndex)
             {
                 const auto lane = lightIndex % PointLightLanes::BlockSize;
-                if (lane == Zero<ASizeT>())
+                if (lane == Zero<ASizeT>() && lightLanes.anyPlain(lightIndex))
                 {
                     lanesLit = lightLanes.pickWeights(lightIndex, intersection, adaptedVisibilityCutoff, laneWeights)
                         & ~ownSpotLane(lightIndex);
@@ -1226,7 +1295,7 @@ namespace raytracer
                     continue;
                 }
                 const LightInfo& light = *lights[lightIndex];
-                if (sampledArea(light) || withoutSun(light))
+                if (!isPicked(light))
                 {
                     continue;
                 }
@@ -1249,19 +1318,6 @@ namespace raytracer
         auto runningWeight = Zero<Float>();
         auto nextPick = Zero<ASizeT>();
 
-        // the ambient light, of the diffuse base under a specular lobe what it leaves of light from all directions. A
-        // branch: most scenes have none, and the lobe's average costs each hit a table lookup, under a film eight of its
-        // reflectances (a tenth of the time of a scene whose glass is all under films)
-        const auto ambientShare = fresnel.reflects() && spectral::spectralMax(spectralContext.ambient) > Zero<Float>()
-                                      ? One<spectral::SpectralVector>() - fresnel.averageAlbedo(roughness)
-                                      : One<spectral::SpectralVector>();
-        auto lighting = LightShading(spectralContext.ambient * ambientShare);
-        // Seen from inside its object, a surface gets no light from outside: the object is in its way, and no shadow
-        // ray would find that (it starts where it leaves the object).
-        if (dot3(intersection.surfaceNormal, incidentRay.rayCast.ray.direction) > Zero<Float>())
-        {
-            return lighting;
-        }
         const auto picking = pickStride > Zero<Float>();
         // the plain point lights' incidence and the terms of their highlights 8 lights at a time in SIMD lanes; their
         // shadow rays one by one
@@ -1435,15 +1491,13 @@ namespace raytracer
         if (byTree)
         {
             const auto step = One<Float>() / static_cast<Float>(pointLightSamples);
-            auto picked = lightTree.pick(intersection.vertex, intersection.smoothedNormal, pickOffset * step);
+            auto descent = PointLightTree::Descent(intersection.vertex, intersection.smoothedNormal);
+            auto picked = lightTree.pick(descent, pickOffset * step);
             for (auto pick = One<ASizeT>(), picks = One<ASizeT>(); pick <= pointLightSamples; ++pick)
             {
                 const auto next =
                     pick < pointLightSamples
-                        ? lightTree.pick(
-                              intersection.vertex, intersection.smoothedNormal,
-                              (static_cast<Float>(pick) + pickOffset) * step
-                          )
+                        ? lightTree.pick(descent, (static_cast<Float>(pick) + pickOffset) * step)
                         : PointLightTree::Pick{lights.size(), Zero<Float>()};
                 if (next.light == picked.light)
                 {
@@ -1849,7 +1903,7 @@ namespace raytracer
             }
             incidence.diffuseIntensity = lambertDiffuseIntensity(incidence.direction, intersection.smoothedNormal);
             incidence.attenuatedDiffuseIntensity = incidence.diffuseIntensity * Float4(factor);
-            incidence.lit = !allTrue(incidence.attenuatedDiffuseIntensity < adaptedVisibilityCutoff);
+            incidence.lit = allTrue(incidence.attenuatedDiffuseIntensity >= adaptedVisibilityCutoff);
             return incidence;
         }
 
@@ -1877,7 +1931,7 @@ namespace raytracer
                 sqr(cosTheta) > sinSigmaSqr
                     ? inverseSquareIntensity(incidence.distance, max(incidence.diffuseIntensity, Zero<Float4>()))
                     : Float4(sphereIrradiance(cosTheta, sinSigmaSqr) * sphereLightRadianceScale(light));
-            incidence.lit = !allTrue(incidence.attenuatedDiffuseIntensity < adaptedVisibilityCutoff);
+            incidence.lit = allTrue(incidence.attenuatedDiffuseIntensity >= adaptedVisibilityCutoff);
             return incidence;
         }
 
@@ -1900,7 +1954,7 @@ namespace raytracer
             incidence.attenuatedDiffuseIntensity =
                 incidence.attenuatedDiffuseIntensity * Float4(light.photometric->factor(-incidence.direction));
         }
-        incidence.lit = !allTrue(incidence.attenuatedDiffuseIntensity < adaptedVisibilityCutoff);
+        incidence.lit = allTrue(incidence.attenuatedDiffuseIntensity >= adaptedVisibilityCutoff);
         return incidence;
     }
 

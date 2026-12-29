@@ -2,7 +2,9 @@
 #include "../../stdafx.h"
 
 #include <algorithm>
+#include <array>
 #include <charconv>
+#include <cmath>
 
 namespace raytracer
 {
@@ -18,7 +20,7 @@ namespace raytracer
             {
             }
 
-            // The next number; none at the end or where the text isn't one
+            // The next number; none at the end or where the text isn't a finite one (from_chars reads nan and inf too)
             [[nodiscard]] std::optional<Float> next() noexcept
             {
                 const auto start = text.find_first_not_of(" \t\r\n,");
@@ -29,7 +31,7 @@ namespace raytracer
                 text.remove_prefix(start);
                 auto value = Zero<Float>();
                 const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
-                if (error != std::errc{})
+                if (error != std::errc{} || !std::isfinite(value))
                 {
                     return std::nullopt;
                 }
@@ -69,6 +71,13 @@ namespace raytracer
             }
         };
 
+        // Whether the angles, in degrees, ascend within a full turn to either side
+        [[nodiscard]] bool areAngles(const std::vector<Float>& angles) noexcept
+        {
+            constexpr auto FullTurn = static_cast<Float>(360);
+            return std::ranges::is_sorted(angles) && angles.front() >= -FullTurn && angles.back() <= FullTurn;
+        }
+
         // The tilt data: the lamp's geometry in the luminaire (not needed: the angles are the luminaire's), the count
         // of angles, the angles and the lamp's factors there; false where they don't read
         [[nodiscard]] bool
@@ -80,7 +89,7 @@ namespace raytracer
             }
             const auto count = reader.nextCount();
             return count && reader.read(*count, angles) && reader.read(*count, factors)
-                && std::ranges::is_sorted(angles);
+                && areAngles(angles);
         }
 
         // Where 8 values fall among the ascending angles: the index of the interval's start (0 to count - 2) and the
@@ -157,13 +166,14 @@ namespace raytracer
         }
     }
 
-    std::optional<PhotometricProfile> PhotometricProfile::parse(const std::string_view text, const TiltFile& tiltFile)
+    std::expected<PhotometricProfile, std::string>
+    PhotometricProfile::parse(const std::string_view text, const TiltFile& tiltFile)
     {
         // the keywords up to the TILT line: no tilt, its data included or in a file of its own
         const auto tilt = text.find("TILT=");
         if (tilt == std::string_view::npos)
         {
-            return std::nullopt;
+            return std::unexpected("no TILT= line");
         }
         const auto lineEnd = std::min(text.find('\n', tilt), text.size());
         auto tiltValue = text.substr(tilt + 5, lineEnd - tilt - 5);
@@ -177,7 +187,7 @@ namespace raytracer
         {
             if (!readTilt(reader, profile.tiltAngles, profile.tiltFactors))
             {
-                return std::nullopt;
+                return std::unexpected("its tilt data doesn't read");
             }
         }
         else if (tiltValue != "NONE" && tiltFile)
@@ -186,7 +196,7 @@ namespace raytracer
             {
                 if (NumberReader tiltReader{*data}; !readTilt(tiltReader, profile.tiltAngles, profile.tiltFactors))
                 {
-                    return std::nullopt;
+                    return std::unexpected("the data of its tilt file '" + std::string{tiltValue} + "' doesn't read");
                 }
             }
         }
@@ -197,21 +207,25 @@ namespace raytracer
         std::vector<Float> numbers;
         if (!reader.read(3, numbers))
         {
-            return std::nullopt;
+            return std::unexpected("no lamps, lumens and multiplier");
         }
         const auto multiplier = numbers[2];
         const auto verticalCount = reader.nextCount();
         const auto horizontalCount = reader.nextCount();
         if (!verticalCount || !horizontalCount || !reader.read(8, numbers))
         {
-            return std::nullopt;
+            return std::unexpected("no counts of angles, photometry type and luminous opening");
         }
-        profile.photometry = static_cast<PhotometryType>(static_cast<int>(numbers[0]));
-        if (profile.photometry != PhotometryType::C && profile.photometry != PhotometryType::B
-            && profile.photometry != PhotometryType::A)
+        constexpr std::array types{PhotometryType::C, PhotometryType::B, PhotometryType::A};
+        const auto type = std::ranges::find(types, numbers[0], [](const PhotometryType known)
         {
-            return std::nullopt;
+            return static_cast<Float>(static_cast<int>(known));
+        });
+        if (type == types.end())
+        {
+            return std::unexpected("its photometry type is none of 1 (C), 2 (B) and 3 (A)");
         }
+        profile.photometry = *type;
         profile.luminousOpening = PhotometricOpening::of(
             numbers[2], numbers[3], numbers[4], numbers[1] == One<Float>() ? MetresPerFoot : One<Float>(),
             isSince2002(text.substr(0, tilt))
@@ -220,12 +234,11 @@ namespace raytracer
             || !reader.read(*horizontalCount, profile.horizontalAngles)
             || !reader.read(*verticalCount * *horizontalCount, profile.values))
         {
-            return std::nullopt;
+            return std::unexpected("too few angles and intensities, or one that is no number");
         }
-        if (!std::ranges::is_sorted(profile.verticalAngles)
-            || !std::ranges::is_sorted(profile.horizontalAngles))
+        if (!areAngles(profile.verticalAngles) || !areAngles(profile.horizontalAngles))
         {
-            return std::nullopt;
+            return std::unexpected("its angles don't ascend within a full turn");
         }
         // per the peak (the multiplier and the lamps cancel)
         auto peak = Zero<Float>();
@@ -233,9 +246,9 @@ namespace raytracer
         {
             peak = std::max(peak, value * multiplier);
         }
-        if (!(peak > Zero<Float>()))
+        if (!(peak > Zero<Float>()) || !std::isfinite(peak))
         {
-            return std::nullopt;
+            return std::unexpected("its largest intensity isn't a number above 0");
         }
         for (auto& value : profile.values)
         {

@@ -87,8 +87,12 @@ namespace raytracer
         // what a ray finds behind a cutout that covers it in part (traceThroughCutouts)
         constexpr UInt_32 CutoutSeed = 0xc400u;
 
-        // The irradiance records one thread takes at a time, each chunk with a fresh shadow cache
-        constexpr int RecordsChunk = 16;
+        // The irradiance records one thread takes at a time, each chunk with a fresh shadow cache: at most so many, and
+        // fewer where a level has few of them, so that it still has this many chunks for the threads (whatever their
+        // number: the shadow cache's counters don't depend on it). In chunks of 16, the 256 records of a preview's
+        // coarsest level kept half of 32 threads waiting (an imbalance of 3.4 in the Cornell box)
+        constexpr int MostRecordsPerChunk = 16;
+        constexpr int LeastRecordChunks = 128;
 
         // Irradiance caching: Ward's accuracy a, the coverage from which the records alone give a hit's irradiance (a
         // single record within 2/3 of its validity radius; less blends them with the hit's own rays), the grids of the
@@ -670,7 +674,7 @@ namespace raytracer
                 return Zero<Float>();
             }
             const auto context = irradianceCache->contextIndex(incidentRaytrace.spectralContext);
-            if (context >= irradianceCache->getContextCount())
+            if (!irradianceCache->hasRecords(context))
             {
                 return Zero<Float>();
             }
@@ -920,9 +924,11 @@ namespace raytracer
                         running.glossyClamp = Zero<Float>();
                         running.regularizePaths = false;
                     }
-                    // work changes the scene, a sensor the wavelengths
-                    keepsRecords = !recordsStale && !work && running.sensor == keptSensor;
+                    // work changes the scene, a sensor the wavelengths. A render that doesn't keep the records may
+                    // be cancelled before it has its own: they stay outdated until one has got that far
+                    keepsRecords = !recordsStale && !recordsOutdated && !work && running.sensor == keptSensor;
                     recordsStale = false;
+                    recordsOutdated = !keepsRecords;
                     keptSensor = running.sensor;
                 }
                 if (work) work();
@@ -1404,6 +1410,12 @@ namespace raytracer
             );
             causticPhotons = running.causticPhotons;
             load.finish();
+            if (frame.cancelled())
+            {
+                // not all of the photons: the next render sends them anew
+                caustics.reset();
+                return;
+            }
             if (caustics)
             {
                 Log.info([sent = running.causticPhotons, landed = caustics->size()]
@@ -1425,6 +1437,9 @@ namespace raytracer
     // the same few), so that its neighbours have the irradiance at other wavelengths.
     void Raytracer::traceIrradianceRecords(Frame& frame)
     {
+        // the photons are this scene's already, and so are the records from here on, also where the render is cancelled
+        // between two of their levels
+        recordsOutdated = false;
         if (!running.irradianceCaching || running.diffuseSamples == Zero<ASizeT>())
         {
             irradianceRecords.reset();
@@ -1442,13 +1457,18 @@ namespace raytracer
         // leaves records behind it
         // a sub-sample's pixel contexts whose tents hold lines keep their records' irradiance apart: shifted to the
         // other contexts' wavelengths, a record's lines would smear over 50 nm and light the hits in blotches
-        const auto separateContexts = perSubSample > One<ASizeT>() && concentratesLines(spectralContexts);
+        const auto withLines = concentratesLines(spectralContexts);
+        const auto separateContexts = perSubSample > One<ASizeT>() && withLines;
+        // the further rounds of adaptive sampling take the first round's records at their own wavelengths, but for
+        // those lines: they trace their diffuse rays then
+        const auto laterContexts =
+            withLines ? Zero<ASizeT>() : spectralContexts.size() - subSamplesCount * perSubSample;
         const auto kept = keepsRecords && irradianceRecords
             && irradianceRecords->fits(subSamplesCount * perSubSample, perSubSample, separateContexts)
             && irradianceRecords->size() <= MaxKeptRecords;
         if (kept)
         {
-            irradianceRecords->setContexts(spectralContexts.data());
+            irradianceRecords->setContexts(spectralContexts.data(), laterContexts);
         }
         else
         {
@@ -1456,6 +1476,7 @@ namespace raytracer
                 spectralContexts.data(), subSamplesCount * perSubSample, perSubSample, IrradianceAccuracy,
                 separateContexts
             );
+            irradianceRecords->setContexts(spectralContexts.data(), laterContexts);
         }
         frame.irradianceCache = irradianceRecords.get();
         const auto keptRecords = irradianceRecords->size();
@@ -1495,6 +1516,8 @@ namespace raytracer
             auto slotIrradiances =
                 IrradianceCache::SpectrumList(separateContexts ? slots.size() * perSubSample : Zero<ASizeT>());
             auto origins = std::vector<Float4, AlignedAllocator<Float4>>(slots.size());
+            const auto recordsChunk =
+                std::clamp(static_cast<int>(slots.size()) / LeastRecordChunks, 1, MostRecordsPerChunk);
             const auto levelName = "records " + std::to_string(grid);
             auto levelLoad = PassLoad(levelName.c_str(), running.logPassLoad);
 #pragma omp parallel
@@ -1503,7 +1526,7 @@ namespace raytracer
                 cache.irradianceCache = frame.irradianceCache;
                 StatisticsCookie::current = &cache.statistics;
                 // chunks of records, each to the next free thread and with a fresh shadow cache, as the tiles
-#pragma omp for schedule(dynamic, RecordsChunk) nowait
+#pragma omp for schedule(dynamic, recordsChunk) nowait
                 for (int i = 0; i < static_cast<int>(slots.size()); ++i)
                 {
                     const auto slot = static_cast<ASizeT>(i);
@@ -1511,7 +1534,7 @@ namespace raytracer
                     {
                         continue;
                     }
-                    if (i % RecordsChunk == 0)
+                    if (i % recordsChunk == 0)
                     {
                         cache.resetShadowCache();
                     }
@@ -2105,6 +2128,11 @@ namespace raytracer
             behind.passIndex = rest > Half<Float>() ? raytrace.passIndex : nullptr;
             auto features = PixelFeatures();
             behind.features = raytrace.features ? &features : nullptr;
+            if (behind.passIndex)
+            {
+                // the background's, unless the ray hits something
+                *behind.passIndex = Zero<UInt_32>();
+            }
 
             const auto hit = traceSurface(behind, cache, &next);
             distance = x(hit.depth);
@@ -3703,7 +3731,7 @@ namespace raytracer
             if (const auto* const irradianceCache = cache.irradianceCache)
             {
                 if (const auto context = irradianceCache->contextIndex(incidentRaytrace.spectralContext);
-                    context < irradianceCache->getContextCount())
+                    irradianceCache->hasRecords(context))
                 {
                     coverage = min(
                         One<Float>(),
@@ -3828,7 +3856,7 @@ namespace raytracer
         if (const auto* const irradianceCache = cache.irradianceCache)
         {
             context = irradianceCache->contextIndex(incidentRaytrace.spectralContext);
-            if (context < irradianceCache->getContextCount())
+            if (irradianceCache->hasRecords(context))
             {
                 coverage = min(
                     One<Float>(),

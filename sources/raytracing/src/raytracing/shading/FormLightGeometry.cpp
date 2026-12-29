@@ -289,18 +289,22 @@ namespace raytracer
         return std::get_if<ConvexEmitter>(&emitter);
     }
 
-    Float8 FormLightGeometry::distances(const Float4& fromCenter, const Float3x8& directions) const noexcept
+    Float8 FormLightGeometry::distances(
+        const Float4& fromCenter, const Float3x8& directions, const ASizeT count
+    ) const noexcept
     {
-        return seenDistances(fromCenter, directions, Zero<Int>());
+        return seenDistances(fromCenter, directions, Zero<Int>(), count);
     }
 
-    Float8 FormLightGeometry::exitDistances(const Float4& fromCenter, const Float3x8& directions) const noexcept
+    Float8 FormLightGeometry::exitDistances(
+        const Float4& fromCenter, const Float3x8& directions, const ASizeT count
+    ) const noexcept
     {
-        return seenDistances(fromCenter, directions, One<Int>());
+        return seenDistances(fromCenter, directions, One<Int>(), count);
     }
 
     Float8 FormLightGeometry::seenDistances(
-        const Float4& fromCenter, const Float3x8& directions, const Int cullingOrientation
+        const Float4& fromCenter, const Float3x8& directions, const Int cullingOrientation, const ASizeT count
     ) const noexcept
     {
         // in the form's space, where the rays are as many times as long as the directions are there
@@ -309,8 +313,9 @@ namespace raytracer
         const auto lengths = length(inForm);
         const auto formDirections = inForm / lengths;
         // the distances come one by one, from a virtual call per ray (once per light, when it is built)
-        Float8 found;
-        for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane)
+        auto found = Infinity<Float8>();
+        const auto lanes = std::min(count, Float8::SIZE);
+        for (auto lane = Zero<ASizeT>(); lane < lanes; ++lane)
         {
             FacetIntersection hit{};
             found[lane] = form->findNearestIntersection(

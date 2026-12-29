@@ -65,7 +65,9 @@ namespace raytracer
                         continue;
                     }
                     cache.resetShadowCache();
-                    auto& landed = chunks[static_cast<ASizeT>(chunk)];
+                    // (the thread's own list: the chunks' lie side by side, and each photon would write to one)
+                    auto landed = CausticPhotonTree::Photons();
+                    landed.reserve(ChunkSize);
                     const auto from = static_cast<ASizeT>(chunk) * ChunkSize;
                     for (auto photon = from; photon < min(from + ChunkSize, count); ++photon)
                     {
@@ -73,6 +75,7 @@ namespace raytracer
                             (static_cast<Float>(photon) + Half<Float>()) / static_cast<Float>(count);
                         tracer.send(first + photon, pairs.pick(place).pair, landed);
                     }
+                    chunks[static_cast<ASizeT>(chunk)] = std::move(landed);
                 }
 #pragma omp critical
                 {
@@ -80,6 +83,12 @@ namespace raytracer
                 }
                 StatisticsCookie::current = before;
             }
+            auto total = photons.size();
+            for (const auto& landed : chunks)
+            {
+                total += landed.size();
+            }
+            photons.reserve(total);
             for (const auto& landed : chunks)
             {
                 photons.insert(photons.end(), landed.begin(), landed.end());

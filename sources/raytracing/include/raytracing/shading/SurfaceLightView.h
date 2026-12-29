@@ -47,8 +47,8 @@ namespace raytracer
 
         SurfaceLightView(const LightInfo& light, const Float4& point, const Float4& pointNormal) noexcept;
 
-        // The points for 8 values of two sample variables in [0, 1), and of a third that picks a tree's facet; a tree
-        // gives the first count of them only (each costs a way down the tree)
+        // The points for 8 values of two sample variables in [0, 1), and of a third that picks a tree's facet; only
+        // the first count of them count: each costs a way down a tree, and a ray to the surface that facets stand for
         [[nodiscard]] Samples sample(
             const Float8& xiX, const Float8& xiY, const Float8& xiPick = Zero<Float8>(),
             ASizeT count = Float8::SIZE
@@ -63,7 +63,8 @@ namespace raytracer
     private:
         // The distances of points on facets that stand for a surface (FacetEmitter::depth) moved along their unit
         // directions onto it. Those that a part before them hides stay behind it.
-        [[nodiscard]] Float8 onSurface(const Float3x8& directions, const Float8& distances) const noexcept;
+        [[nodiscard]] Float8
+        onSurface(const Float3x8& directions, const Float8& distances, ASizeT count) const noexcept;
 
         // The points with the width of a tube's ends' edges (TubeEmitter::sample)
         [[nodiscard]] Samples sampleTube(const Float8& xiX, const Float8& xiY, Float edgeWidth) const noexcept;

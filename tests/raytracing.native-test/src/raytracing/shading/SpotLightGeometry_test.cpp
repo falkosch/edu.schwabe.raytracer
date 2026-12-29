@@ -628,6 +628,32 @@ namespace raytracer::test {
       );
     }
 
+    TEST_METHOD(aGoboInTheGateShowsWhereAMirroredRayMeetsTheEmitter) {
+      // rectangles, whose walls come as mirror images: from 0.5 at the opening to 0.2 at the emitter, 1 above it. A ray
+      // straight up at 0.3 meets its wall at the height 2 / 3 and goes on to 0.0802 at the emitter, where the gobo's
+      // two halves blend: 0.901 of the bright one
+      auto spot = pointSpot();
+      spot.shutterShape = SpotShape::Rectangle;
+      spot.emitterShape = SpotShape::Rectangle;
+      spot.emitterHalfSize = Float4(static_cast<Float>(0.2), static_cast<Float>(0.2), Zero<Float>(), Zero<Float>());
+      spot.gobo = halfGobo();
+      spot.buildHull(zeroW(Float4(static_cast<Float>(0.9))));
+      Assert::IsTrue(spot.mirrorImages(), L"mirror images", LINE_INFO());
+      const auto us = floatArray({0.1, -0.1, 0.3, -0.3, 0.3, -0.3, 0.1, -0.1});
+      Float3x8 onShutter(Zero<Float3>());
+      for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane) {
+        onShutter.soaX[lane] = us[lane];
+      }
+      const auto seen = spot.goboAlong(onShutter, Float3x8(OneY<Float3>()));
+      for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane) {
+        const auto share = static_cast<Float>(std::abs(us[lane]) > static_cast<Float>(0.2) ? 0.9011 : 1.0);
+        Assert::AreEqual(
+            us[lane] > Zero<Float>() ? share : One<Float>() - share, seen.peaks[lane], static_cast<Float>(1e-4),
+            L"the half on its own side, straight or by its wall", LINE_INFO()
+        );
+      }
+    }
+
     TEST_METHOD(aPointEmitterInTheLensesFocusLightsAParallelBeam) {
       // focal length 1: the emitter in the focus, a beam of the shutter's cross section (radius 0.5) whose flux per area
       // stays the emitter's intensity per the squared length

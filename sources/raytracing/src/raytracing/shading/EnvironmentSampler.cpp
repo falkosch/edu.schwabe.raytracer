@@ -313,8 +313,15 @@ namespace raytracer
         {
             peakTotal += densities[cell];
         }
-        // not all of the light: the rest keeps cells to sample
-        if (peakTotal * static_cast<Float>(MinPeakShare) < total || !(peakTotal < total))
+        // not all of the light: the rest keeps cells to sample (by the cells themselves: the two sums are rounded each
+        // in their own way)
+        auto rest = densities;
+        for (const auto cell : peaks)
+        {
+            rest[cell] = Zero<Float>();
+        }
+        const auto restShines = std::ranges::any_of(rest, [](const Float light) { return light > Zero<Float>(); });
+        if (peakTotal * static_cast<Float>(MinPeakShare) < total || !(peakTotal < total) || !restShines)
         {
             peaks.clear();
             peakTotal = Zero<Float>();

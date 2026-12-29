@@ -1323,9 +1323,20 @@ namespace raytracer
                           ? sampleOwn(clamp(shares / Float8(area), Zero<Float8>(), Float8(BelowOne)), xiY)
                           : Float3x8{};
         auto start = area;
-        for (const auto& image : images)
+        for (auto index = Zero<ASizeT>(); index < images.size(); ++index)
         {
+            const auto& image = images[index];
             const auto inImage = shares >= Float8(start);
+            // a branch: the 8 lanes lie in few of up to 52 images. None lies in this one or beyond it, or all beyond it
+            if (!anyTrue(inImage))
+            {
+                break;
+            }
+            if (index + One<ASizeT>() < images.size() && allTrue(shares >= Float8(start + image.area)))
+            {
+                start += image.area;
+                continue;
+            }
             const auto within = clamp((shares - Float8(start)) / Float8(image.area), Zero<Float8>(), Float8(BelowOne));
             const auto imagePoints = image.sampleOwn(within, xiY);
             points = select(inImage, imagePoints, points);

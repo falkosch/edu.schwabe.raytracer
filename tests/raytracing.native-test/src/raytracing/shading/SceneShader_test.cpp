@@ -12,6 +12,7 @@
 #include <raytracing/geometry/forms/RoundCone.h>
 #include <raytracing/geometry/forms/Sphere.h>
 #include <raytracing/geometry/forms/Torus.h>
+#include <raytracing/geometry/forms/csg/CSGNode.h>
 #include <raytracing/scene/Resources.h>
 #include <raytracing/scene/Scene.h>
 #include <raytracing/shading/LightSurface.h>
@@ -35,6 +36,7 @@
 #include <memory>
 #include <numbers>
 #include <string>
+#include <vector>
 
 namespace raytracer::test {
   TEST_CLASS(SceneShaderTest) {
@@ -313,6 +315,49 @@ namespace raytracer::test {
       }
       const auto white = horizontalSum(context.fromRGB(zeroW(One<Float4>())).data);
       return {horizontalSum(lighting.diffuse.data) / white, horizontalSum(lighting.specular.data) / white};
+    }
+
+    // The diffuse lighting of the floor's points at the xs (z = 0, one after the other with one shadow cache) by a
+    // white point light at (0, 2, 0) through the objects, averaged over the wavelengths
+    static std::vector<Float> lightingThrough(
+        std::vector<std::unique_ptr<SceneObject>> objects, const std::vector<double> &xs = {0.0}
+    ) {
+      Scene scene{};
+      scene.getSceneObjects() = std::move(objects);
+      scene.buildSceneGraph();
+      scene.getLights().push_back(pointLightAt(Float4(Zero<Float>(), Two<Float>(), Zero<Float>(), One<Float>())));
+      const auto context = scene.createSpectralContext(spectral::LAMBDA_MIN + Half<Float>() * spectral::LAMBDA_RANGE);
+      PerLightShadowCache::ShadowCacheType shadowCache(1);
+      StatisticsCookie statistics{};
+      std::vector<Float> lightings;
+      for (const auto column : xs) {
+        auto floor = floorPoint();
+        floor.vertex = Float4(static_cast<Float>(column), NegativeOne<Float>(), Zero<Float>(), One<Float>());
+        const Raytrace incident{
+            RayCast{
+                Ray{Float4(static_cast<Float>(column), Zero<Float>(), NegativeTwo<Float>(), One<Float>()),
+                    normalize3(Float4(Zero<Float>(), NegativeOne<Float>(), Two<Float>(), Zero<Float>()))},
+                Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)
+            },
+            nullptr, 0, One<Float>(), &context
+        };
+        const auto lighting = scene.sampleLighting(
+            incident, Float4(static_cast<Float>(1e-6)), Half<Float>(), brdf::SpecularFresnel(), floor, 16, 0, 0,
+            shadowCache, statistics
+        );
+        lightings.push_back(horizontalSum(lighting.diffuse.data) / static_cast<Float>(8));
+      }
+      return lightings;
+    }
+
+    // A clear pane or solid: nothing absorbed
+    static std::unique_ptr<SceneObject> clearGlass(
+        std::unique_ptr<const Form> form, const Float3 &scale, const Float3 &translation,
+        const Float refractionIndex = RefractionIndices::Glass
+    ) {
+      return occluder(
+          std::move(form), scale, translation, zeroW(Float4(static_cast<Float>(1e6))), refractionIndex
+      );
     }
 
     // The direction towards the viewer of floorLighting's point
@@ -1901,6 +1946,80 @@ namespace raytracer::test {
           static_cast<Float>(0.96 * 0.96), clear / lit, static_cast<Float>(1e-3),
           L"Fresnel transmission of entry and exit", LINE_INFO()
       );
+    }
+
+    TEST_METHOD(anOpaqueObjectBehindAPaneOrInsideGlassCastsItsShadow) {
+      // the shadow ray enters the disc, which it never leaves, or the sphere, which it leaves behind what lies inside
+      // it
+      const auto small = Float3(static_cast<Float>(0.3));
+      const auto lightingOf = [](std::unique_ptr<SceneObject> glass, std::unique_ptr<SceneObject> other) {
+        std::vector<std::unique_ptr<SceneObject>> objects;
+        objects.push_back(std::move(glass));
+        objects.push_back(std::move(other));
+        return lightingThrough(std::move(objects)).front();
+      };
+      const auto pane = [] { return clearGlass(std::make_unique<Disc>(), One<Float3>(), Zero<Float3>()); };
+      const auto ball = [] {
+        return clearGlass(std::make_unique<Sphere>(), Float3(static_cast<Float>(0.8)), Zero<Float3>());
+      };
+      const auto stone = [&small](const Float height) {
+        return occluder(std::make_unique<Sphere>(), small, Float3(Zero<Float>(), height, Zero<Float>()));
+      };
+      Assert::IsTrue(lightingOf(pane(), nothing()) > Zero<Float>(), L"a pane alone lets light pass", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), lightingOf(pane(), stone(One<Float>())), L"behind the pane", LINE_INFO());
+      const auto throughBall = lightingOf(ball(), nothing());
+      Assert::IsTrue(throughBall > Zero<Float>(), L"a ball alone lets light pass", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), lightingOf(ball(), stone(Zero<Float>())), L"inside the ball", LINE_INFO());
+      // what lets light pass itself in there doesn't take any
+      auto dropInside = clearGlass(std::make_unique<Sphere>(), small, Zero<Float3>());
+      Assert::AreEqual(
+          throughBall, lightingOf(ball(), std::move(dropInside)), static_cast<Float>(1e-6), L"a drop in the ball",
+          LINE_INFO()
+      );
+    }
+
+    TEST_METHOD(aCachedOccludersGlassPartIsNoShadow) {
+      // an object with an opaque part, whose shadow the first point is in, and a pane, through which the second point
+      // is lit: the cache remembers the object, not that all of it is opaque
+      const auto window = [] {
+        TransformInfo wall;
+        wall.scale = Float3(One<Float>(), static_cast<Float>(0.1), One<Float>());
+        wall.translation = Float3(NegativeOne<Float>(), Zero<Float>(), Zero<Float>());
+        TransformInfo pane;
+        pane.scale = wall.scale;
+        pane.translation = Float3(static_cast<Float>(1.1), Zero<Float>(), Zero<Float>());
+        auto glassPart = CSGOperand(std::make_unique<Box>(), pane);
+        glassPart.setMaterial(One<UInt_32>());
+        auto object = occluder(
+            std::make_unique<CSGNode>(
+                CSGOperation::Union, CSGOperand(std::make_unique<Box>(), wall), std::move(glassPart)
+            ),
+            One<Float3>(), Zero<Float3>()
+        );
+        const auto none = Zero<Float4>();
+        ObjectShader::Material glass;
+        glass.diffusion = std::make_unique<Resources::ConstMaterialShader>(none);
+        glass.reflectance = std::make_unique<Resources::ConstMaterialShader>(zeroW(One<Float4>()));
+        glass.specular = std::make_unique<Resources::ConstMaterialShader>(none);
+        glass.roughness = std::make_unique<Resources::ConstMaterialShader>(none);
+        glass.emittance = std::make_unique<Resources::ConstMaterialShader>(none);
+        glass.transmittance =
+            std::make_unique<Resources::ConstMaterialShader>(zeroW(Float4(static_cast<Float>(1e6))));
+        glass.refractionEta = std::make_unique<Resources::ConstMaterialShader>(
+            RefractionIndices::refractionEta(RefractionIndices::Vacuum, RefractionIndices::Glass)
+        );
+        std::vector<ObjectShader::Material> operands;
+        operands.push_back(std::move(glass));
+        object->setOperandMaterials(std::move(operands));
+        std::vector<std::unique_ptr<SceneObject>> objects;
+        objects.push_back(std::move(object));
+        return objects;
+      };
+      const auto alone = lightingThrough(window(), {1.5});
+      const auto afterTheShadow = lightingThrough(window(), {-1.0, 1.5});
+      Assert::IsTrue(alone.front() > Zero<Float>(), L"lit through the pane", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), afterTheShadow[0], L"behind the wall", LINE_INFO());
+      Assert::AreEqual(alone.front(), afterTheShadow[1], L"with the wall's object in the cache", LINE_INFO());
     }
 
     TEST_METHOD(diffusingGlassLetsWhatItsDiffusionLeavesPass) {

@@ -26,6 +26,7 @@ namespace raytracer
         // the bits per axis of a cell key, and the offset that keeps the cell coordinates positive
         constexpr UInt_64 KeyBits = 21;
         constexpr Int_32 KeyOffset = 1 << 20;
+        constexpr Int_32 KeyMask = (1 << 21) - 1;
 
         // where the lanes without a record lie: beyond every scene, and its square is still a number
         constexpr auto NoRecordPosition = static_cast<Float>(1e18);
@@ -78,11 +79,16 @@ namespace raytracer
 
     ASizeT IrradianceCache::contextIndex(const SpectralContext* const context) const noexcept
     {
-        if (context < contexts || context >= contexts + contextCount)
+        if (context < contexts || context >= contexts + contextCount + laterContexts)
         {
-            return contextCount;
+            return contextCount + laterContexts;
         }
         return static_cast<ASizeT>(context - contexts);
+    }
+
+    bool IrradianceCache::hasRecords(const ASizeT contextIndex) const noexcept
+    {
+        return contextIndex < contextCount + laterContexts;
     }
 
     ASizeT IrradianceCache::getContextCount() const noexcept
@@ -97,7 +103,7 @@ namespace raytracer
 
     const SpectralContext* IrradianceCache::context(const ASizeT index) const noexcept
     {
-        assert(index < contextCount);
+        assert(hasRecords(index));
         return contexts + index;
     }
 
@@ -134,9 +140,11 @@ namespace raytracer
             && separateContexts == separateContextsIn;
     }
 
-    void IrradianceCache::setContexts(const SpectralContext* const contextsIn) noexcept
+    void IrradianceCache::setContexts(const SpectralContext* const contextsIn, const ASizeT laterContextsIn) noexcept
     {
+        assert(!separateContexts || laterContextsIn == Zero<ASizeT>());
         contexts = contextsIn;
+        laterContexts = laterContextsIn;
     }
 
     void IrradianceCache::Level::index()
@@ -182,7 +190,9 @@ namespace raytracer
 
     UInt_64 IrradianceCache::cellKey(const Int4& cell) noexcept
     {
-        const auto offset = cell + Int4(KeyOffset);
+        // a cell beyond a field's 21 bits shares its key with one 2^21 cells away, instead of running into the next
+        // field and sharing it with a whole slab of cells
+        const auto offset = (cell + Int4(KeyOffset)) & Int4(KeyMask);
         return static_cast<UInt_64>(x(offset)) | (static_cast<UInt_64>(y(offset)) << KeyBits)
             | (static_cast<UInt_64>(z(offset)) << (KeyBits + KeyBits));
     }
@@ -191,7 +201,8 @@ namespace raytracer
         const ASizeT context, const Float4& position, const Float4& normal, spectral::Spectrum& irradiance
     ) const noexcept
     {
-        const auto set = context / contextsPerSet;
+        // a later context takes the records of the first round's at its place
+        const auto set = context % contextCount / contextsPerSet;
         const auto first = set * contextsPerSet;
         const auto& setRecords = records[set];
         const auto inverseAccuracy = reciprocal(accuracy);
@@ -265,8 +276,8 @@ namespace raytracer
             return weightSum * accuracy;
         }
         // the other contexts' sums at this context's wavelengths
-        const auto own = context - first;
-        auto sum = sums[own];
+        const auto own = context < contextCount ? context - first : contextsPerSet;
+        auto sum = own < contextsPerSet ? sums[own] : Zero<spectral::SpectralVector>();
         for (auto i = Zero<ASizeT>(); i < contextsPerSet; ++i)
         {
             if (i != own && (summed & (One<UInt_32>() << i)) != Zero<UInt_32>())

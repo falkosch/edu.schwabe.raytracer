@@ -211,6 +211,40 @@ namespace raytracer::test {
       }
     }
 
+    TEST_METHOD(countsTheLightsThatThePicksAreAmong) {
+      // the 8 plain ones and the directional light; the sphere light where it takes no shadow rays of its own; not the
+      // box light, nor a disc, whose radius is 0
+      Scene scene{};
+      addLights(scene);
+      auto disc = std::make_unique<LightInfo>();
+      disc->position = OneY<Float4>() + OneW<Float4>();
+      disc->emittance = One<RGBS>();
+      disc->shape = ShapeLightGeometry{};
+      scene.getLights().push_back(std::move(disc));
+      const auto context = scene.createSpectralContext(spectral::LAMBDA_MIN + Half<Float>() * spectral::LAMBDA_RANGE);
+      Assert::AreEqual(ASizeT{9}, context.pointLights.pointLightCount(false), L"without the sphere", LINE_INFO());
+      Assert::AreEqual(ASizeT{10}, context.pointLights.pointLightCount(true), L"with the sphere", LINE_INFO());
+    }
+
+    TEST_METHOD(darkLightsAndALightAtThePointItselfDontLightIt) {
+      // neither takes a shadow ray; at the light's own position there is no direction to it: no number, not lit
+      Scene scene{};
+      const auto intersection = floor();
+      for (const auto brightness : {One<Float>(), Zero<Float>(), One<Float>()}) {
+        auto light = std::make_unique<LightInfo>();
+        light->position = Float4(Zero<Float>(), Two<Float>(), Zero<Float>(), One<Float>());
+        light->emittance = brightness * One<RGBS>();
+        scene.getLights().push_back(std::move(light));
+      }
+      scene.getLights()[2]->position = intersection.vertex;
+      const auto context = scene.createSpectralContext(spectral::LAMBDA_MIN + Half<Float>() * spectral::LAMBDA_RANGE);
+      for (const auto cutoff : {Cutoff, Zero<Float>()}) {
+        PointLightLanes::Incidence incidence;
+        context.pointLights.incidence(0, intersection, Float4(cutoff), incidence);
+        Assert::AreEqual(One<UInt_32>(), incidence.lit, L"the first alone", LINE_INFO());
+      }
+    }
+
     TEST_METHOD(aContextWithoutLightsHasNoLanes) {
       const auto scene = Scene();
       const auto context = scene.createSpectralContext(spectral::LAMBDA_MIN);

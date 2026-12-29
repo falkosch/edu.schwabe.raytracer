@@ -4,6 +4,7 @@
 #include "raytracing/shading/SpotGobo.h"
 #include "raytracing/shading/SpotHull.h"
 
+#include <bit>
 #include <cassert>
 
 namespace raytracer
@@ -393,6 +394,22 @@ namespace raytracer
         const auto tangentV3 = convert<Float3>(tangentV);
         const auto axis3 = convert<Float3>(axis);
         const auto into = intoHull(onShutter, directions);
+        if (mirrorImages())
+        {
+            // the way to one of the emitter's mirror images (SpotLightPatch::images) goes off the walls: the gate where
+            // it meets the emitter itself
+            const auto [hits, bounces, emitterU, emitterV] = hull->trace(
+                Float3x8(dot(onShutter, tangentU3), dot(onShutter, tangentV3), dot(onShutter, axis3)),
+                normalize(Float3x8(dot(into, tangentU3), dot(into, tangentV3), dot(into, axis3))), MaxImageBounces
+            );
+            auto seen = goboLanes(*this, emitterU, emitterV);
+            const auto Lanes = (One<UInt_32>() << Float8::SIZE) - One<UInt_32>();
+            for (auto missed = ~hits & Lanes; missed != Zero<UInt_32>(); missed &= missed - One<UInt_32>())
+            {
+                seen.peaks[static_cast<ASizeT>(std::countr_zero(missed))] = Zero<Float>();
+            }
+            return seen;
+        }
         const auto depths = -dot(into, axis3);
         const auto ways = (Float8(length) + dot(onShutter, axis3)) / max(depths, Float8(MinAxisCosine));
         auto transmissions = goboLanes(

@@ -1,6 +1,7 @@
 #include "fog_test_scenes.h"
 
 #include <raytracing/shading/fog/FogWay.h>
+#include <raytracing/shading/fog/FormDepth.h>
 
 #include <cmath>
 #include <vector>
@@ -233,6 +234,42 @@ namespace raytracer::test
                 {
                     Assert::IsTrue(passed[lane] <= passed[lane - 1] + static_cast<Float>(1e-6), L"falls", LINE_INFO());
                 }
+            }
+        }
+
+        TEST_METHOD(theWispsEvenedOutLeaveTheSoftEdge)
+        {
+            // clouds with wisps and a soft edge let through what the same clouds without wisps do (a volume of wisps
+            // counted as even, twice as dense at its edge)
+            auto softForm = formCloud(hollowBox(), 1);
+            softForm.softness = Half<Float>();
+            softForm.formDepth = std::make_shared<const FormDepth>(softForm.form);
+            const auto smooth = std::vector{cloud(FogShape::Box, 1, 0.5), cloud(FogShape::Ellipsoid, 1, 1), softForm};
+            auto wispy = smooth;
+            for (auto& volume : wispy)
+            {
+                volume.wisps = One<Float>();
+                volume.wispSize = Half<Float>();
+            }
+            const Fog smoothFog(smooth);
+            const Fog wispyFog(wispy);
+            constexpr auto Reach = static_cast<Float>(5);
+            for (const auto& ray : someRays(200, 2))
+            {
+                const FogWay expected(smoothFog, ray, Reach);
+                const FogWay way(wispyFog, ray, Reach);
+                const auto distances = Float8(0, 1, 2, 3, 4, 6, 8, 10) * Half<Float8>();
+                Assert::IsTrue(
+                    allTrue(
+                        abs(expected.transmittances(distances) - way.smoothTransmittances(distances))
+                        <= Float8(static_cast<Float>(2e-3))
+                    ),
+                    L"along the ray", LINE_INFO()
+                );
+                Assert::AreEqual(
+                    expected.transmittance(), way.smoothTransmittance(), static_cast<Float>(2e-3), L"in all",
+                    LINE_INFO()
+                );
             }
         }
 

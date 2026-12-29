@@ -17,7 +17,7 @@ namespace raytracer
     PointLightLanes::Block::Block() noexcept
         : emittanceSums(Zero<Float8>()), lengths(Zero<Float8>()), shutterHalfU(Zero<Float8>()),
           shutterHalfV(Zero<Float8>()), honeycombSlopes(Zero<Float8>()), spotFlags(Zero<Float8>()),
-          discFlags(Zero<Float8>()), plain(), spots()
+          discFlags(Zero<Float8>()), plain(), shining(), spots()
     {
     }
 
@@ -46,6 +46,11 @@ namespace raytracer
                 const auto& light = *lights[first + lane];
                 // a spot's point emitter behind a plain shutter (no tilt, lens or barn doors)
                 const auto pointSpot = light.isSpot() && light.spot->pointEmitter() && !light.spot->extended();
+                if (!light.isBox() && !light.isShape() && !light.isForm()
+                    && (!light.isSpot() || light.spot->pointEmitter()))
+                {
+                    ++(light.radius > Zero<Float>() ? sphereLights : pointLights);
+                }
                 if (light.isBox() || light.isDirectional() || light.radius > Zero<Float>() || light.isShape()
                     || light.isForm() || light.isPhotometric() || (light.isSpot() && !pointSpot))
                 {
@@ -54,6 +59,7 @@ namespace raytracer
                 positions[lane] = convert<Float3>(light.position);
                 block.emittanceSums[lane] = horizontalSum(lightEmittance[first + lane].data);
                 block.plain |= One<UInt_32>() << lane;
+                block.shining |= static_cast<UInt_32>(block.emittanceSums[lane] > Zero<Float>()) << lane;
                 if (!pointSpot)
                 {
                     continue;
@@ -77,6 +83,11 @@ namespace raytracer
             block.tangentsU = Float3x8(tangentsU);
             block.tangentsV = Float3x8(tangentsV);
         }
+    }
+
+    ASizeT PointLightLanes::pointLightCount(const bool withSpheres) const noexcept
+    {
+        return withSpheres ? pointLights + sphereLights : pointLights;
     }
 
     bool PointLightLanes::isPlain(const ASizeT lightIndex) const noexcept
@@ -146,8 +157,9 @@ namespace raytracer
             unlit = unlit | (isSpot & (factors <= Zero<Float8>()));
         }
         result.pickWeights = result.attenuatedDiffuseIntensities * block.emittanceSums;
-        unlit = unlit | (result.attenuatedDiffuseIntensities < cutoff);
-        result.lit = ~static_cast<UInt_32>(isNegative(unlit)) & block.plain;
+        // (not lit where the intersection lies at the light itself, without a direction to it: no number)
+        const auto lit = andnot(unlit, result.attenuatedDiffuseIntensities >= cutoff);
+        result.lit = static_cast<UInt_32>(isNegative(lit)) & block.shining;
     }
 
     UInt_32 PointLightLanes::pickWeights(

@@ -19,6 +19,12 @@ namespace raytracer
     {
     }
 
+    PointLightTree::Descent::Descent(const Float4& pointIn, const Float4& normalIn) noexcept
+        : point(Float3x8(convert<Float3>(pointIn))), normal(convert<Float3>(normalIn))
+    {
+        std::ranges::fill(nodes, LeafFlag);
+    }
+
     PointLightTree::PointLightTree() noexcept : lightCount(), allLights()
     {
     }
@@ -145,35 +151,51 @@ namespace raytracer
         return otherLights;
     }
 
-    PointLightTree::Pick PointLightTree::pick(const Float4& point, const Float4& normal, Float xi) const noexcept
+    PointLightTree::Pick PointLightTree::pick(const Float4& point, const Float4& normal, const Float xi) const noexcept
+    {
+        auto descent = Descent(point, normal);
+        return pick(descent, xi);
+    }
+
+    PointLightTree::Pick PointLightTree::pick(Descent& descent, Float xi) const noexcept
     {
         const auto none = Pick{allLights, Zero<Float>()};
         if (nodes.empty())
         {
             return none;
         }
-        const auto point3 = Float3x8(convert<Float3>(point));
-        const auto normal3 = convert<Float3>(normal);
-        auto share = One<Float>();
-        auto link = Zero<UInt_32>();
-        while (true)
+        const auto weigh = [&descent](const Node& node)
         {
-            const auto& node = nodes[link];
-            const auto toCenters = node.centers - point3;
+            const auto toCenters = node.centers - descent.point;
             const auto distancesSquared = dot(toCenters, toCenters);
             // the best cosine of a light of the child to the normal: that to its center's direction turned by the
             // angle its sphere is seen under, 1 from inside it; a light's own (radius 0)
-            const auto cosines = dot(toCenters, normal3) / sqrt(max(distancesSquared, Float8(Tiny)));
+            const auto cosines = dot(toCenters, descent.normal) / sqrt(max(distancesSquared, Float8(Tiny)));
             const auto sinesSquared = min(node.radiiSquared / max(distancesSquared, Float8(Tiny)), One<Float8>());
             const auto sphereCosines = sqrt(One<Float8>() - sinesSquared);
             const auto turned = cosines * sphereCosines
                 + sqrt(max(One<Float8>() - cosines * cosines, Zero<Float8>()) * sinesSquared);
             const auto best = select(cosines >= sphereCosines, One<Float8>(), max(turned, Zero<Float8>()));
-            const auto weights = select(
+            return select(
                 node.powers > Zero<Float8>(),
                 node.powers * best / max(max(distancesSquared, node.radiiSquared), Float8(Tiny)), Zero<Float8>()
             );
-            const auto whole = horizontalSum(weights);
+        };
+        auto share = One<Float>();
+        auto link = Zero<UInt_32>();
+        for (auto level = Zero<ASizeT>();; ++level)
+        {
+            const auto& node = nodes[link];
+            // (a deeper tree's lower levels share the last place)
+            const auto kept = std::min(level, Descent::KeptLevels - One<ASizeT>());
+            if (descent.nodes[kept] != link)
+            {
+                descent.nodes[kept] = link;
+                descent.weights[kept] = weigh(node);
+                descent.sums[kept] = horizontalSum(descent.weights[kept]);
+            }
+            const auto& weights = descent.weights[kept];
+            const auto whole = descent.sums[kept];
             if (!(whole > Zero<Float>()) || !(whole < Infinity<Float>()))
             {
                 return none;

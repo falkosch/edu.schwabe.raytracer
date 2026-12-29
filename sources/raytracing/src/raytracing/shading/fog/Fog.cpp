@@ -112,29 +112,14 @@ namespace raytracer
     ) const noexcept
     {
         const auto isUneven = WithWisps ? volumes[index].isUneven() : volumes[index].isSoftEdged();
-        // the soft edge alone at the places' middles, without the wisps
-        const auto edgeSharesAt = [&](const Float8& distances)
-        {
-            return edgeShares(
-                index,
-                multiplyAdd(
-                    Float3x8(convert<Float3>(ray.direction)), distances, Float3x8(convert<Float3>(ray.origin))
-                )
-            );
-        };
-        const auto originHeights = Float8(y(ray.origin));
-        const auto directionHeights = Float8(y(ray.direction));
         if (!forms[index])
         {
             if (!isUneven)
             {
                 return opticalDepth;
             }
-            const auto shares = WithWisps
-                ? unevenShares(index, ray, from, opticalDepth)
-                : edgeSharesAt(each[index].distancesAt(
-                      originHeights, directionHeights, Float8(from), unevenPlaces(index, ray, opticalDepth, false)
-                  ));
+            const auto shares = WithWisps ? unevenShares(index, ray, from, opticalDepth)
+                                          : edgeShares(index, ray, from, opticalDepth);
             return opticalDepth * (horizontalSum(shares) / static_cast<Float>(UnevenPoints));
         }
         FogSpans spans;
@@ -143,12 +128,7 @@ namespace raytracer
         {
             return spans.opticalDepth;
         }
-        const auto shares = WithWisps
-            ? unevenShares(index, ray, spans)
-            : edgeSharesAt(spans.distancesAt(
-                  each[index], originHeights, directionHeights,
-                  unevenPlaces(index, ray, spans.opticalDepth, false)
-              ));
+        const auto shares = WithWisps ? unevenShares(index, ray, spans) : edgeShares(index, ray, spans);
         return spans.opticalDepth * (horizontalSum(shares) / static_cast<Float>(UnevenPoints));
     }
 
@@ -258,14 +238,33 @@ namespace raytracer
         return unevenSharesAt(index, ray, distances, spans.opticalDepth);
     }
 
+    Float8 Fog::edgeShares(
+        const ASizeT index, const Ray& ray, const Float from, const Float opticalDepth
+    ) const noexcept
+    {
+        return edgeShares(index, pointsOf(ray, each[index].distancesAt(
+            Float8(y(ray.origin)), Float8(y(ray.direction)), Float8(from), unevenPlaces(index, ray, opticalDepth, false)
+        )));
+    }
+
+    Float8 Fog::edgeShares(const ASizeT index, const Ray& ray, const FogSpans& spans) const noexcept
+    {
+        return edgeShares(index, pointsOf(ray, spans.distancesAt(
+            each[index], Float8(y(ray.origin)), Float8(y(ray.direction)),
+            unevenPlaces(index, ray, spans.opticalDepth, false)
+        )));
+    }
+
+    Float3x8 Fog::pointsOf(const Ray& ray, const Float8& distances) noexcept
+    {
+        return multiplyAdd(Float3x8(convert<Float3>(ray.direction)), distances, Float3x8(convert<Float3>(ray.origin)));
+    }
+
     Float8 Fog::unevenSharesAt(
         const ASizeT index, const Ray& ray, const Float8& distances, const Float opticalDepth
     ) const noexcept
     {
-        const auto shares = unevenShares(
-            index,
-            multiplyAdd(Float3x8(convert<Float3>(ray.direction)), distances, Float3x8(convert<Float3>(ray.origin)))
-        );
+        const auto shares = unevenShares(index, pointsOf(ray, distances));
         if (!noises[index])
         {
             return shares;

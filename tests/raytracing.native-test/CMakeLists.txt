@@ -170,6 +170,7 @@ set(SOURCES
         src/raytracing/shading/spectral/SigmoidTable_test.cpp
         src/raytracing/shading/spectral/spectrum_test.cpp
         src/raytracing/shading/spectral/table_lookup_test.cpp
+        src/raytracing/shading/spectral/TabulatedSpectrum_test.cpp
         src/raytracing/shading/spectral/WavelengthRange_test.cpp
         src/raytracing/shading/spectral/wavelengths_test.cpp
         src/test_module.cpp

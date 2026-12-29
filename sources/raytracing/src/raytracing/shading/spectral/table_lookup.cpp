@@ -4,11 +4,14 @@
 
 #include <vectorization.h>
 
+#include <cassert>
+
 namespace raytracer::spectral
 {
     TableCoordinates tableCoordinates(const Float8& wavelengths, const Float tableMin, const Float tableStep,
                                       const ASizeT tableSize) noexcept
     {
+        assert(tableSize > ASizeT{1});
         const auto lastIndex = static_cast<Float>(tableSize - ASizeT{1});
         const auto clamped = clamp(wavelengths, Float8(tableMin), Float8(tableMin + tableStep * lastIndex));
         const auto index = (clamped - Float8(tableMin)) / Float8(tableStep);

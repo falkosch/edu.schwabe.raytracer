@@ -524,10 +524,17 @@ namespace raytracer
             StatisticsCookie& statistics, LightShading& lighting
         ) const noexcept;
 
+        // Whether something opaque lies on a shadow ray's chord through the transmissive object it entered at entry,
+        // and what: transmissive things in there (a liquid in its glass) are passed as if they weren't there
+        [[nodiscard]] bool findOpaqueInside(
+            const RayCast& chord, const SceneIntersection& entry, SceneIntersection& occluder
+        ) const noexcept;
+
         // Follows a shadow ray through transmissive objects up to the light: each object lets the Fresnel transmission
         // of its entry and exit pass (the exact equations, at the ray's angle on the outer side) and absorbs along the
         // straight chord between them (Beer-Lambert). The ray isn't refracted: an object that bends the light
-        // (bendsLight) passes it as if it didn't where passesBent, else blocks it. An opaque object blocks the light.
+        // (bendsLight) passes it as if it didn't where passesBent, else blocks it. An opaque object blocks the light,
+        // also inside a transmissive one.
         spectral::SpectralVector transmitShadowRay(
             const RayCast& shadowRay, const SceneIntersection& intersection, ASizeT lightIndex,
             const SpectralContext& spectralContext, PerLightShadowCache::ShadowCacheType& shadowCache, bool passesBent

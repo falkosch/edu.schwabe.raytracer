@@ -83,6 +83,10 @@ namespace raytracer
         unevenShares(ASizeT index, const Ray& ray, Float from, Float opticalDepth) const noexcept;
         [[nodiscard]] Float8 unevenShares(ASizeT index, const Ray& ray, const FogSpans& spans) const noexcept;
 
+        // What the soft edge alone leaves there, at the middles of those parts: no noise
+        [[nodiscard]] Float8 edgeShares(ASizeT index, const Ray& ray, Float from, Float opticalDepth) const noexcept;
+        [[nodiscard]] Float8 edgeShares(ASizeT index, const Ray& ray, const FogSpans& spans) const noexcept;
+
     private:
         std::vector<FogVolume> volumes;
         FogVolumeLanes all;
@@ -105,6 +109,9 @@ namespace raytracer
         template <bool WithWisps>
         [[nodiscard]] Float
         specialDepth(ASizeT index, const Ray& ray, Float from, Float to, Float opticalDepth) const noexcept;
+
+        // The points of the ray at the 8 distances
+        [[nodiscard]] static Float3x8 pointsOf(const Ray& ray, const Float8& distances) noexcept;
 
         // The optical depths of the 8 places that unevenShares takes along a ray in the volume, shifted for the wisps
         // or the middles, and the shares there

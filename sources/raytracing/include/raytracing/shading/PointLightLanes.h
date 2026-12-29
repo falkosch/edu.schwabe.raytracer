@@ -31,8 +31,8 @@ namespace raytracer
         // distances where their shadow rays end (a spot's at its shutter, the others' at the light), Lambert's cosines
         // to the smoothed normal, the cosines attenuated over the squared distances (a spot's times its cone's share),
         // and these times the lights' emittance summed over the wavelengths (the weights of the picks among them). Bit
-        // i of lit is set where lane i holds a plain point light that lights the intersection: not behind the surface,
-        // inside a spot's cone, not below the cutoff. The other lanes' values mean nothing.
+        // i of lit is set where lane i holds a plain point light that lights the intersection: not dark, not behind the
+        // surface, inside a spot's cone, not below the cutoff. The other lanes' values mean nothing.
         struct Incidence
         {
             Float3x8 directions;
@@ -49,6 +49,11 @@ namespace raytracer
 
         // The lights with their emitted spectra (SpectralContext::lightEmittance)
         PointLightLanes(const std::vector<std::unique_ptr<LightInfo>>& lights, const SpectrumList& lightEmittance);
+
+        // How many of the lights come from a point or a direction, not from an area of their own (a box, a shape, a
+        // form, a spot's emitter): those that SceneShader::sampleLighting picks among, with the sphere lights where
+        // these take no shadow rays of their own
+        [[nodiscard]] ASizeT pointLightCount(bool withSpheres) const noexcept;
 
         // Whether the light is a plain point light, which the lanes cover
         [[nodiscard]] bool isPlain(ASizeT lightIndex) const noexcept;
@@ -77,9 +82,10 @@ namespace raytracer
 
     private:
         // 8 lights: their positions (a spot's emitter's), the sums of their emittance over the wavelengths, and a bit
-        // per lane that holds a plain point light. The spots among them: their axes and tangents, lengths, the half
-        // sizes of their shutters (a disc's radius in both) and their honeycombs' slopes, 1 in spotFlags and, for a disc
-        // shutter, in discFlags, and a bit per lane that holds a spot.
+        // per lane that holds a plain point light, in shining only those that emit any light. The spots among them:
+        // their axes and tangents, lengths, the half sizes of their shutters (a disc's radius in both) and their
+        // honeycombs' slopes, 1 in spotFlags and, for a disc shutter, in discFlags, and a bit per lane that holds a
+        // spot.
         struct Block
         {
             Float3x8 positions;
@@ -96,11 +102,14 @@ namespace raytracer
             Float8 discFlags;
 
             UInt_32 plain;
+            UInt_32 shining;
             UInt_32 spots;
 
             Block() noexcept;
         };
 
         std::vector<Block, AlignedAllocator<Block>> blocks;
+        ASizeT pointLights{};
+        ASizeT sphereLights{};
     };
 }

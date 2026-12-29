@@ -9,17 +9,20 @@ Sky, five objects under an image of a sky and under a physical one, became one s
 
 ## Rendering pipeline
 
-1. `Raytracer::trigger()` starts a render on the worker thread
+1. `Raytracer::trigger()` starts a render on the worker thread, with a copy of the camera as it is then
+   (`RaytraceConfiguration::view`: the UI moves its own while the worker reads)
 2. `Raytracer::trace()` runs the frame's passes one after the other (`Raytracer::Frame` holds what they share): the
    photons of the caustics (13), the irradiance records level by level, every pixel's first round, the further rounds
    of adaptive sampling, the denoising. The two pixel passes go over the image's tiles (`ImageTiles`: squares of
    `RaytraceParameters::tileSize` pixels per side, whatever the super-sampling), each tile to the next free thread
    (`schedule(dynamic, 1)`: their cost is uneven), in the order of a spiral from the image's center (`ImageTiles::spiralTile`), and with a fresh
-   shadow cache (`RaytracerCache::resetShadowCache`), as the records in chunks of 16: a tile traces the same way
-   whichever thread takes it, so the counters don't depend on the scheduling. `PixelRays` interpolates the pixels' and
-   subsamples' primary rays on the camera's planes, where they are traced. With `logPassLoad`, `PassLoad` logs how
-   busy the threads were in each pass (a `Pass ...` line: the threads' busy times, the imbalance, the tail, the cores
-   busy by CPU time). `RenderProgress` (`Raytracer::getProgress()`, one per run) tells a UI how far the run is while
+   shadow cache (`RaytracerCache::resetShadowCache`), as the records in chunks (1 to 16, `MostRecordsPerChunk`, so that
+   a level has at least `LeastRecordChunks`, whatever the number of threads; with 16 always, a preview's coarsest level
+   kept half of 32 threads waiting): a tile traces the same way whichever thread takes it, so the counters don't depend
+   on the scheduling. `PixelRays` interpolates the pixels' and subsamples' primary rays on the camera's planes, where
+   they are traced. With `logPassLoad`, `PassLoad` logs how busy the threads were in each pass (a `Pass ...` line: the
+   threads' busy times, the imbalance, the tail, the cores busy by CPU time). `RenderProgress`
+   (`Raytracer::getProgress()`, one per run) tells a UI how far the run is while
    it runs: the pass, the share of its items done, and per tile how often it was rendered (counted after its pixels
    are written, so a reader that has seen the count may read the tile's pixels in the run's image). A newer request
    stops a render whose parameters say `cancellable` at its next tile or record: its observer doesn't get the
@@ -238,8 +241,9 @@ Sky, five objects under an image of a sky and under a physical one, became one s
    `RaytraceParameters::keepIrradianceRecords` (nothing but the view changed since the request before: the UI's
    camera moves, field of view, window size, exposure and tile size in previews) adds to the records of the render before it (`Raytracer::irradianceRecords`) and traces
    new ones only where the levels' pixels aren't covered: 20 to 40 % less time per moved frame. Any request
-   without it since (`recordsStale`: requests replace each other before they render), work on the scene
-   (`enqueueWork`), other contexts (another number of sub-samples) or more than `MaxKeptRecords` start anew, so a
+   without it since (`recordsStale`: requests replace each other before they render; `recordsOutdated` until a render
+   has got as far as records of its own, as one that is cancelled before leaves those of the scene before), work on the
+   scene (`enqueueWork`), other contexts (another number of sub-samples) or more than `MaxKeptRecords` start anew, so a
    single render and every full render are what they were. The later records merge into the grids there are
    (`addLevel`'s `merge`: a grid whose cells are 1 to 4 times the record's validity, else a new one), so a query's
    cells don't grow with the frames, and the clamp takes the new records against all and the earlier against the new.
@@ -250,7 +254,9 @@ Sky, five objects under an image of a sky and under a physical one, became one s
    its display luminance (`SubSampleSpread`, the standard error of the mean); then each takes the further rounds that
    its neighbors' spread asks for (`AdaptiveRounds`: the root-mean-square of their errors, never its own, which would
    bias it dark where rare bright rays dominate), on the grid shifted by Roberts' R2 sequence, at hero wavelengths of
-   their own (one set of `SpectralContext`s per round), continuing the pixel's sample sequence. With a lamp's lines in
+   their own (one set of `SpectralContext`s per round), continuing the pixel's sample sequence. Their diffuse hits take
+   the first round's irradiance records, shifted to their wavelengths (`IrradianceCache::setContexts`'
+   `laterContexts`), but where a lamp's lines would smear: there they trace diffuse rays. With a lamp's lines in
    a few subsamples (a context's `lineConcentration` above 1), a pixel's first-round error pairs its subsamples with
    those of the pixel two columns on in its tile row, at the same wavelengths (`SubSampleSpread::pairedError`; not a
    neighbour, so a pixel's own samples don't decide its rounds; tiles narrower than 4 pixels take the spread): the
@@ -901,7 +907,9 @@ Sky, five objects under an image of a sky and under a physical one, became one s
   (`originIds.y` is the hit's leaf form, `FacetIntersection::node`). `mergeSpans` combines two lists by the operation
   (a subtracted operand's entries are exits and flipped), only spans that end ahead; the node's hit is the first bound
   that its culling lets it see (an entry from 0 on where front faces count, an exit beyond 0 where back faces do), and
-  where a list was full it asks again beyond `knownUntil`. An operand whose bounds the ray misses within its reach is
+  where a list was full it asks again from just before `knownUntil` (`beforeCrossing`, by a few of `sameCrossing`: from
+  the crossing itself, the rounding decided whether it was seen again). Of two operands' lists the one that ends first
+  bounds what is known, also where it is empty up to there. An operand whose bounds the ray misses within its reach is
   skipped. `spanIntersection` gives a bound's hit record: the leaf form's (`node`, texture coordinates), its normals
   brought out of the operands' spaces and flipped where the bound is. Bounds: a union both operands', an intersection
   their overlap (a half-space doesn't bound), a difference the first's. At most `CSGNode::MaxDepth` (16) nodes deep. An
@@ -944,16 +952,17 @@ Sky, five objects under an image of a sky and under a physical one, became one s
   (`ObjectSAHKDTreeBalancer`, leaves of up to 4), which the ray traverses nearest first. The operands of a leaf give
   their spans, whose bounds are events in one sorted buffer (`MaxEvents` = 64), taken with two counters (inside a
   positive, inside a cutout: their Algorithm 1) up to the frontier, the nearest entry of the subtrees still deferred, so
-  that the overlapping leaves give their events in order; the first change of the inside that the culling sees is the
+  that the overlapping leaves give their events in order (those within `2 * sameCrossing` before it wait too: what
+  crosses there in the deferred subtree may touch them); the first change of the inside that the culling sees is the
   hit, and the traversal stops there: a ray costs the operands along it up to its hit, not all of them. After a leaf the
   nearest subtree deferred comes next, not the latest (taken as a stack, a large positive deferred beside the cutouts
   held the frontier back until the ray had passed them all: 50000 cycles per ray into a box without 10^5 spheres, now
   2500). Events at one distance (within `sameCrossing`) count together (touching and coincident surfaces are no
   surface), an operand the ray
   starts in counts as entered (its span from negative infinity), a full buffer drops its farthest events and looks again
-  beyond them (`knownUntil`). The operand within a layer is an index in the low bits of `SpanBound::operands`
-  (`bit_width(n - 1)` of them), its form's bits above it: nodes and layers nest within each other as far as
-  `SpanBound::OperandBits` (32) go (`Form::getOperandBits`). Its bounds are its positives'. Costs:
+  from just before them (`beforeCrossing(knownUntil)`). The operand within a layer is an index in the low bits of
+  `SpanBound::operands` (`bit_width(n - 1)` of them), its form's bits above it: nodes and layers nest within each other
+  as far as `SpanBound::OperandBits` (32) go (`Form::getOperandBits`). Its bounds are its positives'. Costs:
   `CSGLayer::TraversalCosts` plus its tree's SAH cost per ray through the root box, an operand's its form's plus
   `CSGLayerOperand::SweepCosts`. `csg_benchmarks.cpp`, from 10 to 10^5 operands: a plate with spheres on it or cut out
   of it 400 to 800 cycles per ray, a box without a 3D grid of overlapping spheres 600 to 2500 (balanced trees of CSG
@@ -996,8 +1005,9 @@ Sky, five objects under an image of a sky and under a physical one, became one s
   `parse_mtl.h`: `newmtl`, `Kd`, `Ks`, `Ke`, `Ns`, `Ni`, `d` / `Tr`, `illum`, `map_Kd`, `map_Ke`, the PBR
   extension's `Pr`, `Pm`, `map_Pr`, `map_Pm`, the opacity `map_d` and the normal map `map_Bump`, `map_bump`, `bump` or
   `norm`, an image's name after its options, of which `-imfchan` (the `ImageChannel` of `map_Pr`, `map_Pm` and
-  `map_d`) and `-bm` (the normal map's strength) are read; a material no library describes has the
-  defaults); what they mean as a surface is the scene model's (`scenemodel::materialOfMesh`), but for the two that
+  `map_d`) and `-bm` (the normal map's strength) are read; a statement that doesn't read, a number that isn't finite or
+  an option it leaves out is a warning in the log, and the material keeps the rest; a material no library describes has
+  the defaults); what they mean as a surface is the scene model's (`scenemodel::materialOfMesh`), but for the two that
   are the mesh's shape, whatever material an object gives the facets and whatever its texture transform is:
   a material's cutouts (`setCutout`, a `CutoutMask`: a byte of opacity per texel, a point of a facet cut out where
   the opacity between its texels is below a half, glTF's alpha cutoff: leaves and needles as cards; the leaf loops
@@ -1140,7 +1150,10 @@ Traversers (template on intersection type):
   lamp's, a band's or a measured emission's spectrum), light collection, shadow
   computation. Shadow rays pass transmissive objects (what their specular lobe and diffusion leave, and the absorption
   along the straight chord; nothing with photons where the glass bends the light, `bendsLight`: that light is
-  theirs, `addCaustics`). A surface seen from inside its object gets no light from outside
+  theirs, `addCaustics`). Something opaque inside such an object, or behind a surface it has no exit from (a disc as a
+  pane), blocks the light (`findOpaqueInside`, along the chord), what lets light pass in there is passed as if it
+  weren't there. The shadow cache's occluder blocks a ray only where its own hit is opaque (an object with a frame and
+  a pane). A surface seen from inside its object gets no light from outside
   (`sampleLighting`: a shadow ray starts where it leaves the object, so it wouldn't find it). Area lights get up to
   `areaLightRays` shadow rays:
     - a sphere light (`LightInfo::radius`) to its visible cap (`SphereLightCap`: points of the disk the cap projects
@@ -1354,16 +1367,17 @@ Traversers (template on intersection type):
       hits sample it, four times as bright (`shapeLightWeight`: the same mean, 3 to 5 % more noise; half the render time
       in the Form Lights scene, whose lights (20 then) hide from each other)
     - a photometric light (`LightInfo::photometric`, `PhotometricLightGeometry`): a point light whose intensity follows
-      a measured profile (`PhotometricProfile`: an IES LM-63 file read by `Resources::getProfile`, its candela table per
-      its peak, its symmetry from its angles, bilinear in them, 8 directions at a time; `PhotometryType`: type C's
-      vertical planes turn about the axis, its nadir, type B's about the line across the beam, type A's about the
-      upright line, right and up as the beam goes), dimmed by the file's tilt data (included or in a file of its own in
-      `data/ies`; `tiltFactor`, once per light by its axis's angle from straight down, whatever the lamp's geometry);
-      one by one through `pointLightIncidence` (not in the point lights' lanes). With a size (`LightInfo::shape` too: a
-      `ShapeLightKind::Rectangle` or `Ellipse` across the profile's axis, `radius` each way along `tangentU`, the
-      profile's plane C = 0, and `halfLength` along `tangentV`) it is an area light: each point of the opening sends
-      the profile's light, so the radiance towards a direction is the intensity there per the opening's area as seen
-      from there: the light's emittance (the peak's intensity per the area of one side) times
+      a measured profile (`PhotometricProfile`: an IES LM-63 file read by `Resources::getProfile`, which logs why one
+      doesn't read (`parse`'s error: numbers that aren't finite, angles out of order or beyond a turn, another type),
+      its candela table per its peak, its symmetry from its angles, bilinear in them, 8 directions at a time;
+      `PhotometryType`: type C's vertical planes turn about the axis, its nadir, type B's about the line across the
+      beam, type A's about the upright line, right and up as the beam goes), dimmed by the file's tilt data (included or
+      in a file of its own in `data/ies`; `tiltFactor`, once per light by its axis's angle from straight down, whatever
+      the lamp's geometry); one by one through `pointLightIncidence` (not in the point lights' lanes). With a size
+      (`LightInfo::shape` too: a `ShapeLightKind::Rectangle` or `Ellipse` across the profile's axis, `radius` each way
+      along `tangentU`, the profile's plane C = 0, and `halfLength` along `tangentV`) it is an area light: each point of
+      the opening sends the profile's light, so the radiance towards a direction is the intensity there per the
+      opening's area as seen from there: the light's emittance (the peak's intensity per the area of one side) times
       `PhotometricLightGeometry::radianceFactors` (the profile's share times the tilt's factor over the cosine to the
       axis, which counts as at least `PhotometricProfile::MinOpeningCosine` = 0.1: edge-on the area seen goes to 0;
       what that leaves out of the profile's intensity beyond 84 degrees from the axis, `restFactor`, the opening's

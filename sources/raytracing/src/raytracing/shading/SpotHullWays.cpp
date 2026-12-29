@@ -18,11 +18,17 @@ namespace raytracer
         const auto disc = spot.shutterShape == SpotShape::Disc;
         const auto halfU = Float8(x(spot.shutterHalfSize));
         const auto halfV = Float8(y(spot.shutterHalfSize));
-        Float8 sines, cosines;
-        sincos(xiY * Float8(Two<Float>() * Pi<Float>()), sines, cosines);
-        const auto radii = vectorization::sqrt(xiX) * halfU;
-        const auto onU = select(disc, radii * cosines, (xiX * Two<Float8>() - One<Float8>()) * halfU);
-        const auto onV = select(disc, radii * sines, (xiY * Two<Float8>() - One<Float8>()) * halfV);
+        auto onU = (xiX * Two<Float8>() - One<Float8>()) * halfU;
+        auto onV = (xiY * Two<Float8>() - One<Float8>()) * halfV;
+        // a branch for the light's own shape: a rectangle takes no sine and root
+        if (disc)
+        {
+            Float8 sines, cosines;
+            sincos(xiY * Float8(Two<Float>() * Pi<Float>()), sines, cosines);
+            const auto radii = vectorization::sqrt(xiX) * halfU;
+            onU = radii * cosines;
+            onV = radii * sines;
+        }
         const auto onShutter = multiplyAdd(
             Float3x8(convert<Float3>(spot.shutterTangentU())), onU,
             Float3x8(convert<Float3>(spot.shutterTangentV())) * onV

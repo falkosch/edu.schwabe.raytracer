@@ -118,8 +118,8 @@ namespace raytracer
             const auto distances = length(toPoints);
             const auto directions = toPoints / max(distances, Float8(Tiny));
             return {
-                directions, tree.depth > Zero<Float>() ? onSurface(directions, distances) : distances, solidAngles,
-                One<Float8>()
+                directions, tree.depth > Zero<Float>() ? onSurface(directions, distances, count) : distances,
+                solidAngles, One<Float8>()
             };
         }
         if (const auto* const seen = std::get_if<FacetEmitter::View>(&view))
@@ -129,18 +129,20 @@ namespace raytracer
             const auto distances = length(toPoints);
             const auto directions = toPoints / max(distances, Float8(Tiny));
             return {
-                directions, facets.depth > Zero<Float>() ? onSurface(directions, distances) : distances, solidAngles,
-                facetWeights
+                directions, facets.depth > Zero<Float>() ? onSurface(directions, distances, count) : distances,
+                solidAngles, facetWeights
             };
         }
         return sampleTube(xiX, xiY, SharpEdgeWidth);
     }
 
-    Float8 SurfaceLightView::onSurface(const Float3x8& directions, const Float8& distances) const noexcept
+    Float8 SurfaceLightView::onSurface(
+        const Float3x8& directions, const Float8& distances, const ASizeT count
+    ) const noexcept
     {
         // a facet is inside of the part it stands for, or just before it: a part before it ends before the facet
-        const auto entries = geometry->distances(fromCenter, directions);
-        const auto exits = geometry->exitDistances(fromCenter, directions);
+        const auto entries = geometry->distances(fromCenter, directions, count);
+        const auto exits = geometry->exitDistances(fromCenter, directions, count);
         return select((entries < Infinity<Float8>()) & (distances <= exits), entries, distances);
     }
 

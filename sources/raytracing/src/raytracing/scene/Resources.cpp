@@ -463,10 +463,21 @@ namespace raytracer
                 }
                 return data;
             };
-            if (const auto profile = PhotometricProfile::parse(*text, tiltFile))
+            if (auto profile = PhotometricProfile::parse(*text, tiltFile))
             {
-                loaded = std::make_shared<const PhotometricProfile>(*profile);
+                loaded = std::make_shared<const PhotometricProfile>(std::move(*profile));
             }
+            else
+            {
+                Log.error([identifier, reason = std::move(profile.error())]
+                {
+                    return "Profile 'ies/" + identifier + ".ies' doesn't read: " + reason;
+                });
+            }
+        }
+        else
+        {
+            Log.error([identifier] { return "Profile 'ies/" + identifier + ".ies' not found"; });
         }
         profiles[identifier] = {loaded, scene, false, !loaded};
         return loaded;

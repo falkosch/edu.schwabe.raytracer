@@ -19,11 +19,11 @@ namespace raytracer
         constexpr auto DenseFog = static_cast<Float>(1);
     }
 
-    // (unevenShares, unevenDepths and formSpans stay as they are: only the volumes in unevenVolumes and crossedForms
-    // read theirs)
+    // (unevenShares, unevenDepths, edgeShares and formSpans stay as they are: only the volumes in unevenVolumes,
+    // wispyEdges and crossedForms read theirs)
     FogWay::FogWay(const Fog& fogIn, const Ray& rayIn, const Float reach) noexcept
         : fog(&fogIn), ray(rayIn), begin(), end(), passing(One<Float>()), smoothPassing(One<Float>()),
-          unevenVolumes(), wispyVolumes(), crossedForms()
+          unevenVolumes(), wispyVolumes(), wispyEdges(), crossedForms()
     {
         const auto& lanes = fogIn.volumeLanes();
         const auto originHeights = Float8(y(ray.origin));
@@ -92,12 +92,23 @@ namespace raytracer
                     : fogIn.unevenShares(index, ray, stretches.from[index], depths[index]);
                 unevenDepths[index] = std::min(depths[index], Fog::MaxOpticalDepth)
                     / static_cast<Float>(Fog::UnevenPoints);
-                const auto evenDepth = depths[index];
-                depths[index] *= horizontalSum(unevenShares[index]) / static_cast<Float>(Fog::UnevenPoints);
+                auto smoothDepth = depths[index];
                 if (fogIn.volume(index).wisps > Zero<Float>())
                 {
                     wispyVolumes |= One<UInt_32>() << index;
-                    wispsDepth += depths[index] - evenDepth;
+                    if (fogIn.volume(index).isSoftEdged())
+                    {
+                        wispyEdges |= One<UInt_32>() << index;
+                        edgeShares[index] = crossesForm(index)
+                            ? fogIn.edgeShares(index, ray, formSpans[index])
+                            : fogIn.edgeShares(index, ray, stretches.from[index], depths[index]);
+                        smoothDepth *= horizontalSum(edgeShares[index]) / static_cast<Float>(Fog::UnevenPoints);
+                    }
+                }
+                depths[index] *= horizontalSum(unevenShares[index]) / static_cast<Float>(Fog::UnevenPoints);
+                if (((wispyVolumes >> index) & One<UInt_32>()) != Zero<UInt_32>())
+                {
+                    wispsDepth += depths[index] - smoothDepth;
                 }
             }
         }
@@ -274,15 +285,21 @@ namespace raytracer
                 : fog->lanesOf(index).opticalDepths(originHeights, directionHeights, stretch);
             if ((((unevenVolumes & ~evenedOut) >> index) & One<UInt_32>()) == Zero<UInt_32>())
             {
-                sums += depths;
-                continue;
+                // (the wisps evened out, a soft edge stays)
+                if ((((wispyEdges & evenedOut) >> index) & One<UInt_32>()) == Zero<UInt_32>())
+                {
+                    sums += depths;
+                    continue;
+                }
             }
+            const auto& partShares =
+                ((evenedOut >> index) & One<UInt_32>()) != Zero<UInt_32>() ? edgeShares[index] : unevenShares[index];
             // each share over its part of the depth, as far as the distance reaches
             const auto part = Float8(unevenDepths[index]);
             for (auto point = Zero<ASizeT>(); point < Fog::UnevenPoints; ++point)
             {
                 const auto before = part * Float8(static_cast<Float>(point));
-                sums += clamp(depths - before, Zero<Float8>(), part) * Float8(unevenShares[index][point]);
+                sums += clamp(depths - before, Zero<Float8>(), part) * Float8(partShares[point]);
             }
         }
         return sums;

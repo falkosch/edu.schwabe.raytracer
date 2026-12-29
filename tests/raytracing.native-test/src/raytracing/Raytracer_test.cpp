@@ -2922,6 +2922,154 @@ namespace raytracer::test {
       Assert::AreEqual(kept, keptAgain, L"kept again", LINE_INFO());
     }
 
+    TEST_METHOD(aRenderCancelledBeforeItsRecordsLeavesNoneToKeep) {
+      // the wall and the plate under ambient light with a mirror and a lamp: a render, then one of a changed scene (its
+      // request doesn't keep the records) that is stopped at its photons, long before it has records of its own, then
+      // one that keeps the records of the render before it: there are none of this scene
+      Scene scene{};
+      setUpEmpty(scene, Zero<RGBS>(), static_cast<Float>(0.2) * One<RGBS>());
+      scene.getSceneObjects().push_back(wall());
+      scene.getSceneObjects().push_back(plate(zeroW(One<Float4>())));
+      auto mirror = panel(
+          Float3(static_cast<Float>(0.001), static_cast<Float>(0.2), static_cast<Float>(0.2)),
+          Float3(NegativeOne<Float>(), Zero<Float>(), Zero<Float>()), Zero<Float4>()
+      );
+      mirror->setReflectanceShader(std::make_unique<Resources::ConstMaterialShader>(zeroW(One<Float4>())));
+      mirror->setSpecularShader(std::make_unique<Resources::ConstMaterialShader>(zeroW(One<Float4>())));
+      mirror->setRoughnessShader(std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>()));
+      scene.getSceneObjects().push_back(std::move(mirror));
+      auto lamp = std::make_unique<LightInfo>();
+      lamp->position = Float4(Zero<Float>(), Half<Float>(), Half<Float>(), One<Float>());
+      lamp->emittance = One<RGBS>();
+      scene.getLights().push_back(std::move(lamp));
+      scene.buildSceneGraph();
+
+      constexpr auto FieldOfView = static_cast<Float>(10);
+      const auto zPlanes = Float2(static_cast<Float>(0.01), static_cast<Float>(10));
+      Camera camera{};
+      camera.setProjection(FieldOfView, Float2(static_cast<Float>(32)), zPlanes);
+      camera.translate(Float3(Zero<Float>(), Zero<Float>(), static_cast<Float>(-3.2)));
+
+      RaysObserver observer{};
+      RaytraceParameters parameters{};
+      parameters.visibilityCutoff = static_cast<Float>(1.0 / 512.0);
+      parameters.maxTraceDepth = 4;
+      parameters.diffuseSamples = 16;
+      parameters.irradianceCaching = true;
+      parameters.causticPhotons = 1024;
+      parameters.sceneShader = &scene;
+      parameters.cullingOrientation = -1;
+      parameters.resolution = Size2(32, 32);
+      parameters.perspectiveZPlanes = zPlanes;
+      parameters.perspectiveFOV = FieldOfView;
+      parameters.samplingFactor = One<Float>();
+      parameters.tileSize = 8;
+      parameters.observer = &observer;
+      parameters.camera = &camera;
+
+      Raytracer raytracer{};
+      const auto render = [&](const bool keep) {
+        std::unique_lock lock(observer.mutex);
+        parameters.keepIrradianceRecords = keep;
+        const auto run = raytracer.trigger(parameters);
+        observer.rendered.wait(lock, [&] { return observer.run == run; });
+        return observer.secondaryRays;
+      };
+      const auto first = render(false);
+      Assert::IsTrue(render(true) + ASizeT{256} <= first, L"kept where nothing changed", LINE_INFO());
+
+      auto slow = parameters;
+      slow.keepIrradianceRecords = false;
+      slow.cancellable = true;
+      slow.causticPhotons = ASizeT{1} << 24;
+      const auto stopped = raytracer.trigger(slow);
+      for (;;) {
+        const auto progress = raytracer.getProgress();
+        if (progress && progress->runId() == stopped && progress->pass() != RenderProgress::Pass::Pending) {
+          Assert::IsTrue(progress->pass() == RenderProgress::Pass::CausticPhotons, L"at its photons", LINE_INFO());
+          break;
+        }
+        std::this_thread::yield();
+      }
+      Assert::AreEqual(first, render(true), L"anew, as the changed scene's first", LINE_INFO());
+    }
+
+    TEST_METHOD(aRendersViewIsTheCamerasWhenItWasAskedFor) {
+      // the camera turns away as soon as the render is asked for: the UI moves it while a render waits and runs
+      const auto render = [](const bool movesOn) {
+        Scene scene{};
+        setUpEmpty(scene);
+        scene.getSceneObjects().push_back(wall());
+        scene.getLights().push_back(squareLight());
+        scene.buildSceneGraph();
+        constexpr auto FieldOfView = static_cast<Float>(10);
+        const auto zPlanes = Float2(static_cast<Float>(0.01), static_cast<Float>(10));
+        Camera camera{};
+        camera.setProjection(FieldOfView, Float2(static_cast<Float>(32)), zPlanes);
+        camera.translate(Float3(Zero<Float>(), Zero<Float>(), static_cast<Float>(-3.2)));
+        ImageObserver observer{};
+        RaytraceParameters parameters{};
+        parameters.visibilityCutoff = static_cast<Float>(1.0 / 512.0);
+        parameters.sceneShader = &scene;
+        parameters.cullingOrientation = -1;
+        parameters.resolution = Size2(32, 32);
+        parameters.perspectiveZPlanes = zPlanes;
+        parameters.perspectiveFOV = FieldOfView;
+        parameters.samplingFactor = One<Float>();
+        parameters.observer = &observer;
+        parameters.camera = &camera;
+
+        Raytracer raytracer{};
+        std::unique_lock lock(observer.mutex);
+        // (the worker is busy until the camera has moved)
+        std::mutex moving;
+        std::unique_lock waits(moving);
+        raytracer.enqueueWork([&moving] { std::lock_guard until(moving); });
+        raytracer.trigger(parameters);
+        if (movesOn) {
+          camera.translate(Float3(static_cast<Float>(10), Zero<Float>(), Zero<Float>()));
+        }
+        waits.unlock();
+        observer.rendered.wait(lock, [&] { return observer.image != nullptr; });
+        const auto *const pixels = observer.image->getData();
+        return std::vector(pixels, pixels + 32 * 32);
+      };
+      const auto still = render(false);
+      const auto moved = render(true);
+      Assert::IsTrue(y(still[16 * 32 + 16]) > Zero<Float>(), L"lit", LINE_INFO());
+      for (auto i = Zero<ASizeT>(); i < still.size(); ++i) {
+        Assert::IsTrue(allTrue(still[i] == moved[i]), L"the same view", LINE_INFO());
+      }
+    }
+
+    TEST_METHOD(theRoundsOfAdaptiveSamplingTakeTheIrradianceRecords) {
+      // the wall and the plate under ambient light with two further rounds for every pixel: their diffuse light comes
+      // from the first round's records, not from diffuse rays of their own, and is the same
+      const auto render = [](const ASizeT rounds, ASizeT &secondaryRays) {
+        Scene scene{};
+        setUpEmpty(scene, Zero<RGBS>(), static_cast<Float>(0.2) * One<RGBS>());
+        scene.getSceneObjects().push_back(wall());
+        scene.getSceneObjects().push_back(plate(zeroW(One<Float4>())));
+        RaytraceParameters parameters{};
+        parameters.diffuseSamples = 16;
+        parameters.irradianceCaching = true;
+        parameters.areaLightRays = 1;
+        parameters.adaptiveRounds = rounds;
+        parameters.adaptiveThreshold = Zero<Float>();
+        ImageObserver observer{};
+        renderView(scene, parameters, 32, 1, observer);
+        secondaryRays = observer.secondaryRays;
+        return meanOf(*observer.image);
+      };
+      auto raysOfOne = Zero<ASizeT>();
+      auto raysOfThree = Zero<ASizeT>();
+      const auto one = render(0, raysOfOne);
+      const auto three = render(2, raysOfThree);
+      Assert::AreEqual(y(one), y(three), static_cast<Float>(0.02) * y(one), L"as bright", LINE_INFO());
+      // 8192 hits more, which would trace up to 16 rays each; a few lie where the records don't reach
+      Assert::IsTrue(raysOfThree < raysOfOne + ASizeT{1024}, L"by the same records", LINE_INFO());
+    }
+
     TEST_METHOD(aRenderTakesTheBuffersOfOneThatNobodyHoldsAnyMore) {
       // the wall and the plate under ambient light, three times: the third render takes the first one's image, which
       // the observer let go of with the second, zeroed (a pixel is the sum of its sub-samples: the same image again)
@@ -3862,7 +4010,7 @@ namespace raytracer::test {
     // Each surface that a ray finds behind a leaf that covers it in part counts as a secondary ray, and an object is
     // picked where it covers half of the ray
     TEST_METHOD(raysGoOnBehindCutouts) {
-      const auto render = [](const int texelsThere, ImageObserver &observer) {
+      const auto render = [](const int texelsThere, ImageObserver &observer, const bool withWall = true) {
         std::vector<UInt_8> opacities(4, UInt_8{0});
         std::fill_n(opacities.begin(), texelsThere, UInt_8{255});
         Scene scene{};
@@ -3872,9 +4020,11 @@ namespace raytracer::test {
         // in front of the wall, one leaf behind the other
         leaves->translate(Float3(Zero<Float>(), Zero<Float>(), One<Float>()));
         scene.getSceneObjects().push_back(std::move(leaves));
-        auto back = wall();
-        back->setPassIndex(7);
-        scene.getSceneObjects().push_back(std::move(back));
+        if (withWall) {
+          auto back = wall();
+          back->setPassIndex(7);
+          scene.getSceneObjects().push_back(std::move(back));
+        }
         RaytraceParameters parameters{};
         parameters.textureFiltering = true;
         renderView(scene, parameters, 8, 0, observer);
@@ -3896,6 +4046,10 @@ namespace raytracer::test {
       render(1, few);
       Assert::AreEqual(Two<ASizeT>() * few.primaryRays, few.secondaryRays, L"1 of 4 texels", LINE_INFO());
       Assert::AreEqual(UInt_32{7}, few.passIndexMap->at(ASizeT{4}, ASizeT{4}), L"the wall behind", LINE_INFO());
+      // most of the pixel is the background's, which no hit tells
+      ImageObserver alone{};
+      render(1, alone, false);
+      Assert::AreEqual(Zero<UInt_32>(), alone.passIndexMap->at(ASizeT{4}, ASizeT{4}), L"the background", LINE_INFO());
     }
 
     // The mean of a view's pixels

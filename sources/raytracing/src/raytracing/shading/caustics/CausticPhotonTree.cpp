@@ -76,7 +76,14 @@ namespace raytracer
                 const Float8& above, const Float8& below
             ) noexcept
             {
-                const auto slot = light % Slots;
+                // its own place, or the other one where another light has that and this one doesn't yet
+                auto slot = light % Slots;
+                static_assert(Slots == 2);
+                if (const auto other = Slots - One<ASizeT>() - slot; lights[slot] != light
+                    && (lights[other] == light || (lights[slot] != NoLight && lights[other] == NoLight)))
+                {
+                    slot = other;
+                }
                 auto& sums = slots[slot];
                 if (lights[slot] != light)
                 {

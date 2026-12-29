@@ -4,6 +4,9 @@
 
 #include <cmath>
 #include <numbers>
+#include <random>
+#include <utility>
+#include <vector>
 
 namespace raytracer::test {
   TEST_CLASS(EnvironmentSamplerTest) {
@@ -222,6 +225,39 @@ namespace raytracer::test {
           }).hasPeaks(),
           L"a sun alone", LINE_INFO()
       );
+    }
+
+    TEST_METHOD(peaksThatHoldAllTheLightAreNoneApart) {
+      // a few small suns and nothing else: their sum and the cells' are rounded in different orders, and a rest that is
+      // only the difference has no cell to sample
+      std::mt19937 random(5);
+      std::uniform_real_distribution<double> uniform(-1.0, 1.0);
+      for (auto sky = 0; sky < 20; ++sky) {
+        std::vector<std::pair<Float4, Float>> suns;
+        for (auto sun = 0; sun < 5; ++sun) {
+          suns.emplace_back(
+              normalize3(Float4(
+                  static_cast<Float>(uniform(random)), static_cast<Float>(uniform(random)),
+                  static_cast<Float>(uniform(random)), Zero<Float>()
+              )),
+              static_cast<Float>(2.0 + uniform(random))
+          );
+        }
+        const EnvironmentSampler sampler([&suns](const Float4 &direction) {
+          auto light = Zero<Float>();
+          for (const auto &[sun, brightness] : suns) {
+            light += length3(direction - sun) < static_cast<Float>(0.02) ? brightness : Zero<Float>();
+          }
+          return light;
+        });
+        if (sampler.hasPeaks()) {
+          Float8 xiX, xiY, densities;
+          sequencePoints2D(sequenceOffset2D(3u), 0, xiX, xiY);
+          const auto toRest = sampler.sampleRest(xiX, xiY, densities);
+          Assert::IsTrue(allTrue(densities > Zero<Float8>()), L"cells that shine", LINE_INFO());
+          Assert::IsTrue(allTrue(sampler.density(toRest) > Zero<Float8>()), L"where they lie", LINE_INFO());
+        }
+      }
     }
 
     TEST_METHOD(aSunAtAPoleIsKeptApartToo) {

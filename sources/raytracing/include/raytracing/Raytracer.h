@@ -84,6 +84,10 @@ namespace raytracer
         // requests replace each other before they render, and one that changed the scene must not be forgotten
         bool recordsStale{true};
 
+        // whether the records and the caustics are of a scene or for a sensor before the last request's: until a render
+        // that doesn't keep them has traced its own (worker thread only)
+        bool recordsOutdated{true};
+
         // whether the running render adds to the records of the one before it (worker thread only)
         bool keepsRecords{false};
 

@@ -91,8 +91,11 @@ namespace raytracer
         std::array<Float8, Fog::MaxVolumes> unevenShares;
         std::array<Float, Fog::MaxVolumes> unevenDepths;
         UInt_32 unevenVolumes;
-        // those of them with wisps
+        // those of them with wisps, and those of these with a soft edge too, whose shares without the wisps are the
+        // edge's (Fog::edgeShares; written and read for those only)
         UInt_32 wispyVolumes;
+        UInt_32 wispyEdges;
+        std::array<Float8, Fog::MaxVolumes> edgeShares;
         // the parts of the ray inside the volumes with a form (a bit each) that it crosses; written and read for those
         // only
         UInt_32 crossedForms;

@@ -5,6 +5,7 @@
 
 #include <vectorization.h>
 
+#include <expected>
 #include <functional>
 #include <optional>
 #include <string>
@@ -27,9 +28,10 @@ namespace raytracer
         // The text of a tilt file that an LM-63 file names; none where there is no such file
         using TiltFile = std::function<std::optional<std::string>(std::string_view name)>;
 
-        // The profile of an LM-63 file's text; none where it doesn't read. Its tilt data may be included, in a file of
-        // its own (TILT=<name>: the same data; without the file the lamp's output doesn't depend on the tilt) or NONE.
-        [[nodiscard]] static std::optional<PhotometricProfile>
+        // The profile of an LM-63 file's text, or the reason why it doesn't read. Its tilt data may be included, in a
+        // file of its own (TILT=<name>: the same data; without the file the lamp's output doesn't depend on the tilt)
+        // or NONE.
+        [[nodiscard]] static std::expected<PhotometricProfile, std::string>
         parse(std::string_view text, const TiltFile& tiltFile = {});
 
         // The intensity per the peak towards 8 unit directions, one per lane, by their components along the luminaire's

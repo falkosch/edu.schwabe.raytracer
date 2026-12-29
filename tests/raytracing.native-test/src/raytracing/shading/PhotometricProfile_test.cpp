@@ -501,6 +501,27 @@ namespace raytracer::test {
                       L"too few values", LINE_INFO());
     }
 
+    TEST_METHOD(rejectsNumbersThatCantBeAndTellsWhy) {
+      // a small table with one of its values replaced
+      const auto parsed = [](const std::string &type, const std::string &angle, const std::string &candela) {
+        return PhotometricProfile::parse(
+            "TILT=NONE\n1 1000 1 3 1 " + type + " 2 0 0 0\n1 1 100\n0 45 " + angle + "\n0\n10 5 " + candela + "\n"
+        );
+      };
+      Assert::IsTrue(parsed("1", "90", "2").has_value(), L"as it should be", LINE_INFO());
+      for (const std::string value : {"nan", "inf", "-inf", "1e999"}) {
+        Assert::IsFalse(parsed("1", value, "2").has_value(), L"an angle", LINE_INFO());
+        Assert::IsFalse(parsed("1", "90", value).has_value(), L"an intensity", LINE_INFO());
+        Assert::IsFalse(parsed(value, "90", "2").has_value(), L"the type", LINE_INFO());
+      }
+      Assert::IsFalse(parsed("1", "1e30", "2").has_value(), L"an angle beyond a turn", LINE_INFO());
+      Assert::IsFalse(parsed("1.5", "90", "2").has_value(), L"a type between two", LINE_INFO());
+      Assert::IsFalse(parsed("1e20", "90", "2").has_value(), L"a type beyond any", LINE_INFO());
+      Assert::IsTrue(parsed("4", "90", "2").error().contains("type"), L"the reason", LINE_INFO());
+      Assert::IsTrue(parsed("1", "30", "2").error().contains("angles"), L"the reason", LINE_INFO());
+      Assert::IsTrue(PhotometricProfile::parse("no tilt").error().contains("TILT"), L"the reason", LINE_INFO());
+    }
+
     TEST_METHOD(theLightsFrameTurnsItsProfile) {
       // aimed down, C = 0 along x: the direction 45 degrees off the nadir towards +z is C = 90
       PhotometricLightGeometry light{};

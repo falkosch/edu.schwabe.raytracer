@@ -39,6 +39,26 @@ namespace raytracer
             Float share;
         };
 
+        // One point's picks: the weights of the nodes that the last way down went through, for the next to take where
+        // it goes the same way (rising variables mostly share the upper nodes)
+        class Descent
+        {
+        public:
+            Descent(const Float4& point, const Float4& normal) noexcept;
+
+        private:
+            friend class PointLightTree;
+
+            // the levels whose nodes are kept: 8 children each, so all of any tree there is
+            static constexpr ASizeT KeptLevels = 8;
+
+            Float3x8 point;
+            Float3 normal;
+            Float8 weights[KeptLevels];
+            Float sums[KeptLevels];
+            UInt_32 nodes[KeptLevels];
+        };
+
         // No tree
         PointLightTree() noexcept;
 
@@ -57,6 +77,9 @@ namespace raytracer
 
         // The indices of the lights that it doesn't hold, rising
         [[nodiscard]] const std::vector<UInt_32>& others() const noexcept;
+
+        // The light a point picks by a variable in [0, 1)
+        [[nodiscard]] Pick pick(Descent& descent, Float xi) const noexcept;
 
         // The light a point with a normal picks by a variable in [0, 1)
         [[nodiscard]] Pick pick(const Float4& point, const Float4& normal, Float xi) const noexcept;
