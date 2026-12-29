@@ -7,10 +7,14 @@
 #include <raytracing/shading/sky/Heavens.h>
 #include <raytracing/shading/sky/sky_direction.h>
 #include <raytracing/shading/sky/sunlight.h>
+#include <raytracing/shading/sky/uncovered_share.h>
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
+#include <iterator>
 #include <numeric>
+#include <span>
 #include <utility>
 
 namespace scenemodel
@@ -22,9 +26,9 @@ namespace scenemodel
     {
         using Light = std::shared_ptr<const TabulatedSpectrum>;
 
-        // The Earth's geometric albedo and radius (km)
+        // The Earth's geometric albedo, and the height over which its air thins to 1/e per its radius
         constexpr auto PlanetAlbedo = static_cast<Float>(0.367);
-        constexpr auto PlanetRadius = static_cast<Float>(6371);
+        constexpr auto PlanetAirHeight = static_cast<Float>(8.0 / 6371.0);
 
         [[nodiscard]] Float inRadians(const Float degrees) noexcept
         {
@@ -97,23 +101,74 @@ namespace scenemodel
             return look;
         }
 
+        [[nodiscard]] const SunModel& sunOf(const BackgroundModel& background, const ASizeT index) noexcept
+        {
+            return index == Zero<ASizeT>() ? background.sun : background.suns[index - One<ASizeT>()];
+        }
+
+        // What may stand between a body and the suns: the planet and the other bodies
+        [[nodiscard]] std::vector<sky::BodyShadow>
+        shadowsOn(const BackgroundModel& background, const CelestialPlaces& places, const ASizeT index)
+        {
+            const auto perRadius = One<Float>() / background.bodies[index].radius;
+            const auto& place = places.bodies[index].fromPlanet;
+            std::vector shadows{sky::BodyShadow{
+                zeroW(place) * Float4(-perRadius), PlanetRadius * perRadius,
+                background.air ? PlanetAirHeight : Zero<Float>()
+            }};
+            for (auto other = Zero<ASizeT>(); other < background.bodies.size(); ++other)
+            {
+                if (other != index)
+                {
+                    shadows.push_back({
+                        zeroW(places.bodies[other].fromPlanet - place) * Float4(perRadius),
+                        background.bodies[other].radius * perRadius
+                    });
+                }
+            }
+            return shadows;
+        }
+
+        // The share of a sun's disc that nearer suns leave a body: toSuns, the vectors from there (their lengths in w)
+        [[nodiscard]] Float shareForBody(
+            const BackgroundModel& background, const std::span<const Float4> toSuns, const ASizeT index
+        ) noexcept
+        {
+            const auto radiusOf = [&](const ASizeT sun) { return sunOf(background, sun).radius / w(toSuns[sun]); };
+            auto share = One<Float>();
+            for (auto other = Zero<ASizeT>(); other < toSuns.size(); ++other)
+            {
+                if (sunOf(background, other).brightness > Zero<Float>() && w(toSuns[other]) < w(toSuns[index]))
+                {
+                    const auto apart = length3(normalize3(zeroW(toSuns[other])) - normalize3(zeroW(toSuns[index])));
+                    share *= sky::uncoveredShare(radiusOf(index), radiusOf(other), apart);
+                }
+            }
+            return share;
+        }
+
         // What lights a body: the suns, and the planet it circles, whose disc it sees with the phase that the body
         // itself doesn't have (a Lambertian ball's)
         [[nodiscard]] std::vector<sky::BodyLight>
-        lightsOf(const BackgroundModel& background, const CelestialBodyModel& body, const CelestialBodyPlace& place)
+        lightsOf(const BackgroundModel& background, const CelestialPlaces& places, const ASizeT index)
         {
+            const auto& body = background.bodies[index];
+            const auto& place = places.bodies[index];
+            const auto shadows = shadowsOn(background, places, index);
             std::vector<sky::BodyLight> lights;
             const auto size = PlanetRadius / place.place.distance;
-            for (auto index = Zero<ASizeT>(); index < place.toSuns.size(); ++index)
+            for (auto sunIndex = Zero<ASizeT>(); sunIndex < place.toSuns.size(); ++sunIndex)
             {
-                const auto& sun = index == Zero<ASizeT>() ? background.sun : background.suns[index - 1];
-                if (!(sun.brightness > Zero<Float>()))
+                const auto& sun = sunOf(background, sunIndex);
+                const auto share = shareForBody(background, place.toSuns, sunIndex);
+                if (!(sun.brightness * share > Zero<Float>()))
                 {
                     continue;
                 }
-                const auto direction = normalize3(zeroW(place.toSuns[index]));
-                const auto light = sunlightAt(sun, w(place.toSuns[index]));
-                lights.push_back({direction, light});
+                const auto direction = normalize3(zeroW(place.toSuns[sunIndex]));
+                const auto distance = w(place.toSuns[sunIndex]);
+                const auto light = scaled(sunlightAt(sun, distance), share);
+                lights.push_back({direction, light, std::atan(sun.radius / distance), shadows});
                 if (body.around == OrbitCenter::Planet)
                 {
                     const auto cosine =
@@ -126,10 +181,49 @@ namespace scenemodel
             return lights;
         }
 
-        // The share of a disc that the bodies leave uncovered
-        [[nodiscard]] Float uncoveredShare(const sky::Heavens& heavens, const sky::SkyLight& light)
+        // The bodies by their distance, the nearest first
+        [[nodiscard]] std::vector<ASizeT> byDistance(const CelestialPlaces& places)
         {
-            const auto center = sky::skyDirection(light.elevation, light.azimuth);
+            std::vector<ASizeT> order(places.bodies.size());
+            std::iota(order.begin(), order.end(), Zero<ASizeT>());
+            std::ranges::stable_sort(order, {}, [&](const ASizeT index)
+            {
+                return places.bodies[index].place.distance;
+            });
+            return order;
+        }
+
+        [[nodiscard]] sky::CelestialBody bodyOf(
+            const BackgroundModel& background, const CelestialPlaces& places, const ASizeT index,
+            const SurfaceNoises& noises, std::vector<sky::BodyLight> lights
+        )
+        {
+            const auto& body = background.bodies[index];
+            const auto& place = places.bodies[index];
+            return {
+                lookOf(body), noises(static_cast<UInt_32>(body.seed)), place.place.direction,
+                inRadians(place.place.angularRadius), place.axes, std::move(lights),
+                max(body.brightness, Zero<Float>()), place.place.distance
+            };
+        }
+
+        // The direction to a light, and the chord between unit directions that its disc reaches from there
+        [[nodiscard]] Float4 middleOf(const sky::SkyLight& light) noexcept
+        {
+            return sky::skyDirection(light.elevation, light.azimuth);
+        }
+
+        [[nodiscard]] Float chordOf(const Float angle) noexcept
+        {
+            return Two<Float>() * std::sin(Half<Float>() * angle);
+        }
+
+        // The share of a sun's disc that shows: before it stand bodies (what passes them) and nearer suns
+        [[nodiscard]] Float shownShare(
+            const sky::SkyLight& light, const sky::Heavens& bodies, const std::span<const sky::SkyLight> nearer
+        )
+        {
+            const auto center = middleOf(light);
             const auto side = sky::skyDirection(Zero<Float>(), light.azimuth + Half<Float>() * Pi<Float>());
             const auto up = zeroW(cross3(side, center));
             // points evenly spread over it (the golden angle)
@@ -145,9 +239,68 @@ namespace scenemodel
                 const auto direction = normalize3(
                     center + side * Float4(radius * std::cos(turn)) + up * Float4(radius * std::sin(turn))
                 );
-                sum += heavens.passes(direction, Zero<Float>());
+                const auto hidden = std::ranges::any_of(nearer, [&](const sky::SkyLight& sun)
+                {
+                    return length3(direction - middleOf(sun)) <= chordOf(sun.angularRadius);
+                });
+                sum += hidden ? Zero<Float>() : bodies.passes(direction, Zero<Float>(), light.distance);
             }
             return sum / static_cast<Float>(Points);
+        }
+
+        // The suns that shine, as far as nothing hides them; bodies: gives the sky's, asked for where one of them may
+        // stand before a sun
+        [[nodiscard]] std::vector<sky::SkyLight> sunsOf(
+            const BackgroundModel& background, const CelestialPlaces& places,
+            const std::function<sky::Heavens()>& bodies
+        )
+        {
+            std::vector<sky::SkyLight> suns;
+            for (auto index = Zero<ASizeT>(); index < places.suns.size(); ++index)
+            {
+                const auto& sun = sunOf(background, index);
+                if (!(sun.brightness > Zero<Float>()))
+                {
+                    continue;
+                }
+                const auto& place = places.suns[index];
+                auto light = lightAt(background, place);
+                // (the sky's model has a disc of its own size for the Sun: SkyLight's)
+                light.angularRadius = min(
+                    static_cast<Float>(sky::HosekWilkieSky::SolarRadius) * sizeFrom(sun, place.distance),
+                    static_cast<Float>(1.5)
+                );
+                light.perSunlight = sunlightAt(sun, place.distance);
+                light.distance = place.distance;
+                light.hasCourse = true;
+                suns.push_back(std::move(light));
+            }
+            for (auto& light : suns)
+            {
+                const auto center = middleOf(light);
+                std::vector<sky::SkyLight> nearer;
+                std::ranges::copy_if(suns, std::back_inserter(nearer), [&](const sky::SkyLight& other)
+                {
+                    return other.distance < light.distance
+                        && length3(middleOf(other) - center)
+                        < chordOf(other.angularRadius) + chordOf(light.angularRadius);
+                });
+                auto met = false;
+                for (auto index = Zero<ASizeT>(); index < places.bodies.size() && !met; ++index)
+                {
+                    const auto& place = places.bodies[index].place;
+                    const auto& rings = background.bodies[index].rings;
+                    const auto reach = rings ? max(rings->outer, One<Float>()) : One<Float>();
+                    met = place.distance < light.distance
+                        && length3(place.direction - center)
+                        < chordOf(light.angularRadius) + Two<Float>() * reach * inRadians(place.angularRadius);
+                }
+                if (met || !nearer.empty())
+                {
+                    light.uncovered = shownShare(light, met ? bodies() : sky::Heavens(), nearer);
+                }
+            }
+            return suns;
         }
     }
 
@@ -164,9 +317,22 @@ namespace scenemodel
         return background.air ? std::max(count, One<ASizeT>()) : count;
     }
 
-    std::shared_ptr<const TabulatedSpectrum> firstSunlight(const BackgroundModel& background)
+    std::vector<sky::SkyLight> compileSuns(const BackgroundModel& background, const SurfaceNoises& noises)
     {
-        return sunlightAt(background.sun, background.sun.orbit.distance);
+        if (background.kind != BackgroundKind::Sky)
+        {
+            return {};
+        }
+        const auto places = celestialPlaces(background);
+        return sunsOf(background, places, [&]
+        {
+            std::vector<sky::CelestialBody> bodies;
+            for (const auto index : byDistance(places))
+            {
+                bodies.push_back(bodyOf(background, places, index, noises, {}));
+            }
+            return sky::Heavens(std::nullopt, std::move(bodies));
+        });
     }
 
     CompiledSky compileSky(const BackgroundModel& background, const SurfaceNoises& noises)
@@ -177,55 +343,25 @@ namespace scenemodel
             return compiled;
         }
         const auto places = celestialPlaces(background);
-
-        // the bodies, the nearest first
-        std::vector<ASizeT> order(background.bodies.size());
-        std::iota(order.begin(), order.end(), Zero<ASizeT>());
-        std::ranges::stable_sort(order, {}, [&](const ASizeT index) { return places.bodies[index].place.distance; });
-        std::vector<Light> bodyLights(order.size());
-        for (const auto index : order)
+        std::vector<Light> bodyLights(places.bodies.size());
+        for (const auto index : byDistance(places))
         {
-            const auto& body = background.bodies[index];
-            const auto& place = places.bodies[index];
-            compiled.bodies.emplace_back(
-                lookOf(body), noises(static_cast<UInt_32>(body.seed)), place.place.direction,
-                inRadians(place.place.angularRadius), place.axes, lightsOf(background, body, place),
-                max(body.brightness, Zero<Float>())
+            compiled.bodies.push_back(
+                bodyOf(background, places, index, noises, lightsOf(background, places, index))
             );
-            if (body.brightness > Zero<Float>())
+            if (background.bodies[index].brightness > Zero<Float>())
             {
                 bodyLights[index] = compiled.bodies.back().perSunlight();
             }
         }
-
-        // the suns, as far as no body hides them
-        const sky::Heavens heavens(std::nullopt, compiled.bodies);
-        for (auto index = Zero<ASizeT>(); index < places.suns.size(); ++index)
-        {
-            const auto isFirst = index == Zero<ASizeT>();
-            const auto& sun = isFirst ? background.sun : background.suns[index - 1];
-            if (!(sun.brightness > Zero<Float>()))
-            {
-                continue;
-            }
-            const auto& place = places.suns[index];
-            auto light = lightAt(background, place);
-            // (the sky's model has a disc of its own size for the Sun: SkyLight's)
-            light.angularRadius = min(
-                static_cast<Float>(sky::HosekWilkieSky::SolarRadius) * sizeFrom(sun, place.distance),
-                static_cast<Float>(1.5)
-            );
-            light.perSunlight = sunlightAt(sun, place.distance);
-            light.uncovered = background.bodies.empty() ? One<Float>() : uncoveredShare(heavens, light);
-            light.hasCourse = isFirst;
-            compiled.lights.push_back(std::move(light));
-        }
+        compiled.lights = sunsOf(background, places, [&] { return sky::Heavens(std::nullopt, compiled.bodies); });
         for (auto index = Zero<ASizeT>(); index < places.bodies.size(); ++index)
         {
             if (bodyLights[index])
             {
                 auto light = lightAt(background, places.bodies[index].place);
                 light.perSunlight = bodyLights[index];
+                light.distance = places.bodies[index].place.distance;
                 light.isBody = true;
                 compiled.lights.push_back(std::move(light));
             }

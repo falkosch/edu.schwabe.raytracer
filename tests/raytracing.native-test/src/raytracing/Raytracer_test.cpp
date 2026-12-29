@@ -1822,13 +1822,17 @@ namespace raytracer::test {
     }
 
     // A wall in the light of a sky's course: the sun's elevations now and in the 23 hours before, facing the wall
-    static Float underTheSky(const double now, const double before, const HeatConduction &conduction) {
-      const auto place = [](const double degrees) {
-        return Float2(static_cast<Float>(degrees), static_cast<Float>(180))
-          * Float2(Pi<Float>() / static_cast<Float>(180));
+    // (suns: as many of them, a share of the light each)
+    static Float underTheSky(
+        const double now, const double before, const HeatConduction &conduction, const ASizeT suns = One<ASizeT>()
+    ) {
+      const auto place = [&](const double degrees) {
+        auto sun = sky::SkyLight{static_cast<Float>(degrees) * Pi<Float>() / static_cast<Float>(180), Pi<Float>()};
+        sun.uncovered = One<Float>() / static_cast<Float>(suns);
+        return std::vector(suns, sun);
       };
-      std::vector<Float2> places(24, place(before));
-      places[0] = place(now);
+      std::vector times(24, place(before));
+      times[0] = place(now);
       Scene scene{};
       setUpHeat(scene);
       auto surroundings = HeatSurroundings{AirTemperature, std::nullopt};
@@ -1836,7 +1840,7 @@ namespace raytracer::test {
       // (40 m deep: its far side is none of its front's)
       surroundings.unitsPerMeter = static_cast<Float>(0.1);
       surroundings.skyCourse = std::make_shared<const SkyCourse>(
-          std::move(places), static_cast<Float>(3), SkyShader::groundAlbedo(zeroW(Float4(static_cast<Float>(0.2)))),
+          std::move(times), static_cast<Float>(3), SkyShader::groundAlbedo(zeroW(Float4(static_cast<Float>(0.2)))),
           One<Float>()
       );
       scene.setHeatSurroundings(surroundings);
@@ -1864,6 +1868,13 @@ namespace raytracer::test {
       Assert::IsTrue(morning < AirTemperature + static_cast<Float>(0.3) * warming, L"follows late", LINE_INFO());
     }
 
+    TEST_METHOD(severalSunsWarmTogether) {
+      Assert::AreEqual(
+          underTheSky(-30, 40, stone()), underTheSky(-30, 40, stone(), 3), static_cast<Float>(0.1),
+          L"three with a third of the light each", LINE_INFO()
+      );
+    }
+
     TEST_METHOD(theSkysLightOfNowIsCountedOnce) {
       // the same sky and sun as the scene's lights and as a course that stands still: as warm
       const auto elevation = Pi<Float>() / static_cast<Float>(4);
@@ -1875,7 +1886,8 @@ namespace raytracer::test {
         surroundings.illuminance = static_cast<Float>(SkyShader::WhiteIlluminance);
         if (course) {
           surroundings.skyCourse = std::make_shared<const SkyCourse>(
-              std::vector{Float2(elevation, Pi<Float>())}, static_cast<Float>(3), ground, One<Float>()
+              std::vector(1, std::vector(1, sky::SkyLight{elevation, Pi<Float>()})), static_cast<Float>(3), ground,
+              One<Float>()
           );
         }
         scene.setHeatSurroundings(surroundings);

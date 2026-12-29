@@ -1739,11 +1739,41 @@ namespace scenemodel::test
             );
             const auto sun = [&](const double hoursAgo)
             {
-                return horizontalSum(course->ago(static_cast<Float>(hoursAgo * 3600)).sun.data);
+                return horizontalSum(course->ago(static_cast<Float>(hoursAgo * 3600)).sun(0).irradiance.data);
             };
             Assert::AreEqual(Zero<Float>(), sun(0), L"set", LINE_INFO());
             Assert::IsTrue(sun(6) > sun(2) && sun(2) > Zero<Float>(), L"the day's", LINE_INFO());
             Assert::AreEqual(Zero<Float>(), sun(14), L"the night's", LINE_INFO());
+
+            // a further sun a quarter of the sky behind it is still up, and has its own day
+            auto& second = model.background.suns.emplace_back();
+            second.orbit.distance = static_cast<Float>(3e8);
+            second.orbit.period = static_cast<Float>(1e6);
+            const auto standsHigh = [&](const double start)
+            {
+                second.orbit.start = static_cast<Float>(start);
+                return celestialPlaces(model.background).suns[1].elevation;
+            };
+            auto best = 0.0;
+            for (auto start = 10.0; start < 360.0; start += 10.0)
+            {
+                best = standsHigh(start) > standsHigh(best) ? start : best;
+            }
+            second.orbit.start = static_cast<Float>(best);
+            compiler.apply(model);
+            const auto& both = scene.getHeatSurroundings().skyCourse;
+            both->prepare(
+                raytracer::SpectralContext(range.heroAt(Half<Float>()), range.step(), raytracer::radiometer().get())
+            );
+            const auto lightOf = [&](const double hoursAgo, const ASizeT index)
+            {
+                return horizontalSum(both->ago(static_cast<Float>(hoursAgo * 3600)).sun(index).irradiance.data);
+            };
+            Assert::AreEqual(Two<ASizeT>(), both->ago(Zero<Float>()).suns.size(), L"two suns", LINE_INFO());
+            Assert::IsTrue(lightOf(0, 0) == Zero<Float>() && lightOf(0, 1) > Zero<Float>(), L"the second's evening",
+                           LINE_INFO());
+            Assert::IsTrue(lightOf(6, 0) > Zero<Float>() && lightOf(12, 1) == Zero<Float>(), L"each its own day",
+                           LINE_INFO());
         }
 
         // A physical sky brings its own clear sky and the light its exposure stands for; what is given goes first

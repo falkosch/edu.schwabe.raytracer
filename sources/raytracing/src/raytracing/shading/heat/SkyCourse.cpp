@@ -6,14 +6,13 @@
 namespace raytracer
 {
     SkyCourse::SkyCourse(
-        std::vector<Float2> placesIn, const Float turbidityIn,
-        const std::array<double, sky::HosekWilkieBands>& groundAlbedoIn, const Float brightnessIn,
-        std::shared_ptr<const spectral::TabulatedSpectrum> perSunlightIn
+        std::vector<std::vector<sky::SkyLight>> timesIn, const Float turbidityIn,
+        const std::array<double, sky::HosekWilkieBands>& groundAlbedoIn, const Float brightnessIn
     )
-        : places(std::move(placesIn)), turbidity(turbidityIn), groundAlbedo(groundAlbedoIn), brightness(brightnessIn),
-          perSunlight(std::move(perSunlightIn))
+        : times(std::move(timesIn)), turbidity(turbidityIn), groundAlbedo(groundAlbedoIn), brightness(brightnessIn)
     {
-        assert(!places.empty());
+        assert(!times.empty());
+        assert(std::ranges::all_of(times, [&](const auto& time) { return time.size() == times.front().size(); }));
     }
 
     void SkyCourse::prepare(const SpectralContext& radiometric) const
@@ -21,13 +20,18 @@ namespace raytracer
         std::call_once(
             prepared, [this, &radiometric]
             {
-                skies.reserve(places.size());
-                for (const auto& place : places)
+                skies.reserve(times.size());
+                suns.reserve(times.size() * times.front().size());
+                for (const auto& time : times)
                 {
-                    const auto sun = sky::SkyLight{
-                        x(place), y(place), static_cast<Float>(sky::HosekWilkieSky::SolarRadius), perSunlight
-                    };
-                    skies.push_back(SkyShader::daylightAt(sun, turbidity, groundAlbedo, brightness, radiometric));
+                    auto& sky = skies.emplace_back();
+                    for (const auto& sun : time)
+                    {
+                        const auto [ofSky, itself] =
+                            SkyShader::daylightAt(sun, turbidity, groundAlbedo, brightness, radiometric);
+                        sky += ofSky;
+                        suns.push_back(itself);
+                    }
                 }
             }
         );
@@ -41,6 +45,16 @@ namespace raytracer
         const auto step = (days - std::floor(days)) * count;
         const auto whole = min(std::floor(step), count - One<Float>());
         const auto index = static_cast<ASizeT>(whole);
-        return skies[index].towards(skies[(index + One<ASizeT>()) % skies.size()], step - whole);
+        const auto next = (index + One<ASizeT>()) % skies.size();
+        auto light = skies[index].towards(skies[next], step - whole);
+        const auto sunsAt = [this](const ASizeT time)
+        {
+            const auto perTime = times.front().size();
+            return std::span(suns.data() + time * perTime, perTime);
+        };
+        light.suns = sunsAt(index);
+        light.nextSuns = sunsAt(next);
+        light.way = step - whole;
+        return light;
     }
 }

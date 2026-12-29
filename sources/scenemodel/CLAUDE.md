@@ -64,18 +64,22 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   as in a room
 - A sky's suns, moons and planets, placed by cause: `BackgroundModel::sun` (a `SunModel`: temperature, radius, a factor
   of its light, 0 for none, and of its orbit the distance alone; the Sun by default; `sunPosition` tells where it is),
-  `suns` (further ones, each in an `OrbitModel` around the first: distance in km, period in days, inclination against
-  the planet's orbit, node, and where on it the year begins) and `bodies` (`CelestialBodyModel`: what it circles,
-  `OrbitCenter`, orbit, radius, rock or gas, colour, seed and what shapes its surface, axial tilt, day, `RingsModel`;
-  the Moon by default). `celestial_places.h` (`celestialPlaces`) tells where they stand: circular orbits against the
-  plane in which `sunPosition` moves the sun, moons seen from the ground (6371 km from the planet's middle), their axes,
-  the share of them that the first sun lights. `sky_compilation.h` (`compileSky`) makes the raytracer's
-  `sky::SkyLight`s and `sky::CelestialBody`s: a sun's light by its temperature and size, what lights a body (all suns,
-  and for a moon of the planet earthshine by the Earth's albedo), a sun hidden by a moon by 256 points of its disc
-  (eclipses). A body's own light may be a sky's (moonlight). Not computed: the planet's shadow on its moons, one sun
-  hiding another, elliptical orbits; the heat's course over the day is the first sun's. They are the scene's last
-  lights, after the model's (`skyLightCount`; `SceneCompiler::skyLights`): another number of them rebuilds the scene,
-  else they change in place
+  `suns` (further ones, each in an `OrbitModel` around the first: an ellipse by its mean distance in km, period in days,
+  inclination against the planet's orbit, node, where on it the year begins, eccentricity and where it comes nearest;
+  Kepler's equation by `trueAnomaly`, `true_anomaly.h`, the planet's own orbit's too) and `bodies`
+  (`CelestialBodyModel`: what it circles, `OrbitCenter`, orbit, radius, rock or gas, colour, seed and what shapes its
+  surface, axial tilt, day, `RingsModel`; the Moon by default). `celestial_places.h` (`celestialPlaces`) tells where
+  they stand: their orbits against the plane in which `sunPosition` moves the sun, moons seen from the ground (6371 km
+  from the planet's middle), their axes (a moon that shows the planet one side turns at an even pace, so on an ellipse
+  it librates), the share of them that the first sun lights and the share in the planet's shadow. `sky_compilation.h`
+  (`compileSky`) makes the raytracer's `sky::SkyLight`s and `sky::CelestialBody`s: a sun's light by its temperature and
+  size, what lights a body (all suns, and for a moon of the planet earthshine by the Earth's albedo), a sun hidden by
+  nearer moons, planets and suns by 256 points of its disc (eclipses), and the shadows on the bodies: `sky::BodyShadow`s
+  of the planet, whose air bends red light into it where the sky has air, and of the other bodies, and the nearer suns
+  by `sky::uncoveredShare`. A body's own light may be a sky's (moonlight). `compileSuns` gives the suns alone, for the
+  heat's course: every half an hour of the last 24. The planet's own orbit is the Earth's ellipse, whatever the scene,
+  and the first sun's distance stays the same over the year. They are the scene's last lights, after the model's
+  (`skyLightCount`; `SceneCompiler::skyLights`): another number of them rebuilds the scene, else they change in place
 - `CameraModel` -- position, look-at point (level with the horizon: no roll) and vertical field of view; the defaults
   are the start camera the scenes were composed for. `camera_compilation.h` turns it into the raytracer camera's view
   matrix (`compileCamera`) and a view back into a model (`cameraOfView`, at a look-at distance). The UI applies it,
@@ -360,9 +364,10 @@ air, which always are one). A sky's `"air": false` and `"stars": {"seed": 1, "br
 "galaxyTilt": 62.87, "galaxyNode": 282.86, "galaxyCenter": -32.93}` (all optional, the seed always written; `{}` are
 the default ones), its `"sun": {"temperature": 5772, "radius": km, "brightness": 1, "distance": km}`, `"suns"` (a list
 of such with an orbit, `"distance"` and `"period"` required) and `"bodies"` (a list of `{"name", "around": "planet" |
-"sun", "distance", "period", "inclination", "node", "start", "radius", "surface": "rock" | "gas", "color", "seed",
-"brightness", "plains", "craters", "axialTilt", "rotationPeriod", "rings": {"inner", "outer", "color", "opacity"}}`, all
-optional; a gas one's `"bands"` and `"turbulence"` in place of the plains and craters, an error with the other surface).
+"sun", "distance", "period", "inclination", "node", "start", "eccentricity", "nearest", "radius", "surface": "rock" |
+"gas", "color", "seed", "brightness", "plains", "craters", "axialTilt", "rotationPeriod", "rings": {"inner", "outer",
+"color", "opacity"}}`, all optional; a gas one's `"bands"` and `"turbulence"` in place of the plains and craters, an
+error with the other surface).
 An environment light's background may have `"portals"` beside it, a list of `{"name", "position",
 "rotation", "size": [width, height]}` (the position and a size above 0 required, the rotation written where it isn't 0);
 with a `"color"` or an airless sky that isn't an environment light they are an error, and a model's portals aren't

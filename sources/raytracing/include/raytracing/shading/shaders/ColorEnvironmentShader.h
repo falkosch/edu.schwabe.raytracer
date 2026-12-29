@@ -32,7 +32,7 @@ namespace raytracer
 
         [[nodiscard]] bool showsPoints() const noexcept override;
 
-        [[nodiscard]] Float passesDiscs(const BackgroundQuery& query) const noexcept override;
+        [[nodiscard]] Float passesDiscs(const BackgroundQuery& query, Float distance) const noexcept override;
 
         [[nodiscard]] Float4 meanRGB() const noexcept override;
     };

@@ -572,7 +572,8 @@ namespace raytracer
                 {
                     thermal.discs.push_back(SpectralContext::Disc{
                         itsLight->direction, itsLight->angularRadiusCosine(),
-                        thermal.heat->blackbody(SunKelvin) * thermal.heat->passedBySky(itsLight->direction)
+                        thermal.heat->blackbody(SunKelvin) * thermal.heat->passedBySky(itsLight->direction),
+                        itsLight->discDistance
                     });
                 }
             }
@@ -3232,25 +3233,31 @@ namespace raytracer
         PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics
     ) const noexcept
     {
-        const auto cosine = dot3(daylight.sunDirection, intersection.smoothedNormal);
-        if (!(cosine > Zero<Float>()) || !(dot3(daylight.sunDirection, intersection.surfaceNormal) > Zero<Float>())
-            || !(spectral::spectralMax(daylight.sun) > Zero<Float>()))
+        auto irradiance = spectral::Spectrum::zero();
+        for (auto index = Zero<ASizeT>(); index < daylight.suns.size(); ++index)
         {
-            return spectral::Spectrum::zero();
+            const auto sun = daylight.sun(index);
+            const auto cosine = dot3(sun.direction, intersection.smoothedNormal);
+            if (!(cosine > Zero<Float>()) || !(dot3(sun.direction, intersection.surfaceNormal) > Zero<Float>())
+                || !(spectral::spectralMax(sun.irradiance) > Zero<Float>()))
+            {
+                continue;
+            }
+            const auto shadowRay = RayCast(
+                Ray(intersection.vertex, sun.direction), incidentRay.rayCast.cullingMask,
+                Size2(reinterpret_cast<ASizeT>(intersection.object), reinterpret_cast<ASizeT>(intersection.node)),
+                std::numeric_limits<Float>::max()
+            );
+            // the shadow cache's slot after the lights', the environment's, which takes no samples then
+            const auto lit = throughFog(
+                shadowRay,
+                computeLitAreaFraction(
+                    shadowRay, intersection, lights.size(), *incidentRay.spectralContext, shadowCache, statistics
+                )
+            );
+            irradiance += sun.irradiance * (lit * spectral::SpectralVector(cosine));
         }
-        const auto shadowRay = RayCast(
-            Ray(intersection.vertex, daylight.sunDirection), incidentRay.rayCast.cullingMask,
-            Size2(reinterpret_cast<ASizeT>(intersection.object), reinterpret_cast<ASizeT>(intersection.node)),
-            std::numeric_limits<Float>::max()
-        );
-        // the shadow cache's slot after the lights', the environment's, which takes no samples then
-        const auto lit = throughFog(
-            shadowRay,
-            computeLitAreaFraction(
-                shadowRay, intersection, lights.size(), *incidentRay.spectralContext, shadowCache, statistics
-            )
-        );
-        return daylight.sun * (lit * spectral::SpectralVector(cosine));
+        return irradiance;
     }
 
     ASizeT SceneShader::areaLightSamples(const ASizeT maxSamples, const Float visibilityIndex) noexcept

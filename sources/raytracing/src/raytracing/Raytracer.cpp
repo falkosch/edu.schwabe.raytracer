@@ -220,7 +220,7 @@ namespace raytracer
             // no surface's albedo comes near, nor what a thermal camera has in its place
             constexpr auto DiscGuide = static_cast<Float>(1e6);
             const auto& direction = raytrace.rayCast.ray.direction;
-            const auto light = raytrace.spectralContext->discRadiance(direction);
+            const auto [light, distance] = raytrace.spectralContext->discRadiance(direction);
             // (a branch: hardly a ray meets a disc)
             if (!(spectral::spectralMax(light) > Zero<Float>()))
             {
@@ -233,7 +233,7 @@ namespace raytracer
             const auto* const background = sceneShader.getBackgroundShader();
             const auto spread = vectorization::abs(raytrace.cone.angle());
             return background
-                       ? light * background->passesDiscs({direction, *raytrace.spectralContext, spread})
+                       ? light * background->passesDiscs({direction, *raytrace.spectralContext, spread}, distance)
                        : light;
         }
 

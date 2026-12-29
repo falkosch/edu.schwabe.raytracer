@@ -14,7 +14,6 @@
 #include "scenemodel/spectrum_compilation.h"
 #include "scenemodel/sky_compilation.h"
 #include "scenemodel/star_orientation.h"
-#include "scenemodel/sun_position.h"
 
 #include <raytracing/common/noise/PerlinNoiseGenerator.h>
 #include <raytracing/geometry/forms/CappedCone.h>
@@ -70,21 +69,6 @@ namespace scenemodel
 
         // A spot light's housing and the back of its opening: black paint
         const Float4 SpotHousingDiffusion{zeroW(Float4(static_cast<Float>(0.04)))};
-
-        // Where the sky's place on the planet and its time, the hours ago (up to 24), put the sun: its elevation and
-        // its azimuth, north turning it about the vertical (radians)
-        [[nodiscard]] Float2 sunPlace(const BackgroundModel& background, const Float hoursAgo) noexcept
-        {
-            constexpr auto Hours = static_cast<Float>(24);
-            const auto perDegree = Pi<Float>() / static_cast<Float>(180);
-            const auto time = background.time - hoursAgo;
-            const auto yesterday = hoursAgo > Zero<Float>() && time < Zero<Float>();
-            const auto position = sunPosition(
-                background.latitude, yesterday ? background.day - One<Float>() : background.day,
-                yesterday ? time + Hours : time, background.axialTilt
-            );
-            return Float2(position.elevation, background.north + position.azimuth) * Float2(perDegree);
-        }
 
         // The ground's albedo in the bands of the sky's model: a measured one by its tents over them, else its colour's
         [[nodiscard]] std::array<double, sky::HosekWilkieBands> groundOf(const BackgroundModel& background)
@@ -1864,16 +1848,17 @@ namespace scenemodel
         auto compiled = compileSky(background, [&](const UInt_32 seed)
         {
             auto& noise = used[seed];
-            if (!noise)
-            {
-                const auto found = surfaceNoises.find(seed);
-                noise = found != surfaceNoises.end() ? found->second
-                                                     : std::make_shared<const raytracer::WispNoise>(seed);
-            }
+            noise = noise ? noise : surfaceNoise(seed);
             return noise;
         });
         surfaceNoises = std::move(used);
         return compiled;
+    }
+
+    std::shared_ptr<const raytracer::WispNoise> SceneCompiler::surfaceNoise(const UInt_32 seed) const
+    {
+        const auto found = surfaceNoises.find(seed);
+        return found != surfaceNoises.end() ? found->second : std::make_shared<const raytracer::WispNoise>(seed);
     }
 
     Float SceneCompiler::setSpace(const BackgroundModel& background, const std::optional<sky::PlacedStars>& stars)
@@ -2122,17 +2107,22 @@ namespace scenemodel
         {
             surroundings.dailySwing = Half<Float>() * max(heat.dailyRange, Zero<Float>());
             surroundings.hour = background.time;
-            // the sun every half an hour back
-            constexpr ASizeT Places = 48;
-            std::vector<Float2> places;
-            places.reserve(Places);
-            for (auto index = Zero<ASizeT>(); index < Places; ++index)
+            // the suns every half an hour back
+            constexpr ASizeT Times = 48;
+            constexpr auto Hours = static_cast<Float>(24);
+            std::vector<std::vector<sky::SkyLight>> times;
+            times.reserve(Times);
+            auto then = background;
+            for (auto index = Zero<ASizeT>(); index < Times; ++index)
             {
-                places.push_back(sunPlace(background, Half<Float>() * static_cast<Float>(index)));
+                const auto time = background.time - Half<Float>() * static_cast<Float>(index);
+                const auto yesterday = index > Zero<ASizeT>() && time < Zero<Float>();
+                then.day = yesterday ? background.day - One<Float>() : background.day;
+                then.time = yesterday ? time + Hours : time;
+                times.push_back(compileSuns(then, [this](const UInt_32 seed) { return surfaceNoise(seed); }));
             }
             surroundings.skyCourse = std::make_shared<const raytracer::SkyCourse>(
-                std::move(places), background.turbidity, groundOf(background), background.brightness,
-                firstSunlight(background)
+                std::move(times), background.turbidity, groundOf(background), background.brightness
             );
         }
         scene->setHeatSurroundings(surroundings);

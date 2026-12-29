@@ -7,6 +7,9 @@ namespace scenemodel
 {
     using namespace vectorization;
 
+    // The planet's radius (km), the Earth's
+    constexpr auto PlanetRadius = static_cast<Float>(6371);
+
     // The celestial equator in the scene, over the sky's place at its time: the matrix's columns are the directions on
     // it at the right ascensions 0 (the vernal equinox) and 90 degrees, and the celestial pole, which stands as high as
     // the latitude, towards north. They turn about it by the sidereal time

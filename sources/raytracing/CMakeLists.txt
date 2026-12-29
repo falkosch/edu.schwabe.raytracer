@@ -249,6 +249,7 @@ set(SOURCES
         src/raytracing/shading/shaders/SkyShader.cpp
         src/raytracing/shading/shaders/SpaceShader.cpp
         src/raytracing/shading/sky/HosekWilkieSky.cpp
+        src/raytracing/shading/sky/BodyShadow.cpp
         src/raytracing/shading/sky/CelestialBody.cpp
         src/raytracing/shading/sky/Heavens.cpp
         src/raytracing/shading/sky/PlacedStars.cpp
@@ -256,6 +257,7 @@ set(SOURCES
         src/raytracing/shading/sky/air_transmittance.cpp
         src/raytracing/shading/sky/sky_direction.cpp
         src/raytracing/shading/sky/sunlight.cpp
+        src/raytracing/shading/sky/uncovered_share.cpp
         src/raytracing/shading/sky/daylight_beyond.cpp
         src/raytracing/shading/sky/hosek_wilkie_data.cpp
         src/raytracing/shading/shaders/environment_coordinates.cpp
@@ -540,6 +542,7 @@ set(HEADERS
         include/raytracing/shading/device/device_image.h
         include/raytracing/shading/device/device_noise.h
         include/raytracing/shading/heat/Daylight.h
+        include/raytracing/shading/heat/DaylightSun.h
         include/raytracing/shading/heat/HeatConduction.h
         include/raytracing/shading/heat/HeatContext.h
         include/raytracing/shading/heat/HeatProperties.h
@@ -595,6 +598,7 @@ set(HEADERS
         include/raytracing/shading/sky/BodyLight.h
         include/raytracing/shading/sky/BodyLook.h
         include/raytracing/shading/sky/BodyRings.h
+        include/raytracing/shading/sky/BodyShadow.h
         include/raytracing/shading/sky/CelestialBody.h
         include/raytracing/shading/sky/Heavens.h
         include/raytracing/shading/sky/PlacedStars.h
@@ -604,6 +608,7 @@ set(HEADERS
         include/raytracing/shading/sky/air_transmittance.h
         include/raytracing/shading/sky/sky_direction.h
         include/raytracing/shading/sky/sunlight.h
+        include/raytracing/shading/sky/uncovered_share.h
         include/raytracing/shading/sky/daylight_beyond.h
         include/raytracing/shading/sky/hosek_wilkie_data.h
         include/raytracing/shading/shaders/environment_coordinates.h

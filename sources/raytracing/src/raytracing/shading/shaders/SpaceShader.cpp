@@ -27,8 +27,8 @@ namespace raytracer
         return true;
     }
 
-    Float SpaceShader::passesDiscs(const BackgroundQuery& query) const noexcept
+    Float SpaceShader::passesDiscs(const BackgroundQuery& query, const Float distance) const noexcept
     {
-        return heavens.passes(query.direction, query.spread);
+        return heavens.passes(query.direction, query.spread, distance);
     }
 }

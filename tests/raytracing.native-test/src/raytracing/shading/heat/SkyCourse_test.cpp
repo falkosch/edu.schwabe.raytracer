@@ -12,8 +12,10 @@
 #include <vectorization.h>
 
 #include <cmath>
+#include <memory>
 #include <numbers>
 #include <tuple>
+#include <vector>
 
 namespace raytracer::test
 {
@@ -50,14 +52,14 @@ namespace raytracer::test
         {
             const auto turbidity = static_cast<Float>(3);
             const auto shader = SkyShader(radians(30), radians(40), turbidity, ground(), Two<Float>());
-            const auto daylight =
+            const auto [daylight, itself] =
                 SkyShader::daylightAt({radians(30), radians(40)}, turbidity, ground(), Two<Float>(), context());
             const auto sun = shader.sun();
             Assert::IsTrue(sun.ofSky, L"a sky's sun", LINE_INFO());
-            Assert::IsTrue(allTrue(sun.direction == daylight.sunDirection), L"its place", LINE_INFO());
+            Assert::IsTrue(allTrue(sun.direction == itself.direction), L"its place", LINE_INFO());
             Assert::AreEqual(
-                mean(context().emittanceOf(sun)), mean(daylight.sun), Tolerance * mean(daylight.sun), L"its light",
-                LINE_INFO()
+                mean(context().emittanceOf(sun)), mean(itself.irradiance), Tolerance * mean(itself.irradiance),
+                L"its light", LINE_INFO()
             );
             // what surfaces that face up, the sun and away from it take up of the sky and the ground: the model's own,
             // by 200000 directions evenly spread
@@ -98,23 +100,66 @@ namespace raytracer::test
         {
             // four places: 6 hours apart, the third by night
             const auto course = SkyCourse(
-                {Float2(radians(20), Zero<Float>()), Float2(radians(50), radians(90)),
-                 Float2(radians(-30), radians(180)), Float2(radians(10), radians(270))},
+                {{{radians(20), Zero<Float>()}}, {{radians(50), radians(90)}}, {{radians(-30), radians(180)}},
+                 {{radians(10), radians(270)}}},
                 static_cast<Float>(3), ground(), One<Float>()
             );
             course.prepare(context());
             constexpr auto Hour = static_cast<Float>(3600);
             const auto sun = [&](const double hoursAgo)
             {
-                return mean(course.ago(static_cast<Float>(hoursAgo) * Hour).sun);
+                return mean(course.ago(static_cast<Float>(hoursAgo) * Hour).sun(0).irradiance);
             };
             Assert::IsTrue(sun(0) > Zero<Float>() && sun(6) > sun(0), L"higher before", LINE_INFO());
             Assert::AreEqual(Zero<Float>(), sun(12), L"night", LINE_INFO());
             Assert::AreEqual(Half<Float>() * (sun(0) + sun(6)), sun(3), Tolerance * sun(6), L"between", LINE_INFO());
             Assert::AreEqual(sun(6), sun(30), Tolerance * sun(6), L"the day before", LINE_INFO());
             Assert::AreEqual(Half<Float>() * (sun(18) + sun(0)), sun(21), Tolerance * sun(6), L"into it", LINE_INFO());
-            const auto direction = course.ago(static_cast<Float>(3) * Hour).sunDirection;
+            const auto direction = course.ago(static_cast<Float>(3) * Hour).sun(0).direction;
             Assert::AreEqual(One<Float>(), length3(direction), Tolerance, L"a direction", LINE_INFO());
+        }
+
+        // Two suns: their skies' sum and each its own way; one that is hidden gives none
+        TEST_METHOD(everySunGoesItsWay)
+        {
+            const auto turbidity = static_cast<Float>(3);
+            const auto courseOf = [&](std::vector<std::vector<sky::SkyLight>> times)
+            {
+                auto course = std::make_unique<SkyCourse>(std::move(times), turbidity, ground(), One<Float>());
+                course->prepare(context());
+                return course;
+            };
+            // now and 12 hours ago
+            const auto high = sky::SkyLight{radians(60), Zero<Float>()};
+            const auto low = sky::SkyLight{radians(10), radians(120)};
+            auto hidden = low;
+            hidden.uncovered = Zero<Float>();
+            const auto both = courseOf({{high, low}, {low, hidden}});
+            const auto first = courseOf({{high}, {low}});
+            const auto second = courseOf({{low}, {hidden}});
+            const auto direction = normalize3(Float4(Half<Float>(), One<Float>(), Half<Float>(), Zero<Float>()));
+            for (const auto hours : {0.0, 5.0, 12.0})
+            {
+                const auto ago = static_cast<Float>(hours * 3600.0);
+                const auto seen = both->ago(ago);
+                Assert::AreEqual(Two<ASizeT>(), seen.suns.size(), L"two suns", LINE_INFO());
+                const auto expected =
+                    mean(first->ago(ago).radiance(direction)) + mean(second->ago(ago).radiance(direction));
+                Assert::AreEqual(expected, mean(seen.radiance(direction)), Tolerance * expected, L"the sky's sum",
+                                 LINE_INFO());
+                for (auto index = Zero<ASizeT>(); index < Two<ASizeT>(); ++index)
+                {
+                    const auto alone = (index == Zero<ASizeT>() ? first : second)->ago(ago).sun(0);
+                    const auto sun = seen.sun(index);
+                    Assert::IsTrue(allTrue(alone.direction == sun.direction), L"its place", LINE_INFO());
+                    Assert::IsTrue(allTrue(alone.irradiance.data == sun.irradiance.data), L"its light", LINE_INFO());
+                }
+            }
+            Assert::AreEqual(Zero<Float>(), mean(both->ago(static_cast<Float>(12 * 3600)).sun(1).irradiance), L"hidden",
+                             LINE_INFO());
+            // none at all: darkness
+            const auto dark = courseOf({{}, {}})->ago(Zero<Float>());
+            Assert::IsTrue(dark.suns.empty() && mean(dark.radiance(direction)) == Zero<Float>(), L"dark", LINE_INFO());
         }
     };
 }

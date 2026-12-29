@@ -1,8 +1,11 @@
 #pragma once
 
+#include "DaylightSun.h"
 #include "raytracing/shading/spectral/spectrum.h"
 
 #include <vectorization.h>
+
+#include <span>
 
 namespace raytracer
 {
@@ -14,10 +17,6 @@ namespace raytracer
     // within a tenth), without the noise of its glow around the sun; the ground below the horizon is even
     struct Daylight
     {
-        // The unit direction towards the sun and its irradiance on a surface facing it (0 below the horizon)
-        Float4 sunDirection{Zero<Float4>()};
-        spectral::Spectrum sun{spectral::Spectrum::zero()};
-
         // The sky's radiance: this and per component of the direction; and the ground's
         spectral::Spectrum sky{spectral::Spectrum::zero()};
         spectral::Spectrum skyX{spectral::Spectrum::zero()};
@@ -25,10 +24,22 @@ namespace raytracer
         spectral::Spectrum skyZ{spectral::Spectrum::zero()};
         spectral::Spectrum ground{spectral::Spectrum::zero()};
 
-        // The radiance that a ray in the unit direction finds beyond the scene, without the sun
+        // The suns at the times before and after this one, as many, which their owner holds, and the share of the way
+        // from the one to the other
+        std::span<const DaylightSun> suns{};
+        std::span<const DaylightSun> nextSuns{};
+        Float way{};
+
+        // The radiance that a ray in the unit direction finds beyond the scene, without the suns
         [[nodiscard]] spectral::Spectrum radiance(const Float4& direction) const noexcept;
 
-        // The light between this one's time and the other's, by the share of the way
+        // One of the suns
+        [[nodiscard]] DaylightSun sun(ASizeT index) const noexcept;
+
+        // The skies' light between this one's time and the other's, by the share of the way, without suns
         [[nodiscard]] Daylight towards(const Daylight& other, Float share) const noexcept;
+
+        // Another sun's sky added
+        Daylight& operator+=(const Daylight& other) noexcept;
     };
 }

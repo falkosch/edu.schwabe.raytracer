@@ -63,8 +63,9 @@ MessageLoopBasedUI (abstract, Windows message loop)
   sky (*Air*; the latitude, the day of the year, the solar time, the axial tilt and north; with air the turbidity and
   the ground's colour; *Sun*: brightness (0: none), temperature, radius, distance; *Further suns* and *Moons and
   planets*: lists of nodes with *Remove* and *Add sun*, *Add moon*, *Add planet* (one like Saturn), each with its orbit,
-  size and surface; where each stands, how wide it looks and a body's phase are readouts, `celestialPlaces`, also in the
-  nodes' summaries; *Stars*: their seed with *Another*, brightness, *Galaxy*
+  size and surface (an orbit's *Nearest at* only where it has an *Eccentricity*); where each stands, how wide it looks,
+  how far away it is, a body's phase and how much of it lies in the planet's shadow are readouts, `celestialPlaces`,
+  also in the nodes' summaries; *Stars*: their seed with *Another*, brightness, *Galaxy*
   and, with one, its tilt, node and middle, the starlight as a readout; the brightness; without air *Environment
   light*), with the light it gives a white surface facing up (and a sky's illuminance in lux), and an environment
   light's portals (*Portals*: each with its name, position, rotation and size and *Remove*; *Add portal* puts one at the

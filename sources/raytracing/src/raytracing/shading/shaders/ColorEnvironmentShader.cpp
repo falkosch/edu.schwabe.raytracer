@@ -42,9 +42,9 @@ namespace raytracer
         return shown->showsPoints();
     }
 
-    Float ColorEnvironmentShader::passesDiscs(const BackgroundQuery& query) const noexcept
+    Float ColorEnvironmentShader::passesDiscs(const BackgroundQuery& query, const Float distance) const noexcept
     {
-        return shown->passesDiscs(query);
+        return shown->passesDiscs(query, distance);
     }
 
     Float4 ColorEnvironmentShader::meanRGB() const noexcept

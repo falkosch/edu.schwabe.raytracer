@@ -1,6 +1,8 @@
 #include "scenemodel/sun_position.h"
 #include "../stdafx.h"
 
+#include "scenemodel/true_anomaly.h"
+
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -38,23 +40,6 @@ namespace scenemodel
         {
             return std::cos(tilt) >= 0.0 ? meanLongitude : -meanLongitude;
         }
-
-        // The true anomaly (radians) of a mean anomaly (radians): Kepler's equation E - e sin E = M by Newton's steps
-        // (four reach double precision at the Earth's eccentricity)
-        [[nodiscard]] double trueAnomaly(const double meanAnomaly) noexcept
-        {
-            auto eccentric = meanAnomaly + Eccentricity * std::sin(meanAnomaly);
-            for (auto step = 0; step < 4; ++step)
-            {
-                eccentric -= (eccentric - Eccentricity * std::sin(eccentric) - meanAnomaly)
-                             / (1.0 - Eccentricity * std::cos(eccentric));
-            }
-            return 2.0
-                   * std::atan2(
-                       std::sqrt(1.0 + Eccentricity) * std::sin(eccentric / 2.0),
-                       std::sqrt(1.0 - Eccentricity) * std::cos(eccentric / 2.0)
-                   );
-        }
     }
 
     SunPosition sunPosition(const Float latitude, const Float day, const Float time, const Float axialTilt) noexcept
@@ -65,7 +50,8 @@ namespace scenemodel
         // the orbit: the mean sun's longitude by the days, the true sun's by its anomaly
         const auto meanLongitude = meanLongitudeAt(day, time);
         const auto longitude =
-            trueAnomaly((meanLongitude - PerihelionLongitude) * PerDegree) + PerihelionLongitude * PerDegree;
+            trueAnomaly((meanLongitude - PerihelionLongitude) * PerDegree, Eccentricity)
+            + PerihelionLongitude * PerDegree;
 
         // the tilt: the sun's declination and right ascension over the planet's equator
         const auto tilt = static_cast<double>(axialTilt) * PerDegree;

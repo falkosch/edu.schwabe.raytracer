@@ -34,10 +34,10 @@ namespace raytracer::sky
 
         // noise: of the look's seed; direction: the unit one towards its middle; angularRadius: within (0, pi / 2);
         // axes: its own in the world, the matrix's columns, y its pole; lights: what lights it; brightness: the factor
-        // of its light
+        // of its light; distance: in the unit of the suns' (SkyLight::distance): it hides those farther away
         CelestialBody(
             BodyLook look, std::shared_ptr<const WispNoise> noise, const Float4& direction, Float angularRadius,
-            const MFloat4x4& axes, std::vector<BodyLight> lights, Float brightness
+            const MFloat4x4& axes, std::vector<BodyLight> lights, Float brightness, Float distance = One<Float>()
         );
 
         // What a ray of a unit direction that spreads by the angle (radians) sees at the wavelengths (nm)
@@ -57,6 +57,7 @@ namespace raytracer::sky
         [[nodiscard]] Float getSine() const noexcept;
         // How far its rings reach from its middle, in its radii (1 without)
         [[nodiscard]] Float getReach() const noexcept;
+        [[nodiscard]] Float getDistance() const noexcept;
 
     private:
         // A place on the rings: their optical depth along their axis (0: none there), and the share of a footprint
@@ -102,6 +103,11 @@ namespace raytracer::sky
         [[nodiscard]] Surface surfaceAt(const Float4& normal, Float footprint) const noexcept;
         // The slopes of the craters at a place of the ball, a share of them left out
         [[nodiscard]] Float4 craterSlopes(const Float4& place, Float footprint, Float density) const noexcept;
+        // What a light sends to a point (from the middle, in its radii), as far as no other body's shadow lies there,
+        // times the factor
+        [[nodiscard]] static Float8 arriving(
+            const BodyLight& from, const Float4& point, Float footprint, const Float8& wavelengths, Float factor
+        ) noexcept;
         // The light that the surface and the rings reflect, at the wavelengths
         [[nodiscard]] Float8 surfaceLight(
             const Sight& sight, const Float4& direction, const Float8& sun, const Float8& wavelengths,
@@ -122,6 +128,8 @@ namespace raytracer::sky
         Float reach;
         Float densestRing;
         Float brightness;
+        // getDistance
+        Float away;
         std::vector<BodyLight> lights;
         // Per light: how much less than straight back rock reflects at its angle
         std::vector<Float> phases;

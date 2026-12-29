@@ -101,22 +101,26 @@ namespace raytracer::sky
 
     CelestialBody::CelestialBody(
         BodyLook lookIn, std::shared_ptr<const WispNoise> noiseIn, const Float4& direction, const Float angularRadius,
-        const MFloat4x4& axes, std::vector<BodyLight> lightsIn, const Float brightnessIn
+        const MFloat4x4& axes, std::vector<BodyLight> lightsIn, const Float brightnessIn, const Float distanceIn
     )
         : look(std::move(lookIn)), noise(std::move(noiseIn)), center(direction),
           pole(zeroW(axes * OneY<Float4>())), toWorld(axes), toBody(transpose(axes)),
           sine(clamp(std::sin(angularRadius), std::numeric_limits<Float>::min(), static_cast<Float>(0.9999))),
           reach(look.rings ? max(look.rings->outer, One<Float>()) : One<Float>()), densestRing(),
-          brightness(brightnessIn),
-          lights(std::move(lightsIn))
+          brightness(brightnessIn), away(distanceIn), lights(std::move(lightsIn))
     {
         if (look.rings)
         {
             constexpr auto Most = static_cast<Float>(0.9999);
             densestRing = -std::log(One<Float>() - clamp(look.rings->opacity, Zero<Float>(), Most));
         }
-        for (const auto& light : lights)
+        for (auto& light : lights)
         {
+            // (most shadows miss it)
+            std::erase_if(light.shadows, [&](const BodyShadow& shadow)
+            {
+                return !shadow.reaches(light.direction, light.angularRadius, reach);
+            });
             phases.push_back(
                 rockPhase(std::acos(clamp(dot3(light.direction, -center), NegativeOne<Float>(), One<Float>())))
             );
@@ -136,6 +140,24 @@ namespace raytracer::sky
     Float CelestialBody::getReach() const noexcept
     {
         return reach;
+    }
+
+    Float CelestialBody::getDistance() const noexcept
+    {
+        return away;
+    }
+
+    Float8 CelestialBody::arriving(
+        const BodyLight& from, const Float4& point, const Float footprint, const Float8& wavelengths,
+        const Float factor
+    ) noexcept
+    {
+        auto light = (from.perSunlight ? from.perSunlight->at(wavelengths) : One<Float8>()) * Float8(factor);
+        for (const auto& shadow : from.shadows)
+        {
+            light *= shadow.lightAt(point, from.direction, from.angularRadius, footprint, wavelengths);
+        }
+        return light;
     }
 
     CelestialBody::Sight CelestialBody::sightOf(const Float4& direction, const Float spread) const noexcept
@@ -370,7 +392,7 @@ namespace raytracer::sky
                     reflected *= passesRings(ringsAt(point, from.direction, rise, sight.pixel), rise);
                 }
             }
-            light += (from.perSunlight ? from.perSunlight->at(wavelengths) : One<Float8>()) * Float8(reflected);
+            light += arriving(from, normal, sight.pixel, wavelengths, reflected);
         }
         auto reflectance = spectral::rgbToReflectance(look.color, upsampling);
         if (!isRock)
@@ -419,7 +441,7 @@ namespace raytracer::sky
                 in = vectorization::abs(in - out) < Least * out ? out * (One<Float>() + Least) : in;
                 scattered = in / (in - out) * (std::exp(-sight.rings.depth / in) - leaving);
             }
-            light += (from.perSunlight ? from.perSunlight->at(wavelengths) : One<Float8>()) * Float8(scattered * lit);
+            light += arriving(from, sight.onRings, sight.pixel, wavelengths, scattered * lit);
         }
         // (thin rings hold more dust than ice: they are darker)
         const auto ice = static_cast<Float>(0.35)

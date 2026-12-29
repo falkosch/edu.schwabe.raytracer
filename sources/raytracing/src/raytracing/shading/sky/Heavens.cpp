@@ -84,11 +84,15 @@ namespace raytracer::sky
         return stars && passed > Zero<Float>() ? multiplyAdd(stars->radiance(query), Float8(passed), light) : light;
     }
 
-    Float Heavens::passes(const Float4& direction, const Float spread) const noexcept
+    Float Heavens::passes(const Float4& direction, const Float spread, const Float distance) const noexcept
     {
         auto passed = One<Float>();
         forEachNear(direction, spread, [&](const CelestialBody& body)
         {
+            if (!(body.getDistance() < distance))
+            {
+                return false;
+            }
             passed *= body.passes(direction, spread);
             return passed > Zero<Float>();
         });

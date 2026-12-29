@@ -28,9 +28,9 @@ namespace raytracer
             return false;
         }
 
-        // The share of the light of a directional light's disc behind it that it lets through (LightInfo::showsDisc):
-        // a moon before the sun lets none
-        [[nodiscard]] virtual Float passesDiscs(const IntersectionType&) const noexcept
+        // The share of the light of a directional light's disc at the distance (LightInfo::showsDisc, discDistance)
+        // that it lets through: a moon before the sun lets none
+        [[nodiscard]] virtual Float passesDiscs(const IntersectionType&, Float) const noexcept
         {
             return One<Float>();
         }

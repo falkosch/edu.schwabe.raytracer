@@ -671,9 +671,11 @@ namespace scenemodel::test
             const auto scene = readOk(
                 R"({"background": {"sky": {"sun": {"name": "A", "temperature": 5000, "radius": 6e5, "brightness": 0.9,)"
                 R"( "distance": 1.4e8}, "suns": [{"name": "B", "temperature": 3400, "radius": 3e5, "brightness": 2,)"
-                R"( "distance": 3e7, "period": 40, "inclination": 12, "node": 30, "start": -20}], "bodies": [)"
+                R"( "distance": 3e7, "period": 40, "inclination": 12, "node": 30, "start": -20,)"
+                R"( "eccentricity": 0.3, "nearest": 70}], "bodies": [)"
                 R"({"name": "moon", "distance": 3e5, "period": 9, "inclination": 170, "node": 3, "start": 4,)"
-                R"( "radius": 2000, "color": {"srgb": "#c0a080"}, "seed": 5, "brightness": 10, "plains": 0.1,)"
+                R"( "eccentricity": 0, "nearest": 9, "radius": 2000, "color": {"srgb": "#c0a080"}, "seed": 5,)"
+                R"( "brightness": 10, "plains": 0.1,)"
                 R"( "craters": 0.7, "axialTilt": 6, "rotationPeriod": 2}, {"name": "giant", "around": "sun",)"
                 R"( "surface": "gas", "bands": 0.8, "turbulence": 0.2, "rings": {"inner": 1.5, "outer": 2.5,)"
                 R"( "color": {"srgb": "#ffffff"}, "opacity": 0.4}}]}}})"
@@ -686,7 +688,8 @@ namespace scenemodel::test
             Assert::IsTrue(
                 background.suns[0].orbit
                     == OrbitModel{static_cast<Float>(3e7), static_cast<Float>(40), static_cast<Float>(12),
-                                  static_cast<Float>(30), static_cast<Float>(-20)},
+                                  static_cast<Float>(30), static_cast<Float>(-20), static_cast<Float>(0.3),
+                                  static_cast<Float>(70)},
                 L"its orbit", LINE_INFO()
             );
             Assert::AreEqual(Two<ASizeT>(), background.bodies.size(), L"two bodies", LINE_INFO());

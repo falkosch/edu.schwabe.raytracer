@@ -57,6 +57,7 @@
           "inclination": 35.47,
           "node": 119.73,
           "start": 136.23,
+          "eccentricity": 0,
           "radius": 60268,
           "surface": "gas",
           "color": {
@@ -81,6 +82,7 @@
           "inclination": 61.31,
           "node": 101.55,
           "start": 320.75,
+          "eccentricity": 0,
           "radius": 3500,
           "surface": "rock",
           "seed": 2,
@@ -93,6 +95,7 @@
           "inclination": 10.95,
           "node": 125.37,
           "start": 171.79,
+          "eccentricity": 0,
           "radius": 3000,
           "surface": "rock",
           "color": {

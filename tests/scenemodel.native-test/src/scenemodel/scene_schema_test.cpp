@@ -398,7 +398,7 @@ namespace scenemodel::test
                     R"({"background": {"sky": {"air": false, "stars": {"seed": 7, "brightness": 1e6, "galaxy": 0.25, "galaxyTilt": 90, "galaxyNode": 10, "galaxyCenter": -20}}, "environmentLight": true, "portals": []}})",
                     R"({"background": {"sky": {"sun": {"brightness": 0}, "suns": [], "bodies": [{}]}}})",
                     R"({"background": {"sky": {"sun": {"name": "A", "temperature": 5000, "radius": 6e5, "distance": 1.4e8}, "suns": [{"distance": 3e7, "period": 40, "inclination": 12, "node": 30, "start": -20}]}}})",
-                    R"({"background": {"sky": {"bodies": [{"surface": "rock", "craters": 0.7, "plains": 0.1}, {"around": "sun", "surface": "gas", "bands": 0.8, "turbulence": 0.2, "rings": {"inner": 1.5, "outer": 2.5, "opacity": 0.4}}]}}})",
+                    R"({"background": {"sky": {"bodies": [{"surface": "rock", "craters": 0.7, "plains": 0.1, "eccentricity": 0.5, "nearest": -30}, {"around": "sun", "surface": "gas", "bands": 0.8, "turbulence": 0.2, "rings": {"inner": 1.5, "outer": 2.5, "opacity": 0.4}}]}}})",
                     R"({"ambient": {"backgroundShare": 0.5}})",
                     R"({"lights": [{"type": "directional", "angularRadius": 1, "showsDisc": true}]})",
                 })
@@ -502,6 +502,8 @@ namespace scenemodel::test
                     R"({"background": {"sky": {"sun": {"period": 40}}}})",
                     R"({"background": {"sky": {"suns": [{"distance": 3e7}]}}})",
                     R"({"background": {"sky": {"bodies": [{"inclination": 181}]}}})",
+                    R"({"background": {"sky": {"bodies": [{"eccentricity": 1}]}}})",
+                    R"({"background": {"sky": {"sun": {"eccentricity": 0.1}}}})",
                     R"({"background": {"sky": {"bodies": [{"bands": 0.5}]}}})",
                     R"({"background": {"sky": {"bodies": [{"surface": "gas", "craters": 0.5}]}}})",
                     R"({"background": {"sky": {"bodies": [{"rings": {"opacity": 2}}]}}})",

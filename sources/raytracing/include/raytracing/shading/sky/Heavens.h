@@ -6,6 +6,7 @@
 
 #include <vectorization.h>
 
+#include <limits>
 #include <optional>
 #include <vector>
 
@@ -50,7 +51,9 @@ namespace raytracer::sky
         // The radiance in the query's direction, without the air before it
         [[nodiscard]] Float8 radiance(const BackgroundQuery& query) const noexcept;
 
-        // The share of the light behind the bodies that passes them
-        [[nodiscard]] Float passes(const Float4& direction, Float spread) const noexcept;
+        // The share of the light from the distance (CelestialBody::getDistance) that passes the bodies before it
+        [[nodiscard]] Float passes(
+            const Float4& direction, Float spread, Float distance = std::numeric_limits<Float>::infinity()
+        ) const noexcept;
     };
 }

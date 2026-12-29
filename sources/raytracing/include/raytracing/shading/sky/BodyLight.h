@@ -1,10 +1,12 @@
 #pragma once
 
 #include "../spectral/TabulatedSpectrum.h"
+#include "BodyShadow.h"
 
 #include <vectorization.h>
 
 #include <memory>
+#include <vector>
 
 namespace raytracer::sky
 {
@@ -17,5 +19,8 @@ namespace raytracer::sky
         Float4 direction;
         // On a surface facing it per the Sun's on the Earth outside the air (SkyLight::perSunlight); null: as much
         std::shared_ptr<const spectral::TabulatedSpectrum> perSunlight;
+        // Its angular radius from there (radians), and what may stand before it
+        Float angularRadius{};
+        std::vector<BodyShadow> shadows{};
     };
 }

@@ -351,16 +351,20 @@
         "temperature": {"$ref": "#/$defs/sunTemperature"},
         "radius": {"$ref": "#/$defs/sunRadius"},
         "brightness": {"$ref": "#/$defs/sunBrightness"},
-        "distance": {"type": "number", "exclusiveMinimum": 0, "description": "From the first sun in km"},
+        "distance": {"type": "number", "exclusiveMinimum": 0, "description": "From the first sun in km, the mean of the least and the greatest one"},
         "period": {"type": "number", "exclusiveMinimum": 0, "description": "Of its orbit in days"},
         "inclination": {"$ref": "#/$defs/inclination", "default": 0},
         "node": {"$ref": "#/$defs/orbitNode", "default": 0},
-        "start": {"$ref": "#/$defs/orbitStart", "default": 0}
+        "start": {"$ref": "#/$defs/orbitStart", "default": 0},
+        "eccentricity": {"$ref": "#/$defs/eccentricity", "default": 0},
+        "nearest": {"$ref": "#/$defs/orbitNearest", "default": 0}
       }
     },
     "inclination": {"type": "number", "minimum": 0, "maximum": 180, "description": "Degrees between its orbit and the planet's around the sun; beyond 90 it runs backwards"},
     "orbitNode": {"type": "number", "description": "Where it crosses the planet's orbital plane northwards: degrees from the vernal equinox"},
-    "orbitStart": {"type": "number", "description": "Where on its orbit the year begins: degrees from that crossing"},
+    "orbitStart": {"type": "number", "description": "Where on its orbit the year begins: degrees from that crossing, as if it went at an even pace"},
+    "eccentricity": {"type": "number", "minimum": 0, "exclusiveMaximum": 1, "description": "How far its orbit is from a circle, 0: it comes nearer by this share of the distance and goes as much farther, faster when it is near"},
+    "orbitNearest": {"type": "number", "description": "Where it comes nearest: degrees along its orbit from that crossing"},
     "celestialBody": {
       "description": "A moon or a planet: its orbit and its radius put it where it is, as large and with the phase that it has; its surface comes from a seed. The defaults are much like the Moon's",
       "type": "object",
@@ -368,11 +372,13 @@
       "properties": {
         "name": {"type": "string"},
         "around": {"enum": ["planet", "sun"], "default": "planet", "description": "What it circles: the scene's planet or its sun"},
-        "distance": {"type": "number", "exclusiveMinimum": 0, "default": 384400, "description": "From the middle of what it circles in km"},
+        "distance": {"type": "number", "exclusiveMinimum": 0, "default": 384400, "description": "From the middle of what it circles in km, the mean of the least and the greatest one"},
         "period": {"type": "number", "exclusiveMinimum": 0, "default": 27.3217, "description": "Of its orbit against the stars in days"},
         "inclination": {"$ref": "#/$defs/inclination", "default": 5.14},
         "node": {"$ref": "#/$defs/orbitNode", "default": 125},
         "start": {"$ref": "#/$defs/orbitStart", "default": 93},
+        "eccentricity": {"$ref": "#/$defs/eccentricity", "default": 0.0549},
+        "nearest": {"$ref": "#/$defs/orbitNearest", "default": 318},
         "radius": {"type": "number", "exclusiveMinimum": 0, "default": 1737.4, "description": "In km"},
         "surface": {"enum": ["rock", "gas"], "default": "rock", "description": "A ball of rock with craters and dark plains, or of gas with bands of clouds"},
         "color": {"$ref": "#/$defs/color", "description": "Rock: how bright its full disc is per a white screen's in its place (the geometric albedo); gas: what its clouds reflect"},

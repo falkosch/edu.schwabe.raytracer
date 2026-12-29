@@ -277,6 +277,8 @@ namespace scenemodel
 
         // A sky's suns, moons and planets (compileSky), with the noises kept that they use
         [[nodiscard]] CompiledSky compiledSky(const BackgroundModel& background);
+        // The noise of a seed, the one kept or a new one
+        [[nodiscard]] std::shared_ptr<const raytracer::WispNoise> surfaceNoise(UInt_32 seed) const;
 
         // The background of a sky without air, and its suns and moons as lights (skyLightInfos); how bright they and it
         // light a white surface facing up

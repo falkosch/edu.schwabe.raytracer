@@ -11,13 +11,13 @@ namespace raytracer::test
     TEST_CLASS(HeavensTest)
     {
         [[nodiscard]] static sky::CelestialBody
-        body(const Float reflectance, const Float radius, const Float4& direction)
+        body(const Float reflectance, const Float radius, const Float4& direction, const Float distance = One<Float>())
         {
             sky::BodyLook look;
             look.color = zeroW(Float4(reflectance));
             return sky::CelestialBody(
                 look, std::make_shared<const WispNoise>(look.seed), direction, radius, Identity<MFloat4x4>(),
-                {{-direction, nullptr}}, One<Float>()
+                {{-direction, nullptr}}, One<Float>(), distance
             );
         }
 
@@ -59,6 +59,27 @@ namespace raytracer::test
             );
             Assert::AreEqual(Zero<Float>(), both.passes(between, Zero<Float>()), L"hidden", LINE_INFO());
             Assert::AreEqual(One<Float>(), both.passes(beside, Zero<Float>()), L"free", LINE_INFO());
+        }
+
+        // A sun at a distance is hidden by what stands nearer alone
+        TEST_METHOD(whatStandsFartherHidesNothing)
+        {
+            const auto ahead = -OneZ<Float4>();
+            const auto radius = static_cast<Float>(0.01);
+            const auto grey = Half<Float>();
+            const auto closer = static_cast<Float>(3);
+            const sky::Heavens heavens(
+                std::nullopt,
+                {body(grey, radius, ahead, closer), body(grey, radius, OneX<Float4>(), static_cast<Float>(9))}
+            );
+            const auto passes = [&](const Float4& direction, const double distance)
+            {
+                return heavens.passes(direction, Zero<Float>(), static_cast<Float>(distance));
+            };
+            Assert::AreEqual(Zero<Float>(), passes(ahead, 5), L"behind the near one", LINE_INFO());
+            Assert::AreEqual(One<Float>(), passes(ahead, 2), L"before it", LINE_INFO());
+            Assert::AreEqual(One<Float>(), passes(OneX<Float4>(), 5), L"before the far one", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), passes(OneX<Float4>(), 10), L"behind it", LINE_INFO());
         }
 
         TEST_METHOD(manyBodiesAreFound)

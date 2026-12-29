@@ -7,6 +7,7 @@
 
 #include <functional>
 #include <memory>
+#include <vector>
 
 namespace scenemodel
 {
@@ -20,11 +21,12 @@ namespace scenemodel
     [[nodiscard]] ASizeT skyLightCount(const BackgroundModel& background) noexcept;
 
     // The sky's suns, moons and planets where they stand at its place and time (celestialPlaces). The suns are
-    // blackbodies; they light the moons and planets, those around the planet by what it reflects too (earthshine), and
-    // give less light while one of these stands before them. No sun's light is taken from a moon in the planet's shadow
+    // blackbodies; they light the moons and planets, those around the planet by what it reflects too (earthshine). What
+    // stands nearer hides what is farther: a sun gives less light while a moon, a planet or another sun stands before
+    // it, and so do they to each other: a moon in the planet's shadow gets what the planet's air bends there
     [[nodiscard]] CompiledSky compileSky(const BackgroundModel& background, const SurfaceNoises& noises);
 
-    // The first sun's light per the Sun's outside the air (raytracer::sky::SkyLight::perSunlight), whatever hides it
-    [[nodiscard]] std::shared_ptr<const raytracer::spectral::TabulatedSpectrum>
-    firstSunlight(const BackgroundModel& background);
+    // Its suns alone, as far as nothing hides them, the first of its lights: for their course over a day
+    [[nodiscard]] std::vector<raytracer::sky::SkyLight>
+    compileSuns(const BackgroundModel& background, const SurfaceNoises& noises);
 }

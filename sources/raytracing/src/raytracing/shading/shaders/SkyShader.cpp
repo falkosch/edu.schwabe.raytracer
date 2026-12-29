@@ -347,9 +347,9 @@ namespace raytracer
                 * sky::airTransmittance(height, getModel().turbidity(), query.spectralContext.wavelengths);
     }
 
-    Float SkyShader::passesDiscs(const BackgroundQuery& query) const noexcept
+    Float SkyShader::passesDiscs(const BackgroundQuery& query, const Float distance) const noexcept
     {
-        return heavens.passes(query.direction, query.spread);
+        return heavens.passes(query.direction, query.spread, distance);
     }
 
     Float SkyShader::starIrradiance(const Float4& normal) const noexcept
@@ -492,6 +492,7 @@ namespace raytracer
         light.showsDisc = up && !skyLight.isBody;
         light.drawnByBackground = skyLight.isBody;
         light.discShown = skyLight.uncovered;
+        light.discDistance = skyLight.distance;
         light.ofSky = skyLight.hasCourse;
         light.kind = EmitterKind::Tabulated;
         light.spectrum = skyLight.perSunlight ? std::make_shared<const spectral::TabulatedSpectrum>(
@@ -546,7 +547,7 @@ namespace raytracer
         return heavens.getStars() ? sum + starIrradiance(normal) : sum;
     }
 
-    Daylight SkyShader::daylightAt(
+    std::pair<Daylight, DaylightSun> SkyShader::daylightAt(
         const sky::SkyLight& sunIn, const Float turbidity, const std::array<double, sky::HosekWilkieBands>& ground,
         const Float brightness, const SpectralContext& context
     )
@@ -560,7 +561,8 @@ namespace raytracer
         // the bands as `sample` takes them, beyond the visible too
         const auto spectrumOf = [&](const sky::HosekWilkieSky::BandBlocks& bands, const bool ofSun)
         {
-            auto radiance = sky::HosekWilkieSky::spectrum(bands, wavelengths) * Float8(shader.getBrightness());
+            auto radiance = sky::HosekWilkieSky::spectrum(bands, wavelengths)
+                * Float8(shader.getBrightness() * sunIn.uncovered);
             if (sunIn.perSunlight)
             {
                 radiance *= sunIn.perSunlight->at(wavelengths);
@@ -580,8 +582,7 @@ namespace raytracer
                 std::make_shared<const spectral::TabulatedSpectrum>(filteredBy(*sun.spectrum, *sunIn.perSunlight));
         }
         Daylight daylight;
-        daylight.sunDirection = sun.direction;
-        daylight.sun = context.emittanceOf(sun);
+        const auto itself = DaylightSun{sun.direction, context.emittanceOf(sun) * sunIn.uncovered};
         // The sky a + b y + c (the direction along the sun's side) that gives a surface facing up its irradiance,
         // upright ones on average theirs and the sun's side as much more than the other: sums over directions evenly
         // spread over the sky, in the model's frame
@@ -626,7 +627,7 @@ namespace raytracer
         daylight.skyZ = ofSide * z(inScene);
         daylight.ground =
             spectrumOf(model->radiance(-OneY<Float4>()), model->elevation() > Zero<Float>());
-        return daylight;
+        return {daylight, itself};
     }
 
     const sky::HosekWilkieSky& SkyShader::getModel() const noexcept

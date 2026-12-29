@@ -105,6 +105,37 @@ namespace raytracer::test
             Assert::AreEqual(Zero<Float>(), dark.passed, L"it hides what is behind it", LINE_INFO());
         }
 
+        // A ball between it and the sun throws its shadow there, and takes its light by the share of the disc
+        TEST_METHOD(anotherBodysShadow)
+        {
+            const auto look = smooth(sky::SurfaceKind::Gas, Half<Float>());
+            const auto eclipsed = [&](const Float radius)
+            {
+                const auto sun = OneZ<Float4>();
+                const auto away = static_cast<Float>(50);
+                return CelestialBody(
+                    look, std::make_shared<const WispNoise>(look.seed), -OneZ<Float4>(), MoonRadius,
+                    Identity<MFloat4x4>(),
+                    {{sun, nullptr, static_cast<Float>(1e-4), {{sun * Float4(away), radius}}}}, One<Float>()
+                );
+            };
+            const auto free = bodyOf(look, MoonRadius, 0.0);
+            const auto half = eclipsed(Half<Float>());
+            const auto beside = aside(static_cast<Float>(0.7), Zero<Float>());
+            Assert::IsTrue(allTrue(seen(half, -OneZ<Float4>(), Zero<Float>()).radiance == Zero<Float8>()), L"in it",
+                           LINE_INFO());
+            Assert::IsTrue(
+                allTrue(seen(half, beside, Zero<Float>()).radiance == seen(free, beside, Zero<Float>()).radiance),
+                L"beside it", LINE_INFO()
+            );
+            // (a Lambertian ball seen full sends 1 - (1 - r^2)^(3/2) of its light from within the radius r)
+            Assert::AreEqual(
+                static_cast<Float>(0.6495), lightOf(half) / lightOf(free), static_cast<Float>(0.01), L"its light",
+                LINE_INFO()
+            );
+            Assert::AreEqual(Zero<Float>(), lightOf(eclipsed(Two<Float>())), L"all of it", LINE_INFO());
+        }
+
         TEST_METHOD(itHidesWhatIsBehindIt)
         {
             const auto moon = bodyOf(BodyLook{}, MoonRadius, 0.5);

@@ -14,7 +14,7 @@ namespace scenemodel::test
             CelestialBodyModel body;
             body.orbit = OrbitModel{
                 static_cast<Float>(2e6), static_cast<Float>(1e9), Zero<Float>(), Zero<Float>(),
-                static_cast<Float>(start)
+                static_cast<Float>(start), Zero<Float>(), Zero<Float>()
             };
             return body;
         }
@@ -99,7 +99,7 @@ namespace scenemodel::test
         TEST_METHOD(aMoonIsAsLargeAsItsDistanceMakesIt)
         {
             BackgroundModel background;
-            background.bodies.emplace_back();
+            background.bodies.emplace_back().orbit.eccentricity = Zero<Float>();
             for (const auto time : {0.0, 6.0, 12.0, 18.0})
             {
                 background.time = static_cast<Float>(time);
@@ -128,7 +128,7 @@ namespace scenemodel::test
             venus.around = OrbitCenter::Sun;
             venus.orbit = OrbitModel{
                 static_cast<Float>(1.0821e8), static_cast<Float>(224.7), static_cast<Float>(3.39),
-                static_cast<Float>(76.7), Zero<Float>()
+                static_cast<Float>(76.7), Zero<Float>(), Zero<Float>(), Zero<Float>()
             };
             background.bodies.push_back(venus);
             SunModel dwarf;
@@ -155,13 +155,71 @@ namespace scenemodel::test
                            L"Venus's greatest elongation", LINE_INFO());
         }
 
+        // An ellipse: nearest and farthest by the eccentricity, half a period apart, and ahead of an even pace between
+        // them; it shows more of one side then
+        TEST_METHOD(anEllipseComesNearAndGoesFar)
+        {
+            BackgroundModel background;
+            background.bodies.push_back(slowMoon(0));
+            auto& orbit = background.bodies[0].orbit;
+            orbit.eccentricity = static_cast<Float>(0.2);
+            orbit.nearest = static_cast<Float>(40);
+            const auto at = [&](const double start)
+            {
+                orbit.start = static_cast<Float>(start);
+                return celestialPlaces(background).bodies[0];
+            };
+            const auto distance = [&](const double start) { return length3(at(start).fromPlanet); };
+            Assert::AreEqual(static_cast<Float>(1.6e6), distance(40), static_cast<Float>(20), L"nearest", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(2.4e6), distance(220), static_cast<Float>(20), L"farthest",
+                             LINE_INFO());
+            // a quarter of its period after the nearest place: by Kepler's equation 112.34 degrees on (E = 101.24)
+            const auto quarter = at(130);
+            Assert::AreEqual(static_cast<Float>(112.34), degreesBetween(at(40).fromPlanet, quarter.fromPlanet),
+                             static_cast<Float>(0.05), L"fast there", LINE_INFO());
+            const auto front = transpose(quarter.axes).row0;
+            const auto even = degreesBetween(front, -quarter.fromPlanet);
+            Assert::AreEqual(static_cast<Float>(22.34), even, static_cast<Float>(0.1), L"libration", LINE_INFO());
+        }
+
+        // The planet's shadow, 1.4 degrees wide at the Moon: over all of it, half of it, none, and none at new moon
+        TEST_METHOD(aMoonInThePlanetsShadow)
+        {
+            BackgroundModel background;
+            background.bodies.emplace_back();
+            auto& orbit = background.bodies[0].orbit;
+            orbit = slowMoon(0).orbit;
+            orbit.distance = static_cast<Float>(384400);
+            const auto sun = celestialPlaces(background).suns[0];
+            const auto angle = [&](const double start)
+            {
+                orbit.start = static_cast<Float>(start);
+                return degreesBetween(celestialPlaces(background).bodies[0].fromPlanet, -sun.direction);
+            };
+            auto full = 0.0;
+            for (auto start = 0.0; start < 360.0; start += 0.05)
+            {
+                full = angle(start) < angle(full) ? start : full;
+            }
+            const auto inShadow = [&](const double start)
+            {
+                orbit.start = static_cast<Float>(start);
+                return celestialPlaces(background).bodies[0].inShadow;
+            };
+            Assert::AreEqual(One<Float>(), inShadow(full), static_cast<Float>(1e-5), L"all of it", LINE_INFO());
+            Assert::AreEqual(Half<Float>(), inShadow(full + 0.95), static_cast<Float>(0.15), L"half of it",
+                             LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), inShadow(full + 1.4), L"beside it", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), inShadow(full + 180), L"new", LINE_INFO());
+        }
+
         // The body's axes: at right angles, the pole tilted against the orbit's, the same side to the planet or a turn
         // by its own period
         TEST_METHOD(aBodyTurnsAboutItsTiltedPole)
         {
             BackgroundModel background;
             background.latitude = static_cast<Float>(20);
-            background.bodies.emplace_back();
+            background.bodies.emplace_back().orbit.eccentricity = Zero<Float>();
             background.bodies.back().rotationPeriod = Zero<Float>();
             for (const auto day : {3.0, 9.0, 17.0})
             {

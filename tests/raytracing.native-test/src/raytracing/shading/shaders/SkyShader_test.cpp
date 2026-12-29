@@ -318,7 +318,7 @@ namespace raytracer::test
             const SpectralContext context(spectral::LAMBDA_MIN + static_cast<Float>(17), Zero<RGBS>(), lights);
             Assert::AreEqual(One<ASizeT>(), context.discs.size(), L"one disc", LINE_INFO());
             const auto& sun = *lights.front();
-            const auto inside = context.discRadiance(sun.direction).data * Float8(sun.angularSolidAngle());
+            const auto inside = context.discRadiance(sun.direction).first.data * Float8(sun.angularSolidAngle());
             assertSameLanes(context.lightEmittance.front().data, inside, static_cast<Float>(1e-5), L"its light");
             const auto solidAngle = Two<Float>() * Pi<Float>() * (One<Float>() - std::cos(sun.angularRadius()));
             Assert::AreEqual(
@@ -327,7 +327,7 @@ namespace raytracer::test
             // just beyond its rim: none
             const auto beside = towards(radians(40.0) + Two<Float>() * sun.angularRadius(), radians(-30.0));
             Assert::AreEqual(
-                Zero<Float>(), horizontalSum(context.discRadiance(beside).data), L"beside it", LINE_INFO()
+                Zero<Float>(), horizontalSum(context.discRadiance(beside).first.data), L"beside it", LINE_INFO()
             );
             // a light without a disc shows none
             lights.front()->showsDisc = false;
@@ -576,6 +576,39 @@ namespace raytracer::test
             Assert::IsTrue(none.black() && none.sun().intensity == Zero<Float>(), L"black", LINE_INFO());
         }
 
+        // Of two suns in line the nearer one's disc shows alone, beside it the other; two at one distance add up
+        TEST_METHOD(theNearerSunsDiscHidesTheOther)
+        {
+            std::vector<std::unique_ptr<LightInfo>> lights;
+            for (const auto& [radius, distance] : {std::pair{0.01, 9.0}, std::pair{0.005, 3.0}})
+            {
+                auto light = std::make_unique<LightInfo>(LightInfo::d65(static_cast<Float>(distance)));
+                light->direction = OneY<Float4>();
+                light->setAngularRadius(static_cast<Float>(radius));
+                light->showsDisc = true;
+                light->discDistance = static_cast<Float>(distance);
+                lights.push_back(std::move(light));
+            }
+            const auto wavelength = spectral::LAMBDA_MIN + static_cast<Float>(17);
+            const SpectralContext context(wavelength, Zero<RGBS>(), lights);
+            const auto beside = normalize3(
+                Float4(static_cast<Float>(0.007), One<Float>(), Zero<Float>(), Zero<Float>())
+            );
+            const auto [nearer, distance] = context.discRadiance(OneY<Float4>());
+            Assert::AreEqual(static_cast<Float>(3), distance, L"the near one", LINE_INFO());
+            Assert::IsTrue(allTrue(nearer.data == context.discs[1].radiance.data), L"alone", LINE_INFO());
+            const auto [farther, farDistance] = context.discRadiance(beside);
+            Assert::AreEqual(static_cast<Float>(9), farDistance, L"the far one", LINE_INFO());
+            Assert::IsTrue(allTrue(farther.data == context.discs[0].radiance.data), L"beside it", LINE_INFO());
+            lights[1]->discDistance = lights[0]->discDistance;
+            const SpectralContext together(wavelength, Zero<RGBS>(), lights);
+            Assert::IsTrue(
+                allTrue(together.discRadiance(OneY<Float4>()).first.data
+                        == context.discs[0].radiance.data + context.discs[1].radiance.data),
+                L"both", LINE_INFO()
+            );
+        }
+
         // A moon stands before the sky's blue and hides the sun behind it, none below the horizon
         TEST_METHOD(aMoonBeforeTheSunHidesIt)
         {
@@ -587,8 +620,10 @@ namespace raytracer::test
             SkyShader shader(radians(40.0), Zero<Float>(), static_cast<Float>(3), grey(Half<Float>()), One<Float>());
             const auto blue = sampled(shader, direction);
             shader.setHeavens(sky::Heavens(std::nullopt, {moon}));
+            const auto sunDistance = std::numeric_limits<Float>::infinity();
             Assert::AreEqual(
-                Zero<Float>(), shader.passesDiscs({direction, testContext()}), L"the sun behind it", LINE_INFO()
+                Zero<Float>(), shader.passesDiscs({direction, testContext()}, sunDistance), L"the sun behind it",
+                LINE_INFO()
             );
             const auto expected = blue
                 + moon.view(direction, Zero<Float>(), testContext().wavelengths, testContext().upsampling).radiance

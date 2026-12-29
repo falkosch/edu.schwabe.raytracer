@@ -1974,6 +1974,15 @@ namespace scenemodel
                 });
                 field(found, "node", [&](const auto& v) { orbit.node = number(v); });
                 field(found, "start", [&](const auto& v) { orbit.start = number(v); });
+                field(found, "eccentricity", [&](const auto& v)
+                {
+                    orbit.eccentricity = nonNegative(v);
+                    if (!(orbit.eccentricity < One<Float>()))
+                    {
+                        fail("expected a number below 1");
+                    }
+                });
+                field(found, "nearest", [&](const auto& v) { orbit.nearest = number(v); });
             }
 
             // The sun that the planet circles (first), whose orbit is the year's, or a further one
@@ -1992,7 +2001,7 @@ namespace scenemodel
                 else
                 {
                     keys(*found, {"name", "temperature", "radius", "brightness", "distance", "period", "inclination",
-                                  "node", "start"});
+                                  "node", "start", "eccentricity", "nearest"});
                     if (!found->contains("distance") || !found->contains("period"))
                     {
                         fail("a further sun needs its 'distance' and its 'period' around the first one");
@@ -2036,15 +2045,15 @@ namespace scenemodel
                 field(*found, "surface", [&](const auto& v) { body.surface = enumeration(v, SurfaceKinds); });
                 if (body.surface == SurfaceKind::Rock)
                 {
-                    keys(*found, {"name", "around", "distance", "period", "inclination", "node", "start", "radius",
-                                  "surface", "color", "seed", "brightness", "plains", "craters", "axialTilt",
-                                  "rotationPeriod", "rings"});
+                    keys(*found, {"name", "around", "distance", "period", "inclination", "node", "start",
+                                  "eccentricity", "nearest", "radius", "surface", "color", "seed", "brightness",
+                                  "plains", "craters", "axialTilt", "rotationPeriod", "rings"});
                 }
                 else
                 {
-                    keys(*found, {"name", "around", "distance", "period", "inclination", "node", "start", "radius",
-                                  "surface", "color", "seed", "brightness", "bands", "turbulence", "axialTilt",
-                                  "rotationPeriod", "rings"});
+                    keys(*found, {"name", "around", "distance", "period", "inclination", "node", "start",
+                                  "eccentricity", "nearest", "radius", "surface", "color", "seed", "brightness",
+                                  "bands", "turbulence", "axialTilt", "rotationPeriod", "rings"});
                 }
                 const auto share = [&](const auto& v) { return within(v, Zero<Float>(), One<Float>()); };
                 field(*found, "name", [&](const auto& v) { body.name = string(v); });
@@ -3476,6 +3485,8 @@ namespace scenemodel
             write("inclination", orbit.inclination, defaults.inclination, false);
             write("node", orbit.node, defaults.node, false);
             write("start", orbit.start, defaults.start, false);
+            write("eccentricity", orbit.eccentricity, defaults.eccentricity, false);
+            write("nearest", orbit.nearest, defaults.nearest, false);
         }
 
         [[nodiscard]] json::value sun(const SunModel& sun, const bool first)

@@ -2,6 +2,9 @@
 #include "../stdafx.h"
 
 #include "scenemodel/sun_position.h"
+#include "scenemodel/true_anomaly.h"
+
+#include <raytracing/shading/sky/uncovered_share.h>
 
 #include <cmath>
 #include <numbers>
@@ -11,9 +14,6 @@ namespace scenemodel
 {
     namespace
     {
-        // The planet's radius (km), the Earth's
-        constexpr auto PlanetRadius = static_cast<Float>(6371);
-
         // The sine and the cosine of an angle in degrees, in all lanes
         [[nodiscard]] std::pair<Float4, Float4> turnOf(const double degrees) noexcept
         {
@@ -50,13 +50,16 @@ namespace scenemodel
             };
         }
 
-        // An orbit at a time: where it crosses the ecliptic northwards, its pole, and the unit direction from its
-        // middle to what circles it
+        // An orbit at a time: where it crosses the ecliptic northwards, its pole, the unit direction from what is
+        // circled to what circles it and how far away that is, per the orbit's mean distance; and the direction if it
+        // went at an even pace
         struct OrbitPlace
         {
             Float4 node;
             Float4 pole;
             Float4 direction;
+            Float distance;
+            Float4 evenDirection;
         };
 
         [[nodiscard]] OrbitPlace
@@ -65,12 +68,31 @@ namespace scenemodel
             const auto [nodeSine, nodeCosine] = turnOf(static_cast<double>(orbit.node));
             const auto [tiltSine, tiltCosine] = turnOf(static_cast<double>(orbit.inclination));
             const auto turns = days / static_cast<double>(orbit.period);
-            const auto [sine, cosine] =
-                turnOf(static_cast<double>(orbit.start) + 360.0 * (turns - std::floor(turns)));
+            const auto evenly = static_cast<double>(orbit.start) + 360.0 * (turns - std::floor(turns));
             const auto node = ecliptic.equinox * nodeCosine + ecliptic.solstice * nodeSine;
             const auto levelBeyond = ecliptic.solstice * nodeCosine - ecliptic.equinox * nodeSine;
             const auto beyond = levelBeyond * tiltCosine + ecliptic.pole * tiltSine;
-            return {node, ecliptic.pole * tiltCosine - levelBeyond * tiltSine, node * cosine + beyond * sine};
+            const auto directionAt = [&](const double degrees)
+            {
+                const auto [sine, cosine] = turnOf(degrees);
+                return node * cosine + beyond * sine;
+            };
+            OrbitPlace place{
+                node, ecliptic.pole * tiltCosine - levelBeyond * tiltSine, directionAt(evenly), One<Float>(), {}
+            };
+            place.evenDirection = place.direction;
+            if (orbit.eccentricity > Zero<Float>())
+            {
+                constexpr auto PerDegree = std::numbers::pi / 180.0;
+                const auto eccentricity = static_cast<double>(orbit.eccentricity);
+                const auto nearest = static_cast<double>(orbit.nearest);
+                const auto anomaly = trueAnomaly((evenly - nearest) * PerDegree, eccentricity);
+                place.direction = directionAt(nearest + anomaly / PerDegree);
+                place.distance = static_cast<Float>(
+                    (1.0 - eccentricity * eccentricity) / (1.0 + eccentricity * std::cos(anomaly))
+                );
+            }
+            return place;
         }
 
         // The place of what lies at the vector (km), as large as its radius (km) makes it
@@ -103,11 +125,30 @@ namespace scenemodel
             }
             else
             {
-                // the same side towards what it circles (where its pole doesn't point there)
-                const auto level = orbit.direction - pole * dot3v(orbit.direction, pole);
+                // the same side towards what it circles (where its pole doesn't point there); it turns at an even pace,
+                // so that on an ellipse it shows a little more of one side and then of the other (libration)
+                const auto level = orbit.evenDirection - pole * dot3v(orbit.evenDirection, pole);
                 front = length3(level) > static_cast<Float>(1e-3) ? -normalize3(zeroW(level)) : orbit.node;
             }
             return transpose(MFloat4x4(front, pole, zeroW(cross3(front, pole)), OneW<Float4>()));
+        }
+
+        // The share of a body's disc in the planet's shadow (CelestialBodyPlace::inShadow): vector, from the planet's
+        // middle to it, sun to the first sun (km)
+        [[nodiscard]] Float
+        shareInShadow(const Float4& vector, const Float radius, const Float4& sun, const Float sunRadius) noexcept
+        {
+            const auto direction = normalize3(sun);
+            const auto behind = -dot3(vector, direction);
+            if (!(behind > Zero<Float>()))
+            {
+                return Zero<Float>();
+            }
+            // by the middle of the shadow's edge; far away the planet covers a part of the sun alone
+            const auto aside = length3(zeroW(vector + direction * Float4(behind)));
+            const auto covers = PlanetRadius * length3(sun) / (behind * max(sunRadius, One<Float>()));
+            return (One<Float>() - raytracer::sky::uncoveredShare(radius, PlanetRadius, aside))
+                * min(covers * covers, One<Float>());
         }
     }
 
@@ -149,9 +190,8 @@ namespace scenemodel
         std::vector<Float4, AlignedAllocator<Float4>> suns{sun};
         for (const auto& further : background.suns)
         {
-            suns.push_back(
-                sun + orbitPlace(ecliptic, further.orbit, days).direction * Float4(further.orbit.distance)
-            );
+            const auto orbit = orbitPlace(ecliptic, further.orbit, days);
+            suns.push_back(sun + orbit.direction * Float4(further.orbit.distance * orbit.distance));
             places.suns.push_back(placeAt(background, suns.back(), further.radius));
         }
 
@@ -160,8 +200,10 @@ namespace scenemodel
         {
             const auto orbit = orbitPlace(ecliptic, body.orbit, days);
             const auto middle = body.around == OrbitCenter::Sun ? sun : Zero<Float4>();
-            const auto vector = middle + orbit.direction * Float4(body.orbit.distance);
+            const auto vector = middle + orbit.direction * Float4(body.orbit.distance * orbit.distance);
             auto& place = places.bodies.emplace_back();
+            place.fromPlanet = vector;
+            place.inShadow = shareInShadow(vector, body.radius, sun, background.sun.radius);
             place.place = placeAt(background, vector - observer, body.radius);
             place.axes = axesOf(body, orbit, days);
             for (const auto& itsSun : suns)

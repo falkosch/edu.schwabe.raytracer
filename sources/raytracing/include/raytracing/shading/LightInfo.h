@@ -13,6 +13,7 @@
 #include "../common/RGBS.h"
 #include "../geometry/ObjectGeometry.h"
 
+#include <limits>
 #include <memory>
 #include <optional>
 
@@ -52,8 +53,13 @@ namespace raytracer
         // taking its highlight, as with a disc that shows
         bool drawnByBackground{};
 
-        // The share of its disc that shows, while a moon hides the rest: the emittance comes from that share alone
+        // The share of its disc that shows, while a moon or a nearer sun hides the rest: the emittance comes from that
+        // share alone
         Float discShown{One<Float>()};
+
+        // How far away its disc is: nearer ones hide it, and the background's moons (Shader::passesDiscs). In any unit
+        // that all share; infinite by default
+        Float discDistance{std::numeric_limits<Float>::infinity()};
 
         // A sky's sun (SkyShader::sun): what follows the daylight late takes the sun of its own time instead
         // (SkyCourse)

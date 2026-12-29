@@ -30,6 +30,6 @@ namespace raytracer
         [[nodiscard]] bool showsPoints() const noexcept override;
 
         // A moon before a sun hides its disc
-        [[nodiscard]] Float passesDiscs(const BackgroundQuery& query) const noexcept override;
+        [[nodiscard]] Float passesDiscs(const BackgroundQuery& query, Float distance) const noexcept override;
     };
 }

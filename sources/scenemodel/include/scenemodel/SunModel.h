@@ -29,7 +29,7 @@ namespace scenemodel
         // counts, its period is the year
         OrbitModel orbit{
             static_cast<Float>(AstronomicalUnit), static_cast<Float>(365.2422), Zero<Float>(), Zero<Float>(),
-            Zero<Float>()
+            Zero<Float>(), Zero<Float>(), Zero<Float>()
         };
 
         [[nodiscard]] bool operator==(const SunModel& other) const noexcept = default;

@@ -167,7 +167,10 @@ namespace raytracer
             if (light->showsDisc && light->isDirectional() && shown > Zero<Float>())
             {
                 discs.push_back(
-                    Disc{light->direction, light->angularRadiusCosine(), emittance * (One<Float>() / shown)}
+                    Disc{
+                        light->direction, light->angularRadiusCosine(), emittance * (One<Float>() / shown),
+                        light->discDistance
+                    }
                 );
             }
         }
@@ -209,17 +212,20 @@ namespace raytracer
         return reflectanceFromRGB(spot.hullReflectance);
     }
 
-    spectral::Spectrum SpectralContext::discRadiance(const Float4& direction) const noexcept
+    std::pair<spectral::Spectrum, Float> SpectralContext::discRadiance(const Float4& direction) const noexcept
     {
         auto radiance = spectral::Spectrum{Zero<spectral::SpectralVector>()};
+        auto distance = std::numeric_limits<Float>::infinity();
         for (const auto& disc : discs)
         {
-            if (dot3(direction, disc.direction) >= disc.cosine)
+            if (dot3(direction, disc.direction) >= disc.cosine && disc.distance <= distance)
             {
-                radiance += disc.radiance;
+                // (a nearer one hides those before)
+                radiance = disc.distance < distance ? disc.radiance : radiance + disc.radiance;
+                distance = disc.distance;
             }
         }
-        return radiance;
+        return {radiance, distance};
     }
 
     spectral::Spectrum SpectralContext::fromRGB(const Float4& rgb) const noexcept

@@ -155,8 +155,9 @@ latitude, the date, the time and the planet's axial tilt; shadow rays to its dir
 against the diffuse and glossy rays by multiple importance sampling; portals, rectangles in a room's windows that half
 of those shadow rays go through, by the brightness seen through each), stars that a seed generates (as many of each
 magnitude and colour as the Earth's sky has, the faint ones as their galaxy's band, turned by the place and the time),
-moons and planets (balls of rock or gas with a surface from noise, their phase, rings, eclipses) and several suns,
-placed by their orbits, behind the sky's air or without air as space, which takes no shadow rays but to its suns and
+moons and planets (balls of rock or gas with a surface from noise, their phase, rings, eclipses of the sun and of moons,
+red in the planet's shadow) and several suns, placed by their orbits (ellipses), behind the sky's air or without air as
+space, which takes no shadow rays but to its suns and
 moons,
 shadows through transmissive objects, caustics
 (the light of the lamps that glass and mirrors throw on diffuse surfaces: a lens's focus, a prism's rainbow; by

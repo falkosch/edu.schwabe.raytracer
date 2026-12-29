@@ -760,10 +760,11 @@ Sky, five objects under an image of a sky and under a physical one, became one s
       on stone has a soft edge and stays behind, on cloth it is sharp, a leaf's unlit side is warm. With half as many
       samples as `warmingLightRays`, fewer (4 at least) where the scene's light warms a white surface by less than 2
       kelvins, as in most rooms
-    - Under a physical sky the light then is that of the hour (`SkyCourse` in `HeatSurroundings::skyCourse`: the sun and
-      the sky over the last 24 hours as `Daylight`s, the sky linear in the direction, so without the noise of its
-      glow), as the air's temperature is (`dailySwing`, a wave that is highest at 15 o'clock; what follows it by
-      `HeatConduction::response`). Lamps have been on for ever. Its watts:
+    - Under a physical sky the light then is that of the hour (`SkyCourse` in `HeatSurroundings::skyCourse`: the suns, a
+      `DaylightSun` each, and their skies' sum over the last 24 hours as `Daylight`s, the sky linear in the direction,
+      so without the noise of its glow; every sun above the horizon then takes a shadow ray), as the air's temperature
+      is (`dailySwing`, a wave that is highest at 15 o'clock; what follows it by `HeatConduction::response`). Lamps have
+      been on for ever. Its watts:
       `HeatSurroundings::illuminance`, the lux under which a white surface shows as white, times `wattsPerLux`; beyond
       1100 nm `LightInfo::infrared` times as much (a sun 1.25, a filament about 2.7). Of the hits of diffuse rays one of
       four takes the light, four times as strong. What a gel, a honeycomb or a spot's hull keeps of a lamp's light
@@ -1658,7 +1659,9 @@ Traversers (template on intersection type):
 - `SpaceShader` -- the sky without air: its heavens all around, no ground. Not a light: only the diffuse and glossy rays
   that find it take its light, no hit sends it shadow rays (within a `ColorEnvironmentShader` it is one); its suns and
   moons are directional lights (`sky::lightWithoutAir`: the Sun 5772 K, 125 klx). `Shader::passesDiscs` lets a
-  background hide a sun's disc behind a moon
+  background hide a sun's disc behind a moon, by their distances (`LightInfo::discDistance`,
+  `CelestialBody::getDistance`): a planet beyond the sun hides none of it, and of several discs in one direction the
+  nearest shows alone (`SpectralContext::discRadiance`)
     - `sky::Heavens` -- the stars, and moons and planets before them, the nearest first: 8 bounding cones per test. Rays
       that gather light for a surface take the stars' glow alone (the moons light by their directional lights)
     - `sky::CelestialBody` -- a ball that a ray meets (or misses) at a point, whose surface comes from `WispNoise` at

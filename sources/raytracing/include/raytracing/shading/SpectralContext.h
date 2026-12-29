@@ -14,6 +14,7 @@
 
 #include <memory>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace raytracer
@@ -119,12 +120,14 @@ namespace raytracer
         FogContext fog;
 
         // A directional light's disc that shows in the background (LightInfo::showsDisc): its direction, the cosine of
-        // its angular radius and its radiance, the emittance spread evenly over its cone
+        // its angular radius, its radiance, the emittance spread evenly over its cone, and how far away it is
+        // (LightInfo::discDistance)
         struct Disc
         {
             Float4 direction;
             Float cosine;
             spectral::Spectrum radiance;
+            Float distance;
         };
         std::vector<Disc, AlignedAllocator<Disc>> discs;
 
@@ -222,7 +225,8 @@ namespace raytracer
         // What absorptionLengthsFromRGB gives for the lengths, bit for bit
         spectral::Spectrum absorptionLengthsOfColour(const AbsorptionColour& absorption) const noexcept;
 
-        // The radiance of the discs that a unit direction points into (none: black)
-        [[nodiscard]] spectral::Spectrum discRadiance(const Float4& direction) const noexcept;
+        // The radiance of the disc that a unit direction points into (none: black), the nearest one's, and how far away
+        // it is; of several at one distance (those of lights that have none) their sum
+        [[nodiscard]] std::pair<spectral::Spectrum, Float> discRadiance(const Float4& direction) const noexcept;
     };
 }

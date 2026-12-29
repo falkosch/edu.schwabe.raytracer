@@ -70,5 +70,6 @@
 #include "scenemodel/SunModel.h"
 #include "scenemodel/celestial_places.h"
 #include "scenemodel/sky_compilation.h"
+#include "scenemodel/true_anomaly.h"
 #include "scenemodel/star_orientation.h"
 #include "scenemodel/sun_position.h"

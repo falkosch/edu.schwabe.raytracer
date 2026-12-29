@@ -129,11 +129,13 @@ set(SOURCES
         src/raytracing/shading/shaders/SkyShader_test.cpp
         src/raytracing/shading/shaders/SpaceShader_test.cpp
         src/raytracing/shading/sky/HosekWilkieSky_test.cpp
+        src/raytracing/shading/sky/BodyShadow_test.cpp
         src/raytracing/shading/sky/CelestialBody_test.cpp
         src/raytracing/shading/sky/Heavens_test.cpp
         src/raytracing/shading/sky/StarField_test.cpp
         src/raytracing/shading/sky/air_transmittance_test.cpp
         src/raytracing/shading/sky/sunlight_test.cpp
+        src/raytracing/shading/sky/uncovered_share_test.cpp
         src/raytracing/shading/sky/daylight_beyond_test.cpp
         src/raytracing/shading/shaders/TopCapShader_test.cpp
         src/raytracing/shading/shaders/environment_coordinates_test.cpp

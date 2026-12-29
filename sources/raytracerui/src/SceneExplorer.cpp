@@ -778,6 +778,22 @@ namespace raytracerui
                        : std::format("{:.1f} deg below the horizon", -place.elevation);
         }
 
+        // How wide its disc looks, and how far away it is
+        [[nodiscard]] std::string sizeText(const CelestialPlace& place)
+        {
+            return std::format("{:.3g} deg, {:.6g} km away", Two<Float>() * place.angularRadius, place.distance);
+        }
+
+        // How much of a moon's or a planet's disc the first sun lights, and how much the planet's shadow takes
+        [[nodiscard]] std::string phaseText(const CelestialBodyPlace& place)
+        {
+            constexpr auto Percent = static_cast<Float>(100);
+            const auto lit = std::format("{:.0f} % lit", Percent * place.lit);
+            return place.inShadow > Zero<Float>()
+                       ? std::format("{}, {:.0f} % in the planet's shadow", lit, Percent * place.inShadow)
+                       : lit;
+        }
+
         // Whether a place and a time turn anything of a sky, and its brightness shows
         [[nodiscard]] bool showsAnything(const BackgroundModel& sky) noexcept
         {
@@ -2150,7 +2166,7 @@ namespace raytracerui
         bool orbitRows(OrbitModel& orbit, const std::string& around)
         {
             auto changed = sizeRow("Distance", orbit.distance, "%.6g km",
-                                   "The radius of its orbit, a circle, from the middle of " + around);
+                                   "From the middle of " + around + ": the mean of the least and the greatest one");
             changed |= sizeRow("Period", orbit.period, "%.5g days", "How long it takes once round, against the stars");
             changed |= dragRow("Inclination", orbit.inclination, 0.1f, 0.f, 180.f, "%.2f deg",
                                "Its orbit against the planet's around the sun: 0 in one plane with the sun, the "
@@ -2161,6 +2177,16 @@ namespace raytracerui
                                "vernal equinox");
             changed |= dragRow("Start", orbit.start, 0.5f, -360.f, 360.f, "%.1f deg",
                                "Where on its orbit the year begins: degrees from that crossing");
+            const auto roundest = std::nextafter(1.f, 0.f);
+            changed |= dragRow("Eccentricity", orbit.eccentricity, 0.001f, 0.f, roundest, "%.4f",
+                               "How far its orbit is from a circle, 0: it comes nearer by this share of the distance "
+                               "and goes as much farther, faster when it is near. The Moon's is 0.0549",
+                               ImGuiSliderFlags_AlwaysClamp);
+            if (orbit.eccentricity > Zero<Float>())
+            {
+                changed |= dragRow("Nearest at", orbit.nearest, 0.5f, -360.f, 360.f, "%.1f deg",
+                                   "Where it comes nearest: degrees along its orbit from that crossing");
+            }
             return changed;
         }
 
@@ -2271,9 +2297,7 @@ namespace raytracerui
                             propertyRow("Place", "Where its orbit and the time put it, from north towards east");
                             ImGui::TextUnformatted(placeText(place).c_str());
                             propertyRow("Size", "How wide its disc looks: the Sun's half a degree");
-                            ImGui::TextUnformatted(
-                                std::format("{:.3g} deg", Two<Float>() * place.angularRadius).c_str()
-                            );
+                            ImGui::TextUnformatted(sizeText(place).c_str());
                         }
                         return edited;
                     }
@@ -2309,11 +2333,10 @@ namespace raytracerui
                                  "azimuth from north towards east");
             ImGui::TextUnformatted(placeText(place.place).c_str());
             propertyRow("Size", "How wide its disc looks: the Moon's half a degree");
-            ImGui::TextUnformatted(std::format("{:.3g} deg", Two<Float>() * place.place.angularRadius).c_str());
-            propertyRow("Phase", "How much of its disc the first sun lights: 0 new, 50 half, 100 full");
-            ImGui::TextUnformatted(
-                std::format("{:.0f} % lit", static_cast<Float>(100) * place.lit).c_str()
-            );
+            ImGui::TextUnformatted(sizeText(place.place).c_str());
+            propertyRow("Phase", "How much of its disc the first sun lights: 0 new, 50 half, 100 full; and how much of "
+                                 "that lies in the planet's shadow (a lunar eclipse)");
+            ImGui::TextUnformatted(phaseText(place).c_str());
             changed |= brightnessRow("Brightness", body.brightness,
                                      "The factor of its light: 1 as faint as it is beside the day's sky");
             changed |= choiceRow("Surface", body.surface, SurfaceKinds,
@@ -2390,8 +2413,7 @@ namespace raytracerui
                     [&](const ASizeT index)
                     {
                         const auto& place = places.bodies[index];
-                        return std::format("{}, {:.0f} % lit", placeText(place.place),
-                                           static_cast<Float>(100) * place.lit);
+                        return placeText(place.place) + ", " + phaseText(place);
                     },
                     [&](const ASizeT index) { return bodyRows(bodies[index], places.bodies[index]); }
                 );

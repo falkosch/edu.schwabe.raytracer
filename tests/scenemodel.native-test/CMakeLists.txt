@@ -42,6 +42,7 @@ set(SOURCES
         src/scenemodel/star_orientation_test.cpp
         src/scenemodel/substance_properties_test.cpp
         src/scenemodel/sun_position_test.cpp
+        src/scenemodel/true_anomaly_test.cpp
         src/test_module.cpp
 )
 

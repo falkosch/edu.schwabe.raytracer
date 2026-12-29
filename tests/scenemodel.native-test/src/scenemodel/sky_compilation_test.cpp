@@ -59,7 +59,28 @@ namespace scenemodel::test
             Assert::AreEqual(standard.angularRadius, lights[0].angularRadius, L"its disc", LINE_INFO());
             Assert::AreEqual(One<Float>(), lights[0].uncovered, L"nothing before it", LINE_INFO());
             Assert::IsTrue(lights[0].hasCourse && !lights[0].isBody, L"a sun with its day", LINE_INFO());
-            Assert::IsNull(firstSunlight(sky()).get(), L"the Sun's over the day", LINE_INFO());
+        }
+
+        // For their course over a day: the suns as the sky has them, without its moons
+        TEST_METHOD(theSunsAlone)
+        {
+            auto background = sky();
+            background.suns.resize(2);
+            background.suns[1].brightness = Zero<Float>();
+            background.bodies.emplace_back();
+            static const auto noise = std::make_shared<const raytracer::WispNoise>(static_cast<UInt_32>(1));
+            const auto suns = compileSuns(background, [](UInt_32) { return noise; });
+            const auto lights = compiled(background).lights;
+            Assert::AreEqual(Two<ASizeT>(), suns.size(), L"those that shine", LINE_INFO());
+            Assert::AreEqual(static_cast<ASizeT>(3), lights.size(), L"and the moon", LINE_INFO());
+            for (auto index = Zero<ASizeT>(); index < suns.size(); ++index)
+            {
+                Assert::AreEqual(lights[index].elevation, suns[index].elevation, L"where it stands", LINE_INFO());
+                Assert::AreEqual(lights[index].distance, suns[index].distance, L"as far away", LINE_INFO());
+                Assert::IsTrue(suns[index].hasCourse, L"with its day", LINE_INFO());
+            }
+            background.kind = BackgroundKind::Color;
+            Assert::IsTrue(compileSuns(background, [](UInt_32) { return noise; }).empty(), L"a colour", LINE_INFO());
         }
 
         TEST_METHOD(whatIsOffIsNoLight)
@@ -80,7 +101,7 @@ namespace scenemodel::test
             Assert::AreEqual(Two<ASizeT>(), skyLightCount(background), L"a sun and a moon", LINE_INFO());
             const auto both = compiled(background);
             Assert::AreEqual(Two<ASizeT>(), both.lights.size(), L"a sun and a moon", LINE_INFO());
-            Assert::IsFalse(both.lights[0].hasCourse, L"not the first sun", LINE_INFO());
+            Assert::IsTrue(both.lights[0].hasCourse && !both.lights[0].isBody, L"a sun", LINE_INFO());
             Assert::IsTrue(both.lights[1].isBody, L"the moon", LINE_INFO());
             Assert::AreEqual(Two<ASizeT>(), both.bodies.size(), L"a dark moon is seen", LINE_INFO());
             background.kind = BackgroundKind::Color;
@@ -111,7 +132,8 @@ namespace scenemodel::test
             auto background = sky();
             background.time = Zero<Float>();
             auto& moon = background.bodies.emplace_back();
-            moon.orbit.inclination = static_cast<Float>(1.5);
+            // (beside the planet's shadow)
+            moon.orbit.inclination = static_cast<Float>(3);
             moon.orbit.period = static_cast<Float>(1e6);
             moon.orbit.start = startNearSun(background, NegativeOne<Float>());
             const auto full = luminanceOf(compiled(background).lights[1]);
@@ -136,6 +158,7 @@ namespace scenemodel::test
             moon.orbit.inclination = Zero<Float>();
             moon.orbit.period = static_cast<Float>(1e6);
             moon.orbit.distance = static_cast<Float>(3.8e6);
+            moon.orbit.eccentricity = Zero<Float>();
             moon.radius = static_cast<Float>(1e5);
             moon.orbit.start = startNearSun(background, One<Float>());
             const auto lights = compiled(background).lights;
@@ -153,6 +176,127 @@ namespace scenemodel::test
                 Assert::AreEqual(static_cast<Float>(0.75), compiled(background).lights[0].uncovered,
                                  static_cast<Float>(0.02), L"a quarter of it", LINE_INFO());
             }
+        }
+
+        // The full moon in the planet's shadow: next to nothing without air, with it the red light that the air bends
+        // there, some ten magnitudes less than the full moon's
+        TEST_METHOD(thePlanetEclipsesItsMoon)
+        {
+            auto background = sky();
+            auto& moon = background.bodies.emplace_back();
+            moon.orbit.period = static_cast<Float>(1e6);
+            const auto lightAt = [&](const double inclination)
+            {
+                moon.orbit.inclination = static_cast<Float>(inclination);
+                moon.orbit.node = Zero<Float>();
+                // (opposite the sun from the planet's middle)
+                auto best = Zero<Float>();
+                auto least = Two<Float>();
+                for (auto step = 0; step < 3600; ++step)
+                {
+                    moon.orbit.start = static_cast<Float>(step) / static_cast<Float>(10);
+                    const auto places = celestialPlaces(background);
+                    const auto cosine = dot3(places.suns[0].direction, normalize3(places.bodies[0].fromPlanet));
+                    if (cosine < least)
+                    {
+                        least = cosine;
+                        best = moon.orbit.start;
+                    }
+                }
+                moon.orbit.start = best;
+                return *compiled(background).lights[1].perSunlight;
+            };
+            // the default day is in the middle of the year, the sun far from the node of the inclined orbit
+            const auto full = lightAt(5);
+            const auto eclipsed = lightAt(0);
+            const auto magnitudes = -static_cast<Float>(2.5)
+                * std::log10(raytracer::sky::luminanceOf(eclipsed) / raytracer::sky::luminanceOf(full));
+            Assert::IsTrue(magnitudes > static_cast<Float>(9) && magnitudes < static_cast<Float>(15),
+                           std::to_wstring(magnitudes).c_str(), LINE_INFO());
+            const auto redness = [](const raytracer::spectral::TabulatedSpectrum& light)
+            {
+                return x1(light.at(Float8(static_cast<Float>(650)))) / x1(light.at(Float8(static_cast<Float>(480))));
+            };
+            Assert::IsTrue(redness(eclipsed) > static_cast<Float>(10) * redness(full), L"red", LINE_INFO());
+            background.air = false;
+            Assert::IsTrue(
+                raytracer::sky::luminanceOf(*compiled(background).lights[1].perSunlight)
+                < static_cast<Float>(1e-3) * raytracer::sky::luminanceOf(eclipsed), L"no air, no light", LINE_INFO()
+            );
+        }
+
+        // Of two suns in line the nearer one takes the other's light, for the planet and for its moon alike; a planet
+        // beyond a sun takes none
+        TEST_METHOD(whatStandsNearerHidesASun)
+        {
+            auto background = sky();
+            auto& dwarf = background.suns.emplace_back();
+            dwarf.temperature = static_cast<Float>(3000);
+            dwarf.radius = static_cast<Float>(300000);
+            dwarf.brightness = static_cast<Float>(1e-3);
+            dwarf.orbit.distance = static_cast<Float>(3e7);
+            dwarf.orbit.period = static_cast<Float>(1e6);
+            const auto alignedTo = [&](const Float sign)
+            {
+                auto best = Zero<Float>();
+                auto greatest = static_cast<Float>(-2);
+                for (auto step = 0; step < 36000; ++step)
+                {
+                    dwarf.orbit.start = static_cast<Float>(step) / static_cast<Float>(100);
+                    const auto places = celestialPlaces(background);
+                    const auto line = places.suns[1].direction * Float4(places.suns[1].distance)
+                        - places.suns[0].direction * Float4(places.suns[0].distance);
+                    const auto cosine = sign * dot3(normalize3(line), places.suns[0].direction);
+                    if (cosine > greatest)
+                    {
+                        greatest = cosine;
+                        best = dwarf.orbit.start;
+                    }
+                }
+                return best;
+            };
+            // before it: by the ratio of their discs, (300000 / 1.196e8) / (695700 / 1.496e8) squared
+            dwarf.orbit.start = alignedTo(NegativeOne<Float>());
+            auto lights = compiled(background).lights;
+            const auto places = celestialPlaces(background);
+            const auto distance = places.suns[1].distance / places.suns[0].distance;
+            const auto ratio = static_cast<Float>(300000.0 / 695700.0) / distance;
+            Assert::AreEqual(One<Float>() - ratio * ratio, lights[0].uncovered, static_cast<Float>(0.01), L"before it",
+                             LINE_INFO());
+            Assert::AreEqual(One<Float>(), lights[1].uncovered, L"nothing before the nearer one", LINE_INFO());
+            // the moon, at its quarter, sees the same
+            auto& moon = background.bodies.emplace_back();
+            moon.orbit.inclination = static_cast<Float>(80);
+            moon.orbit.distance = static_cast<Float>(50000);
+            moon.orbit.period = static_cast<Float>(1e6);
+            const auto lit = luminanceOf(compiled(background).lights[2]);
+            const auto start = dwarf.orbit.start;
+            dwarf.orbit.start = start + static_cast<Float>(20);
+            const auto alone = luminanceOf(compiled(background).lights[2]);
+            dwarf.orbit.start = start;
+            Assert::AreEqual(One<Float>() - ratio * ratio, lit / alone, static_cast<Float>(0.02), L"the moon's",
+                             LINE_INFO());
+            background.bodies.clear();
+            // beyond it: hidden itself
+            dwarf.orbit.start = alignedTo(One<Float>());
+            lights = compiled(background).lights;
+            Assert::AreEqual(One<Float>(), lights[0].uncovered, L"the first one's whole", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), lights[1].uncovered, L"the farther one's gone", LINE_INFO());
+
+            // a planet in the dwarf's place
+            auto& planet = background.bodies.emplace_back();
+            planet.around = OrbitCenter::Sun;
+            planet.orbit = dwarf.orbit;
+            planet.radius = dwarf.radius;
+            background.suns.clear();
+            Assert::AreEqual(One<Float>(), compiled(background).lights[0].uncovered, L"a planet beyond the sun",
+                             LINE_INFO());
+            planet.orbit.start += static_cast<Float>(180);
+            // (before the disc that the sky's model has, somewhat smaller than the Sun's)
+            const auto covering = celestialPlaces(background).bodies[0].place.angularRadius * Pi<Float>()
+                / (static_cast<Float>(180) * compiled(background).lights[0].angularRadius);
+            Assert::AreEqual(One<Float>() - covering * covering, compiled(background).lights[0].uncovered,
+                             static_cast<Float>(0.01), L"and before it", LINE_INFO());
         }
 
         // The bodies come the nearest first, whatever their order in the scene

@@ -10,6 +10,7 @@
 
 #include <memory>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace raytracer
@@ -132,7 +133,7 @@ namespace raytracer
         [[nodiscard]] bool showsPoints() const noexcept override;
 
         // A moon before the sun hides its disc
-        [[nodiscard]] Float passesDiscs(const BackgroundQuery& query) const noexcept override;
+        [[nodiscard]] Float passesDiscs(const BackgroundQuery& query, Float distance) const noexcept override;
 
         [[nodiscard]] Float4 meanRGB() const noexcept override;
 
@@ -154,8 +155,9 @@ namespace raytracer
         // shadows (pi times what a white surface there reflects)
         [[nodiscard]] Float daylight(const Float4& normal) const noexcept;
 
-        // The light of the sky under the sun at the context's wavelengths, without a shader's sampler (SkyCourse)
-        [[nodiscard]] static Daylight daylightAt(
+        // The light of the sky under the sun and the sun's own at the context's wavelengths, without a shader's sampler
+        // (SkyCourse): as much less of both as something hides of it
+        [[nodiscard]] static std::pair<Daylight, DaylightSun> daylightAt(
             const sky::SkyLight& sun, Float turbidity,
             const std::array<double, sky::HosekWilkieBands>& groundAlbedo, Float brightness,
             const SpectralContext& context

@@ -1547,6 +1547,12 @@ namespace raytracerui::test
                     ctx->GetID("Suns/###list/$$0/###entry/Inclination/##value", background), 30.f
                 );
                 IM_CHECK(sky.suns[0].orbit.inclination == static_cast<Float>(30));
+                IM_CHECK(!shows("Suns/###list/$$0/###entry/Nearest at"));
+                ctx->ItemInputValue(
+                    ctx->GetID("Suns/###list/$$0/###entry/Eccentricity/##value", background), 0.25f
+                );
+                IM_CHECK(sky.suns[0].orbit.eccentricity == static_cast<Float>(0.25));
+                IM_CHECK(shows("Suns/###list/$$0/###entry/Nearest at"));
                 click("Suns/###list/$$0/###entry/Remove");
                 IM_CHECK(sky.suns.empty() && counted.scene.getLights().size() == lampCount + 1);
                 ctx->ItemClose(ctx->GetID("Suns/###list", background));

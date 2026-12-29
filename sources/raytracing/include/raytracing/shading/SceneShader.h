@@ -182,7 +182,7 @@ namespace raytracer
             ASizeT diffuseRays = 0, ASizeT areaLightFirstRays = 0
         ) const noexcept;
 
-        // The irradiance that a past sky's sun gave the hit, as a surface seen from outside: with the shadow that the
+        // The irradiance that a past sky's suns gave the hit, as a surface seen from outside: with the shadows that the
         // scene as it stands throws, through what is transmissive (SkyCourse, Raytracer::absorbedLight)
         [[nodiscard]] spectral::Spectrum sunlight(
             const Raytrace& incidentRay, const SceneIntersection& intersection, const Daylight& daylight,
