@@ -11,6 +11,8 @@
 #include <raytracing/shading/caustics/trace_caustics.h>
 #include <raytracing/shading/spectral/wavelengths.h>
 
+#include <atomic>
+#include <limits>
 #include <memory>
 #include <vector>
 
@@ -186,6 +188,41 @@ namespace raytracer::test
                     configuration, contexts, OneW<Float4>(), Zero<Float>(), [] { return true; }, statistics
                 ) == nullptr
             );
+        }
+
+        TEST_METHOD(aPassCancelledAtAnyTimeLeavesNone)
+        {
+            // stopped after more and more questions whether it is: while it sends the photons, and while it builds
+            // their map, which takes longer than sending them where there are millions
+            auto scene = prismScene(spectral::Dispersion());
+            auto configuration = RaytraceConfiguration();
+            configuration.sceneShader = scene.get();
+            configuration.cullingOrientation = -1;
+            configuration.maxTraceDepth = 8;
+            configuration.maxDistance = static_cast<Float>(100);
+            configuration.causticPhotons = 4096;
+            const auto contexts = std::vector{scene->createSpectralContext(spectral::LAMBDA_MIN)};
+            const auto askedUntil = [&](const int limit, bool& finished)
+            {
+                auto asked = std::atomic<int>();
+                auto statistics = StatisticsCookie();
+                const auto map = traceCaustics(
+                    configuration, contexts, OneW<Float4>(), static_cast<Float>(1e-4),
+                    [&asked, limit] { return ++asked > limit; }, statistics
+                );
+                finished = map != nullptr;
+                return asked.load();
+            };
+            auto finished = false;
+            const auto all = askedUntil(std::numeric_limits<int>::max(), finished);
+            Assert::IsTrue(finished, L"not cancelled", LINE_INFO());
+            // (16 chunks of 256 photons)
+            Assert::IsTrue(all > 64, L"asked while the map is built too", LINE_INFO());
+            for (auto limit = 0; limit < all; limit += 7)
+            {
+                (void)askedUntil(limit, finished);
+                Assert::IsFalse(finished, L"cancelled", LINE_INFO());
+            }
         }
     };
 }

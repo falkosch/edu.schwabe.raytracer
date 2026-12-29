@@ -27,8 +27,13 @@ Sky, five objects under an image of a sky and under a physical one, became one s
    are written, so a reader that has seen the count may read the tile's pixels in the run's image). A newer request
    stops a render whose parameters say `cancellable` at its next tile or record: its observer doesn't get the
    unfinished image (other renders finish and are delivered, `RaytraceOutput::state` telling that a newer request
-   waits). A render after a canceled one whose parameters say `centerFirst` renders a quarter of its tiles first
-   (`ProtectedTilesShare`), so that requests in a row don't keep every render from showing anything. `stop()` (the
+   waits). One that has taken longer than `cancellableAfter` seconds (0: never) is stopped like that too: a render
+   that was expected to be quick and isn't. A render after a canceled one whose parameters say `centerFirst` renders a
+   quarter of its tiles first (`ProtectedTilesShare`), so that requests in a row don't keep every render from showing
+   anything. The photons (13) have a rule of their own (`Frame::causticsCancelled`): only a request that needs others
+   stops them (`Raytracer::causticsRunId`), one that merely moves the camera lets them finish and takes them
+   (`keepsCaustics`), as stopped again and again they would never be there; and a slow render's stop also before
+   the protected tiles, which then come without caustics. `stop()` (the
    worker's stop token, `Frame::cancelled`) stops any render at its next tile or record, its protected tiles too,
    and nobody gets its image: the app closing doesn't wait for a full render
 3. Primary rays are generated from `Camera` frustum parameters; each subsample gets a stratified
@@ -652,7 +657,8 @@ Sky, five objects under an image of a sky and under a physical one, became one s
       pixel (`visibilityIndex`), down to one of four. The same noise for half of the cost (Studio 22 to 9 % in single
       runs)
     - The map is the scene's and is kept like the irradiance records are (`keepIrradianceRecords`), whose light is
-      partly its own. It doesn't depend on the number of threads
+      partly its own. It doesn't depend on the number of threads. The sending and the map's construction, which takes
+      longer than that with millions of photons, ask whether they are cancelled (`CausticPhotonTree::Cancelled`)
     - Accuracy: under the ball lens of `Raytracer_test` within 3 % of a reference by diffuse rays in the focus, in the
       shadow around it and beside it, but for the focus's rim, which the discs blur. Against emissive panels in the
       Cornell box: the light that a mirrored or a chrome sphere throws on the ceiling, the walls and the box's top

@@ -168,7 +168,9 @@ namespace raytracer
         // The photons' places in an order in which each node's photons lie side by side: halved along the longest axis
         // of their box, the lower half as many whole blocks as a power of two, again and again. Each vector a position
         // and, in w, the photon's number
-        void halveBySpace(std::vector<Float4, AlignedAllocator<Float4>>& places)
+        void halveBySpace(
+            std::vector<Float4, AlignedAllocator<Float4>>& places, const CausticPhotonTree::Cancelled& cancelled
+        )
         {
             struct Range
             {
@@ -184,7 +186,7 @@ namespace raytracer
                 {
                     const auto [begin, end] = ranges[static_cast<ASizeT>(i)];
                     const auto blockCount = (end - begin + Lanes - One<ASizeT>()) / Lanes;
-                    if (blockCount <= One<ASizeT>())
+                    if (blockCount <= One<ASizeT>() || cancelled())
                     {
                         continue;
                     }
@@ -217,7 +219,7 @@ namespace raytracer
 
     CausticPhotonTree::CausticPhotonTree(
         const Photons& photons, const ASizeT step, const Float neighbours, const Float mostGrowth, const Float4& eye,
-        const Float leastAngle, const Probe& probe, const Float wavelengthStep
+        const Float leastAngle, const Probe& probe, const Float wavelengthStep, const Cancelled& cancelled
     )
     {
         auto discs = Discs();
@@ -236,16 +238,20 @@ namespace raytracer
             return;
         }
         // first the photons' positions alone, to find their discs
-        setBlocks(discs);
+        setBlocks(discs, cancelled);
         bound(false);
-        findDiscs(discs, neighbours, mostGrowth, eye, leastAngle, probe);
+        findDiscs(discs, neighbours, mostGrowth, eye, leastAngle, probe, cancelled);
         // then the discs, those that lie close together for their size as one
-        merge(discs, wavelengthStep);
-        setBlocks(discs);
+        merge(discs, wavelengthStep, cancelled);
+        if (cancelled())
+        {
+            return;
+        }
+        setBlocks(discs, cancelled);
         bound(true);
     }
 
-    void CausticPhotonTree::sortBySpace(const std::span<Disc> discs)
+    void CausticPhotonTree::sortBySpace(const std::span<Disc> discs, const Cancelled& cancelled)
     {
         auto places = std::vector<Float4, AlignedAllocator<Float4>>(discs.size());
         for (auto i = Zero<ASizeT>(); i < discs.size(); ++i)
@@ -253,7 +259,7 @@ namespace raytracer
             places[i] = discs[i].photon.position;
             places[i][VectorIndices::W] = static_cast<Float>(i);
         }
-        halveBySpace(places);
+        halveBySpace(places, cancelled);
         const auto unsorted = Discs(discs.begin(), discs.end());
 #pragma omp parallel for schedule(static)
         for (int i = 0; i < static_cast<int>(discs.size()); ++i)
@@ -263,9 +269,9 @@ namespace raytracer
         }
     }
 
-    void CausticPhotonTree::setBlocks(Discs& discs)
+    void CausticPhotonTree::setBlocks(Discs& discs, const Cancelled& cancelled)
     {
-        sortBySpace(discs);
+        sortBySpace(discs, cancelled);
         blocks.resize((discs.size() + Lanes - One<ASizeT>()) / Lanes);
 #pragma omp parallel for schedule(static)
         for (int i = 0; i < static_cast<int>(blocks.size()); ++i)
@@ -305,7 +311,7 @@ namespace raytracer
 
     void CausticPhotonTree::findDiscs(
         Discs& discs, const Float neighbours, const Float mostGrowth, const Float4& eye, const Float leastAngle,
-        const Probe& probe
+        const Probe& probe, const Cancelled& cancelled
     ) const
     {
         auto weights = std::vector<Float>(blocks.size() + One<ASizeT>());
@@ -319,6 +325,10 @@ namespace raytracer
 #pragma omp parallel for schedule(dynamic, 1)
         for (int run = 0; run < static_cast<int>((blocks.size() + BlocksPerRun - One<ASizeT>()) / BlocksPerRun); ++run)
         {
+            if (cancelled())
+            {
+                continue;
+            }
             const auto first = static_cast<ASizeT>(run) * BlocksPerRun;
             auto reached = Zero<Float>();
             for (auto i = first; i < min(first + BlocksPerRun, blocks.size()); ++i)
@@ -339,8 +349,12 @@ namespace raytracer
         }
     }
 
-    void CausticPhotonTree::merge(Discs& discs, const Float wavelengthStep)
+    void CausticPhotonTree::merge(Discs& discs, const Float wavelengthStep, const Cancelled& cancelled)
     {
+        if (cancelled())
+        {
+            return;
+        }
         // each light's photons by themselves, eight that lie close together at a time
         std::ranges::stable_sort(discs, {}, lightOf);
         auto merged = Discs();
@@ -352,7 +366,7 @@ namespace raytracer
                 const auto rest = std::span(discs).subspan(first);
                 const auto next = std::ranges::upper_bound(rest, lightOf(rest.front()), {}, lightOf);
                 last = first + static_cast<ASizeT>(next - rest.begin());
-                sortBySpace(rest.first(last - first));
+                sortBySpace(rest.first(last - first), cancelled);
             }
             addMerged(std::span<const Disc>(discs).subspan(first, min(Lanes, last - first)), wavelengthStep, merged);
         }

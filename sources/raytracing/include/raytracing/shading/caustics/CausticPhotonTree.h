@@ -33,15 +33,25 @@ namespace raytracer
         // thread
         using Probe = std::function<bool(const Float4& from, const Float4& direction, Float reach)>;
 
+        // Whether nobody needs the tree any more: from any thread, and once true, it stays true
+        using Cancelled = std::function<bool()>;
+
+        [[nodiscard]] static bool never() noexcept
+        {
+            return false;
+        }
+
         // Of one of every step photons, which stands for them. neighbours: how many of them a disc holds, a photon that
         // carries a part of the wavelengths counting as that part, and up to mostGrowth times as many where they lie
         // evenly. The least radius is the distance to the eye times leastAngle: what is smaller than a pixel would
         // show as specks. probe: finds the part of each disc that lies on the surface, which takes all of its light:
         // beside an edge or in a corner the rest would be lost. wavelengthStep: that of the contexts' range (nm).
+        // cancelled: where it turns true, the build stops within milliseconds, and the tree is of no use.
         // Builds on all threads: not in a parallel region
         CausticPhotonTree(
             const Photons& photons, ASizeT step, Float neighbours, Float mostGrowth, const Float4& eye,
-            Float leastAngle, const Probe& probe, Float wavelengthStep = spectral::DELTA_LAMBDA
+            Float leastAngle, const Probe& probe, Float wavelengthStep = spectral::DELTA_LAMBDA,
+            const Cancelled& cancelled = never
         );
 
         // The light on the point of a surface with the unit normal at the context's wavelengths
@@ -100,19 +110,20 @@ namespace raytracer
         }
 
         // Into an order in which each node's photons lie side by side
-        static void sortBySpace(std::span<Disc> discs);
+        static void sortBySpace(std::span<Disc> discs, const Cancelled& cancelled);
 
         // The blocks of the discs, which it brings into the blocks' order
-        void setBlocks(Discs& discs);
+        void setBlocks(Discs& discs, const Cancelled& cancelled);
 
         // The discs' sizes, a block's the same
         void findDiscs(
-            Discs& discs, Float neighbours, Float mostGrowth, const Float4& eye, Float leastAngle, const Probe& probe
+            Discs& discs, Float neighbours, Float mostGrowth, const Float4& eye, Float leastAngle, const Probe& probe,
+            const Cancelled& cancelled
         ) const;
 
         // One disc in place of up to eight of a light that lie close together for their size: their light stays, and a
         // point asks fewer of them
-        static void merge(Discs& discs, Float wavelengthStep);
+        static void merge(Discs& discs, Float wavelengthStep, const Cancelled& cancelled);
 
         // Up to eight discs side by side, as one, or their halves if they aren't close enough
         static void addMerged(std::span<const Disc> discs, Float wavelengthStep, Discs& merged);

@@ -111,6 +111,8 @@ namespace raytracer
         {
             photon.flux = photon.flux * (One<Float>() / pairs.expectedPicks(photon.pair));
         }
-        return std::make_unique<CausticMap>(photons, eye, pixelAngle, probe, wavelengthStep);
+        // (of millions of photons the map takes longer than sending them)
+        auto map = std::make_unique<CausticMap>(photons, eye, pixelAngle, probe, wavelengthStep, cancelled);
+        return cancelled() ? nullptr : std::move(map);
     }
 }

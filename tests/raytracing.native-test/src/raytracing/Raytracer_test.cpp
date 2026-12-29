@@ -466,6 +466,61 @@ namespace raytracer::test {
       return observer.runs;
     }
 
+    // The parameters of a small render of the wall and the plate under ambient light with a mirror and a lamp, whose
+    // light the mirror throws by a few photons, from irradiance records, into the scene, the camera and the observer
+    [[nodiscard]] static RaytraceParameters mirrorRoom(Scene &scene, Camera &camera, RaysObserver &observer) {
+      setUpEmpty(scene, Zero<RGBS>(), static_cast<Float>(0.2) * One<RGBS>());
+      scene.getSceneObjects().push_back(wall());
+      scene.getSceneObjects().push_back(plate(zeroW(One<Float4>())));
+      auto mirror = panel(
+          Float3(static_cast<Float>(0.001), static_cast<Float>(0.2), static_cast<Float>(0.2)),
+          Float3(NegativeOne<Float>(), Zero<Float>(), Zero<Float>()), Zero<Float4>()
+      );
+      mirror->setReflectanceShader(std::make_unique<Resources::ConstMaterialShader>(zeroW(One<Float4>())));
+      mirror->setSpecularShader(std::make_unique<Resources::ConstMaterialShader>(zeroW(One<Float4>())));
+      mirror->setRoughnessShader(std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>()));
+      scene.getSceneObjects().push_back(std::move(mirror));
+      auto lamp = std::make_unique<LightInfo>();
+      lamp->position = Float4(Zero<Float>(), Half<Float>(), Half<Float>(), One<Float>());
+      lamp->emittance = One<RGBS>();
+      scene.getLights().push_back(std::move(lamp));
+      scene.buildSceneGraph();
+
+      constexpr auto FieldOfView = static_cast<Float>(10);
+      const auto zPlanes = Float2(static_cast<Float>(0.01), static_cast<Float>(10));
+      camera.setProjection(FieldOfView, Float2(static_cast<Float>(32)), zPlanes);
+      camera.translate(Float3(Zero<Float>(), Zero<Float>(), static_cast<Float>(-3.2)));
+
+      RaytraceParameters parameters{};
+      parameters.visibilityCutoff = static_cast<Float>(1.0 / 512.0);
+      parameters.maxTraceDepth = 4;
+      parameters.diffuseSamples = 16;
+      parameters.irradianceCaching = true;
+      parameters.causticPhotons = 1024;
+      parameters.sceneShader = &scene;
+      parameters.cullingOrientation = -1;
+      parameters.resolution = Size2(32, 32);
+      parameters.perspectiveZPlanes = zPlanes;
+      parameters.perspectiveFOV = FieldOfView;
+      parameters.samplingFactor = One<Float>();
+      parameters.tileSize = 8;
+      parameters.observer = &observer;
+      parameters.camera = &camera;
+      return parameters;
+    }
+
+    // Waits until the run sends its photons
+    static std::shared_ptr<const RenderProgress> waitForPhotons(Raytracer &raytracer, const ASizeT run) {
+      for (;;) {
+        auto progress = raytracer.getProgress();
+        if (progress && progress->runId() == run && progress->pass() != RenderProgress::Pass::Pending) {
+          Assert::IsTrue(progress->pass() == RenderProgress::Pass::CausticPhotons, L"at its photons", LINE_INFO());
+          return progress;
+        }
+        std::this_thread::yield();
+      }
+    }
+
     static Float rgbSum(const Float4 &rgb) {
       return x(rgb) + y(rgb) + z(rgb);
     }
@@ -2927,45 +2982,9 @@ namespace raytracer::test {
       // request doesn't keep the records) that is stopped at its photons, long before it has records of its own, then
       // one that keeps the records of the render before it: there are none of this scene
       Scene scene{};
-      setUpEmpty(scene, Zero<RGBS>(), static_cast<Float>(0.2) * One<RGBS>());
-      scene.getSceneObjects().push_back(wall());
-      scene.getSceneObjects().push_back(plate(zeroW(One<Float4>())));
-      auto mirror = panel(
-          Float3(static_cast<Float>(0.001), static_cast<Float>(0.2), static_cast<Float>(0.2)),
-          Float3(NegativeOne<Float>(), Zero<Float>(), Zero<Float>()), Zero<Float4>()
-      );
-      mirror->setReflectanceShader(std::make_unique<Resources::ConstMaterialShader>(zeroW(One<Float4>())));
-      mirror->setSpecularShader(std::make_unique<Resources::ConstMaterialShader>(zeroW(One<Float4>())));
-      mirror->setRoughnessShader(std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>()));
-      scene.getSceneObjects().push_back(std::move(mirror));
-      auto lamp = std::make_unique<LightInfo>();
-      lamp->position = Float4(Zero<Float>(), Half<Float>(), Half<Float>(), One<Float>());
-      lamp->emittance = One<RGBS>();
-      scene.getLights().push_back(std::move(lamp));
-      scene.buildSceneGraph();
-
-      constexpr auto FieldOfView = static_cast<Float>(10);
-      const auto zPlanes = Float2(static_cast<Float>(0.01), static_cast<Float>(10));
       Camera camera{};
-      camera.setProjection(FieldOfView, Float2(static_cast<Float>(32)), zPlanes);
-      camera.translate(Float3(Zero<Float>(), Zero<Float>(), static_cast<Float>(-3.2)));
-
       RaysObserver observer{};
-      RaytraceParameters parameters{};
-      parameters.visibilityCutoff = static_cast<Float>(1.0 / 512.0);
-      parameters.maxTraceDepth = 4;
-      parameters.diffuseSamples = 16;
-      parameters.irradianceCaching = true;
-      parameters.causticPhotons = 1024;
-      parameters.sceneShader = &scene;
-      parameters.cullingOrientation = -1;
-      parameters.resolution = Size2(32, 32);
-      parameters.perspectiveZPlanes = zPlanes;
-      parameters.perspectiveFOV = FieldOfView;
-      parameters.samplingFactor = One<Float>();
-      parameters.tileSize = 8;
-      parameters.observer = &observer;
-      parameters.camera = &camera;
+      auto parameters = mirrorRoom(scene, camera, observer);
 
       Raytracer raytracer{};
       const auto render = [&](const bool keep) {
@@ -2982,16 +3001,60 @@ namespace raytracer::test {
       slow.keepIrradianceRecords = false;
       slow.cancellable = true;
       slow.causticPhotons = ASizeT{1} << 24;
-      const auto stopped = raytracer.trigger(slow);
-      for (;;) {
-        const auto progress = raytracer.getProgress();
-        if (progress && progress->runId() == stopped && progress->pass() != RenderProgress::Pass::Pending) {
-          Assert::IsTrue(progress->pass() == RenderProgress::Pass::CausticPhotons, L"at its photons", LINE_INFO());
-          break;
-        }
-        std::this_thread::yield();
-      }
+      waitForPhotons(raytracer, raytracer.trigger(slow));
       Assert::AreEqual(first, render(true), L"anew, as the changed scene's first", LINE_INFO());
+    }
+
+    TEST_METHOD(aRequestThatKeepsTheSceneLeavesTheRunningPhotonsToItself) {
+      // a render of a changed scene is stopped at its many photons by a request that only moves the camera: that one
+      // needs the same photons, which are finished for it, and doesn't send them again
+      Scene scene{};
+      Camera camera{};
+      RaysObserver observer{};
+      auto parameters = mirrorRoom(scene, camera, observer);
+      parameters.causticPhotons = ASizeT{1} << 20;
+      Raytracer raytracer{};
+      const auto render = [&](const bool keep) {
+        std::unique_lock lock(observer.mutex);
+        parameters.keepIrradianceRecords = keep;
+        const auto run = raytracer.trigger(parameters);
+        observer.rendered.wait(lock, [&] { return observer.run == run; });
+        return observer.secondaryRays;
+      };
+      const auto withPhotons = render(false);
+      auto stopped = parameters;
+      stopped.keepIrradianceRecords = false;
+      stopped.cancellable = true;
+      waitForPhotons(raytracer, raytracer.trigger(stopped));
+      const auto withoutPhotons = render(true);
+      Assert::IsTrue(withoutPhotons + (ASizeT{1} << 19) < withPhotons, L"not sent again", LINE_INFO());
+      Assert::IsTrue(withoutPhotons > ASizeT{0}, L"with records of its own", LINE_INFO());
+    }
+
+    TEST_METHOD(aSlowRendersPhotonsStopForAChangedScene) {
+      // 16 million photons take seconds. A newer request for a changed scene stops them where the render was expected
+      // to be quick (it isn't cancellable, but slow by now), and where it follows a stopped one, whose first tiles
+      // nothing stops (centerFirst): it goes on to these without its photons
+      for (const auto cancellable : {false, true}) {
+        Scene scene{};
+        Camera camera{};
+        RaysObserver observer{};
+        auto parameters = mirrorRoom(scene, camera, observer);
+        auto slow = parameters;
+        slow.causticPhotons = ASizeT{1} << 24;
+        slow.cancellable = cancellable;
+        slow.cancellableAfter = 0.01;
+        slow.centerFirst = true;
+        Raytracer raytracer{};
+        waitForPhotons(raytracer, raytracer.trigger(slow));
+        waitForPhotons(raytracer, raytracer.trigger(slow));
+        const auto start = std::chrono::steady_clock::now();
+        std::unique_lock lock(observer.mutex);
+        const auto last = raytracer.trigger(parameters);
+        observer.rendered.wait(lock, [&] { return observer.run == last; });
+        const auto seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+        Assert::IsTrue(seconds < 1.0, L"stopped at once", LINE_INFO());
+      }
     }
 
     TEST_METHOD(aRendersViewIsTheCamerasWhenItWasAskedFor) {
@@ -3827,6 +3890,22 @@ namespace raytracer::test {
       const auto runs = renderTwice(512, true);
       Assert::AreEqual(size_t{1}, runs.size(), L"only the second render is delivered", LINE_INFO());
       Assert::AreEqual(ASizeT{2}, runs[0], L"the second run", LINE_INFO());
+    }
+
+    TEST_METHOD(aNewerRequestStopsARenderThatHasBecomeSlow) {
+      // the same render, not cancellable but for having taken longer than a hundredth of a second
+      Scene scene{};
+      Camera camera{};
+      RunObserver observer{};
+      auto parameters = slowRender(scene, camera, observer, 512, false);
+      parameters.cancellableAfter = 0.01;
+      Raytracer raytracer{};
+      waitForTiles(raytracer, raytracer.trigger(parameters));
+      parameters.resolution = Size2(8, 8);
+      std::unique_lock lock(observer.mutex);
+      const auto last = raytracer.trigger(parameters);
+      observer.rendered.wait(lock, [&] { return !observer.runs.empty() && observer.runs.back() == last; });
+      Assert::AreEqual(size_t{1}, observer.runs.size(), L"only the second render is delivered", LINE_INFO());
     }
 
     TEST_METHOD(aRenderAfterACancelledOneRendersTheMiddleBeforeItStops) {

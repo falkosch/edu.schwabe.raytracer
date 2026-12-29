@@ -52,6 +52,7 @@ namespace raytracer {
       this->superSamplingFactor = parameters.superSamplingFactor;
       this->tileSize = parameters.tileSize;
       this->cancellable = parameters.cancellable;
+      this->cancellableAfter = parameters.cancellableAfter;
       this->centerFirst = parameters.centerFirst;
       this->keepIrradianceRecords = parameters.keepIrradianceRecords;
       this->spectralOutput = parameters.spectralOutput;

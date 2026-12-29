@@ -44,6 +44,11 @@ namespace raytracer {
     // it, also when a newer request waits (RaytraceOutput::state then tells that it is stale)
     bool cancellable;
 
+    // A render that has taken longer than this (seconds) is stopped by a newer request as a cancellable one is, also
+    // where it isn't one: a render that was expected to be quick and isn't. Its photons (causticPhotons) are then
+    // stopped even where centerFirst would have it render its first tiles. 0, the default: never
+    Float_64 cancellableAfter;
+
     // A cancellable render that follows a stopped one renders the first quarter of its tiles (the middle of the
     // image) before a newer request can stop it: of requests in a row (a camera key held), every render shows that
     // much

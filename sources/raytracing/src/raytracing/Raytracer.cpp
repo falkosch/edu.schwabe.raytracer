@@ -926,9 +926,12 @@ namespace raytracer
                     }
                     // work changes the scene, a sensor the wavelengths. A render that doesn't keep the records may
                     // be cancelled before it has its own: they stay outdated until one has got that far
-                    keepsRecords = !recordsStale && !recordsOutdated && !work && running.sensor == keptSensor;
+                    const auto sameScene = !recordsStale && !work && running.sensor == keptSensor;
+                    keepsRecords = sameScene && !recordsOutdated;
+                    keepsCaustics = sameScene && !causticsOutdated;
                     recordsStale = false;
                     recordsOutdated = !keepsRecords;
+                    causticsOutdated = !keepsCaustics;
                     keptSensor = running.sensor;
                 }
                 if (work) work();
@@ -1006,6 +1009,12 @@ namespace raytracer
             const auto samplingResolution =
                 max(One<Size2>(), convert<Size2>(convert<Float4>(parameters.resolution) * parameters.samplingFactor));
             std::lock_guard lock(mutex);
+
+            if (!parameters.keepIrradianceRecords || pendingWork || parameters.sensor != current.sensor
+                || parameters.causticPhotons != current.causticPhotons)
+            {
+                causticsRunId = newRunId;
+            }
 
             // build raytrace configuration
             current = parameters;
@@ -1174,8 +1183,13 @@ namespace raytracer
     struct Raytracer::Frame
     {
         RenderProgress& progress;
-        // the run of the newest request, where a newer one stops this run (RaytraceParameters::cancellable)
-        const std::atomic<ASizeT>* newestRunId;
+        // the run of the newest request, and of the newest one that needs other photons (Raytracer::causticsRunId)
+        const std::atomic<ASizeT>& newestRunId;
+        const std::atomic<ASizeT>& newestCausticsRunId;
+        // whether a newer request stops this run (RaytraceParameters::cancellable), or when it does from
+        // (cancellableAfter)
+        bool cancellable;
+        std::chrono::steady_clock::time_point slowFrom;
         // the worker's: stop() ends any run at its next tile or record (the app closing doesn't wait for a full
         // render: it took up to its end, minutes)
         std::stop_token stopToken;
@@ -1222,9 +1236,10 @@ namespace raytracer
 
         Frame(
             Raytracer& raytracer, const RaytraceConfiguration& configuration, RenderProgress& progressIn,
-            const std::atomic<ASizeT>& requestedRunId, const bool afterCancelledRun, std::stop_token stopTokenIn
+            const bool afterCancelledRun, std::stop_token stopTokenIn
         )
-            : progress(progressIn), newestRunId(configuration.cancellable ? &requestedRunId : nullptr),
+            : progress(progressIn), newestRunId(raytracer.runId), newestCausticsRunId(raytracer.causticsRunId),
+              cancellable(configuration.cancellable), slowFrom(slowTimeOf(configuration)),
               stopToken(std::move(stopTokenIn)), runId(configuration.runId),
               protectedTiles(
                   afterCancelledRun && configuration.centerFirst
@@ -1272,6 +1287,16 @@ namespace raytracer
             }
         }
 
+        // When a run that starts now has taken longer than cancellableAfter
+        [[nodiscard]] static std::chrono::steady_clock::time_point
+        slowTimeOf(const RaytraceConfiguration& configuration) noexcept
+        {
+            using Clock = std::chrono::steady_clock;
+            const auto limit = std::chrono::duration<Float_64>(configuration.cancellableAfter);
+            return limit.count() > 0.0 ? Clock::now() + std::chrono::duration_cast<Clock::duration>(limit)
+                                       : Clock::time_point::max();
+        }
+
         // Where the image's center looks from, and the angle between neighbouring pixels' rays there
         struct View
         {
@@ -1316,8 +1341,22 @@ namespace raytracer
         [[nodiscard]] bool cancelled() const noexcept
         {
             return stopToken.stop_requested()
-                || (newestRunId && newestRunId->load(std::memory_order_relaxed) != runId
-                    && progress.tilesRendered() >= protectedTiles);
+                || (newestRunId.load(std::memory_order_relaxed) != runId && progress.tilesRendered() >= protectedTiles
+                    && (cancellable || isSlow()));
+        }
+
+        // The same during the photons' pass: only a request that needs other photons stops them, also before the
+        // protected tiles once the run is slow (millions of photons take seconds, in which no tile shows)
+        [[nodiscard]] bool causticsCancelled() const noexcept
+        {
+            return stopToken.stop_requested()
+                || (newestCausticsRunId.load(std::memory_order_relaxed) > runId
+                    && ((cancellable && protectedTiles == Zero<ASizeT>()) || isSlow()));
+        }
+
+        [[nodiscard]] bool isSlow() const noexcept
+        {
+            return std::chrono::steady_clock::now() > slowFrom;
         }
 
         void addMoments(const ASizeT imageIndex, const Float4& rgb) noexcept
@@ -1345,7 +1384,7 @@ namespace raytracer
         (void)spectral::SigmoidTable::tables();
         const auto traceLoad = PassLoad("trace", running.logPassLoad);
 
-        auto frame = Frame(*this, running, *progress, runId, previousCancelled, stopToken);
+        auto frame = Frame(*this, running, *progress, previousCancelled, stopToken);
         traceCaustics(frame);
         if (!frame.cancelled())
         {
@@ -1398,7 +1437,7 @@ namespace raytracer
             caustics.reset();
             return;
         }
-        if (!keepsRecords || !caustics || causticPhotons != running.causticPhotons)
+        if (!keepsCaustics || !caustics || causticPhotons != running.causticPhotons)
         {
             frame.progress.beginPass(RenderProgress::Pass::CausticPhotons, One<ASizeT>());
             const auto load = PassLoad("caustics", running.logPassLoad);
@@ -1406,16 +1445,17 @@ namespace raytracer
                                       .first(static_cast<ASizeT>(frame.subSamplesCount) * frame.perSubSample);
             const auto [eye, pixelAngle] = frame.view();
             caustics = raytracer::traceCaustics(
-                running, contexts, eye, pixelAngle, [&frame] { return frame.cancelled(); }, running.statistics
+                running, contexts, eye, pixelAngle, [&frame] { return frame.causticsCancelled(); }, running.statistics
             );
             causticPhotons = running.causticPhotons;
             load.finish();
-            if (frame.cancelled())
+            if (frame.causticsCancelled())
             {
-                // not all of the photons: the next render sends them anew
+                // not all of the photons, or not the newer request's: the next render sends them anew
                 caustics.reset();
                 return;
             }
+            causticsOutdated = false;
             if (caustics)
             {
                 Log.info([sent = running.causticPhotons, landed = caustics->size()]

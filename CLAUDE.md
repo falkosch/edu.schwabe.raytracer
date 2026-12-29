@@ -299,7 +299,8 @@ rebuilds) with rendering — no concurrent access, no UI blocking. Rapid enqueue
 only the last one takes effect. Use this pattern for any scene mutation that must not race with rendering. The worker
 takes the pending work and the render request under one lock, so work enqueued after that comes with a later request
 (trigger after enqueueing) and runs before its render. A render triggered as `cancellable` (the UI's slow ones) stops
-at its next image tile when a newer request comes, and its observer isn't notified; the others finish first.
+at its next image tile when a newer request comes, and its observer isn't notified; the others finish first, unless
+they have taken longer than `cancellableAfter` (the UI's: half a second).
 `Raytracer::stop()` (the UI's destructor: the window closing) stops any render at its next tile or record, unnotified;
 it waited for a full render's end (minutes).
 

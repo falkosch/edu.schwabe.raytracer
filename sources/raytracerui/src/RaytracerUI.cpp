@@ -73,6 +73,8 @@ namespace raytracerui
         // doesn't wait for an image nobody looks at any more. Quick renders finish and show, so that the view follows
         // a camera move
         parameters.cancellable = renderDurations.expectsSlowRender(!fastPreview);
+        // one that turns out slow is stopped as well (the first one with millions of photons)
+        parameters.cancellableAfter = RenderDurations::SlowRenderSeconds;
         // while the camera moves (requests in a row), each preview shows the middle of the view before the next one
         // stops it; a full render stops at once
         parameters.centerFirst = fastPreview;

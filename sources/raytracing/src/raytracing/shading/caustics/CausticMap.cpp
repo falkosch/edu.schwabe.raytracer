@@ -30,13 +30,15 @@ namespace raytracer
 
     CausticMap::CausticMap(
         const CausticPhotonTree::Photons& photons, const Float4& eye, const Float pixelAngle,
-        const CausticPhotonTree::Probe& probe, const Float wavelengthStep
+        const CausticPhotonTree::Probe& probe, const Float wavelengthStep,
+        const CausticPhotonTree::Cancelled& cancelled
     )
         : photonCount(photons.size()),
           fine(
-              photons, One<ASizeT>(), neighboursOf(photons.size()), MostGrowth, eye, pixelAngle, probe, wavelengthStep
+              photons, One<ASizeT>(), neighboursOf(photons.size()), MostGrowth, eye, pixelAngle, probe,
+              wavelengthStep, cancelled
           ),
-          coarse(photons, CoarseStep, CoarseNeighbours, One<Float>(), eye, pixelAngle, probe, wavelengthStep)
+          coarse(photons, CoarseStep, CoarseNeighbours, One<Float>(), eye, pixelAngle, probe, wavelengthStep, cancelled)
     {
     }
 

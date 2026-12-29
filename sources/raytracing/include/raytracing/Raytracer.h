@@ -91,6 +91,15 @@ namespace raytracer
         // whether the running render adds to the records of the one before it (worker thread only)
         bool keepsRecords{false};
 
+        // The same for the caustics: a render that is stopped after its photons and before its records leaves the
+        // photons to the next one (worker thread only)
+        bool causticsOutdated{true};
+        bool keepsCaustics{false};
+
+        // The newest request whose photons aren't those of the request before it (written under the mutex): one that
+        // only moves the camera doesn't stop the photons' pass of the running render, whose photons it needs too
+        std::atomic<ASizeT> causticsRunId{};
+
         // when the newest request came (under the mutex): a cancelled render logs how long it took to stop
         std::chrono::steady_clock::time_point requested;
 
