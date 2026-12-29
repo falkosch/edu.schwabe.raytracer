@@ -2,7 +2,8 @@
 
 namespace benchmarks
 {
-    CountingLeafTraverser::CountingLeafTraverser(const Mesh& mesh) noexcept : mesh(mesh)
+    CountingLeafTraverser::CountingLeafTraverser(const Mesh& mesh, const bool wholeLine) noexcept
+        : mesh(mesh), wholeLine(wholeLine)
     {
     }
 
@@ -23,6 +24,10 @@ namespace benchmarks
     {
         ++leafVisits;
         facetsInVisitedLeaves += geometryNodes.size();
+        if (wholeLine)
+        {
+            return rayCast.maxDistance;
+        }
         return mesh.findAnyIntersection(geometryNodes, rayCast, originIntersection, intersectionOut);
     }
 }

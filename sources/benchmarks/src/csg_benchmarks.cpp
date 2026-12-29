@@ -248,8 +248,8 @@ namespace benchmarks
             return measurement;
         }
 
-        // The rays whose nearest hits differ by more than the operands' placements can tell apart, and the first of
-        // them as text
+        // The rays whose nearest hits differ by more than rounding, and the first of them as text. Within a fifth of
+        // the smallest spheres' radius (0.0044 at the most operands the nodes take), so that a missed sphere shows
         [[nodiscard]] std::pair<ASizeT, std::string> differences(
             const std::vector<Float>& distances, const std::vector<Float>& expected, const std::vector<RayCast>& rays
         )
@@ -260,7 +260,7 @@ namespace benchmarks
             {
                 const auto near = std::isinf(expected[i])
                     ? std::isinf(distances[i])
-                    : std::abs(distances[i] - expected[i]) <= static_cast<Float>(1e-3) * (One<Float>() + expected[i]);
+                    : std::abs(distances[i] - expected[i]) <= static_cast<Float>(2e-4) * (One<Float>() + expected[i]);
                 if (!near && count++ == 0)
                 {
                     const auto& origin = rays[i].ray.origin;

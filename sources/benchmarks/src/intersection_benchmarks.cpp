@@ -39,6 +39,9 @@ namespace benchmarks
 {
   namespace
   {
+    // keeps the timed loops from being optimized away
+    volatile double sink{};
+
     [[nodiscard]] ARCH_NOINLINE bool
     benchmarkAABBOverlaps(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations) noexcept
     {
@@ -120,10 +123,14 @@ namespace benchmarks
     {
       const DiscGeometry disc;
       auto casts = rayCasts;
+      const auto mirrored = Float4(One<Float>(), NegativeOne<Float>(), One<Float>(), One<Float>());
       auto dummy = Zero<Float>();
       for (auto i{VectorIndices::X}; i < iterations; ++i)
       {
-        casts[0].ray.origin = replaceY(casts[0].ray.origin, -y(casts[0].ray.origin));
+        for (auto& cast : casts)
+        {
+          cast.ray.origin = cast.ray.origin * mirrored;
+        }
         dummy += nearestIntersection(casts[0], disc, MaskAll<Size2::ValueType>());
         dummy += nearestIntersection(casts[1], disc, MaskAll<Size2::ValueType>());
         dummy += nearestIntersection(casts[2], disc, MaskAll<Size2::ValueType>());
@@ -347,8 +354,7 @@ namespace benchmarks
       Log.info([name] { return "Running: " + name; });
       const auto wallStart = std::chrono::steady_clock::now();
       const auto start = __rdtsc();
-      auto dummy = benchmarkFn(rayCasts, runs);
-      (void)dummy;
+      sink = sink + static_cast<double>(benchmarkFn(rayCasts, runs));
       const auto cycles = static_cast<Float_64>(__rdtsc() - start) * timeFactor;
       const auto wallSeconds =
         std::chrono::duration<double>(std::chrono::steady_clock::now() - wallStart).count();

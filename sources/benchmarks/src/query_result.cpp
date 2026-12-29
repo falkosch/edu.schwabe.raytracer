@@ -43,7 +43,7 @@ namespace benchmarks
         StatisticsCookie::current = nullptr;
         result.kdTreeNodesVisited = statistics.kdTreeNodesVisited;
 
-        const auto counting = CountingLeafTraverser(mesh);
+        const auto counting = CountingLeafTraverser(mesh, query == Query::Spans);
         const auto& graph = *mesh.getGraph();
         // for the counts: the distances are the ones above
         for (const auto& rayCast : rayCasts)
@@ -51,6 +51,12 @@ namespace benchmarks
             if (query == Query::Nearest)
             {
                 (void)traverser.findNearestIntersection(counting, graph, rayCast, nullptr, intersection);
+            }
+            else if (query == Query::Spans)
+            {
+                // the ray's line without its reach, as Mesh::findSpans follows it
+                const auto line = RayCast(rayCast.ray, rayCast.cullingMask, Zero<Size2>(), Infinity<Float>());
+                (void)traverser.findAnyIntersection(counting, graph, line, nullptr, intersection);
             }
             else
             {
