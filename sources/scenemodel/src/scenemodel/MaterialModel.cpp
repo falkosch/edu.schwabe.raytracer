@@ -3,6 +3,7 @@
 
 #include "scenemodel/color_conversion.h"
 #include "scenemodel/metal_spectra.h"
+#include "scenemodel/substance_properties.h"
 
 namespace scenemodel
 {
@@ -166,37 +167,58 @@ namespace scenemodel
         return Float3(absorptionDistance) / -log(transmitted);
     }
 
-    raytracer::HeatProperties MaterialModel::heatProperties() const noexcept
+    Substance MaterialModel::substance() const noexcept
     {
-        auto properties = raytracer::HeatProperties();
-        properties.metalEmissivity = static_cast<Float>(0.05);
+        using raytracer::spectral::Metal;
+        if (heat.substance)
+        {
+            return *heat.substance;
+        }
         switch (type)
         {
         case MaterialType::Metal:
-            properties.emissivity = properties.metalEmissivity;
-            properties.specular = One<Float>();
-            break;
-        case MaterialType::Dielectric:
-            properties.emissivity = static_cast<Float>(glass == raytracer::spectral::Glass::Water ? 0.97 : 0.9);
-            properties.specular = One<Float>();
-            if (glass == raytracer::spectral::Glass::Diamond)
+            if (metal)
             {
-                properties.refractionIndex = effectiveIor();
+                switch (*metal)
+                {
+                case Metal::Cu: return Substance::Copper;
+                case Metal::Au: return Substance::Gold;
+                case Metal::Al: return Substance::Aluminium;
+                case Metal::Ag: return Substance::Silver;
+                default: break;
+                }
             }
-            break;
-        case MaterialType::Plastic:
-            properties.emissivity = static_cast<Float>(0.95);
-            properties.specular = specular;
-            break;
-        case MaterialType::Subsurface:
-            properties.emissivity = static_cast<Float>(0.97);
-            properties.specular = specular;
-            break;
-        default:
-            properties.emissivity = static_cast<Float>(0.95);
-            break;
+            return Substance::Steel;
+        case MaterialType::Dielectric:
+            return glass == raytracer::spectral::Glass::Water ? Substance::Water : Substance::Glass;
+        case MaterialType::Subsurface: return Substance::Skin;
+        case MaterialType::Translucent: return Substance::Paper;
+        case MaterialType::Matte: return Substance::Plaster;
+        default: return Substance::Plastic;
         }
-        // (one given makes diamond opaque: a coated one)
+    }
+
+    raytracer::HeatProperties MaterialModel::heatProperties() const noexcept
+    {
+        constexpr auto MetersPerMillimeter = static_cast<Float>(0.001);
+        const auto made = substanceProperties(substance());
+        auto properties = raytracer::HeatProperties();
+        properties.metalEmissivity = static_cast<Float>(0.05);
+        properties.emissivity = made.emissivity;
+        properties.metal = type == MaterialType::Metal;
+        switch (type)
+        {
+        case MaterialType::Metal:
+        case MaterialType::Dielectric: properties.specular = One<Float>(); break;
+        case MaterialType::Plastic:
+        case MaterialType::Subsurface: properties.specular = specular; break;
+        default: break;
+        }
+        // (a substance or an emissivity of its own makes diamond opaque: a coated one)
+        if (type == MaterialType::Dielectric && glass == raytracer::spectral::Glass::Diamond && !heat.substance)
+        {
+            properties.refractionIndex = effectiveIor();
+        }
         if (heat.emissivity)
         {
             properties.emissivity = *heat.emissivity;
@@ -205,6 +227,12 @@ namespace scenemodel
         if (heat.refractionIndex)
         {
             properties.refractionIndex = heat.refractionIndex;
+        }
+        properties.conduction.conductivity = made.conductivity;
+        properties.conduction.capacity = made.capacity;
+        if (const auto thickness = heat.thickness.value_or(made.thickness); thickness > Zero<Float>())
+        {
+            properties.conduction.thickness = thickness * MetersPerMillimeter;
         }
         return properties;
     }

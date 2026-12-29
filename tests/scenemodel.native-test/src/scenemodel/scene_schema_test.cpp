@@ -279,6 +279,7 @@ namespace scenemodel::test
             scene.camera.palette = raytracer::color::Palette::Rainbow;
             scene.camera.automaticGain = true;
             scene.camera.temperatureRange = Float2(static_cast<Float>(-10), static_cast<Float>(40));
+            scene.camera.device = DeviceModel{.pixels = static_cast<Float>(160), .noise = static_cast<Float>(80)};
             scene.heat.air = static_cast<Float>(-5);
             scene.heat.sky = static_cast<Float>(-60);
             painted.beyondVisible.nearInfrared = static_cast<Float>(0.6);
@@ -295,6 +296,11 @@ namespace scenemodel::test
             scene.objects[6].temperature.pattern = noise;
             scene.heat.wind = static_cast<Float>(3);
             scene.heat.whiteIlluminance = static_cast<Float>(800);
+            scene.heat.unitsPerMeter = static_cast<Float>(100);
+            scene.heat.dailyRange = static_cast<Float>(9);
+            scene.heat.humidity = static_cast<Float>(70);
+            painted.heat.substance = Substance::StainlessSteel;
+            painted.heat.thickness = static_cast<Float>(1.5);
             scene.objects[4].temperature.conductance = static_cast<Float>(5);
             painted.heat.temperature = TemperatureModel{static_cast<Float>(12), static_cast<Float>(2), noise};
             scene.objects[1].material.heat.efficacy = static_cast<Float>(15);
@@ -436,6 +442,13 @@ namespace scenemodel::test
                     R"({"camera": {"sensor": "film"}})",
                     R"({"camera": {"palette": "grey"}})",
                     R"({"camera": {"temperatureRange": [20]}})",
+                    R"({"camera": {"device": {}}})",
+                    R"({"camera": {"sensor": "infrared", "device": {}}})",
+                    R"({"camera": {"sensor": "thermal", "device": {"resolution": 50}}})",
+                    R"({"camera": {"sensor": "intensifier-2", "device": {"pixels": 50}}})",
+                    R"({"camera": {"sensor": "thermal", "device": {"pixels": 0}}})",
+                    R"({"camera": {"sensor": "thermal", "device": {"noise": -1}}})",
+                    R"({"camera": {"sensor": "intensifier-3", "device": {"gain": 5}}})",
                     R"({"camera": {"temperatureRange": [-300, 20]}})",
                     R"({"heat": {"air": -300}})",
                     R"({"heat": {"ground": 10}})",
@@ -446,6 +459,11 @@ namespace scenemodel::test
                     R"({"objects": [{"form": "sphere", "temperature": {"conductance": 5}}]})",
                     R"({"heat": {"wind": -1}})",
                     R"({"heat": {"whiteIlluminance": -1}})",
+                    R"({"heat": {"dailyRange": -1}})",
+                    R"({"heat": {"humidity": 101}})",
+                    R"({"heat": {"unitsPerMeter": 0}})",
+                    R"({"objects": [{"form": "sphere", "material": {"heat": {"substance": "cheese"}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"heat": {"thickness": -1}}}]})",
                     R"({"lights": [{"type": "sphere", "efficacy": 0}]})",
                     R"({"lights": [{"type": "directional", "efficacy": 90}]})",
                     R"({"fog": [{"dropletSize": 0}]})",

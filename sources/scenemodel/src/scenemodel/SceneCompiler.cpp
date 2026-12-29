@@ -22,6 +22,8 @@
 #include <raytracing/geometry/partitioning/treebalancer/ObjectSAHKDTreeBalancer.h>
 #include <raytracing/geometry/partitioning/treetraverser/WideKDTreeTraverser.h>
 #include <raytracing/scene/object_glows.h>
+#include <raytracing/shading/heat/SkyCourse.h>
+#include <raytracing/shading/heat/water_vapour.h>
 #include <raytracing/common/noise/SimplexNoiseGenerator.h>
 #include <raytracing/shading/shaders/ColorEnvironmentShader.h>
 #include <raytracing/shading/shaders/ColorSpectrumBackgroundShader.h>
@@ -62,6 +64,29 @@ namespace scenemodel
 
         // A spot light's housing and the back of its opening: black paint
         const Float4 SpotHousingDiffusion{zeroW(Float4(static_cast<Float>(0.04)))};
+
+        // Where the sky's place on the planet and its time, the hours ago (up to 24), put the sun: its elevation and
+        // its azimuth, north turning it about the vertical (radians)
+        [[nodiscard]] Float2 sunPlace(const BackgroundModel& background, const Float hoursAgo) noexcept
+        {
+            constexpr auto Hours = static_cast<Float>(24);
+            const auto perDegree = Pi<Float>() / static_cast<Float>(180);
+            const auto time = background.time - hoursAgo;
+            const auto yesterday = hoursAgo > Zero<Float>() && time < Zero<Float>();
+            const auto position = sunPosition(
+                background.latitude, yesterday ? background.day - One<Float>() : background.day,
+                yesterday ? time + Hours : time, background.axialTilt
+            );
+            return Float2(position.elevation, background.north + position.azimuth) * Float2(perDegree);
+        }
+
+        // The ground's albedo in the bands of the sky's model: a measured one by its tents over them, else its colour's
+        [[nodiscard]] std::array<double, sky::HosekWilkieBands> groundOf(const BackgroundModel& background)
+        {
+            return background.ground.space == ColorSpace::Spectrum && background.ground.spectrum
+                       ? SkyShader::groundAlbedo(*reflectanceSpectrum(*background.ground.spectrum))
+                       : SkyShader::groundAlbedo(convert<Float4>(toLinearSRGB(background.ground)));
+        }
 
         // The corners of a disc's outline in the mesh of a spot's housing between a disc and a rectangle
         constexpr ASizeT HousingDiscCorners = 64;
@@ -1636,16 +1661,10 @@ namespace scenemodel
         }
         else if (background.kind == BackgroundKind::Sky)
         {
-            // the sun where the place and the time put it, north turning it about the vertical
-            const auto perDegree = Pi<Float>() / static_cast<Float>(180);
-            const auto position =
-                sunPosition(background.latitude, background.day, background.time, background.axialTilt);
-            const auto elevation = position.elevation * perDegree;
-            const auto azimuth = (background.north + position.azimuth) * perDegree;
-            // a measured ground by its tents over the bands, else its colour
-            const auto ground = background.ground.space == ColorSpace::Spectrum && background.ground.spectrum
-                                    ? SkyShader::groundAlbedo(*reflectanceSpectrum(*background.ground.spectrum))
-                                    : SkyShader::groundAlbedo(constantValue(background.ground));
+            const auto place = sunPlace(background, Zero<Float>());
+            const auto elevation = x(place);
+            const auto azimuth = y(place);
+            const auto ground = groundOf(background);
             const auto* const current = dynamic_cast<const SkyShader*>(scene->environment());
             auto shader = current && current->shows(elevation, background.turbidity, ground)
                               ? std::make_unique<SkyShader>(*current, elevation, azimuth, background.brightness)
@@ -1891,8 +1910,26 @@ namespace scenemodel
         {
             surroundings.sky = kelvinOf(*sky);
         }
-        surroundings.convection += HeatSurroundings::ConvectionPerWind * max(heat.wind, Zero<Float>());
+        surroundings.convection = HeatSurroundings::ConvectionPerWind * max(heat.wind, Zero<Float>());
         surroundings.illuminance = whiteIlluminance(heat, background);
+        surroundings.unitsPerMeter = max(heat.unitsPerMeter, std::numeric_limits<Float>::min());
+        surroundings.waterVapour = waterVapour(surroundings.air, heat.humidity / static_cast<Float>(100));
+        if (background.kind == BackgroundKind::Sky)
+        {
+            surroundings.dailySwing = Half<Float>() * max(heat.dailyRange, Zero<Float>());
+            surroundings.hour = background.time;
+            // the sun every half an hour back
+            constexpr ASizeT Places = 48;
+            std::vector<Float2> places;
+            places.reserve(Places);
+            for (auto index = Zero<ASizeT>(); index < Places; ++index)
+            {
+                places.push_back(sunPlace(background, Half<Float>() * static_cast<Float>(index)));
+            }
+            surroundings.skyCourse = std::make_shared<const raytracer::SkyCourse>(
+                std::move(places), background.turbidity, groundOf(background), background.brightness
+            );
+        }
         scene->setHeatSurroundings(surroundings);
     }
 
@@ -2206,10 +2243,12 @@ namespace scenemodel
             {
                 const auto& temperature = emitters[index]->getTemperature();
                 const auto& surroundings = scene->getHeatSurroundings();
-                const auto balance = SurfaceBalance{
+                auto balance = SurfaceBalance{
                     surroundings.air, surroundings.air, surroundings.convection, Zero<Float>(),
                     emitters[index]->getHeatProperties().emissivity
                 };
+                // (its sides')
+                balance.setBuoyancy(Zero<Float>(), surroundings.buoyancy);
                 compiledEmitters[index].celsius = celsiusOf(
                     temperature.kelvin.value_or(balance.temperature(temperature.power * surroundings.illuminance))
                 );

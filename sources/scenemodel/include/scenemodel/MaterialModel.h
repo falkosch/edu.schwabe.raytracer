@@ -130,10 +130,14 @@ namespace scenemodel
         // doesn't tell anything there, and a dielectric whose absorption lengths are overridden
         [[nodiscard]] std::optional<MaterialChannel> beyondVisibleChannel() const noexcept;
 
-        // How it emits and reflects heat: the emissivity given or its type's (a metal 0.05, all of the rest a mirror's
-        // or a glossy reflection; glass 0.9 and water 0.97, whose surface reflects the rest; what isn't smooth 0.95, a
-        // scattering one, skin, 0.97, the rest diffuse but for the specular reflectance), and whether heat passes it:
-        // by the index given, and through diamond by its own
+        // What it is made of: the substance given, or its type's: a measured metal itself, another metal steel, glass
+        // or water a dielectric, skin what scatters, paper a thin translucent one, plaster what is matte, else plastic
+        [[nodiscard]] Substance substance() const noexcept;
+
+        // How it emits, reflects and conducts heat: the emissivity given or its substance's (a metal reflects the rest
+        // as a mirror or in a glossy lobe, glass and water at their surface, the others diffusely but for the specular
+        // reflectance), whether heat passes it, by the index given, and through diamond by its own, and what its
+        // substance keeps of it
         [[nodiscard]] raytracer::HeatProperties heatProperties() const noexcept;
 
         // Whether the absorption colour takes light away: a linear sRGB channel below 1

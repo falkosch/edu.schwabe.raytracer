@@ -245,6 +245,7 @@ namespace raytracer
         light.direction = azimuthFrame(azimuthRadians) * sunTowards(elevationRadians);
         light.setAngularRadius(static_cast<Float>(sky::HosekWilkieSky::SolarRadius));
         light.showsDisc = up;
+        light.ofSky = true;
         light.kind = EmitterKind::Tabulated;
         light.spectrum = model->sunSpectrum();
         light.intensity = up ? getBrightness() : Zero<Float>();
@@ -262,6 +263,79 @@ namespace raytracer
                                   ? sky::HosekWilkieSky::luminanceOf(sun) / sine * sunCosine
                                   : Zero<Float>();
         return irradiance(normal) + getBrightness() * sunLight;
+    }
+
+    Daylight SkyShader::daylightAt(
+        const Float elevation, const Float azimuth, const Float turbidity,
+        const std::array<double, sky::HosekWilkieBands>& ground, const Float brightness, const SpectralContext& context
+    )
+    {
+        const auto shader = SkyShader(
+            std::make_shared<const sky::HosekWilkieSky>(elevation, turbidity, ground), nullptr, elevation, azimuth,
+            brightness
+        );
+        const auto& wavelengths = context.wavelengths;
+        // the bands as `sample` takes them, beyond the visible too
+        const auto spectrumOf = [&](const sky::HosekWilkieSky::BandBlocks& bands, const bool ofSun)
+        {
+            const auto radiance = sky::HosekWilkieSky::spectrum(bands, wavelengths) * Float8(shader.getBrightness());
+            if (context.range.isVisible())
+            {
+                return spectral::Spectrum{radiance};
+            }
+            return spectral::Spectrum{
+                radiance * (ofSun ? sky::sunBeyond(wavelengths) : sky::skyBeyond(wavelengths))
+            };
+        };
+        const auto sun = shader.sun();
+        Daylight daylight;
+        daylight.sunDirection = sun.direction;
+        daylight.sun = context.emittanceOf(sun);
+        // The sky a + b y + c (the direction along the sun's side) that gives a surface facing up its irradiance,
+        // upright ones on average theirs and the sun's side as much more than the other: sums over directions evenly
+        // spread over the sky, in the model's frame
+        constexpr auto Heights = 16;
+        constexpr auto Azimuths = 48;
+        const auto side = zeroW(shader.model->sunDirection() * (One<Float4>() - OneY<Float4>()));
+        const auto sunSide = length3(side) > Epsilon<Float>() ? normalize3(side) : Zero<Float4>();
+        auto upright = sky::HosekWilkieSky::BandBlocks{};
+        auto lopsided = sky::HosekWilkieSky::BandBlocks{};
+        for (auto height = 0; height < Heights; ++height)
+        {
+            const auto up = (static_cast<Float>(height) + Half<Float>()) / static_cast<Float>(Heights);
+            const auto level = vectorization::sqrt(One<Float>() - up * up);
+            for (auto step = 0; step < Azimuths; ++step)
+            {
+                const auto place = (static_cast<Float>(step) + Half<Float>()) / static_cast<Float>(Azimuths);
+                const auto turn = Two<Float>() * Pi<Float>() * place;
+                const auto direction = Float4(level * std::sin(turn), up, level * std::cos(turn), Zero<Float>());
+                const auto radiance = shader.model->radiance(direction);
+                const auto towardsSun = Float8(dot3(direction, sunSide));
+                for (auto block = Zero<ASizeT>(); block < radiance.size(); ++block)
+                {
+                    upright[block] += radiance[block] * Float8(level);
+                    lopsided[block] += radiance[block] * towardsSun;
+                }
+            }
+        }
+        const auto solidAngle = Two<Float>() * Pi<Float>() / static_cast<Float>(Heights * Azimuths);
+        const auto facingUp = spectrumOf(shader.model->skyIrradiance(), false);
+        const auto onWalls = spectrumOf(upright, false) * (solidAngle * ReciprocalPi<Float>());
+        // the irradiances of a: pi and pi / 2, of b y: 2 pi / 3 and 2 / 3
+        const auto ofHeight = Two<Float>() * Pi<Float>() / static_cast<Float>(3);
+        daylight.skyY = (facingUp + onWalls * static_cast<Float>(-2))
+            * (One<Float>() / (ofHeight - static_cast<Float>(4.0 / 3.0)));
+        daylight.sky = (facingUp + daylight.skyY * -ofHeight) * ReciprocalPi<Float>();
+        const auto ofSide = spectrumOf(lopsided, false) * (solidAngle / ofHeight);
+        const auto inScene = normalize3(
+            sun.direction * Float4(One<Float>(), Zero<Float>(), One<Float>(), Zero<Float>())
+                + Float4(Zero<Float>(), Zero<Float>(), -Epsilon<Float>(), Zero<Float>())
+        );
+        daylight.skyX = ofSide * x(inScene);
+        daylight.skyZ = ofSide * z(inScene);
+        daylight.ground =
+            spectrumOf(shader.model->radiance(-OneY<Float4>()), shader.model->elevation() > Zero<Float>());
+        return daylight;
     }
 
     const sky::HosekWilkieSky& SkyShader::getModel() const noexcept

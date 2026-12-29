@@ -2,6 +2,7 @@
 
 #include "shading/Raytrace.h"
 #include "shading/fog/FogScattering.h"
+#include "shading/heat/HeatConduction.h"
 
 #include "ATrousDenoiser.h"
 #include "BRDFParameters.h"
@@ -187,6 +188,19 @@ namespace raytracer
         {
             spectral::Spectrum emittance{spectral::Spectrum::zero()};
             spectral::Spectrum reemission{spectral::Spectrum::zero()};
+
+            // of the heat radiation that it sends back the share that it took up on its other side (a sheet's)
+            Float farShare{};
+        };
+
+        // The other side of a sheet of heat's conductor, where a hit's light and heat come from too: found by a ray
+        // through it (farSideOf), with the share of it in this side's temperature (HeatConduction::farShare) and the
+        // conduction with the sheet's depth: half of it, as both sides lose heat
+        struct HeatSheet
+        {
+            SceneIntersection farSide;
+            Float farShare{};
+            HeatConduction conduction;
         };
 
         // The warmth of the hit of a thermal camera's ray on an opaque surface; emitted: the share of a blackbody's
@@ -196,10 +210,22 @@ namespace raytracer
             const spectral::SpectralVector& emitted, RaytracerCache& cache, const BRDFParameters& brdf
         );
 
-        // The watts per square metre of the scene's light that the hit's surface absorbs
+        // The watts per square metre of the scene's light that the hit's surface has of what it absorbed until now, as
+        // its heat stays and spreads (HeatConduction)
         [[nodiscard]] static Float absorbedLight(
-            const Raytrace& raytrace, const ObjectShader& objectShader, const SpectralContext& light,
-            RaytracerCache& cache, const BRDFParameters& brdf
+            const Raytrace& raytrace, const SpectralContext& light, const SurfaceHeat& surfaceHeat,
+            const HeatSheet& sheet, RaytracerCache& cache, const BRDFParameters& brdf
+        );
+
+        // The watts per square metre that a point of a surface absorbs at the time of the cache's daylight: of the
+        // lights' light, of the sun's and of what one ray finds of the other surfaces' and the sky's
+        [[nodiscard]] static Float absorbedAt(
+            SceneIntersection& point, const Raytrace& lightRay, Float maxDistance, RaytracerCache& cache
+        );
+
+        // The sheet at a hit whose heat goes through to another side; its farShare is 0 where there is none
+        [[nodiscard]] static HeatSheet heatSheetAt(
+            const SceneIntersection& intersection, const SurfaceHeat& surfaceHeat, Float unitsPerMeter, Float air
         );
 
         // microfacetEta: the refraction indices of a rough dielectric interface (incident side first), whose lobes

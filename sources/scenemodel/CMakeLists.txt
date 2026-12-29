@@ -27,6 +27,7 @@ set(SOURCES
         src/scenemodel/device_palette.cpp
         src/scenemodel/droplet_heat_share.cpp
         src/scenemodel/form_compilation.cpp
+        src/scenemodel/device_compilation.cpp
         src/scenemodel/lamp_heat.cpp
         src/scenemodel/light_compilation.cpp
         src/scenemodel/orientation_of.cpp
@@ -37,6 +38,7 @@ set(SOURCES
         src/scenemodel/mesh_materials.cpp
         src/scenemodel/metal_spectra.cpp
         src/scenemodel/spectrum_compilation.cpp
+        src/scenemodel/substance_properties.cpp
         src/scenemodel/spectrum_file.cpp
         src/scenemodel/spot_angles.cpp
         src/scenemodel/sun_position.cpp
@@ -69,12 +71,14 @@ set(HEADERS
         include/scenemodel/LightTextureModel.h
         include/scenemodel/MaterialChannel.h
         include/scenemodel/BeyondVisibleModel.h
+        include/scenemodel/DeviceModel.h
         include/scenemodel/HeatModel.h
         include/scenemodel/LampHeat.h
         include/scenemodel/MaterialHeatModel.h
         include/scenemodel/TemperatureModel.h
         include/scenemodel/celsius.h
         include/scenemodel/droplet_heat_share.h
+        include/scenemodel/device_compilation.h
         include/scenemodel/lamp_heat.h
         include/scenemodel/MaterialModel.h
         include/scenemodel/MaterialType.h
@@ -95,6 +99,8 @@ set(HEADERS
         include/scenemodel/SpectrumShape.h
         include/scenemodel/SpectrumTable.h
         include/scenemodel/SpotAngles.h
+        include/scenemodel/Substance.h
+        include/scenemodel/SubstanceProperties.h
         include/scenemodel/SunPosition.h
         include/scenemodel/TextureTransformModel.h
         include/scenemodel/camera_compilation.h
@@ -109,6 +115,7 @@ set(HEADERS
         include/scenemodel/sensor_names.h
         include/scenemodel/metal_spectra.h
         include/scenemodel/spectrum_compilation.h
+        include/scenemodel/substance_properties.h
         include/scenemodel/spectrum_file.h
         include/scenemodel/spot_angles.h
         include/scenemodel/sun_position.h

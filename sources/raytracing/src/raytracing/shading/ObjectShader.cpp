@@ -6,12 +6,14 @@
 #include "raytracing/shading/beer_lambert_transmittance.h"
 #include "raytracing/shading/brdf/SpecularFresnel.h"
 #include "raytracing/shading/color/rgb_luminance.h"
+#include "raytracing/shading/heat/HeatReflection.h"
 #include "raytracing/shading/heat/heat_roughness.h"
 #include "raytracing/shading/shaders/ConstShader.h"
 #include "raytracing/shading/spectral/wavelengths.h"
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 
 namespace raytracer
 {
@@ -710,6 +712,21 @@ namespace raytracer
         return surface;
     }
 
+    // What a surface that follows the air's daily wave late has of it more than it would have of the air now (W / m^2)
+    [[nodiscard]] static Float
+    heatOfHoursBefore(const SurfaceHeat& heat, const HeatSurroundings& surroundings) noexcept
+    {
+        constexpr auto Hours = static_cast<Float>(24);
+        constexpr auto Seconds = static_cast<Float>(3600);
+        const auto perHour = Two<Float>() * Pi<Float>() / Hours;
+        const auto phase = perHour * (surroundings.hour - HeatSurroundings::WarmestHour);
+        const auto followed =
+            heat.conduction.response(perHour / Seconds, heat.balance.losses(surroundings.air));
+        const auto now = std::cos(phase);
+        return heat.balance.airLosses(surroundings.air) * surroundings.dailySwing
+            * (x(followed) * now + y(followed) * std::sin(phase) - now);
+    }
+
     SurfaceHeat ObjectShader::surfaceHeatAt(
         const SceneIntersection& intersection, const HeatSurroundings& surroundings
     ) const noexcept
@@ -729,12 +746,16 @@ namespace raytracer
         }
         const auto metalness = metalnessAt(at, intersection);
         heat.balance.convection = surroundings.convection;
+        heat.balance.setBuoyancy(y(intersection.smoothedNormal), surroundings.buoyancy);
+        heat.conduction = at.heat.conduction;
         heat.balance.conductance = given.kelvin ? given.conductance.value_or(Zero<Float>()) : Zero<Float>();
-        heat.balance.emissivity = clamp(
-            at.heat.emissivity * (One<Float>() - metalness) + at.heat.metalEmissivity * metalness, Zero<Float>(),
-            One<Float>()
-        );
+        heat.balance.emissivity = HeatReflection::of(at.heat, metalness).emissivity;
         heat.power = given.power * surroundings.illuminance;
+        // what stays of the air of the hours before (a branch: most scenes have no such course)
+        if (surroundings.dailySwing != Zero<Float>() && heat.conduction.conducts())
+        {
+            heat.power += heatOfHoursBefore(heat, surroundings);
+        }
         // a branch: few materials glow
         if (at.heat.wattsPerLumen > Zero<Float>() && surroundings.illuminance > Zero<Float>())
         {
@@ -763,21 +784,15 @@ namespace raytracer
             };
         }
 
-        // Along the normal it reflects what it doesn't emit: the specular lobe its F0, the diffuse base the rest, under
-        // the lobe (F0 + diffusion (1 - F0)). Of a part that is a metal all is the lobe's
-        const auto metalness = metalnessAt(at, intersection);
-        const auto emissivity = clamp(at.heat.emissivity, Zero<Float>(), One<Float>());
-        const auto metalEmissivity = clamp(at.heat.metalEmissivity, Zero<Float>(), One<Float>());
-        const auto f0 = min(One<Float>() - emissivity, at.heat.specular);
-        const auto passed = One<Float>() - f0;
-        const auto diffusion = passed > emissivity ? One<Float>() - emissivity / passed : Zero<Float>();
-        const auto specular = f0 * (One<Float>() - metalness) + (One<Float>() - metalEmissivity) * metalness;
-
-        return {
-            spectral::Spectrum{spectral::SpectralVector(diffusion * (One<Float>() - metalness))}, all,
-            spectral::Spectrum{spectral::SpectralVector(specular)}, Float4(roughness), nothing,
+        const auto reflection = HeatReflection::of(at.heat, metalnessAt(at, intersection));
+        auto shading = SurfaceShading{
+            spectral::Spectrum{spectral::SpectralVector(reflection.diffusion)}, all,
+            spectral::Spectrum{spectral::SpectralVector(reflection.specular)}, Float4(roughness), nothing,
             at.refractionEta->sample(*this, intersection), heat.excess(surface.temperature(Zero<Float>()))
         };
+        shading.specularEdge = spectral::Spectrum{spectral::SpectralVector(reflection.edge)};
+        shading.edged = reflection.edged;
+        return shading;
     }
 
     const HeatProperties& ObjectShader::getHeatProperties() const noexcept

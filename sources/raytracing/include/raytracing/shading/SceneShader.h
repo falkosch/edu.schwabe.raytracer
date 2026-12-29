@@ -27,6 +27,7 @@ namespace raytracer
     using namespace vectorization;
     using namespace primitives;
 
+    struct Daylight;
     class EnvironmentLight;
     class Fog;
     struct FogVolume;
@@ -178,6 +179,13 @@ namespace raytracer
             const SceneIntersection& intersection, ASizeT areaLightRays, ASizeT glossyRays,
             ASizeT pointLightSamples, PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics,
             ASizeT diffuseRays = 0, ASizeT areaLightFirstRays = 0
+        ) const noexcept;
+
+        // The irradiance that a past sky's sun gave the hit, as a surface seen from outside: with the shadow that the
+        // scene as it stands throws, through what is transmissive (SkyCourse, Raytracer::absorbedLight)
+        [[nodiscard]] spectral::Spectrum sunlight(
+            const Raytrace& incidentRay, const SceneIntersection& intersection, const Daylight& daylight,
+            PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics
         ) const noexcept;
 
         // The same with the specular lobe given (the overload above takes the GGX reflection of the roughness around

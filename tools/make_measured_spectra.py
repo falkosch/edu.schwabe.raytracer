@@ -5,6 +5,15 @@ N.C., Wise, R.A., Benzel, W.M., Lowers, H.A., Driscoll, R.L., Klein, A.J., 2017,
 Geological Survey Data Series 1035, https://doi.org/10.3133/ds1035 (public domain). Its ASCII files:
 ASCIIdata_splib07a.zip of https://www.sciencebase.gov/catalog/item/586e8c88e4b0f5ce109fccae
 
+Skin (data/spectra/nist-skin*.csv): Cooksey, C.C., Allen, D.W., Tsai, B.K., 2017, Reference Data Set of Human Skin
+Reflectance, Journal of Research of NIST 122, 26, https://doi.org/10.6028/jres.122.026, the data
+https://doi.org/10.18434/M38597 (a table of the forearms of 100 people from 250 to 2500 nm): the mean of all, and of
+the ten people whose skin is the lightest and the darkest to the eye (their mean reflectance from 500 to 620 nm).
+
+Water (data/spectra/water-1m.csv), the light that 1 m of it lets through: Segelstein, D.J., 1981, The complex
+refractive index of water (master's thesis, University of Missouri-Kansas City), as the file
+database/data/main/H2O/nk/Segelstein.yml of https://refractiveindex.info has it (CC0): exp(-4 pi k / wavelength).
+
 The night's light (data/emissions/moonlight.csv, night-sky.csv):
 - The Moon's: the sun's direct light at the ground by ASTM G173-03 (a clear day, the sun 42 degrees high; the spectra
   as NREL publishes them, from SMARTS 2.9.2: a CSV file of the wavelength and the extraterrestrial, global and direct
@@ -18,11 +27,12 @@ The night's light (data/emissions/moonlight.csv, night-sky.csv):
   Plez, B., 1998, Astronomy & Astrophysics 333, 231-250, table A2), linear between the bands: the airglow's lines are
   part of their bands' means.
 
-    python -I tools/make_measured_spectra.py <ASCIIdata_splib07a.zip> <ASTM G173-03 as CSV>
+    python -I tools/make_measured_spectra.py <ASCIIdata_splib07a.zip> <ASTM G173-03 as CSV> <skin as text> <water.yml>
 
 Each reflectance's file holds the reflectance every 5 nm (the mean over 5 nm) from where the instrument measured (the
 field spectrometer's from 350 nm, the laboratory's from 300 nm) to 1100 nm, where silicon stops seeing.
 """
+import csv
 import math
 import sys
 import zipfile
@@ -47,6 +57,9 @@ SPECTRA = [
     ("usgs-green-nylon", "Green nylon", "Nylon_Fabric_GDS432"),
     ("usgs-blue-nylon", "Blue nylon", "Nylon_Fabric_GDS433"),
     ("usgs-snow", "Melting snow", "Melting_snow_mSnw01a_ASD"),
+    ("usgs-red-vinyl", "Red vinyl, a toy", "Plastic_Vinyl_GDS398"),
+    ("usgs-blue-tarp", "Blue tarpaulin", "Plastic_Tarp_GDS340"),
+    ("usgs-painted-aluminium", "Light grey paint on aluminium", "Painted_Aluminum_GDS333"),
 ]
 
 # The ROLO model's coefficients: the wavelength, a0 to a3 (phase), d1 to d3 (nonlinear terms)
@@ -125,6 +138,59 @@ def write_emission(file, lines, values):
     print(file, f"{values[0][0]}-{values[-1][0]} nm")
 
 
+def write_spectrum(file, lines, values):
+    folder = Path(__file__).resolve().parent.parent / "data" / "spectra"
+    lines = [f"# {line}" for line in lines]
+    lines += [f"{nm},{min(max(value, 0.0), 1.0):.4f}" for nm, value in values]
+    (folder / f"{file}.csv").write_text("\n".join(lines) + "\n", encoding="ascii", newline="\n")
+    print(file, f"{values[0][0]}-{values[-1][0]} nm")
+
+
+def skin(file):
+    rows = list(csv.reader(Path(file).read_text(encoding="latin-1").splitlines()))
+    head = next(index for index, row in enumerate(rows) if row and row[0].startswith("Wavelength"))
+    columns = [index for index, cell in enumerate(rows[head]) if cell.strip() == "Average"]
+    table = [row for row in rows[head + 1 :] if row and row[0].strip()]
+    people = [[(float(row[0]), float(row[column])) for row in table] for column in columns]
+    if len(people) != 100:
+        raise SystemExit(f"{file}: {len(people)} people")
+
+    def lightness(person):
+        seen = [value for nm, value in person if 500.0 <= nm <= 620.0]
+        return sum(seen) / len(seen)
+
+    people.sort(key=lightness)
+    for name, label, whose, group in [
+        ("nist-skin", "Skin, the mean of 100 people", "the mean of all", people),
+        ("nist-skin-light", "Skin, light", "the mean of the ten lightest between 500 and 620 nm", people[-10:]),
+        ("nist-skin-dark", "Skin, dark", "the mean of the ten darkest between 500 and 620 nm", people[:10]),
+    ]:
+        write_spectrum(name, [
+            label,
+            "Reflectance by wavelength (nm), measured: the forearms of 100 people, Reference Data Set of Human Skin",
+            "Reflectance (Cooksey, Allen and Tsai 2017, Journal of Research of NIST 122, 26, the data",
+            f"https://doi.org/10.18434/M38597), {whose},",
+            f"every {STEP} nm (tools/make_measured_spectra.py)",
+        ], [(nm, sum(between(person, nm) for person in group) / len(group)) for nm in range(300, LAST + 1, STEP)])
+
+
+def water(file):
+    # micrometres, n, k
+    points = []
+    for line in Path(file).read_text(encoding="utf-8").splitlines():
+        cells = line.split()
+        try:
+            points.append((1000.0 * float(cells[0]), float(cells[2])))
+        except (IndexError, ValueError):
+            continue
+    write_spectrum("water-1m", [
+        "Water, through 1 m",
+        "Transmittance of 1 m of pure water by wavelength (nm), from its complex refractive index (Segelstein 1981, The",
+        "complex refractive index of water, by https://refractiveindex.info, CC0): exp(-4 pi k / wavelength), every",
+        f"{STEP} nm (tools/make_measured_spectra.py)",
+    ], [(nm, math.exp(-4.0 * math.pi * between(points, nm) / (nm * 1e-9))) for nm in range(300, LAST + 1, STEP)])
+
+
 def night(sun_file):
     direct = []
     for line in Path(sun_file).read_text(encoding="utf-8-sig").splitlines():
@@ -198,6 +264,8 @@ def main():
         (folder / f"{file}.csv").write_text("\n".join(lines) + "\n", encoding="ascii", newline="\n")
         print(file, source, f"{first}-{LAST} nm")
     night(sys.argv[2])
+    skin(sys.argv[3])
+    water(sys.argv[4])
 
 
 if __name__ == "__main__":

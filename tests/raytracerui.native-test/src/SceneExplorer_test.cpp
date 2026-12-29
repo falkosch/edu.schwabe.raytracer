@@ -365,6 +365,56 @@ namespace raytracerui::test
             Assert::AreEqual(ASizeT{0}, counted.handOvers, L"nothing to compile", LINE_INFO());
         }
 
+        // The device around an intensifier's or a thermal camera's sensor, each with its own rows, none for the others
+        TEST_METHOD(editsTheDeviceAroundTheSensor)
+        {
+            enterDataDirectory();
+            ImGuiFrames frames;
+            SceneExplorer explorer{nullptr};
+            CountedSession counted;
+            auto& session = counted.session;
+            session.open(sceneCatalog()[0], 0, true);
+            PanelDriver driver{explorer, session};
+            using raytracer::spectral::Sensor;
+
+            const auto failure = driver.run("device", [&](ImGuiTestContext* ctx)
+            {
+                ctx->SetRef("Scene (F5)");
+                const auto& camera = session.model().camera;
+                const auto node = ctx->ItemInfo("**/Camera").ID;
+                IM_CHECK(node != 0);
+                const auto value = [&](const char* const label) { return ctx->GetID(label, node); };
+                IM_CHECK(!ctx->ItemExists(value("Device's look/##value")));
+
+                session.edit().camera.sensor = Sensor::GalliumArsenideIntensifier;
+                (ctx->Yield)(2);
+                IM_CHECK(!ctx->ItemExists(value("Signal to noise/##value")));
+                IM_CHECK(!ctx->ItemExists(value("White at/##given")));
+                ctx->ItemClick(value("Device's look/##value"));
+                IM_CHECK(camera.device == scenemodel::DeviceModel{});
+                IM_CHECK(driver.changes.display && !driver.changes.sensor);
+                IM_CHECK(!ctx->ItemExists(value("Pixels/##value")));
+                ctx->ItemInputValue(value("Signal to noise/##value"), 12.f);
+                IM_CHECK(camera.device->signalToNoise == static_cast<Float>(12));
+                ctx->ItemClick(value("Round image/##value"));
+                IM_CHECK(!camera.device->roundWindow);
+                IM_CHECK(counted.handOvers == 0);
+                ctx->ItemClick(value("White at/##given"));
+                IM_CHECK(session.model().heat.whiteIlluminance.has_value());
+                IM_CHECK(counted.handOvers == 1);
+
+                session.edit().camera.sensor = Sensor::Thermal;
+                (ctx->Yield)(2);
+                IM_CHECK(!ctx->ItemExists(value("Signal to noise/##value")));
+                IM_CHECK(!ctx->ItemExists(value("White at/##given")));
+                ctx->ItemInputValue(value("Pixels/##value"), 160.f);
+                IM_CHECK(camera.device->pixels == static_cast<Float>(160));
+                ctx->ItemClick(value("Device's look/##value"));
+                IM_CHECK(!camera.device);
+            });
+            Assert::IsTrue(failure.empty(), failure.c_str(), LINE_INFO());
+        }
+
         // What the eye doesn't see of a material shows its rows where the sensor sees it: the colour on the sensor's
         // side of the visible, for a thermal camera the emissivity and the temperatures instead
         TEST_METHOD(editsWhatTheSensorSeesBeyondTheVisible)
@@ -402,12 +452,27 @@ namespace raytracerui::test
                 IM_CHECK(row("**/Automatic gain/##value") == 0);
                 ctx->ItemClick(row("**/Emissivity/##given"));
                 IM_CHECK(object.material.heat.emissivity.has_value());
+                (ctx->Yield)(2);
                 ctx->ItemClick(row("**/Heat passes/##value"));
                 IM_CHECK(object.material.heat.refractionIndex.has_value());
                 (ctx->Yield)(2);
                 IM_CHECK(row("**/Emissivity/##given") == 0);
                 ctx->ItemClick(row("**/Heat passes/##value"));
                 IM_CHECK(!object.material.heat.refractionIndex.has_value());
+
+                // what the object is made of, and how thick that is
+                const auto node = ctx->ItemInfo("**/ceiling, white").ID;
+                IM_CHECK(node != 0);
+                ctx->ItemClick(ctx->GetID("Material/Substance/##value", node));
+                ctx->ItemClick("//$FOCUSED/Concrete");
+                IM_CHECK(object.material.heat.substance == scenemodel::Substance::Concrete);
+                ctx->ItemClick(row("**/Thickness/##given"));
+                // (it starts at the substance's: solid)
+                IM_CHECK(object.material.heat.thickness == static_cast<Float>(0));
+                ctx->ItemInputValue(row("**/Thickness/##value"), 40.f);
+                IM_CHECK(object.material.heat.thickness == static_cast<Float>(40));
+                ctx->ItemClick(row("**/Thickness/##given"));
+                IM_CHECK(!object.material.heat.thickness.has_value());
 
                 IM_CHECK(row("**/Conductance/##given") == 0);
                 ctx->ItemClick(row("**/Temperature/##given"));
@@ -427,6 +492,11 @@ namespace raytracerui::test
                 IM_CHECK(model.heat.whiteIlluminance == static_cast<Float>(500));
                 ctx->ItemInputValue(row("**/Air/##value"), 5.f);
                 IM_CHECK(model.heat.air == static_cast<Float>(5));
+                ctx->ItemInputValue(row("**/Units per metre/##value"), 2.5f);
+                IM_CHECK(model.heat.unitsPerMeter == static_cast<Float>(2.5));
+                ctx->ItemInputValue(row("**/Humidity/##value"), 80.f);
+                IM_CHECK(model.heat.humidity == static_cast<Float>(80));
+                IM_CHECK(row("**/Daily range/##value") == 0);
 
                 driver.changes = {};
                 ctx->ItemClick(row("**/Temperatures/Automatic##value"));

@@ -29,6 +29,7 @@
 #include "raytracing/shading/fog/Fog.h"
 #include "raytracing/shading/fog/PrimaryFog.h"
 #include "raytracing/shading/fog/scatter_in_fog.h"
+#include "raytracing/shading/heat/SkyCourse.h"
 #include "raytracing/shading/heat/radiometer.h"
 #include "raytracing/shading/spectral/SensorResponse.h"
 #include "raytracing/shading/spectral/SigmoidTable.h"
@@ -345,6 +346,13 @@ namespace raytracer
         constexpr ASizeT FarWalkCycle = 3;
         constexpr auto FarWalkDepth = static_cast<Float>(7);
 
+        // What light warmed a surface: the sequence of the samples' times, places and sides, their seeds, and those of
+        // the diffuse ray of each and of its sequence
+        constexpr UInt_32 WarmthSequenceSeed = 0xf800u;
+        constexpr UInt_32 WarmthSampleSeeds = 0xf900u;
+        constexpr UInt_32 WarmthRaySeeds = 0xfa00u;
+        constexpr UInt_32 WarmthRaySequenceSeed = 0xfb00u;
+
         // The seeds of a thin translucent surface's far side: its lights' samples, its diffuse rays and their sequence
         constexpr UInt_32 TranslucentSeed = 0xe000u;
         constexpr UInt_32 TranslucentRaySeeds = 0xe800u;
@@ -440,6 +448,90 @@ namespace raytracer
         {
             constexpr auto Nudge = static_cast<Float>(1e-4);
             return Nudge * (One<Float>() + length3(point));
+        }
+
+        // The far side of a thin surface at a hit: where a ray along the normal, away from the viewer, leaves the
+        // object, or where none does the hit's own back. Gives the distance to it, the largest number for the own back
+        [[nodiscard]] Float farSideOf(const SceneIntersection& intersection, SceneIntersection& farSide)
+        {
+            const auto facesViewer = intersection.smoothedNdotI < Zero<Float4>();
+            const auto N = select(facesViewer, intersection.smoothedNormal, -intersection.smoothedNormal);
+            const auto probe = RayCast(
+                Ray(intersection.vertex, -N), cullingOrientationToMask(Zero<Int>()),
+                Size2(reinterpret_cast<ASizeT>(intersection.object), reinterpret_cast<ASizeT>(intersection.node)),
+                std::numeric_limits<Float>::max()
+            );
+            auto within = false;
+            const auto thickness = mediumCrossing(
+                *intersection.object, ObjectGeometry::AnyMaterial, nullptr, probe, &intersection, farSide, within
+            );
+            if (outOfReach(probe, thickness))
+            {
+                farSide = intersection;
+                farSide.smoothedNormal = -N;
+                farSide.surfaceNormal = select(facesViewer, -intersection.surfaceNormal, intersection.surfaceNormal);
+                return std::numeric_limits<Float>::max();
+            }
+            // a far surface that faces the viewer's side is no far side (a concave part): its own back then
+            if (dot3(farSide.smoothedNormal, N) > Zero<Float>())
+            {
+                farSide.smoothedNormal = -farSide.smoothedNormal;
+                farSide.surfaceNormal = -farSide.surfaceNormal;
+            }
+            return thickness;
+        }
+
+        // Moves a point of a surface along it, by the distances along two tangents: to where a ray along the normal
+        // meets the object's surface there again. False where it doesn't (beyond an edge)
+        [[nodiscard]] bool moveAlong(SceneIntersection& point, const Float across, const Float along)
+        {
+            // (what is less than the rounding of a ray's start isn't worth one)
+            constexpr auto Least = static_cast<Float>(1e-4);
+            const auto distance = vectorization::sqrt(across * across + along * along);
+            if (distance < Least * (One<Float>() + length3(point.vertex)))
+            {
+                return true;
+            }
+            const auto start = point.vertex
+                + Float4(across, along, distance, Zero<Float>()) * shading::tangentFrame(point.smoothedNormal);
+            // of its crossings the first with a surface that faces the same way
+            constexpr auto MostCrossings = 4;
+            const auto direction = -point.smoothedNormal;
+            auto remaining = distance + distance;
+            auto probe =
+                RayCast(Ray(start, direction), cullingOrientationToMask(Zero<Int>()), Zero<Size2>(), remaining);
+            SceneIntersection crossing;
+            SceneIntersection previous;
+            const SceneIntersection* from = nullptr;
+            for (auto crossed = 0; crossed < MostCrossings; ++crossed)
+            {
+                auto within = false;
+                const auto way = mediumCrossing(
+                    *point.object, ObjectGeometry::AnyMaterial, nullptr, probe, from, crossing, within
+                );
+                if (outOfReach(probe, way))
+                {
+                    return false;
+                }
+                if (dot3(crossing.surfaceNormal, point.surfaceNormal) > Zero<Float>())
+                {
+                    point = crossing;
+                    return true;
+                }
+                remaining -= way;
+                if (!(remaining > Zero<Float>()))
+                {
+                    return false;
+                }
+                previous = crossing;
+                from = &previous;
+                probe = RayCast(
+                    Ray(crossing.vertex, direction), cullingOrientationToMask(Zero<Int>()),
+                    Size2(reinterpret_cast<ASizeT>(crossing.object), reinterpret_cast<ASizeT>(crossing.node)),
+                    remaining
+                );
+            }
+            return false;
         }
 
         // How the surface goes on around the ray's hit, computed once per hit that a footprint asks for
@@ -2037,15 +2129,61 @@ namespace raytracer
         return {nearest.depth, color};
     }
 
-    Float Raytracer::absorbedLight(
-        const Raytrace& raytrace, const ObjectShader& objectShader, const SpectralContext& light,
-        RaytracerCache& cache, const BRDFParameters& brdf
+    Raytracer::HeatSheet Raytracer::heatSheetAt(
+        const SceneIntersection& intersection, const SurfaceHeat& surfaceHeat, const Float unitsPerMeter,
+        const Float air
+    )
+    {
+        auto sheet = HeatSheet();
+        sheet.conduction = surfaceHeat.conduction;
+        // (what has a temperature behind it isn't a sheet)
+        if (!sheet.conduction.conducts() || surfaceHeat.balance.conductance > Zero<Float>())
+        {
+            return sheet;
+        }
+        const auto distance = farSideOf(intersection, sheet.farSide);
+        const auto given = surfaceHeat.conduction.thickness;
+        const auto solid = !(given < std::numeric_limits<Float>::max());
+        auto thickness = given;
+        if (distance < std::numeric_limits<Float>::max())
+        {
+            // A hull whose other side is farther away than its material goes is hollow: that side has a hull of its own
+            constexpr auto HullsApart = static_cast<Float>(1.5);
+            thickness = distance / unitsPerMeter;
+            if (!solid)
+            {
+                if (thickness > HullsApart * given)
+                {
+                    return sheet;
+                }
+                // (a wall may be modelled as thin as paper: it is as thick as it is said to be)
+                thickness = max(thickness, given);
+            }
+        }
+        else if (solid)
+        {
+            // open and solid: the ground
+            return sheet;
+        }
+        sheet.conduction.thickness = thickness;
+        sheet.farShare = sheet.conduction.farShare(surfaceHeat.balance.losses(air));
+        sheet.conduction.thickness = Half<Float>() * thickness;
+        return sheet;
+    }
+
+    Float Raytracer::absorbedAt(
+        SceneIntersection& point, const Raytrace& lightRay, const Float maxDistance, RaytracerCache& cache
     )
     {
         // of the sun's light a pane of glass takes about a tenth
         constexpr auto TransmissiveAbsorptance = static_cast<Float>(0.1);
         const auto& configuration = cache.configuration;
-        const auto material = objectShader.shade(brdf.intersection, light);
+        const auto& sceneShader = *configuration.sceneShader;
+        const auto& light = *lightRay.spectralContext;
+        // every object that is shaded is an ObjectShader
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast)
+        const auto& objectShader = *static_cast<const ObjectShader*>(point.object);
+        const auto material = objectShader.shade(point, light);
         const auto absorptance = spectral::spectralMax(material.transmittance) > Zero<Float>()
                                      ? spectral::SpectralVector(TransmissiveAbsorptance)
                                      : max(
@@ -2053,20 +2191,159 @@ namespace raytracer
                                          - (material.reflectance * material.specular).data,
                                          Zero<spectral::SpectralVector>()
                                      );
+        // seen along its normal from outside
+        point.smoothedNdotI = NegativeOne<Float4>();
+        point.reflectedDirection = point.smoothedNormal;
+        auto pointRay = lightRay;
+        pointRay.rayCast = RayCast(
+            Ray(point.vertex, -point.smoothedNormal), lightRay.rayCast.cullingMask, Zero<Size2>(),
+            lightRay.rayCast.maxDistance
+        );
+        const auto gathers =
+            configuration.diffuseSamples > Zero<ASizeT>() && lightRay.traceDepth < configuration.maxTraceDepth;
+        const auto lighting = sceneShader.sampleLighting(
+            pointRay, SceneShader::adaptedVisibilityCutoff(configuration.visibilityCutoff, lightRay.importance),
+            One<Float>(), brdf::SpecularFresnel(), point, configuration.areaLightRays, Zero<ASizeT>(),
+            lightRay.diffuseBounce ? configuration.manyLightSamples : Zero<ASizeT>(), cache.shadowCache,
+            cache.statistics, gathers ? configuration.diffuseSamples : Zero<ASizeT>()
+        );
+        auto irradiance = lighting.diffuse;
+        if (cache.daylight)
+        {
+            irradiance += sceneShader.sunlight(pointRay, point, *cache.daylight, cache.shadowCache, cache.statistics);
+        }
+        if (gathers)
+        {
+            irradiance += gatherIrradiance(
+                LambertLobe(point.smoothedNormal), point, point.surfaceNormal, pointRay, maxDistance,
+                configuration.diffuseSamples, lightRay.visibilityIndex, lightRay.importance, WarmthRaySeeds,
+                WarmthRaySequenceSeed, cache
+            );
+        }
+        // the irradiance per pi: a white surface's radiance
+        auto arriving = irradiance * ReciprocalPi<spectral::SpectralVector>();
+        if (!gathers)
+        {
+            arriving += lighting.ambient;
+        }
+        constexpr auto Lanes = static_cast<Float>(spectral::SPECTRAL_SAMPLES);
+        return horizontalSum(absorptance * arriving.data) / Lanes;
+    }
+
+    Float Raytracer::absorbedLight(
+        const Raytrace& raytrace, const SpectralContext& light, const SurfaceHeat& surfaceHeat,
+        const HeatSheet& sheet, RaytracerCache& cache, const BRDFParameters& brdf
+    )
+    {
+        const auto& surroundings = raytrace.spectralContext->heat->getHeatSurroundings();
+        const auto& intersection = brdf.intersection;
+        const auto losses = surfaceHeat.balance.losses(surroundings.air);
+        // (without losses it would never settle: at once then)
+        const auto conducts = sheet.conduction.conducts() && losses > Zero<Float>();
+        // What the light of a white radiance brings, in watts: where it warms the surface by less than these kelvins,
+        // as in most rooms (500 lux: half a kelvin), fewer samples are enough. (Not by what the first of them find: the
+        // light that these miss, a small one or beyond a shadow's edge, would be missing then)
+        const auto watts = wattsPerLux() * surroundings.illuminance;
+        constexpr auto WarmingOfAll = static_cast<Float>(2);
+        constexpr auto LeastSamples = static_cast<Float>(4);
+        const auto most = static_cast<Float>(
+            (SceneShader::areaLightSamples(cache.configuration.warmingLightRays, raytrace.visibilityIndex)
+                + One<ASizeT>()) / Two<ASizeT>()
+        );
+        const auto enough = clamp(most * watts / (WarmingOfAll * losses), min(LeastSamples, most), most);
+        // Each sample is a time and a point, with one shadow ray per area light and one diffuse ray: half as many as
+        // the shadow rays alone would be. Of the diffuse rays' hits, whose light is averaged anyway, one at the hit
+        // itself; without samples (Whitted) the light of now at the hit
+        const auto whitted = cache.configuration.warmingLightRays == Zero<ASizeT>();
+        const auto samples =
+            raytrace.diffuseBounce || whitted
+                ? One<ASizeT>()
+                : static_cast<ASizeT>(std::ceil(enough));
+        const auto spreads = conducts && !raytrace.diffuseBounce && !whitted;
+
         auto lightRay = raytrace;
         lightRay.spectralContext = &light;
-        const auto lighting = configuration.sceneShader->sampleLighting(
-            lightRay, SceneShader::adaptedVisibilityCutoff(configuration.visibilityCutoff, raytrace.importance),
-            One<Float>(), brdf::SpecularFresnel(), brdf.intersection, configuration.warmingLightRays, Zero<ASizeT>(),
-            raytrace.diffuseBounce ? configuration.manyLightSamples : Zero<ASizeT>(), cache.shadowCache,
-            cache.statistics, Zero<ASizeT>(), configuration.areaLightFirstRays
-        );
-        // the irradiance per pi: a white surface's radiance
-        const auto arriving =
-            lighting.diffuse * ReciprocalPi<spectral::SpectralVector>() + lighting.ambient;
-        constexpr auto Lanes = static_cast<Float>(spectral::SPECTRAL_SAMPLES);
-        return horizontalSum(absorptance * arriving.data) / Lanes * wattsPerLux()
-            * raytrace.spectralContext->heat->getHeatSurroundings().illuminance;
+        lightRay.features = nullptr;
+        lightRay.passIndex = nullptr;
+        lightRay.fog = nullptr;
+        // the light's rays by their own counts, one per sample: what they find weighs them by these
+        auto& configuration = cache.configuration;
+        const auto areaLightRays = configuration.areaLightRays;
+        const auto diffuseSamples = configuration.diffuseSamples;
+        configuration.areaLightRays = whitted ? Zero<ASizeT>() : One<ASizeT>();
+        configuration.diffuseSamples = whitted ? Zero<ASizeT>() : min(diffuseSamples, One<ASizeT>());
+        const auto maxDistance = raytrace.rayCast.maxDistance - brdf.viewDistance;
+
+        // the numbers of 8 samples: their times, their places (two) and their sides
+        constexpr ASizeT Dimensions = 4;
+        alignas(YMM_ALIGNMENT) std::array<std::array<Float, Float8::SIZE>, Dimensions> numbers{};
+        const auto numbersSeed = deriveSeed(raytrace.strataSeed, WarmthSequenceSeed);
+        Float8 delays;
+        Float8 across;
+        Float8 along;
+        auto gathered = Zero<Float>();
+        auto found = Zero<ASizeT>();
+        Daylight daylight;
+        for (auto sample = Zero<ASizeT>(); sample < samples; ++sample)
+        {
+            const auto lane = sample % Float8::SIZE;
+            if (lane == Zero<ASizeT>() && !whitted)
+            {
+                for (auto at = Zero<ASizeT>(); at < min(Float8::SIZE, samples - sample); ++at)
+                {
+                    const auto point = shading::scrambledSobolPoint(
+                        numbersSeed, stratifiedIndex(raytrace.stratum, samples, sample + at)
+                    );
+                    for (auto dimension = Zero<ASizeT>(); dimension < Dimensions; ++dimension)
+                    {
+                        numbers[dimension][at] = point[dimension];
+                    }
+                }
+                if (conducts)
+                {
+                    delays = sheet.conduction.delays(Float8(numbers[0].data()), losses);
+                    // the spread's normal distribution (Box and Muller 1958)
+                    const auto radii = sheet.conduction.spreads(delays) * Float8(surroundings.unitsPerMeter)
+                        * sqrt(log(One<Float8>() - Float8(numbers[1].data())) * NegativeOne<Float8>()
+                            * Two<Float8>());
+                    Float8 sine, cosine;
+                    sincos(Float8(numbers[2].data()) * (Two<Float8>() * Pi<Float8>()), sine, cosine);
+                    across = radii * cosine;
+                    along = radii * sine;
+                }
+            }
+            const auto onFarSide = !whitted && numbers[3][lane] < sheet.farShare;
+            auto point = onFarSide ? sheet.farSide : intersection;
+            if (spreads && !moveAlong(point, across[lane], along[lane]))
+            {
+                // no surface there: its heat stays where there is one (the edge of an object keeps more of its own)
+                continue;
+            }
+            ++found;
+            if (light.skyCourse)
+            {
+                daylight = light.skyCourse->ago(conducts && !whitted ? delays[lane] : Zero<Float>());
+                cache.daylight = &daylight;
+            }
+            lightRay.seed = deriveSeed(raytrace.seed, WarmthSampleSeeds + static_cast<UInt_32>(sample));
+            lightRay.stratum = static_cast<UInt_32>(stratifiedIndex(raytrace.stratum, samples, sample));
+            gathered += absorbedAt(point, lightRay, maxDistance, cache);
+        }
+        if (found == Zero<ASizeT>())
+        {
+            auto point = intersection;
+            if (light.skyCourse)
+            {
+                daylight = light.skyCourse->ago(Zero<Float>());
+                cache.daylight = &daylight;
+            }
+            gathered = absorbedAt(point, lightRay, maxDistance, cache);
+            found = One<ASizeT>();
+        }
+        cache.daylight = nullptr;
+        configuration.areaLightRays = areaLightRays;
+        configuration.diffuseSamples = diffuseSamples;
+        return gathered / static_cast<Float>(found) * watts;
     }
 
     ARCH_NOINLINE Raytracer::Warmth Raytracer::warmthOf(
@@ -2087,9 +2364,14 @@ namespace raytracer
         constexpr UInt_32 WarmthSeed = 0x3ea7u;
         const auto taken =
             !raytrace.diffuseBounce || deriveSeed(raytrace.seed, WarmthSeed) % DiffuseHits == Zero<UInt_32>();
+        const auto& surroundings = heat.getHeatSurroundings();
+        const auto sheet =
+            taken ? heatSheetAt(brdf.intersection, surfaceHeat, surroundings.unitsPerMeter, surroundings.air)
+                  : HeatSheet();
+        warmth.farShare = sheet.farShare;
         if (const auto* const light = objectShader.getEmittedLight() || !taken ? nullptr : heat.getLight())
         {
-            const auto absorbed = absorbedLight(raytrace, objectShader, *light, cache, brdf);
+            const auto absorbed = absorbedLight(raytrace, *light, surfaceHeat, sheet, cache, brdf);
             if (absorbed > Zero<Float>())
             {
                 const auto lit = surfaceHeat.temperature(absorbed);
@@ -2140,6 +2422,11 @@ namespace raytracer
                         ? beyond
                         : beyond + raytrace.spectralContext->discRadiance(direction)
                 };
+            }
+            // the sky of the time that is looked for
+            if (cache.daylight)
+            {
+                return {raytrace.rayCast.maxDistance, cache.daylight->radiance(raytrace.rayCast.ray.direction)};
             }
             // an image filtered over the ray's cone, but at its point for a ray that shares the background with the
             // shadow rays of the hit it left: its weight is for the light in its direction alone, and the light of a
@@ -2389,6 +2676,15 @@ namespace raytracer
                                  cache.configuration.areaLightFirstRays
                              );
 
+        if (cache.daylight && !heat)
+        {
+            brdf.lighting.diffuse += cache.configuration.sceneShader->sunlight(
+                                         raytrace, brdf.intersection, *cache.daylight, cache.shadowCache,
+                                         cache.statistics
+                                     )
+                * uniformDiffuseShare(brdf);
+        }
+
         cache.statistics.shadingTicks += __rdtsc() - shadingStart;
 
         // the denoiser's guides: this hit's, unless a smooth mirror or glass passes them on to the hit whose image it
@@ -2430,6 +2726,14 @@ namespace raytracer
             // metal's trace of warmth would hide what it mirrors
             brdf.surface.emittance += warmth.emittance;
             brdf.surface.diffusion += warmth.reemission;
+            if (warmth.farShare > Zero<Float>())
+            {
+                // (the translucency is the far side's share of all that the diffusion sends on: applyBRDF)
+                brdf.surface.translucency = spectral::Spectrum{
+                    warmth.reemission.data * spectral::SpectralVector(warmth.farShare)
+                    / max(brdf.surface.diffusion.data, Epsilon<spectral::SpectralVector>())
+                };
+            }
         }
 
         // the primary ray of an irradiance record needs the diffuse rays only
@@ -2463,7 +2767,12 @@ namespace raytracer
             assert(partialHit);
             *partialHit = brdf.intersection;
         }
-        return {brdf.viewDistance, brdf::applyBRDF(brdf)};
+        auto color = brdf::applyBRDF(brdf);
+        if (heat)
+        {
+            color *= heat->passedByAir(brdf.viewDistance);
+        }
+        return {brdf.viewDistance, color};
     }
 
     void Raytracer::traceReflection(
@@ -3300,41 +3609,25 @@ namespace raytracer
         }
 
         // the far side: where a ray along the normal, away from the viewer, leaves the object, or the hit's own back
-        const auto facesViewer = intersection.smoothedNdotI < Zero<Float4>();
-        const auto N = select(facesViewer, intersection.smoothedNormal, -intersection.smoothedNormal);
-        const auto probe = RayCast(
-            Ray(intersection.vertex, -N), cullingOrientationToMask(Zero<Int>()),
-            Size2(reinterpret_cast<ASizeT>(intersection.object), reinterpret_cast<ASizeT>(intersection.node)),
-            std::numeric_limits<Float>::max()
-        );
         SceneIntersection farSide;
-        auto within = false;
-        if (const auto thickness = mediumCrossing(
-                *intersection.object, ObjectGeometry::AnyMaterial, nullptr, probe, &intersection, farSide, within
-            );
-            outOfReach(probe, thickness))
-        {
-            farSide = intersection;
-            farSide.smoothedNormal = -N;
-            farSide.surfaceNormal = select(facesViewer, -intersection.surfaceNormal, intersection.surfaceNormal);
-        }
-        // a far surface that faces the viewer's side is no far side (a concave part): its own back then
-        else if (dot3(farSide.smoothedNormal, N) > Zero<Float>())
-        {
-            farSide.smoothedNormal = -farSide.smoothedNormal;
-            farSide.surfaceNormal = -farSide.surfaceNormal;
-        }
+        // (however far away it is: a translucent object counts as thin)
+        static_cast<void>(farSideOf(intersection, farSide));
         const auto farNormal = farSide.smoothedNormal;
         const auto farGeometricNormal = farSide.surfaceNormal;
 
-        const auto cutoff = SceneShader::adaptedVisibilityCutoff(configuration.visibilityCutoff, importance);
-        auto irradiance = spectral::Spectrum{
-            entryIrradiance(
-                farSide, incidentRaytrace, visibilityIndex, importance, cutoff,
-                deriveSeed(incidentRaytrace.seed, TranslucentSeed),
-                deriveSeed(incidentRaytrace.strataSeed, TranslucentLightSequenceSeed), diffuseRays, cache, brdf
-            )
-        };
+        // (heat has no lights: a sheet's far side sends on what its surroundings there radiate)
+        auto irradiance = spectral::Spectrum::zero();
+        if (!incidentRaytrace.spectralContext->heat)
+        {
+            const auto cutoff = SceneShader::adaptedVisibilityCutoff(configuration.visibilityCutoff, importance);
+            irradiance = spectral::Spectrum{
+                entryIrradiance(
+                    farSide, incidentRaytrace, visibilityIndex, importance, cutoff,
+                    deriveSeed(incidentRaytrace.seed, TranslucentSeed),
+                    deriveSeed(incidentRaytrace.strataSeed, TranslucentLightSequenceSeed), diffuseRays, cache, brdf
+                )
+            };
+        }
 
         // the far side's indirect light, where the hit gathers its own
         if (diffuseRays > Zero<ASizeT>())

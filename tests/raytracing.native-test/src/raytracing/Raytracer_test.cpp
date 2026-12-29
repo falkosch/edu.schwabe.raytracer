@@ -24,6 +24,8 @@
 #include <raytracing/shading/PhotometricProfile.h>
 #include <raytracing/shading/color/primaries.h>
 #include <raytracing/shading/fog/FogVolume.h>
+#include <raytracing/shading/heat/HeatContext.h>
+#include <raytracing/shading/heat/SkyCourse.h>
 #include <raytracing/shading/heat/SurfaceBalance.h>
 #include <raytracing/shading/heat/TemperatureScale.h>
 #include <raytracing/shading/heat/radiometer.h>
@@ -1451,12 +1453,12 @@ namespace raytracer::test {
     }
 
     // The apparent temperature of the wall's center to the thermal camera
-    static Float wallTemperature(Scene &scene) {
+    static Float wallTemperature(Scene &scene, const ASizeT superSampling = 3) {
       RaytraceParameters parameters{};
       parameters.diffuseSamples = 64;
       parameters.glossySamples = 32;
       parameters.sensor = spectral::builtInSensor(spectral::Sensor::Thermal);
-      const auto seen = renderWallCenter(scene, parameters, 3);
+      const auto seen = renderWallCenter(scene, parameters, superSampling);
       return parameters.sensor->getTemperatures()->temperature(y(seen));
     }
 
@@ -1614,6 +1616,267 @@ namespace raytracer::test {
       return light;
     }
 
+    // What a black wall in still air of AirTemperature has to balance
+    static SurfaceBalance wallBalance() {
+      auto balance = SurfaceBalance{AirTemperature, AirTemperature, Zero<Float>(), Zero<Float>(), One<Float>()};
+      balance.setBuoyancy(Zero<Float>(), One<Float>());
+      return balance;
+    }
+
+    // A black surface that settles, of the substance
+    static void conduct(SceneObject &object, const HeatConduction &conduction) {
+      object.setDiffusionShader(std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>()));
+      auto properties = HeatProperties();
+      properties.emissivity = One<Float>();
+      properties.conduction = conduction;
+      object.setHeatProperties(properties);
+      object.setTemperature(ObjectTemperature());
+    }
+
+    static HeatConduction stone() {
+      return {static_cast<Float>(2.8), static_cast<Float>(2.6e6)};
+    }
+
+    // A block 4 deep whose front is the wall's
+    static std::unique_ptr<SceneObject> block() {
+      return panel(Two<Float3>(), Float3(Zero<Float>(), Zero<Float>(), static_cast<Float>(-3)), Zero<Float4>());
+    }
+
+    TEST_METHOD(aSheetIsAsWarmOnBothSides) {
+      // the wall, 2 mm of steel, in the sun from the front and from behind: half of what it absorbs leaves on each
+      // side. Without a substance the front knows nothing of the back's light
+      constexpr auto Lux = static_cast<Float>(50000);
+      const auto render = [&](const bool behind, const bool conducts) {
+        Scene scene{};
+        setUpHeat(scene);
+        auto surroundings = HeatSurroundings{AirTemperature, std::nullopt};
+        surroundings.illuminance = Lux;
+        scene.setHeatSurroundings(surroundings);
+        auto sun = flatSun();
+        if (behind) {
+          sun->direction = -OneZ<Float4>();
+        }
+        scene.getLights().push_back(std::move(sun));
+        auto sheet = wall();
+        conduct(*sheet, conducts ? HeatConduction{static_cast<Float>(50), static_cast<Float>(3.5e6)}
+                                 : HeatConduction());
+        scene.getSceneObjects().push_back(std::move(sheet));
+        return wallTemperature(scene);
+      };
+      const auto absorbed = Lux * wattsPerLux();
+      const auto shared = wallBalance().temperature(Half<Float>() * absorbed);
+      // (which side a sample takes is drawn, a hundredth of the kelvins it got warmer by)
+      const auto tolerance = static_cast<Float>(0.01) * (shared - AirTemperature) + static_cast<Float>(0.1);
+      Assert::AreEqual(shared, render(false, true), tolerance, L"the lit side", LINE_INFO());
+      Assert::AreEqual(shared, render(true, true), tolerance, L"the dark side", LINE_INFO());
+      Assert::AreEqual(AirTemperature, render(true, false), static_cast<Float>(0.05), L"without", LINE_INFO());
+    }
+
+    TEST_METHOD(aThinWallMayStandForAThickOne) {
+      // the wall as a fifth of a metre of foam: what warms its front hardly gets to its back, however thin its form is
+      constexpr auto Lux = static_cast<Float>(50000);
+      auto foam = HeatConduction{static_cast<Float>(0.035), static_cast<Float>(29000)};
+      foam.thickness = static_cast<Float>(0.2);
+      const auto render = [&](const bool behind) {
+        Scene scene{};
+        setUpHeat(scene);
+        auto surroundings = HeatSurroundings{AirTemperature, std::nullopt};
+        surroundings.illuminance = Lux;
+        scene.setHeatSurroundings(surroundings);
+        auto sun = flatSun();
+        if (behind) {
+          sun->direction = -OneZ<Float4>();
+        }
+        scene.getLights().push_back(std::move(sun));
+        auto sheet = wall();
+        conduct(*sheet, foam);
+        scene.getSceneObjects().push_back(std::move(sheet));
+        return wallTemperature(scene);
+      };
+      const auto balance = wallBalance();
+      const auto absorbed = Lux * wattsPerLux();
+      const auto through = foam.farShare(balance.losses(AirTemperature));
+      const auto lit = balance.temperature((One<Float>() - through) * absorbed);
+      const auto tolerance = static_cast<Float>(0.02) * (lit - AirTemperature);
+      Assert::AreEqual(lit, render(false), tolerance, L"the lit side", LINE_INFO());
+      Assert::AreEqual(balance.temperature(through * absorbed), render(true), tolerance, L"the back", LINE_INFO());
+    }
+
+    TEST_METHOD(heatSpreadsIntoTheShadowsOfStone) {
+      // a block of stone whose shadow begins a hand's breadth beside the view, which lies in it: the share of the lit
+      // side's heat that gets there is the mean over the delays of how much of the spread reaches the light. In a
+      // scene of ten units per metre less than a finger's breadth
+      constexpr auto Lux = static_cast<Float>(50000);
+      constexpr auto Edge = static_cast<Float>(0.1);
+      const auto slant = std::sqrt(Half<Float>());
+      const auto balance = wallBalance();
+      const auto render = [&](const HeatConduction &conduction, const Float unitsPerMeter) {
+        Scene scene{};
+        setUpHeat(scene);
+        auto surroundings = HeatSurroundings{AirTemperature, std::nullopt};
+        surroundings.illuminance = Lux;
+        surroundings.unitsPerMeter = unitsPerMeter;
+        scene.setHeatSurroundings(surroundings);
+        auto sun = flatSun();
+        sun->direction = Float4(slant, Zero<Float>(), slant, Zero<Float>());
+        scene.getLights().push_back(std::move(sun));
+        auto seen = block();
+        conduct(*seen, conduction);
+        scene.getSceneObjects().push_back(std::move(seen));
+        // its left edge lies above x = -Edge as the sun sees it
+        constexpr auto Above = static_cast<Float>(1.5);
+        auto screen = panel(Float3(Two<Float>(), static_cast<Float>(8), static_cast<Float>(0.001)),
+                            Float3(Above - Edge + Two<Float>(), Zero<Float>(), Half<Float>()), Zero<Float4>());
+        // (as warm as the air, a mirror to it)
+        heat(*screen, {Zero<Float>(), Zero<Float>(), One<Float>()}, AirTemperature);
+        scene.getSceneObjects().push_back(std::move(screen));
+        return wallTemperature(scene, 9);
+      };
+      const auto expected = [&](const Float unitsPerMeter) {
+        // (the block's depth is 4 units, half of it for each side; what the far side gives away is dark)
+        auto conduction = stone();
+        const auto losses = balance.losses(AirTemperature);
+        conduction.thickness = static_cast<Float>(4) / unitsPerMeter;
+        const auto here = One<Float>() - conduction.farShare(losses);
+        conduction.thickness = Two<Float>() / unitsPerMeter;
+        constexpr ASizeT Steps = 4096;
+        auto share = 0.0;
+        for (auto step = Zero<ASizeT>(); step < Steps; ++step) {
+          const auto position = (static_cast<Float>(step) + Half<Float>()) / static_cast<Float>(Steps);
+          const auto delays = conduction.delays(Float8(position), losses);
+          const auto spread = static_cast<double>(conduction.spreads(delays)[0] * unitsPerMeter);
+          share += 0.5 * std::erfc(static_cast<double>(Edge) / spread / std::sqrt(2.0)) / static_cast<double>(Steps);
+        }
+        return balance.temperature(static_cast<Float>(share) * here * slant * Lux * wattsPerLux());
+      };
+      Assert::AreEqual(
+          AirTemperature, render(HeatConduction(), One<Float>()), static_cast<Float>(0.05), L"a hard shadow",
+          LINE_INFO()
+      );
+      for (const auto units : floatArray({1.0, 10.0})) {
+        const auto warmer = expected(units) - AirTemperature;
+        Assert::IsTrue(warmer > static_cast<Float>(5), L"some gets there", LINE_INFO());
+        Assert::AreEqual(
+            warmer, render(stone(), units) - AirTemperature, static_cast<Float>(0.1) * warmer, L"as it spreads",
+            LINE_INFO()
+        );
+      }
+    }
+
+    // A wall in the light of a sky's course: the sun's elevations now and in the 23 hours before, facing the wall
+    static Float underTheSky(const double now, const double before, const HeatConduction &conduction) {
+      const auto place = [](const double degrees) {
+        return Float2(static_cast<Float>(degrees), static_cast<Float>(180))
+          * Float2(Pi<Float>() / static_cast<Float>(180));
+      };
+      std::vector<Float2> places(24, place(before));
+      places[0] = place(now);
+      Scene scene{};
+      setUpHeat(scene);
+      auto surroundings = HeatSurroundings{AirTemperature, std::nullopt};
+      surroundings.illuminance = static_cast<Float>(SkyShader::WhiteIlluminance);
+      // (40 m deep: its far side is none of its front's)
+      surroundings.unitsPerMeter = static_cast<Float>(0.1);
+      surroundings.skyCourse = std::make_shared<const SkyCourse>(
+          std::move(places), static_cast<Float>(3), SkyShader::groundAlbedo(zeroW(Float4(static_cast<Float>(0.2)))),
+          One<Float>()
+      );
+      scene.setHeatSurroundings(surroundings);
+      auto seen = block();
+      conduct(*seen, conduction);
+      scene.getSceneObjects().push_back(std::move(seen));
+      return wallTemperature(scene);
+    }
+
+    TEST_METHOD(stoneKeepsTheDaysSun) {
+      // after sunset paint is as cold as the air, stone nearly as warm as in the sun, and just after sunrise as cold as
+      // by night
+      const auto day = underTheSky(40, 40, HeatConduction());
+      Assert::IsTrue(day > AirTemperature + static_cast<Float>(30), L"in the sun", LINE_INFO());
+      Assert::AreEqual(
+          day, underTheSky(40, 40, stone()), static_cast<Float>(1), L"an even day: as warm", LINE_INFO()
+      );
+      Assert::AreEqual(
+          AirTemperature, underTheSky(-30, 40, HeatConduction()), static_cast<Float>(0.1), L"at once", LINE_INFO()
+      );
+      const auto evening = underTheSky(-30, 40, stone());
+      const auto morning = underTheSky(40, -30, stone());
+      const auto warming = day - AirTemperature;
+      Assert::IsTrue(evening > AirTemperature + static_cast<Float>(0.7) * warming, L"keeps it", LINE_INFO());
+      Assert::IsTrue(morning < AirTemperature + static_cast<Float>(0.3) * warming, L"follows late", LINE_INFO());
+    }
+
+    TEST_METHOD(theSkysLightOfNowIsCountedOnce) {
+      // the same sky and sun as the scene's lights and as a course that stands still: as warm
+      const auto elevation = Pi<Float>() / static_cast<Float>(4);
+      const auto ground = SkyShader::groundAlbedo(zeroW(Float4(static_cast<Float>(0.2))));
+      const auto render = [&](const bool course) {
+        Scene scene{};
+        setUpHeat(scene);
+        auto surroundings = HeatSurroundings{AirTemperature, std::nullopt};
+        surroundings.illuminance = static_cast<Float>(SkyShader::WhiteIlluminance);
+        if (course) {
+          surroundings.skyCourse = std::make_shared<const SkyCourse>(
+              std::vector{Float2(elevation, Pi<Float>())}, static_cast<Float>(3), ground, One<Float>()
+          );
+        }
+        scene.setHeatSurroundings(surroundings);
+        auto shader = std::make_unique<SkyShader>(elevation, Pi<Float>(), static_cast<Float>(3), ground, One<Float>());
+        scene.getLights().push_back(std::make_unique<LightInfo>(shader->sun()));
+        scene.setBackgroundShader(std::move(shader));
+        auto seen = block();
+        conduct(*seen, HeatConduction());
+        scene.getSceneObjects().push_back(std::move(seen));
+        return wallTemperature(scene);
+      };
+      const auto direct = render(false);
+      Assert::IsTrue(direct > AirTemperature + static_cast<Float>(30), L"in the sun", LINE_INFO());
+      Assert::AreEqual(direct, render(true), static_cast<Float>(1.5), L"the same light", LINE_INFO());
+    }
+
+    TEST_METHOD(stoneFollowsTheAirLate) {
+      // the air's daily wave of 10 kelvins to either side: at its warmest hour stone is colder, in the night warmer
+      const auto render = [](const double hour, const HeatConduction &conduction) {
+        Scene scene{};
+        setUpEmpty(scene);
+        auto surroundings = HeatSurroundings{AirTemperature, std::nullopt};
+        surroundings.dailySwing = static_cast<Float>(10);
+        surroundings.hour = static_cast<Float>(hour);
+        scene.setHeatSurroundings(surroundings);
+        auto seen = block();
+        conduct(*seen, conduction);
+        scene.getSceneObjects().push_back(std::move(seen));
+        return wallTemperature(scene) - AirTemperature;
+      };
+      const auto afternoon = render(15, stone());
+      const auto night = render(3, stone());
+      Assert::IsTrue(afternoon < static_cast<Float>(-5) && afternoon > static_cast<Float>(-10), L"colder", LINE_INFO());
+      Assert::AreEqual(-afternoon, night, static_cast<Float>(0.5), L"warmer", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), render(15, HeatConduction()), static_cast<Float>(0.05), L"at once", LINE_INFO());
+    }
+
+    TEST_METHOD(theAirTakesHeatOnTheWay) {
+      // a hot wall 420 m away
+      constexpr auto Kelvin = static_cast<Float>(400);
+      const auto sensor = spectral::builtInSensor(spectral::Sensor::Thermal);
+      const auto &scale = *sensor->getTemperatures();
+      Scene scene{};
+      setUpEmpty(scene);
+      auto surroundings = HeatSurroundings{AirTemperature, std::nullopt};
+      surroundings.waterVapour = static_cast<Float>(10);
+      surroundings.unitsPerMeter = static_cast<Float>(0.01);
+      scene.setHeatSurroundings(surroundings);
+      auto hot = wall();
+      heat(*hot, {One<Float>(), Zero<Float>(), One<Float>()}, Kelvin);
+      scene.getSceneObjects().push_back(std::move(hot));
+      alignas(YMM_ALIGNMENT) const auto lambdas = floatArray({8e3, 9e3, 1e4, 1.1e4, 1.2e4, 1.3e4, 1.35e4, 1.4e4});
+      const auto passed = HeatContext(Float8{lambdas.data()}, surroundings).passedByAir(static_cast<Float>(4.2));
+      Assert::IsTrue(passed < static_cast<Float>(0.9) && passed > static_cast<Float>(0.6), L"a part", LINE_INFO());
+      const auto air = scale.signal(AirTemperature);
+      const auto expected = scale.temperature(air + passed * (scale.signal(Kelvin) - air));
+      Assert::AreEqual(expected, wallTemperature(scene), static_cast<Float>(0.2), L"looks colder", LINE_INFO());
+    }
+
     TEST_METHOD(lightWarmsWhatAbsorbsIt) {
       // a black, a grey and a white wall in the light of 50000 lux: what each absorbs it loses to the air and by its
       // own radiation. Held at a temperature it keeps that
@@ -1632,9 +1895,7 @@ namespace raytracer::test {
                held ? std::optional(static_cast<Float>(300)) : std::nullopt);
           scene.getSceneObjects().push_back(std::move(lit));
           const auto absorbed = (One<Float>() - diffusion) * Lux * wattsPerLux();
-          const auto balance = SurfaceBalance{
-              AirTemperature, AirTemperature, surroundings.convection, Zero<Float>(), One<Float>()
-          };
+          const auto balance = wallBalance();
           const auto expected = held ? static_cast<Float>(300) : balance.temperature(absorbed);
           Assert::AreEqual(expected, wallTemperature(scene), static_cast<Float>(0.2), L"by its watts", LINE_INFO());
         }
@@ -1656,9 +1917,7 @@ namespace raytracer::test {
       temperature.power = Power / Lux;
       lamp->setTemperature(std::move(temperature));
       scene.getSceneObjects().push_back(std::move(lamp));
-      const auto balance = SurfaceBalance{
-          AirTemperature, AirTemperature, HeatSurroundings().convection, Zero<Float>(), One<Float>()
-      };
+      const auto balance = wallBalance();
       Assert::AreEqual(
           balance.temperature(Power), wallTemperature(scene), static_cast<Float>(0.05), L"its watts", LINE_INFO()
       );
@@ -1677,11 +1936,11 @@ namespace raytracer::test {
           HeatSurface{static_cast<Float>(0.5), none, One<Float>()},
           HeatSurface{static_cast<Float>(0.9), static_cast<Float>(0.04), static_cast<Float>(0.5)}
       };
-      const auto render = [&](const HeatSurface &surface, const Float convection) {
+      const auto render = [&](const HeatSurface &surface, const Float buoyancy) {
         Scene scene{};
         setUpEmpty(scene);
         auto surroundings = HeatSurroundings{AirTemperature, std::nullopt};
-        surroundings.convection = convection;
+        surroundings.buoyancy = buoyancy;
         scene.setHeatSurroundings(surroundings);
         auto seen = wall();
         heat(*seen, surface, std::nullopt);
@@ -1704,7 +1963,7 @@ namespace raytracer::test {
             Kelvin, render(surface, none), static_cast<Float>(0.6), L"as warm as the walls", LINE_INFO()
         );
       }
-      const auto cooled = render(surfaces[0], HeatSurroundings().convection);
+      const auto cooled = render(surfaces[0], One<Float>());
       Assert::IsTrue(
           cooled > AirTemperature + static_cast<Float>(25) && cooled < Kelvin - static_cast<Float>(10),
           L"between the walls and the air", LINE_INFO()

@@ -237,7 +237,7 @@ namespace scenemodel
         // The scene's fogs (SceneShader::setFog): their colours as reflectances, measured ones as colour spectra
         void setFogs(const std::vector<FogModel>& fogs);
         // The air, the sky, the wind and the light's power (SceneShader::setHeatSurroundings), which the background has
-        // a say in
+        // a say in: a physical sky's course over the last day too (raytracer::SkyCourse)
         void setHeat(const HeatModel& heat, const BackgroundModel& background);
 
         // A temperature with its pattern's shaders

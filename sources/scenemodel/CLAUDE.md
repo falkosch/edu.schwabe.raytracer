@@ -56,25 +56,36 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   matrix (`compileCamera`) and a view back into a model (`cameraOfView`, at a look-at distance). The UI applies it,
   the compiler doesn't. What sees it: the `sensor` (`raytracer::spectral::Sensor`, the observer by default;
   `sensor_names.h`), the `palette` of one with a single channel (none: its device's, `devicePalette`), `automaticGain`
-  and a thermal camera's `temperatureRange` (none: the image's own). The UI hands these over too
+  and a thermal camera's `temperatureRange` (none: the image's own). The `device` around an image intensifier's or a
+  thermal camera's sensor (`DeviceModel`, none: a perfect one) as its data sheet describes it: a tube's signal to noise,
+  resolution, halo, exposure time and round window, a thermal camera's pixels and noise; `device_compilation.h`
+  (`compileDevice`) turns it into the raytracer's `DeviceLook`, a tube's photons by the light there is
+  (`SceneCompiler::whiteIlluminance`) through a goggle's objective (`photocathodeIlluminance`). The UI hands these over
+  too
 - `BeyondVisibleModel` (`MaterialModel::beyondVisible`) -- what the sensors see of a material's colour where a picked
   one tells nothing: a level in the near infrared (from 750 nm on) and one in the ultraviolet (below 380 nm), or a
-  measured spectrum on the sides that it reaches (the `usgs-*` files of `data/spectra` go on to 1100 nm). It belongs to
-  one channel (`beyondVisibleChannel()`): the diffusion, also an overridden one's (a leaf's image), a metal's F0 or a
-  dielectric's absorption colour (a filter black to the eye that lets infrared through). `compileBeyondVisible` (the
-  compiler) makes it a colour spectrum of the channel (`ChannelSpectrum::beyond`), a measured metal's own reflectance
-  there (`metalReflectanceBeyond`) without one. The observer's image doesn't change by it
+  measured spectrum on the sides that it reaches (the `usgs-*`, `nist-*` and `water-1m` files of `data/spectra` go on to
+  1100 nm; one of these as the colour itself goes on by itself). It belongs to one channel (`beyondVisibleChannel()`):
+  the diffusion, also an overridden one's (a leaf's image), a metal's F0 or a dielectric's absorption colour (a filter
+  black to the eye that lets infrared through). `compileBeyondVisible` (the compiler) makes it a colour spectrum of the
+  channel (`ChannelSpectrum::beyond`), a measured metal's own reflectance there (`metalReflectanceBeyond`) without one.
+  The observer's image doesn't change by it
 - Heat, for the thermal camera alone, in degrees Celsius (`celsius.h` converts to the raytracer's kelvins). The model
   sets causes, the temperatures follow (the raytracer's `SurfaceBalance`): `HeatModel` (`SceneModel::heat`: the air, 20
   by default; an open sky's apparent temperature at the zenith, none: 40 degrees below the air under a physical sky,
   else a room, `SceneCompiler::skyTemperature`; the wind in m/s; `whiteIlluminance`, the lux under which a white surface
   shows as white, none: what a physical sky's exposure says, else 500, `SceneCompiler::whiteIlluminance`: brightness is
-  relative, and this tells the light's power), `TemperatureModel` (`ObjectModel::temperature`, or
-  `MaterialHeatModel::temperature` for the parts that a mesh's material or a CSG operand's covers: degrees the object is
-  held at, none: what light and air make of it; a `conductance`, with which the degrees are those inside; a pattern, a
-  `ChannelModel` whose red value times `span` is added: an image of irregular heat) and `MaterialHeatModel`
-  (`MaterialModel::heat`: the emissivity, its type's by default, `heatProperties()`: a metal's 0.05, glass 0.9, water
-  and skin 0.97, the others 0.95; the refraction index of what heat passes; what glows its `efficacy`)
+  relative, and this tells the light's power; the air's `dailyRange` and `humidity`; `unitsPerMeter`, how large the
+  scene is), `TemperatureModel` (`ObjectModel::temperature`, or `MaterialHeatModel::temperature` for the parts that a
+  mesh's material or a CSG operand's covers: degrees the object is held at, none: what light and air make of it; a
+  `conductance`, with which the degrees are those inside; a pattern, a `ChannelModel` whose red value times `span` is
+  added: an image of irregular heat) and `MaterialHeatModel` (`MaterialModel::heat`: the `substance` the material is
+  made of, a `Substance` such as concrete, wood or a leaf, its type's by default, with its `thickness` in mm, 0 for
+  solid, more than the object is thick for a thin form that stands for a thick wall: `substanceProperties` has each
+  one's conductivity, heat capacity, emissivity and usual thickness, by which its heat stays, spreads and gets to its
+  other side; the emissivity, the substance's by default, `heatProperties()`; the refraction index of what heat passes;
+  what glows its `efficacy`). A physical sky's light warms by its last 24 hours: the compiler gives the raytracer its
+  `SkyCourse`
 - Lamps (`lamp_heat.h`): `LightModel::efficacy` in lumens per watt, none: that of a lamp of the light's colour
   (`lampEfficacy`: a blackbody's by Planck's law, 2856 K about 15; gas discharges and LEDs by the share of their power
   that leaves as light, a white LED about 100). What isn't light (`lampHeat`) warms the lamp's glowing object
@@ -293,13 +304,17 @@ material's `"metal"` (metal: `"copper"`, `"gold"`, `"aluminium"`, `"iron"`, `"si
 Its `"absorption"` is `{"color": ..., "distance": above 0}` (a dielectric's, left out for clear glass, also read as that
 without the key), its `"scattering"` `{"color": ..., "distance": 0 or more}` (the tint; written where it scatters). The
 camera's `"sensor"` (`"silicon"`, `"infrared"`, `"color-infrared"`, `"color-infrared-film"`, `"intensifier-2"`,
-`"intensifier-3"`, `"ultraviolet"`, `"thermal"`), `"palette"`, `"automaticGain"` and `"temperatureRange": [coldest,
-warmest]`; a material's `"beyondVisible"` (`{"nearInfrared": 0.5, "ultraviolet": 0.05}` or `{"spectrum":
-"usgs-lawn-grass"}`) and `"heat"` (`{"emissivity": 0.2, "refractionIndex": 4, "efficacy": 12, "temperature": ...}`); an
+`"intensifier-3"`, `"ultraviolet"`, `"thermal"`), `"palette"`, `"automaticGain"`, `"temperatureRange": [coldest,
+warmest]` and `"device"` (`{}` is a usual one; an intensifier's `"signalToNoise"`, `"resolution"`, `"haloDiameter"`,
+`"exposureTime"`, `"roundWindow"`, a thermal camera's `"pixels"`, `"noise"`; an error with the other sensors); a
+material's `"beyondVisible"` (`{"nearInfrared": 0.5, "ultraviolet": 0.05}` or `{"spectrum": "usgs-lawn-grass"}`) and
+`"heat"` (`{"substance": "wood", "thickness": mm, "emissivity": 0.2, "refractionIndex": 4, "efficacy": 12,
+"temperature": ...}`); an
 object's `"temperature"` (a number or `{"value": 22, "conductance": 5, "pattern": <channel>, "span": 9}`, a conductance
 only with a value), a light's (a number; not a point's or a directional one's, which have no glowing object) and its
 `"efficacy"` (not a directional one's); a fog's `"dropletSize"`; the scene's `"heat"` (`{"air": 8, "sky": -35, "wind":
-2, "whiteIlluminance": 500}`). A colour background may have a `"brightness"` beside its `"color"` (written where it
+2, "whiteIlluminance": 500, "dailyRange": 11, "humidity": 50, "unitsPerMeter": 1}`). A colour background may have a
+`"brightness"` beside its `"color"` (written where it
 isn't 1; an image's and a sky's are inside theirs) and `"environmentLight": true` (an error with an image or a sky,
 which always are one). An environment light's background may have `"portals"` beside it, a list of `{"name", "position",
 "rotation", "size": [width, height]}` (the position and a size above 0 required, the rotation written where it isn't 0);

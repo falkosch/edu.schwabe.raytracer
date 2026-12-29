@@ -32,6 +32,11 @@
       }
     }
   },
+  "heat": {
+    "air": 22,
+    "dailyRange": 8,
+    "wind": 2
+  },
   "lights": [],
   "objects": [
     {
@@ -60,8 +65,12 @@
           ]
         },
         "specular": 0.02,
-        "roughness": 0.09
-      }
+        "roughness": 0.09,
+        "heat": {
+          "substance": "water"
+        }
+      },
+      "temperature": 21
     },
     {
       "name": "near island",
@@ -86,6 +95,9 @@
             0.13,
             0.11
           ]
+        },
+        "heat": {
+          "substance": "soil"
         }
       }
     },
@@ -112,6 +124,9 @@
             0.13,
             0.11
           ]
+        },
+        "heat": {
+          "substance": "soil"
         }
       }
     },
@@ -138,6 +153,9 @@
             0.14,
             0.12
           ]
+        },
+        "heat": {
+          "substance": "soil"
         }
       }
     },
@@ -164,6 +182,9 @@
             0.23,
             0.27
           ]
+        },
+        "heat": {
+          "substance": "soil"
         }
       }
     },
@@ -190,6 +211,9 @@
             0.23,
             0.27
           ]
+        },
+        "heat": {
+          "substance": "soil"
         }
       }
     },
@@ -216,6 +240,9 @@
             0.23,
             0.27
           ]
+        },
+        "heat": {
+          "substance": "soil"
         }
       }
     },
@@ -242,6 +269,9 @@
             0.24,
             0.28
           ]
+        },
+        "heat": {
+          "substance": "soil"
         }
       }
     },
@@ -268,6 +298,9 @@
             0.2,
             0.17
           ]
+        },
+        "heat": {
+          "substance": "concrete"
         }
       }
     },
@@ -312,6 +345,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -366,6 +402,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -420,6 +459,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -474,6 +516,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -528,6 +573,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -582,6 +630,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -636,6 +687,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -690,6 +744,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -744,6 +801,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -798,6 +858,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -852,6 +915,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -906,6 +972,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -960,6 +1029,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -1014,6 +1086,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -1068,6 +1143,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -1122,6 +1200,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -1176,6 +1257,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -1230,6 +1314,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -1284,6 +1371,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -1338,6 +1428,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -1392,6 +1485,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -1446,6 +1542,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -1500,6 +1599,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -1554,6 +1656,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -1608,6 +1713,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -1662,6 +1770,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -1716,6 +1827,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -1770,6 +1884,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -1824,6 +1941,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -1878,6 +1998,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -1932,6 +2055,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -1986,6 +2112,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -2040,6 +2169,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -2094,6 +2226,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -2148,6 +2283,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -2202,6 +2340,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -2256,6 +2397,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -2310,6 +2454,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -2364,6 +2511,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -2418,6 +2568,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -2472,6 +2625,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -2526,6 +2682,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -2580,6 +2739,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -2634,6 +2796,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -2688,6 +2853,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -2742,6 +2910,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -2796,6 +2967,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -2850,6 +3024,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -2904,6 +3081,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -2958,6 +3138,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -3012,6 +3195,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -3066,6 +3252,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -3120,6 +3309,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -3174,6 +3366,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -3228,6 +3423,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -3282,6 +3480,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -3336,6 +3537,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -3390,6 +3594,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -3444,6 +3651,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -3498,6 +3708,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -3552,6 +3765,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -3606,6 +3822,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -3660,6 +3879,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -3714,6 +3936,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -3768,6 +3993,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -3822,6 +4050,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -3876,6 +4107,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -3930,6 +4164,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -3984,6 +4221,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -4038,6 +4278,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -4092,6 +4335,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -4146,6 +4392,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -4200,6 +4449,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -4254,6 +4506,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -4308,6 +4563,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -4362,6 +4620,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -4416,6 +4677,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -4470,6 +4734,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -4524,6 +4791,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -4578,6 +4848,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -4632,6 +4905,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -4686,6 +4962,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -4740,6 +5019,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -4794,6 +5076,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -4848,6 +5133,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -4902,6 +5190,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -4956,6 +5247,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -5010,6 +5304,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -5064,6 +5361,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -5118,6 +5418,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -5172,6 +5475,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -5226,6 +5532,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -5280,6 +5589,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -5334,6 +5646,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -5388,6 +5703,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -5442,6 +5760,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -5496,6 +5817,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -5550,6 +5874,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -5604,6 +5931,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -5658,6 +5988,9 @@
               }
             ]
           }
+        },
+        "heat": {
+          "substance": "stone"
         }
       },
       "textureTransform": {
@@ -5694,6 +6027,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -5720,6 +6056,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -5749,6 +6088,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -5793,6 +6135,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -5819,6 +6164,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -5848,6 +6196,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -5892,6 +6243,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -5918,6 +6272,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -5944,6 +6301,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -5970,6 +6330,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -6064,6 +6427,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -6158,6 +6524,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -6252,6 +6621,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -6346,6 +6718,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -6440,6 +6815,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -6534,6 +6912,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -6628,6 +7009,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -6722,6 +7106,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -6816,6 +7203,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -6910,6 +7300,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -7004,6 +7397,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -7098,6 +7494,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -7192,6 +7591,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -7286,6 +7688,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -7380,6 +7785,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -7406,6 +7814,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -7432,6 +7843,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -7526,6 +7940,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -7620,6 +8037,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -7714,6 +8134,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -7808,6 +8231,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -7902,6 +8328,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -7996,6 +8425,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -8090,6 +8522,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -8184,6 +8619,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -8278,6 +8716,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -8372,6 +8813,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -8466,6 +8910,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -8560,6 +9007,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -8654,6 +9104,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -8748,6 +9201,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -8842,6 +9298,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -8868,6 +9327,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -8894,6 +9356,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -8988,6 +9453,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -9082,6 +9550,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -9176,6 +9647,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -9270,6 +9744,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -9364,6 +9841,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -9458,6 +9938,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -9552,6 +10035,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -9646,6 +10132,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -9740,6 +10229,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -9834,6 +10326,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -9928,6 +10423,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -10022,6 +10520,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -10116,6 +10617,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -10210,6 +10714,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -10304,6 +10811,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -10330,6 +10840,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -10356,6 +10869,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -10450,6 +10966,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -10544,6 +11063,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -10638,6 +11160,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -10732,6 +11257,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -10826,6 +11354,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -10920,6 +11451,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -11014,6 +11548,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -11108,6 +11645,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -11202,6 +11742,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -11296,6 +11839,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -11390,6 +11936,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -11484,6 +12033,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -11578,6 +12130,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -11672,6 +12227,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -11766,6 +12324,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -11832,6 +12393,9 @@
             0.55,
             0.46
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -11862,6 +12426,9 @@
             0.62,
             0.52
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -11920,6 +12487,9 @@
             0.025,
             0.02
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -11951,6 +12521,9 @@
             0.025,
             0.02
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -11982,6 +12555,9 @@
             0.025,
             0.02
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -12013,6 +12589,9 @@
             0.025,
             0.02
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -12044,6 +12623,9 @@
             0.025,
             0.02
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -12075,6 +12657,9 @@
             0.025,
             0.02
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -12106,6 +12691,9 @@
             0.025,
             0.02
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -12137,6 +12725,9 @@
             0.025,
             0.02
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -12168,6 +12759,9 @@
             0.025,
             0.02
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -12199,6 +12793,9 @@
             0.025,
             0.02
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -12230,6 +12827,9 @@
             0.025,
             0.02
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -12261,6 +12861,9 @@
             0.025,
             0.02
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -12292,6 +12895,9 @@
             0.025,
             0.02
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -12323,6 +12929,9 @@
             0.025,
             0.02
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -12354,6 +12963,9 @@
             0.025,
             0.02
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -12383,6 +12995,9 @@
             0.025,
             0.02
           ]
+        },
+        "heat": {
+          "substance": "stone"
         }
       }
     },
@@ -12445,6 +13060,10 @@
             0.16,
             0.08
           ]
+        },
+        "heat": {
+          "substance": "ceramic",
+          "thickness": 15
         }
       }
     },
@@ -12607,7 +13226,10 @@
           ]
         },
         "specular": 0.04,
-        "roughness": 0.12
+        "roughness": 0.12,
+        "heat": {
+          "substance": "ceramic"
+        }
       }
     },
     {

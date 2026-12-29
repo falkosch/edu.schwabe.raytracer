@@ -48,6 +48,10 @@ namespace raytracer
         // highlight: the sun of a sky, or one of the scene's own. Off by default.
         bool showsDisc;
 
+        // A sky's sun (SkyShader::sun): what follows the daylight late takes the sun of its own time instead
+        // (SkyCourse)
+        bool ofSky{};
+
         // 0 for a point light. Otherwise a spherical area light of this radius around the position: shadow rays to
         // points spread over its cap visible from the intersection give soft shadows. Show it by an emissive sphere of
         // the same center and radius, marked by ObjectShader::setLightEmitter with this light: mirrors reflect that

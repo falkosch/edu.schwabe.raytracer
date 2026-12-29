@@ -57,6 +57,32 @@ namespace raytracer::test
             );
         }
 
+        // What FLIR's cameras take off for the air on the way: 0.937 passes 100 m of air of 8.6 g of vapour per m^3
+        TEST_METHOD(theAirTakesHeatOnItsWay)
+        {
+            auto surroundings = HeatSurroundings();
+            const auto passed = [&](const double distance)
+            {
+                return HeatContext(wavelengths(), surroundings).passedByAir(static_cast<Float>(distance));
+            };
+            Assert::AreEqual(One<Float>(), passed(1000), L"a vacuum", LINE_INFO());
+            surroundings.waterVapour = static_cast<Float>(8.6);
+            Assert::AreEqual(One<Float>(), passed(0), L"no way", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.937), passed(100), static_cast<Float>(0.002), L"100 m", LINE_INFO());
+            Assert::IsTrue(passed(1) > static_cast<Float>(0.99), L"across a room", LINE_INFO());
+            auto before = One<Float>();
+            for (const auto distance : {1.0, 10.0, 100.0, 1000.0, 10000.0, 100000.0})
+            {
+                const auto now = passed(distance);
+                Assert::IsTrue(now <= before && now >= Zero<Float>(), L"less the farther", LINE_INFO());
+                before = now;
+            }
+            surroundings.unitsPerMeter = static_cast<Float>(0.01);
+            Assert::AreEqual(
+                static_cast<Float>(0.937), passed(1), static_cast<Float>(0.002), L"in the scene's units", LINE_INFO()
+            );
+        }
+
         // Without an open sky everything around is as warm as the air
         TEST_METHOD(aRoomIsAsWarmAsItsAir)
         {

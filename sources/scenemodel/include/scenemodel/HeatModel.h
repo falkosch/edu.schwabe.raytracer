@@ -29,6 +29,16 @@ namespace scenemodel
         // sky's exposure says, else 500 (SceneCompiler::whiteIlluminance)
         std::optional<Float> whiteIlluminance;
 
+        // How many of the scene's units a metre has: how far heat gets in the objects, and how much air is in between
+        Float unitsPerMeter{One<Float>()};
+
+        // By how many degrees the air's temperature changes over the day, from the coldest hour before the sun rises to
+        // the warmest, 15 o'clock; the air above is that of the sky's time. Without a physical sky it has no effect
+        Float dailyRange{};
+
+        // The air's relative humidity in percent: vapour takes heat radiation on its way, 6 % over 100 m on a mild day
+        Float humidity{static_cast<Float>(50)};
+
         [[nodiscard]] bool operator==(const HeatModel&) const noexcept = default;
     };
 }

@@ -3,6 +3,7 @@
 
 #include "scenemodel/Named.h"
 #include "scenemodel/celsius.h"
+#include "scenemodel/device_compilation.h"
 #include "scenemodel/form_compilation.h"
 #include "scenemodel/sensor_names.h"
 #include "scenemodel/spectrum_file.h"
@@ -115,6 +116,20 @@ namespace scenemodel
         constexpr std::array Glasses{
             Named{Glass::BK7, "bk7"}, Named{Glass::F2, "f2"}, Named{Glass::SF11, "sf11"}, Named{Glass::Water, "water"},
             Named{Glass::Diamond, "diamond"},
+        };
+
+        constexpr std::array Substances{
+            Named{Substance::Plaster, "plaster"}, Named{Substance::Concrete, "concrete"},
+            Named{Substance::Stone, "stone"}, Named{Substance::Marble, "marble"}, Named{Substance::Brick, "brick"},
+            Named{Substance::Asphalt, "asphalt"}, Named{Substance::Soil, "soil"}, Named{Substance::Sand, "sand"},
+            Named{Substance::Ceramic, "ceramic"}, Named{Substance::Glass, "glass"}, Named{Substance::Wood, "wood"},
+            Named{Substance::Paper, "paper"}, Named{Substance::Textile, "textile"}, Named{Substance::Foam, "foam"},
+            Named{Substance::Plastic, "plastic"}, Named{Substance::Rubber, "rubber"}, Named{Substance::Skin, "skin"},
+            Named{Substance::Leaf, "leaf"}, Named{Substance::Water, "water"}, Named{Substance::Ice, "ice"},
+            Named{Substance::Snow, "snow"}, Named{Substance::Steel, "steel"},
+            Named{Substance::StainlessSteel, "stainless-steel"}, Named{Substance::Aluminium, "aluminium"},
+            Named{Substance::Copper, "copper"}, Named{Substance::Brass, "brass"}, Named{Substance::Silver, "silver"},
+            Named{Substance::Gold, "gold"},
         };
 
         constexpr std::array ScatteringMethods{
@@ -897,7 +912,10 @@ namespace scenemodel
                 MaterialHeatModel heat;
                 if (const auto* found = object(value))
                 {
-                    keys(*found, {"emissivity", "refractionIndex", "efficacy", "temperature"});
+                    keys(*found, {"substance", "thickness", "emissivity", "refractionIndex", "efficacy",
+                                  "temperature"});
+                    field(*found, "substance", [&](const auto& v) { heat.substance = enumeration(v, Substances); });
+                    field(*found, "thickness", [&](const auto& v) { heat.thickness = nonNegative(v); });
                     field(*found, "efficacy", [&](const auto& v) { heat.efficacy = positive(v); });
                     field(*found, "temperature", [&](const auto& v) { heat.temperature = objectTemperature(v); });
                     field(*found, "emissivity", [&](const auto& v)
@@ -940,7 +958,14 @@ namespace scenemodel
                 HeatModel heat;
                 if (const auto* found = object(value))
                 {
-                    keys(*found, {"air", "sky", "wind", "whiteIlluminance"});
+                    keys(*found, {"air", "sky", "wind", "whiteIlluminance", "unitsPerMeter", "dailyRange",
+                                  "humidity"});
+                    field(*found, "unitsPerMeter", [&](const auto& v) { heat.unitsPerMeter = positive(v); });
+                    field(*found, "dailyRange", [&](const auto& v) { heat.dailyRange = nonNegative(v); });
+                    field(*found, "humidity", [&](const auto& v)
+                    {
+                        heat.humidity = within(v, Zero<Float>(), static_cast<Float>(100));
+                    });
                     field(*found, "wind", [&](const auto& v) { heat.wind = nonNegative(v); });
                     field(*found, "whiteIlluminance", [&](const auto& v) { heat.whiteIlluminance = nonNegative(v); });
                     field(*found, "air", [&](const auto& v) { heat.air = temperature(v); });
@@ -1989,13 +2014,44 @@ namespace scenemodel
                 return background;
             }
 
+            // The device around the sensor, by the values that its kind has
+            [[nodiscard]] DeviceModel device(const json::value& value, const raytracer::spectral::Sensor sensor)
+            {
+                DeviceModel device;
+                const auto* const found = object(value);
+                if (!found)
+                {
+                    return device;
+                }
+                if (!hasDevice(sensor))
+                {
+                    fail("only an image intensifier and a thermal camera have a 'device'");
+                }
+                else if (isIntensifier(sensor))
+                {
+                    keys(*found, {"signalToNoise", "resolution", "haloDiameter", "exposureTime", "roundWindow"});
+                    field(*found, "signalToNoise", [&](const auto& v) { device.signalToNoise = positive(v); });
+                    field(*found, "resolution", [&](const auto& v) { device.resolution = positive(v); });
+                    field(*found, "haloDiameter", [&](const auto& v) { device.haloDiameter = nonNegative(v); });
+                    field(*found, "exposureTime", [&](const auto& v) { device.exposureTime = positive(v); });
+                    field(*found, "roundWindow", [&](const auto& v) { device.roundWindow = boolean(v); });
+                }
+                else
+                {
+                    keys(*found, {"pixels", "noise"});
+                    field(*found, "pixels", [&](const auto& v) { device.pixels = positive(v); });
+                    field(*found, "noise", [&](const auto& v) { device.noise = nonNegative(v); });
+                }
+                return device;
+            }
+
             [[nodiscard]] CameraModel camera(const json::value& value)
             {
                 CameraModel camera;
                 if (const auto* found = object(value))
                 {
                     keys(*found, {"position", "lookAt", "fieldOfView", "sensor", "palette", "automaticGain",
-                                  "temperatureRange"});
+                                  "temperatureRange", "device"});
                     field(*found, "position", [&](const auto& v) { camera.position = vector3(v, false); });
                     field(*found, "lookAt", [&](const auto& v) { camera.lookAt = vector3(v, false); });
                     field(*found, "fieldOfView", [&](const auto& v)
@@ -2018,6 +2074,7 @@ namespace scenemodel
                         }
                         camera.temperatureRange = range;
                     });
+                    field(*found, "device", [&](const auto& v) { camera.device = device(v, camera.sensor); });
                 }
                 return camera;
             }
@@ -2584,6 +2641,14 @@ namespace scenemodel
             if (material.heat != MaterialHeatModel{})
             {
                 json::object heat;
+                if (material.heat.substance)
+                {
+                    heat["substance"] = nameOf(Substances, *material.heat.substance);
+                }
+                if (material.heat.thickness)
+                {
+                    heat["thickness"] = number(*material.heat.thickness);
+                }
                 if (material.heat.emissivity)
                 {
                     heat["emissivity"] = number(*material.heat.emissivity);
@@ -3142,6 +3207,37 @@ namespace scenemodel
             return object;
         }
 
+        // The values that the sensor's kind of device has, where they aren't the defaults
+        [[nodiscard]] json::value device(const DeviceModel& device, const raytracer::spectral::Sensor sensor)
+        {
+            const DeviceModel defaults;
+            json::object object;
+            const auto write = [&object](const char* const name, const Float value, const Float usual)
+            {
+                if (value != usual)
+                {
+                    object[name] = number(value);
+                }
+            };
+            if (isIntensifier(sensor))
+            {
+                write("signalToNoise", device.signalToNoise, defaults.signalToNoise);
+                write("resolution", device.resolution, defaults.resolution);
+                write("haloDiameter", device.haloDiameter, defaults.haloDiameter);
+                write("exposureTime", device.exposureTime, defaults.exposureTime);
+                if (device.roundWindow != defaults.roundWindow)
+                {
+                    object["roundWindow"] = device.roundWindow;
+                }
+            }
+            else
+            {
+                write("pixels", device.pixels, defaults.pixels);
+                write("noise", device.noise, defaults.noise);
+            }
+            return object;
+        }
+
         [[nodiscard]] json::value camera(const CameraModel& camera)
         {
             json::object object;
@@ -3166,6 +3262,10 @@ namespace scenemodel
             if (camera.temperatureRange)
             {
                 object["temperatureRange"] = numbers(*camera.temperatureRange);
+            }
+            if (camera.device && hasDevice(camera.sensor))
+            {
+                object["device"] = device(*camera.device, camera.sensor);
             }
             return object;
         }
@@ -3508,6 +3608,18 @@ namespace scenemodel
             if (model.heat.whiteIlluminance)
             {
                 heat["whiteIlluminance"] = number(*model.heat.whiteIlluminance);
+            }
+            if (model.heat.unitsPerMeter != HeatModel{}.unitsPerMeter)
+            {
+                heat["unitsPerMeter"] = number(model.heat.unitsPerMeter);
+            }
+            if (model.heat.dailyRange != HeatModel{}.dailyRange)
+            {
+                heat["dailyRange"] = number(model.heat.dailyRange);
+            }
+            if (model.heat.humidity != HeatModel{}.humidity)
+            {
+                heat["humidity"] = number(model.heat.humidity);
             }
             object["heat"] = std::move(heat);
         }

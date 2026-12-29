@@ -169,7 +169,9 @@ View transform: spectrum -> XYZ -> sRGB-linear -> AgX (display-encoded, no extra
 Sensors in the observer's place (`Sensor`: silicon, infrared and ultraviolet cameras, colour infrared, image
 intensifiers, a thermal camera), 300 to 1100 nm or 8 to 14 micrometres, shown in false colours: surfaces with a colour
 beyond the visible, infrared and ultraviolet lights, and for the thermal camera temperatures and emissivities in place
-of light, the temperatures given or what light, the lamps' power, wind and sky make of them
+of light, the temperatures given or what light, the lamps' power, wind and sky make of them over the day, with what
+things are made of keeping and spreading the heat; the devices' own look as an option (an intensifier's photon noise,
+halos and round image, a thermal camera's pixels and noise)
 (`sources/raytracing/CLAUDE.md`, Rendering pipeline, 14).
 - **Scene**: Scene, SceneObject, Camera, Resources (OFF, OBJ and glTF mesh loading, HDR/PPM/PNG/JPEG textures)
 - **Forms**: Sphere, Box, Plane, Disc, CappedCone (cylinder, cone), RoundCone (capsule), RoundBox, RoundedCylinder,
@@ -477,8 +479,10 @@ measured spectra (`data/spectra/*.csv`: the CIE's 14 test colour samples of CIE 
 10.25039/CIE.DS.wuiuu9cz under CC BY-SA 4.0, named in each file's header) and the measured emissions
 (`data/emissions/*.csv`: the CIE's daylight illuminants D50 of ISO/CIE 11664-2:2022, DOI 10.25039/CIE.DS.etgmuqt5, and
 D55 and D75 of CIE 015:2018, DOIs 10.25039/CIE.DS.qewfb3kp and 10.25039/CIE.DS.9fvcmrk4, all under CC BY-SA 4.0, named
-in each file's header) are in the repository too. For the sensors, which look beyond the visible: 14 reflectances of the
-USGS Spectral Library 7 to 1100 nm (`data/spectra/usgs-*.csv`, DOI 10.3133/ds1035, public domain) and the Moon's and the
+in each file's header) are in the repository too. For the sensors, which look beyond the visible: 17 reflectances of the
+USGS Spectral Library 7 to 1100 nm (`data/spectra/usgs-*.csv`, DOI 10.3133/ds1035, public domain), human skin's of
+NIST's reference data (`nist-skin*.csv`, DOI 10.18434/M38597), the light that a metre of water lets through
+(`water-1m.csv`, Segelstein 1981 by refractiveindex.info, CC0) and the Moon's and the
 dark sky's light (`data/emissions/moonlight.csv`, `night-sky.csv`), all by `tools/make_measured_spectra.py` from files
 it names; `tools/make_sensor_scenes.py` (needs Pillow) writes the Sensors scenes, their tufts of grass
 (`grass_patch.obj`) and heat patterns (`floor_heating.png`, `handprint.png`). A model is an OBJ file with its MTL file

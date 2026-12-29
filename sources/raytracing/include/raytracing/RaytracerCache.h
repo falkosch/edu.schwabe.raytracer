@@ -6,6 +6,7 @@
 #include "shading/fog/FogCache.h"
 
 namespace raytracer {
+  struct Daylight;
   class IrradianceCache;
   struct IrradianceRecord;
   struct SpectralContext;
@@ -38,6 +39,10 @@ namespace raytracer {
     // The angle of a pixel at the image's centre (radians, the field of view's tangent per row): a dispersive
     // refraction whose wavelengths spread further apart splits them (Raytracer::traceDispersedTransmission)
     Float dispersionThreshold;
+
+    // While the light of a past time is looked for that warmed a surface (Raytracer::absorbedLight), that time's sky
+    // and sun, which the rays find in place of the background; nullptr else
+    const Daylight *daylight{};
 
     explicit RaytracerCache(const RaytraceConfiguration &configuration);
 

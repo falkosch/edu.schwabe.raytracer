@@ -21,6 +21,13 @@ namespace raytracer
             const auto emissivity = blackbody(*surroundings.sky).data / max(air.data, Epsilon<Float8>());
             skyLogarithms = log(clamp(One<Float8>() - emissivity, Float8(LeastPassed), One<Float8>()));
         }
+        if (surroundings.waterVapour && surroundings.unitsPerMeter > Zero<Float>())
+        {
+            const auto vapour = vectorization::sqrt(max(*surroundings.waterVapour, Zero<Float>()));
+            const auto perRootMeter = Float2(static_cast<Float>(0.006569), static_cast<Float>(0.01262))
+                - Float2(static_cast<Float>(0.002276), static_cast<Float>(0.00667)) * Float2(vapour);
+            airExponents = perRootMeter / Float2(vectorization::sqrt(surroundings.unitsPerMeter));
+        }
     }
 
     const HeatSurroundings& HeatContext::getHeatSurroundings() const noexcept
@@ -61,6 +68,19 @@ namespace raytracer
             return spectral::Spectrum::zero();
         }
         return spectral::Spectrum{-air.data * exp(skyLogarithms / Float8(sine))};
+    }
+
+    Float HeatContext::passedByAir(const Float distance) const noexcept
+    {
+        if (allTrue(airExponents == Zero<Float2>()))
+        {
+            return One<Float>();
+        }
+        constexpr auto Scaling = static_cast<Float>(1.9);
+        const auto root = vectorization::sqrt(distance);
+        const auto passed = Scaling * std::exp(-root * x(airExponents))
+            + (One<Float>() - Scaling) * std::exp(-root * y(airExponents));
+        return clamp(passed, Zero<Float>(), One<Float>());
     }
 
     spectral::SpectralVector HeatContext::passedBySky(const Float4& direction) const noexcept

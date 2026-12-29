@@ -23,6 +23,17 @@ namespace raytracer
         // of a blackbody's heat radiation, into all directions
         Float emissivity{};
 
+        // What still air takes besides, by the flow that a surface starts which is warmer or colder than it: these
+        // times the cube root of the difference (W / (m^2 K^(4/3))). By the surface's tilt (setBuoyancy): warm air
+        // leaves a warm floor, and stays below a warm ceiling
+        Float rising{};
+        Float sinking{};
+
+        // Sets both for a surface whose normal has that cosine to the upright, by Walton's fits (1983, as EnergyPlus'
+        // TARP algorithm has them: 9.482 / (7.283 - |cos|) where the air may leave, 1.81 / (1.382 + |cos|) where it
+        // can't, 1.3 at a wall), times the share of the flow there is
+        void setBuoyancy(Float upwards, Float share) noexcept;
+
         // The temperature (kelvins) at which it loses the watts per square metre that it takes up (below 0: that it
         // lacks). Exactly the air's where nothing drives it
         [[nodiscard]] Float temperature(Float power) const noexcept;
@@ -33,5 +44,11 @@ namespace raytracer
         // the band that the camera sees as by all of it: exact for surroundings near its temperature, and little off
         // up to 600 kelvins)
         [[nodiscard]] Float radiatedShare(Float kelvin) const noexcept;
+
+        // What it loses per square metre and kelvin of difference about the temperature, to the air and by its
+        // radiation, and with what passes inside (W / (m^2 K)): still air's flow is that of 10 kelvins at least, as
+        // near the air's temperature what warms the surface next decides
+        [[nodiscard]] Float airLosses(Float kelvin) const noexcept;
+        [[nodiscard]] Float losses(Float kelvin) const noexcept;
     };
 }

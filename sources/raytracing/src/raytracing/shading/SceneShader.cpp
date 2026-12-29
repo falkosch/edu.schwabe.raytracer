@@ -17,6 +17,7 @@
 #include "raytracing/shading/fog/Fog.h"
 #include "raytracing/shading/fog/FogContext.h"
 #include "raytracing/shading/half_angle_sum.h"
+#include "raytracing/shading/heat/SkyCourse.h"
 #include "raytracing/shading/heat/radiometer.h"
 #include "raytracing/shading/spectral/SensorResponse.h"
 #include "raytracing/shading/spectral/spectrum.h"
@@ -547,13 +548,18 @@ namespace raytracer
             // heat has no lights: every surface is a source, and the light warms them
             auto light = std::shared_ptr<const SpectralContext>();
             if (heatSurroundings.illuminance > Zero<Float>()
-                && (!lights.empty() || environment() || anyTrue3(ambientLight.value > Zero<Float4>())))
+                && (!lights.empty() || environment() || heatSurroundings.skyCourse
+                    || anyTrue3(ambientLight.value > Zero<Float4>())))
             {
                 const auto sees = radiometer();
                 const auto& range = sees->getRange();
-                light = std::make_shared<const SpectralContext>(
-                    createSpectralContext(range.heroAt(Half<Float>()), range.step(), sees.get())
-                );
+                auto itsContext = createSpectralContext(range.heroAt(Half<Float>()), range.step(), sees.get());
+                if (const auto* const course = heatSurroundings.skyCourse.get())
+                {
+                    course->prepare(itsContext);
+                    itsContext.skyCourse = course;
+                }
+                light = std::make_shared<const SpectralContext>(std::move(itsContext));
             }
             auto thermal = SpectralContext(heroLambda, bandwidth, sensor);
             thermal.heat.emplace(thermal.wavelengths, heatSurroundings, std::move(light));
@@ -1151,6 +1157,11 @@ namespace raytracer
             return light.isBox() || isAreaSpot(light)
                 || (light.radius > Zero<Float>() && areaLightRays > Zero<ASizeT>());
         };
+        // a sky's sun where the light of its time is looked for elsewhere (SpectralContext::skyCourse)
+        const auto withoutSun = [&spectralContext](const LightInfo& light)
+        {
+            return spectralContext.skyCourse && light.ofSky;
+        };
         // a point light's share of the picks: its unshadowed diffuse light
         const auto pickWeight = [&spectralContext](const PointLightIncidence& incidence, const ASizeT lightIndex)
         {
@@ -1215,7 +1226,7 @@ namespace raytracer
                     continue;
                 }
                 const LightInfo& light = *lights[lightIndex];
-                if (sampledArea(light))
+                if (sampledArea(light) || withoutSun(light))
                 {
                     continue;
                 }
@@ -1292,6 +1303,10 @@ namespace raytracer
                 }
             }
             const LightInfo& light = *lights[lightIndex];
+            if (withoutSun(light))
+            {
+                continue;
+            }
             // the light's center and its attenuation don't describe a box light up close
             if (light.isBox())
             {
@@ -1455,7 +1470,7 @@ namespace raytracer
         }
 
         // an environment background lights as a light too
-        if (const auto* const environmentShader = environment())
+        if (const auto* const environmentShader = environment(); environmentShader && !spectralContext.skyCourse)
         {
             sampleEnvironmentLight(
                 *environmentShader, incidentRay, roughness, fresnel, lobe, intersection, areaCompensation,
@@ -3154,6 +3169,32 @@ namespace raytracer
     Float4 SceneShader::adaptedVisibilityCutoff(const Float visibilityCutoff, const Float importance) noexcept
     {
         return Float4(visibilityCutoff / importance);
+    }
+
+    spectral::Spectrum SceneShader::sunlight(
+        const Raytrace& incidentRay, const SceneIntersection& intersection, const Daylight& daylight,
+        PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics
+    ) const noexcept
+    {
+        const auto cosine = dot3(daylight.sunDirection, intersection.smoothedNormal);
+        if (!(cosine > Zero<Float>()) || !(dot3(daylight.sunDirection, intersection.surfaceNormal) > Zero<Float>())
+            || !(spectral::spectralMax(daylight.sun) > Zero<Float>()))
+        {
+            return spectral::Spectrum::zero();
+        }
+        const auto shadowRay = RayCast(
+            Ray(intersection.vertex, daylight.sunDirection), incidentRay.rayCast.cullingMask,
+            Size2(reinterpret_cast<ASizeT>(intersection.object), reinterpret_cast<ASizeT>(intersection.node)),
+            std::numeric_limits<Float>::max()
+        );
+        // the shadow cache's slot after the lights', the environment's, which takes no samples then
+        const auto lit = throughFog(
+            shadowRay,
+            computeLitAreaFraction(
+                shadowRay, intersection, lights.size(), *incidentRay.spectralContext, shadowCache, statistics
+            )
+        );
+        return daylight.sun * (lit * spectral::SpectralVector(cosine));
     }
 
     ASizeT SceneShader::areaLightSamples(const ASizeT maxSamples, const Float visibilityIndex) noexcept

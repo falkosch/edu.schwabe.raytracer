@@ -18,7 +18,8 @@
     "temperatureRange": [
       16,
       40
-    ]
+    ],
+    "device": {}
   },
   "background": {
     "color": {
@@ -332,6 +333,9 @@
             0.22,
             0.24
           ]
+        },
+        "heat": {
+          "substance": "wood"
         }
       }
     },
@@ -361,6 +365,9 @@
         },
         "specular": 0.04,
         "roughness": 0.45,
+        "heat": {
+          "substance": "wood"
+        },
         "channels": {
           "diffusion": {
             "product": [
@@ -404,7 +411,10 @@
           ]
         },
         "specular": 0.04,
-        "roughness": 0.5
+        "roughness": 0.5,
+        "heat": {
+          "substance": "wood"
+        }
       }
     },
     {
@@ -432,7 +442,10 @@
           ]
         },
         "specular": 0.04,
-        "roughness": 0.5
+        "roughness": 0.5,
+        "heat": {
+          "substance": "wood"
+        }
       }
     },
     {
@@ -460,7 +473,10 @@
           ]
         },
         "specular": 0.04,
-        "roughness": 0.5
+        "roughness": 0.5,
+        "heat": {
+          "substance": "wood"
+        }
       }
     },
     {
@@ -488,7 +504,10 @@
           ]
         },
         "specular": 0.04,
-        "roughness": 0.5
+        "roughness": 0.5,
+        "heat": {
+          "substance": "wood"
+        }
       }
     },
     {
@@ -578,7 +597,10 @@
           ]
         },
         "specular": 0.04,
-        "roughness": 0.5
+        "roughness": 0.5,
+        "heat": {
+          "substance": "wood"
+        }
       }
     },
     {
@@ -606,7 +628,10 @@
           ]
         },
         "specular": 0.04,
-        "roughness": 0.5
+        "roughness": 0.5,
+        "heat": {
+          "substance": "wood"
+        }
       }
     },
     {
@@ -634,7 +659,10 @@
           ]
         },
         "specular": 0.04,
-        "roughness": 0.5
+        "roughness": 0.5,
+        "heat": {
+          "substance": "wood"
+        }
       }
     },
     {
@@ -662,7 +690,10 @@
           ]
         },
         "specular": 0.04,
-        "roughness": 0.5
+        "roughness": 0.5,
+        "heat": {
+          "substance": "wood"
+        }
       }
     },
     {
@@ -950,7 +981,10 @@
           ]
         },
         "specular": 0.04,
-        "roughness": 0.12
+        "roughness": 0.12,
+        "heat": {
+          "substance": "ceramic"
+        }
       },
       "temperature": 62
     },
@@ -1011,7 +1045,10 @@
           ]
         },
         "specular": 0.04,
-        "roughness": 0.12
+        "roughness": 0.12,
+        "heat": {
+          "substance": "ceramic"
+        }
       },
       "temperature": 52
     },
@@ -1095,6 +1132,9 @@
             0.2,
             0.42
           ]
+        },
+        "heat": {
+          "substance": "textile"
         }
       },
       "temperature": 28
@@ -1126,6 +1166,9 @@
             0.2,
             0.42
           ]
+        },
+        "heat": {
+          "substance": "textile"
         }
       },
       "temperature": 28.5
@@ -1152,11 +1195,7 @@
       "material": {
         "type": "subsurface",
         "color": {
-          "linear-srgb": [
-            0.6,
-            0.36,
-            0.26
-          ]
+          "spectrum": "nist-skin"
         },
         "specular": 0.028,
         "roughness": 0.45,
@@ -1195,11 +1234,7 @@
       "material": {
         "type": "subsurface",
         "color": {
-          "linear-srgb": [
-            0.6,
-            0.36,
-            0.26
-          ]
+          "spectrum": "nist-skin"
         },
         "specular": 0.028,
         "roughness": 0.45,
@@ -1243,6 +1278,9 @@
             0.2,
             0.42
           ]
+        },
+        "heat": {
+          "substance": "textile"
         }
       },
       "temperature": 28
@@ -1274,6 +1312,9 @@
             0.2,
             0.42
           ]
+        },
+        "heat": {
+          "substance": "textile"
         }
       },
       "temperature": 28.5
@@ -1300,11 +1341,7 @@
       "material": {
         "type": "subsurface",
         "color": {
-          "linear-srgb": [
-            0.6,
-            0.36,
-            0.26
-          ]
+          "spectrum": "nist-skin"
         },
         "specular": 0.028,
         "roughness": 0.45,
@@ -1343,11 +1380,7 @@
       "material": {
         "type": "subsurface",
         "color": {
-          "linear-srgb": [
-            0.6,
-            0.36,
-            0.26
-          ]
+          "spectrum": "nist-skin"
         },
         "specular": 0.028,
         "roughness": 0.45,
@@ -1391,6 +1424,9 @@
             0.2,
             0.42
           ]
+        },
+        "heat": {
+          "substance": "textile"
         }
       },
       "temperature": 29
@@ -1419,11 +1455,7 @@
       "material": {
         "type": "subsurface",
         "color": {
-          "linear-srgb": [
-            0.6,
-            0.36,
-            0.26
-          ]
+          "spectrum": "nist-skin"
         },
         "specular": 0.028,
         "roughness": 0.45,

@@ -420,6 +420,12 @@ namespace scenemodel::test
             assertError(R"({"camera": {"palette": "grey"}})", "camera.palette: unknown value 'grey'");
             assertError(R"({"camera": {"temperatureRange": [30, 20]}})",
                         "camera.temperatureRange: expected two temperatures in degrees Celsius, the higher one second");
+            assertError(R"({"camera": {"sensor": "infrared", "device": {}}})",
+                        "camera.device: only an image intensifier and a thermal camera have a 'device'");
+            assertError(R"({"camera": {"sensor": "thermal", "device": {"resolution": 50}}})",
+                        "camera.device: unknown key 'resolution'");
+            assertError(R"({"camera": {"sensor": "intensifier-2", "device": {"signalToNoise": 0}}})",
+                        "camera.device.signalToNoise: expected a number above 0");
             assertError(R"({"heat": {"air": -300}})", "heat.air: expected a temperature above -273.15");
             assertError(R"({"heat": {"ground": 10}})", "heat: unknown key 'ground'");
             assertError(R"({"objects": [{"form": "sphere", "temperature": "hot"}]})",
@@ -429,6 +435,13 @@ namespace scenemodel::test
             assertError(R"({"objects": [{"form": "sphere", "temperature": {"conductance": 5}}]})",
                         "objects[0].temperature: a 'conductance' needs a 'value'");
             assertError(R"({"heat": {"wind": -1}})", "heat.wind: expected a number of at least 0");
+            assertError(R"({"heat": {"dailyRange": -1}})", "heat.dailyRange: expected a number of at least 0");
+            assertError(R"({"heat": {"humidity": 101}})", "heat.humidity: expected a number from 0 to 100");
+            assertError(R"({"heat": {"unitsPerMeter": 0}})", "heat.unitsPerMeter: expected a number above 0");
+            assertError(R"({"objects": [{"form": "sphere", "material": {"heat": {"substance": "cheese"}}}]})",
+                        "objects[0].material.heat.substance: unknown value 'cheese'");
+            assertError(R"({"objects": [{"form": "sphere", "material": {"heat": {"thickness": -1}}}]})",
+                        "objects[0].material.heat.thickness: expected a number of at least 0");
             assertError(R"({"lights": [{"type": "sphere", "efficacy": 0}]})",
                         "lights[0].efficacy: expected a number above 0");
             assertError(R"({"lights": [{"type": "directional", "efficacy": 90}]})",
@@ -1139,6 +1152,38 @@ namespace scenemodel::test
                                != std::string::npos, L"written", LINE_INFO());
         }
 
+        // The device around the sensor: its own values, none written that are usual ones, nor one that the sensor
+        // hasn't
+        TEST_METHOD(scenesKeepTheirDevice)
+        {
+            const auto usual = readOk(R"({"camera": {"sensor": "thermal", "device": {}}})");
+            Assert::IsTrue(usual.camera.device == DeviceModel{}, L"a usual one", LINE_INFO());
+            Assert::IsTrue(readOk(writeSceneJson(usual)) == usual, L"read back", LINE_INFO());
+            const auto thermal =
+                readOk(R"({"camera": {"sensor": "thermal", "device": {"pixels": 160, "noise": 80.5}}})");
+            Assert::IsTrue(
+                thermal.camera.device
+                    == DeviceModel{.pixels = static_cast<Float>(160), .noise = static_cast<Float>(80.5)},
+                L"a thermal camera's", LINE_INFO()
+            );
+            Assert::IsTrue(readOk(writeSceneJson(thermal)) == thermal, L"read back", LINE_INFO());
+            auto tube = readOk(
+                R"({"camera": {"sensor": "intensifier-3", "device": {"signalToNoise": 12, "resolution": 36,
+                "haloDiameter": 1.5, "exposureTime": 0.02, "roundWindow": false}}})"
+            );
+            Assert::IsTrue(
+                tube.camera.device == DeviceModel{
+                    static_cast<Float>(12), static_cast<Float>(36), OneHalf<Float>(), static_cast<Float>(0.02), false
+                },
+                L"an intensifier's", LINE_INFO()
+            );
+            Assert::IsTrue(readOk(writeSceneJson(tube)) == tube, L"read back", LINE_INFO());
+            tube.camera.sensor = raytracer::spectral::Sensor::Silicon;
+            Assert::IsTrue(
+                writeSceneJson(tube).find("device") == std::string::npos, L"none of another sensor", LINE_INFO()
+            );
+        }
+
         // What a thermal camera sees: the air and the sky, the objects', materials' and lights' heat, the camera's
         // range
         TEST_METHOD(scenesKeepTheirTemperatures)
@@ -1212,6 +1257,39 @@ namespace scenemodel::test
             const auto text = writeSceneJson(scene);
             Assert::IsTrue(readOk(text) == scene, L"read back", LINE_INFO());
             Assert::AreEqual(text, writeSceneJson(readOk(text)), L"written the same again", LINE_INFO());
+        }
+
+        // What takes up heat and keeps it: the substances, the air's day and its vapour, how large the scene is
+        TEST_METHOD(scenesKeepWhatTheyAreMadeOf)
+        {
+            const auto scene = readOk(
+                R"({"heat": {"unitsPerMeter": 100, "dailyRange": 12, "humidity": 80},
+                "objects": [
+                {"form": "sphere", "material": {"heat": {"substance": "stainless-steel", "thickness": 1.5}}},
+                {"form": "sphere", "material": {"heat": {"thickness": 0}}}, {"form": "sphere"}]})"
+            );
+            Assert::AreEqual(static_cast<Float>(100), scene.heat.unitsPerMeter, L"centimetres", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(12), scene.heat.dailyRange, L"the day", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(80), scene.heat.humidity, L"humid", LINE_INFO());
+            const auto& pan = scene.objects[0].material.heat;
+            Assert::IsTrue(pan.substance == Substance::StainlessSteel, L"steel", LINE_INFO());
+            Assert::IsTrue(pan.thickness == static_cast<Float>(1.5), L"a sheet", LINE_INFO());
+            Assert::IsTrue(scene.objects[1].material.heat.thickness == Zero<Float>(), L"solid", LINE_INFO());
+            Assert::IsFalse(scene.objects[2].material.heat.substance.has_value(), L"its type's", LINE_INFO());
+
+            const auto text = writeSceneJson(scene);
+            Assert::IsTrue(readOk(text) == scene, L"read back", LINE_INFO());
+            Assert::AreEqual(text, writeSceneJson(readOk(text)), L"written the same again", LINE_INFO());
+            Assert::IsTrue(writeSceneJson(SceneModel{}).find("heat") == std::string::npos, L"defaults left out",
+                           LINE_INFO());
+
+            // every substance by a name of its own
+            for (auto index = 0; index <= static_cast<int>(Substance::Gold); ++index)
+            {
+                auto one = SceneModel{};
+                one.objects.emplace_back().material.heat.substance = static_cast<Substance>(index);
+                Assert::IsTrue(readOk(writeSceneJson(one)) == one, L"read back", LINE_INFO());
+            }
         }
 
         TEST_METHOD(translucentMaterialsKeepTheirTranslucency)

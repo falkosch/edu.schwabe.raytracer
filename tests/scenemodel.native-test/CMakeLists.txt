@@ -4,6 +4,7 @@ set(SOURCES
         src/changed_forms.cpp
         src/scenemodel/BackgroundModel_test.cpp
         src/scenemodel/CameraModel_test.cpp
+        src/scenemodel/device_compilation_test.cpp
         src/scenemodel/ChannelModel_test.cpp
         src/scenemodel/Color_test.cpp
         src/scenemodel/FogModel_test.cpp
@@ -36,6 +37,7 @@ set(SOURCES
         src/scenemodel/spectrum_compilation_test.cpp
         src/scenemodel/spectrum_file_test.cpp
         src/scenemodel/spot_angles_test.cpp
+        src/scenemodel/substance_properties_test.cpp
         src/scenemodel/sun_position_test.cpp
         src/test_module.cpp
 )

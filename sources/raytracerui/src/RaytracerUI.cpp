@@ -10,6 +10,7 @@
 #include <raytracing/shading/color/automatic_span.h>
 #include <raytracing/shading/color/show_signal.h>
 #include <raytracing/shading/color/show_temperatures.h>
+#include <raytracing/shading/device/device_image.h>
 #include <raytracing/shading/heat/TemperatureScale.h>
 #include <raytracing/shading/spectral/SensorResponse.h>
 
@@ -136,6 +137,11 @@ namespace raytracerui
         shownTemperatures.reset();
     }
 
+    void RaytracerUI::setDeviceLook(const std::optional<DeviceLook>& look) noexcept
+    {
+        deviceLook = look;
+    }
+
     void RaytracerUI::showDisplaySettings()
     {
         showRenderedOutput();
@@ -144,7 +150,10 @@ namespace raytracerui
 
     RaytracerUI::DisplaySettings RaytracerUI::displaySettings() const noexcept
     {
-        return {displayMode.load(), exposure.load(), palette.load(), automaticGain.load(), temperatureSpan.load()};
+        return {
+            displayMode.load(), exposure.load(), palette.load(), automaticGain.load(), temperatureSpan.load(),
+            deviceLook.load()
+        };
     }
 
     std::optional<color::Palette> RaytracerUI::paletteFor(
@@ -255,6 +264,7 @@ namespace raytracerui
         renderedDepthMap = configuration.depthMap;
         renderedSpectra = configuration.spectralImage;
         renderedSensor = configuration.sensor;
+        renderedRunId = configuration.runId;
         showRenderedOutput();
 
         ++frameCount;
@@ -288,7 +298,8 @@ namespace raytracerui
         auto shown = prepared && prepared->settings == settings && prepared->image == renderedImage
             ? std::move(*prepared)
             : shownOutputOf(
-                settings, renderedSensor.get(), renderedImage, renderedTimingMap, renderedDepthMap, renderedSpectra
+                settings, renderedSensor.get(), renderedRunId, renderedImage, renderedTimingMap, renderedDepthMap,
+                renderedSpectra
             );
         if (shown.sceneLinear)
         {
@@ -310,7 +321,7 @@ namespace raytracerui
     }
 
     RaytracerUI::ShownOutput RaytracerUI::shownOutputOf(
-        const DisplaySettings& settings, const spectral::SensorResponse* const sensor,
+        const DisplaySettings& settings, const spectral::SensorResponse* const sensor, const ASizeT runId,
         const std::shared_ptr<const HDRImage>& image, const std::shared_ptr<const HDRImage>& timingMap,
         const std::shared_ptr<const HDRImage>& depthMap, const std::shared_ptr<const SpectralImage>& spectra,
         std::shared_ptr<HDRImage> displayImage
@@ -351,16 +362,24 @@ namespace raytracerui
         }
         else
         {
-            const auto& sceneLinear = *shown.sceneLinear;
+            // (the device's image where the displayed one comes; the scene-linear one stays the sensor's)
+            const auto* sceneLinear = shown.sceneLinear->getData();
+            if (settings.device && mode == DisplayMode::Image && sensor && sensor->getChannelCount() == One<ASizeT>())
+            {
+                deviceImage(
+                    sceneLinear, displayImage->getData(), resolution, *settings.device, static_cast<UInt_32>(runId)
+                );
+                sceneLinear = displayImage->getData();
+            }
             if (const auto* const temperatures = sensor ? sensor->getTemperatures() : nullptr)
             {
                 shown.temperatures = settings.temperatures
                     ? *settings.temperatures
-                    : color::automaticSpan(sceneLinear.getData(), static_cast<ASizeT>(count), *temperatures);
+                    : color::automaticSpan(sceneLinear, static_cast<ASizeT>(count), *temperatures);
             }
             else if (settings.automaticGain)
             {
-                shown.gain = color::automaticGain(sceneLinear.getData(), static_cast<ASizeT>(count));
+                shown.gain = color::automaticGain(sceneLinear, static_cast<ASizeT>(count));
             }
             // AgX already encodes for the display: no sRGB encoding on top. In chunks to the next free thread: the
             // threads aren't alike (the efficiency cores)
@@ -372,7 +391,7 @@ namespace raytracerui
                 const auto first = chunk * ChunkPixels;
                 const auto last = std::min(count, first + ChunkPixels);
                 showPixels(
-                    sceneLinear.getData() + first, displayImage->getData() + first,
+                    sceneLinear + first, displayImage->getData() + first,
                     static_cast<ASizeT>(last - first), settings, sensor, shown.gain, shown.temperatures
                 );
             }
@@ -407,8 +426,8 @@ namespace raytracerui
             }
         }
         return shownOutputOf(
-            displaySettings(), configuration.sensor.get(), configuration.image, configuration.timingMap,
-            configuration.depthMap, configuration.spectralImage, std::move(displayImage)
+            displaySettings(), configuration.sensor.get(), configuration.runId, configuration.image,
+            configuration.timingMap, configuration.depthMap, configuration.spectralImage, std::move(displayImage)
         );
     }
 

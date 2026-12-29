@@ -225,12 +225,22 @@ set(SOURCES
         src/raytracing/shading/color/show_signal.cpp
         src/raytracing/shading/color/automatic_span.cpp
         src/raytracing/shading/color/show_temperatures.cpp
+        src/raytracing/shading/device/HaloKernel.cpp
+        src/raytracing/shading/device/RowFilter.cpp
+        src/raytracing/shading/device/SignalPlane.cpp
+        src/raytracing/shading/device/device_image.cpp
+        src/raytracing/shading/device/device_noise.cpp
+        src/raytracing/shading/heat/Daylight.cpp
+        src/raytracing/shading/heat/HeatConduction.cpp
         src/raytracing/shading/heat/HeatContext.cpp
+        src/raytracing/shading/heat/HeatReflection.cpp
+        src/raytracing/shading/heat/SkyCourse.cpp
         src/raytracing/shading/heat/SurfaceBalance.cpp
         src/raytracing/shading/heat/SurfaceHeat.cpp
         src/raytracing/shading/heat/TemperatureScale.cpp
         src/raytracing/shading/heat/heat_roughness.cpp
         src/raytracing/shading/heat/radiometer.cpp
+        src/raytracing/shading/heat/water_vapour.cpp
         src/raytracing/shading/color/view_transform.cpp
         src/raytracing/shading/shaders/EnvironmentShader.cpp
         src/raytracing/shading/shaders/EnvironmentLight.cpp
@@ -512,15 +522,26 @@ set(HEADERS
         include/raytracing/shading/color/TemperatureSpan.h
         include/raytracing/shading/color/automatic_span.h
         include/raytracing/shading/color/show_temperatures.h
+        include/raytracing/shading/device/DeviceLook.h
+        include/raytracing/shading/device/HaloKernel.h
+        include/raytracing/shading/device/RowFilter.h
+        include/raytracing/shading/device/SignalPlane.h
+        include/raytracing/shading/device/device_image.h
+        include/raytracing/shading/device/device_noise.h
+        include/raytracing/shading/heat/Daylight.h
+        include/raytracing/shading/heat/HeatConduction.h
         include/raytracing/shading/heat/HeatContext.h
         include/raytracing/shading/heat/HeatProperties.h
+        include/raytracing/shading/heat/HeatReflection.h
         include/raytracing/shading/heat/HeatSurroundings.h
         include/raytracing/shading/heat/ObjectTemperature.h
+        include/raytracing/shading/heat/SkyCourse.h
         include/raytracing/shading/heat/SurfaceBalance.h
         include/raytracing/shading/heat/SurfaceHeat.h
         include/raytracing/shading/heat/TemperatureScale.h
         include/raytracing/shading/heat/heat_roughness.h
         include/raytracing/shading/heat/radiometer.h
+        include/raytracing/shading/heat/water_vapour.h
         include/raytracing/shading/color/view_transform.h
         include/raytracing/shading/spectral/CumulativeSpectrum.h
         include/raytracing/shading/spectral/Dispersion.h

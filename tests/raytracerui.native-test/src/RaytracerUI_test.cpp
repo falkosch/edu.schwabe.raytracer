@@ -211,6 +211,54 @@ namespace raytracerui::test
             Assert::AreEqual(0, ui.renders, L"no render", LINE_INFO());
         }
 
+        // What the device around a sensor adds shows in the image, the same for each look at a render; the signal,
+        // which files save and the temperatures are read from, stays the sensor's
+        TEST_METHOD(devicesAddTheirNoiseToWhatShows)
+        {
+            using raytracer::color::Palette;
+            raytracer::Raytracer raytracer;
+            OutputsUI ui{raytracer, raytracer::RaytraceParameters{}, Size2{64, 64}};
+            ui.setCameraMoves(std::numeric_limits<ASizeT>::max() - One<ASizeT>());
+            const auto tube =
+                raytracer::spectral::builtInSensor(raytracer::spectral::Sensor::GalliumArsenideIntensifier);
+            auto configuration = renderOutputs();
+            configuration.sensor = tube;
+            configuration.runId = One<ASizeT>();
+            ui.setSensor(tube);
+            ui.setSensorDisplay(Palette::WhiteHot, false);
+            ui.notifyUpdate(configuration);
+            const auto count = x(configuration.image->getResolution()) * y(configuration.image->getResolution());
+            const auto pixels = [&]
+            {
+                return std::vector<Float4>(ui.displayed()->getData(), ui.displayed()->getData() + count);
+            };
+            const auto same = [&pixels](const std::vector<Float4>& other)
+            {
+                return std::ranges::equal(
+                    pixels(), other, [](const Float4& a, const Float4& b) { return allTrue(a == b); }
+                );
+            };
+            const auto plain = pixels();
+
+            raytracer::DeviceLook look;
+            look.electrons = static_cast<Float>(1e4);
+            ui.setDeviceLook(look);
+            ui.showDisplaySettings();
+            Assert::IsFalse(same(plain), L"noise", LINE_INFO());
+            Assert::IsTrue(ui.sceneLinear() == configuration.image.get(), L"the signal is kept", LINE_INFO());
+            const auto noisy = pixels();
+            ui.showDisplaySettings();
+            Assert::IsTrue(same(noisy), L"the same noise for the same render", LINE_INFO());
+            configuration.runId = Two<ASizeT>();
+            ui.notifyUpdate(configuration);
+            Assert::IsFalse(same(noisy), L"another render's", LINE_INFO());
+
+            ui.setDeviceLook(std::nullopt);
+            ui.showDisplaySettings();
+            Assert::IsTrue(same(plain), L"none", LINE_INFO());
+            Assert::AreEqual(0, ui.renders, L"no render", LINE_INFO());
+        }
+
         // A thermal camera's image: the palette between two temperatures, its own coldest and warmest or those given,
         // whatever the exposure; and the temperature at a pixel
         TEST_METHOD(thermalImagesShowTemperatures)

@@ -55,6 +55,13 @@ namespace raytracer
         // an open sky, nothing at and below the horizon
         [[nodiscard]] spectral::SpectralVector passedBySky(const Float4& direction) const noexcept;
 
+        // What the air lets through of what a ray carries over the scene's units, one share for the band: water vapour
+        // takes about 6 % over 100 m on a mild day. The formula that FLIR's cameras correct their images by (Minkina
+        // and Dudzik 2009, "Infrared Thermography", 3.2; its constants as the cameras' files give them); all of it
+        // without water vapour. (The air is as warm as what the rays' heat counts from: what it radiates itself is
+        // nothing)
+        [[nodiscard]] Float passedByAir(Float distance) const noexcept;
+
     private:
         // Planck's exponents times the temperature, and what the reference's are in the law (exp(x / T) - 1)
         Float8 exponents;
@@ -65,5 +72,7 @@ namespace raytracer
         // the logarithm of what the sky lets through at the zenith
         Float8 skyLogarithms;
         bool openSky;
+        // passedByAir's exponents per square root of the scene's units
+        Float2 airExponents{Zero<Float2>()};
     };
 }

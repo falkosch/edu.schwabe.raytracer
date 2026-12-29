@@ -456,6 +456,55 @@ namespace scenemodel::test
             changed = given();
             changed.heat.refractionIndex = static_cast<Float>(4);
             Assert::IsTrue(changed != given(), L"heat passes", LINE_INFO());
+            changed = given();
+            changed.heat.substance = Substance::Stone;
+            Assert::IsTrue(changed != given(), L"another substance", LINE_INFO());
+            changed = given();
+            changed.heat.thickness = Two<Float>();
+            Assert::IsTrue(changed != given(), L"a sheet", LINE_INFO());
+        }
+
+        // What it is made of: its type's, or its measured metal's, unless it says so
+        TEST_METHOD(theTypeTellsTheSubstance)
+        {
+            MaterialModel material;
+            for (const auto& [type, substance] : {std::pair{MaterialType::Matte, Substance::Plaster},
+                                                  std::pair{MaterialType::Plastic, Substance::Plastic},
+                                                  std::pair{MaterialType::Emissive, Substance::Plastic},
+                                                  std::pair{MaterialType::Metal, Substance::Steel},
+                                                  std::pair{MaterialType::Dielectric, Substance::Glass},
+                                                  std::pair{MaterialType::Subsurface, Substance::Skin},
+                                                  std::pair{MaterialType::Translucent, Substance::Paper}})
+            {
+                material.type = type;
+                Assert::IsTrue(material.substance() == substance, L"by its type", LINE_INFO());
+            }
+            material.type = MaterialType::Metal;
+            material.metal = raytracer::spectral::Metal::Cu;
+            Assert::IsTrue(material.substance() == Substance::Copper, L"the measured metal", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.03), material.heatProperties().emissivity, L"copper's", LINE_INFO());
+            material.heat.substance = Substance::Stone;
+            Assert::IsTrue(material.substance() == Substance::Stone, L"given", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.94), material.heatProperties().emissivity, L"stone's", LINE_INFO());
+        }
+
+        TEST_METHOD(theSubstanceTellsHowHeatSpreads)
+        {
+            MaterialModel material;
+            material.heat.substance = Substance::Steel;
+            const auto steel = material.heatProperties().conduction;
+            Assert::AreEqual(static_cast<Float>(50), steel.conductivity, L"W / (m K)", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(3.51e6), steel.capacity, static_cast<Float>(1e4), L"J / (m^3 K)",
+                             LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.002), steel.thickness, static_cast<Float>(1e-6), L"2 mm",
+                             LINE_INFO());
+            material.heat.thickness = static_cast<Float>(10);
+            Assert::AreEqual(static_cast<Float>(0.01), material.heatProperties().conduction.thickness,
+                             static_cast<Float>(1e-6), L"given", LINE_INFO());
+            material.heat.thickness = Zero<Float>();
+            Assert::IsTrue(std::isinf(material.heatProperties().conduction.thickness), L"solid", LINE_INFO());
+            material.heat = {};
+            Assert::IsTrue(std::isinf(material.heatProperties().conduction.thickness), L"plaster is", LINE_INFO());
         }
 
         // What a thermal camera sees of a material that says nothing of it: its type's
@@ -473,11 +522,13 @@ namespace scenemodel::test
             const auto metal = of(MaterialType::Metal).heatProperties();
             Assert::AreEqual(static_cast<Float>(0.05), metal.emissivity, L"metal", LINE_INFO());
             Assert::AreEqual(One<Float>(), metal.specular, L"a mirror", LINE_INFO());
+            Assert::IsTrue(metal.metal, L"more to the sides", LINE_INFO());
+            Assert::IsFalse(wood.metal || of(MaterialType::Dielectric).heatProperties().metal, L"less", LINE_INFO());
             auto glass = of(MaterialType::Dielectric);
             Assert::AreEqual(static_cast<Float>(0.9), glass.heatProperties().emissivity, L"glass", LINE_INFO());
             Assert::IsFalse(glass.heatProperties().refractionIndex.has_value(), L"opaque to heat", LINE_INFO());
             glass.glass = raytracer::spectral::Glass::Water;
-            Assert::AreEqual(static_cast<Float>(0.97), glass.heatProperties().emissivity, L"water", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.987), glass.heatProperties().emissivity, L"water", LINE_INFO());
             glass.glass = raytracer::spectral::Glass::Diamond;
             Assert::IsTrue(glass.heatProperties().refractionIndex.has_value(), L"heat passes diamond", LINE_INFO());
 

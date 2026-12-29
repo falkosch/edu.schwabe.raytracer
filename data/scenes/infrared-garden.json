@@ -1,7 +1,7 @@
 {
   "$schema": "scene.schema.json",
   "name": "Infrared Garden",
-  "description": "A garden in colour infrared (the camera's sensor: change it to the observer to see it by eye): the near infrared shows as red, red as green, green as blue, as satellites and infrared film have it. What lives is red, the plastic fern and the green watering can are blue, the pond black, dry grass pale. The sky's and the sun's light goes on beyond the visible as through the Earth's air",
+  "description": "A garden in colour infrared (the camera's sensor: change it to the observer to see it by eye): the near infrared shows as red, red as green, green as blue, as satellites and infrared film have it. What lives is red, the plastic fern and the green watering can are blue, the pond dark, dry grass pale. The sky's and the sun's light goes on beyond the visible as through the Earth's air",
   "camera": {
     "position": [
       0.1,
@@ -32,6 +32,7 @@
   },
   "heat": {
     "air": 24,
+    "dailyRange": 11,
     "wind": 1.5
   },
   "objects": [
@@ -79,6 +80,9 @@
         },
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "soil"
         }
       },
       "temperature": {
@@ -119,6 +123,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -159,6 +166,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -199,6 +209,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -239,6 +252,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -279,6 +295,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -319,6 +338,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -359,6 +381,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -399,6 +424,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -439,6 +467,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -479,6 +510,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -519,6 +553,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -559,6 +596,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -599,6 +639,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -639,6 +682,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -679,6 +725,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -719,6 +768,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -759,6 +811,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -799,6 +854,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -839,6 +897,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -879,6 +940,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -919,6 +983,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -959,6 +1026,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -999,6 +1069,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -1039,6 +1112,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -1079,6 +1155,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -1119,6 +1198,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -1159,6 +1241,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -1199,6 +1284,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -1239,6 +1327,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -1279,6 +1370,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -1319,6 +1413,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -1359,6 +1456,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -1399,6 +1499,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -1439,6 +1542,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -1479,6 +1585,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -1519,6 +1628,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -1559,6 +1671,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -1599,6 +1714,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -1639,6 +1757,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -1679,6 +1800,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -1719,6 +1843,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -1759,6 +1886,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -1799,6 +1929,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -1839,6 +1972,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -1879,6 +2015,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -1919,6 +2058,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -1959,6 +2101,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -1999,6 +2144,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -2039,6 +2187,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -2079,6 +2230,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -2119,6 +2273,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -2159,6 +2316,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -2199,6 +2359,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -2239,6 +2402,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -2279,6 +2445,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -2319,6 +2488,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -2359,6 +2531,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -2399,6 +2574,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -2439,6 +2617,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -2479,6 +2660,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -2519,6 +2703,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -2559,6 +2746,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -2599,6 +2789,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -2639,6 +2832,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -2679,6 +2875,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -2719,6 +2918,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -2759,6 +2961,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -2799,6 +3004,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -2839,6 +3047,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -2879,6 +3090,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -2919,6 +3133,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -2959,6 +3176,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -2999,6 +3219,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -3039,6 +3262,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -3079,6 +3305,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -3119,6 +3348,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -3159,6 +3391,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -3199,6 +3434,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -3239,6 +3477,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -3279,6 +3520,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -3319,6 +3563,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -3359,6 +3606,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -3399,6 +3649,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -3439,6 +3692,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -3479,6 +3735,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -3519,6 +3778,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -3559,6 +3821,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -3599,6 +3864,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -3639,6 +3907,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -3679,6 +3950,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -3719,6 +3993,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -3759,6 +4036,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -3799,6 +4079,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -3839,6 +4122,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -3879,6 +4165,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -3919,6 +4208,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -3959,6 +4251,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -3999,6 +4294,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -4039,6 +4337,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -4079,6 +4380,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -4119,6 +4423,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -4159,6 +4466,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -4199,6 +4509,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -4239,6 +4552,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -4279,6 +4595,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -4319,6 +4638,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -4359,6 +4681,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -4399,6 +4724,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -4439,6 +4767,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -4479,6 +4810,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -4519,6 +4853,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -4559,6 +4896,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -4599,6 +4939,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -4639,6 +4982,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -4679,6 +5025,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -4719,6 +5068,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -4759,6 +5111,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -4799,6 +5154,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -4839,6 +5197,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -4879,6 +5240,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -4919,6 +5283,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -4959,6 +5326,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -4999,6 +5369,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -5039,6 +5412,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -5079,6 +5455,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -5119,6 +5498,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -5159,6 +5541,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -5199,6 +5584,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -5239,6 +5627,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -5279,6 +5670,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -5319,6 +5713,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -5359,6 +5756,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -5399,6 +5799,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -5439,6 +5842,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -5479,6 +5885,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -5519,6 +5928,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -5559,6 +5971,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -5599,6 +6014,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -5639,6 +6057,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -5679,6 +6100,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -5719,6 +6143,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -5759,6 +6186,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -5799,6 +6229,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -5839,6 +6272,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -5879,6 +6315,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -5919,6 +6358,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -5959,6 +6401,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -5999,6 +6444,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -6039,6 +6487,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -6079,6 +6530,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -6119,6 +6573,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -6159,6 +6616,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -6199,6 +6659,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -6239,6 +6702,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -6279,6 +6745,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -6319,6 +6788,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -6359,6 +6831,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -6399,6 +6874,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -6439,6 +6917,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -6479,6 +6960,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -6519,6 +7003,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -6559,6 +7046,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -6599,6 +7089,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -6639,6 +7132,9 @@
         "translucency": 0.4,
         "beyondVisible": {
           "spectrum": "usgs-lawn-grass"
+        },
+        "heat": {
+          "substance": "leaf"
         }
       },
       "temperature": {
@@ -6691,6 +7187,9 @@
         },
         "beyondVisible": {
           "spectrum": "usgs-dry-grass"
+        },
+        "heat": {
+          "substance": "soil"
         }
       }
     },
@@ -6713,11 +7212,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-concrete"
+        },
+        "heat": {
+          "substance": "concrete"
         }
-      },
-      "temperature": {
-        "value": 20,
-        "conductance": 6
       }
     },
     {
@@ -6739,11 +7237,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-concrete"
+        },
+        "heat": {
+          "substance": "concrete"
         }
-      },
-      "temperature": {
-        "value": 20,
-        "conductance": 6
       }
     },
     {
@@ -6765,11 +7262,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-concrete"
+        },
+        "heat": {
+          "substance": "concrete"
         }
-      },
-      "temperature": {
-        "value": 20,
-        "conductance": 6
       }
     },
     {
@@ -6791,11 +7287,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-concrete"
+        },
+        "heat": {
+          "substance": "concrete"
         }
-      },
-      "temperature": {
-        "value": 20,
-        "conductance": 6
       }
     },
     {
@@ -6817,11 +7312,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-concrete"
+        },
+        "heat": {
+          "substance": "concrete"
         }
-      },
-      "temperature": {
-        "value": 20,
-        "conductance": 6
       }
     },
     {
@@ -6843,11 +7337,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-concrete"
+        },
+        "heat": {
+          "substance": "concrete"
         }
-      },
-      "temperature": {
-        "value": 20,
-        "conductance": 6
       }
     },
     {
@@ -6869,11 +7362,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-concrete"
+        },
+        "heat": {
+          "substance": "concrete"
         }
-      },
-      "temperature": {
-        "value": 20,
-        "conductance": 6
       }
     },
     {
@@ -6895,11 +7387,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-concrete"
+        },
+        "heat": {
+          "substance": "concrete"
         }
-      },
-      "temperature": {
-        "value": 20,
-        "conductance": 6
       }
     },
     {
@@ -6921,11 +7412,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-concrete"
+        },
+        "heat": {
+          "substance": "concrete"
         }
-      },
-      "temperature": {
-        "value": 20,
-        "conductance": 6
       }
     },
     {
@@ -6947,11 +7437,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-concrete"
+        },
+        "heat": {
+          "substance": "concrete"
         }
-      },
-      "temperature": {
-        "value": 20,
-        "conductance": 6
       }
     },
     {
@@ -6973,11 +7462,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-concrete"
+        },
+        "heat": {
+          "substance": "concrete"
         }
-      },
-      "temperature": {
-        "value": 20,
-        "conductance": 6
       }
     },
     {
@@ -6999,11 +7487,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-concrete"
+        },
+        "heat": {
+          "substance": "concrete"
         }
-      },
-      "temperature": {
-        "value": 20,
-        "conductance": 6
       }
     },
     {
@@ -7025,11 +7512,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-concrete"
+        },
+        "heat": {
+          "substance": "concrete"
         }
-      },
-      "temperature": {
-        "value": 20,
-        "conductance": 6
       }
     },
     {
@@ -7051,11 +7537,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-concrete"
+        },
+        "heat": {
+          "substance": "concrete"
         }
-      },
-      "temperature": {
-        "value": 20,
-        "conductance": 6
       }
     },
     {
@@ -7077,11 +7562,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-concrete"
+        },
+        "heat": {
+          "substance": "concrete"
         }
-      },
-      "temperature": {
-        "value": 20,
-        "conductance": 6
       }
     },
     {
@@ -7103,11 +7587,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-concrete"
+        },
+        "heat": {
+          "substance": "concrete"
         }
-      },
-      "temperature": {
-        "value": 20,
-        "conductance": 6
       }
     },
     {
@@ -7129,11 +7612,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-concrete"
+        },
+        "heat": {
+          "substance": "concrete"
         }
-      },
-      "temperature": {
-        "value": 20,
-        "conductance": 6
       }
     },
     {
@@ -7155,11 +7637,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-concrete"
+        },
+        "heat": {
+          "substance": "concrete"
         }
-      },
-      "temperature": {
-        "value": 20,
-        "conductance": 6
       }
     },
     {
@@ -7181,11 +7662,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -7207,11 +7687,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -7233,11 +7712,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -7259,11 +7737,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -7285,11 +7762,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -7311,11 +7787,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -7337,11 +7812,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -7363,11 +7837,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -7389,11 +7862,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -7415,11 +7887,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -7441,11 +7912,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -7467,11 +7937,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -7493,11 +7962,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -7519,11 +7987,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -7545,11 +8012,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -7571,11 +8037,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -7597,11 +8062,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -7623,11 +8087,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -7649,11 +8112,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -7675,11 +8137,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -7701,11 +8162,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -7727,11 +8187,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -7753,11 +8212,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -7779,11 +8237,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -7805,11 +8262,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -7831,11 +8287,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -7857,11 +8312,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -7883,11 +8337,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -7909,11 +8362,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -7935,11 +8387,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -7961,11 +8412,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -7987,11 +8437,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -8013,11 +8462,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -8039,11 +8487,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -8065,11 +8512,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -8091,11 +8537,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -8117,11 +8562,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -8143,11 +8587,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -8169,11 +8612,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -8195,11 +8637,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -8221,11 +8662,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -8247,11 +8687,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -8273,11 +8712,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -8299,11 +8737,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -8325,11 +8762,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -8351,11 +8787,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -8377,11 +8812,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -8403,11 +8837,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -8429,11 +8862,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -8455,11 +8887,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -8481,11 +8912,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -8507,11 +8937,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -8533,11 +8962,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -8559,11 +8987,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -8585,11 +9012,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -8611,11 +9037,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -8637,11 +9062,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -8663,11 +9087,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -8689,11 +9112,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -8715,11 +9137,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -8741,11 +9162,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -8767,11 +9187,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -8793,11 +9212,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -8819,11 +9237,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -8845,11 +9262,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -8871,11 +9287,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -8897,11 +9312,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -8923,11 +9337,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -8949,11 +9362,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -8975,11 +9387,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -9001,11 +9412,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -9027,11 +9437,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -9053,11 +9462,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -9079,11 +9487,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -9105,11 +9512,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -9131,11 +9537,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -9157,11 +9562,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -9183,11 +9587,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -9209,11 +9612,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -9235,11 +9637,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -9261,11 +9662,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -9287,11 +9687,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -9313,11 +9712,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -9339,11 +9737,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -9365,11 +9762,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -9391,11 +9787,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -9417,11 +9812,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -9443,11 +9837,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -9469,11 +9862,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -9495,11 +9887,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -9521,11 +9912,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -9547,11 +9937,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -9573,11 +9962,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -9599,11 +9987,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -9625,11 +10012,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -9651,11 +10037,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -9677,11 +10062,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -9703,11 +10087,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -9729,11 +10112,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -9755,11 +10137,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -9781,11 +10162,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -9807,11 +10187,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -9833,11 +10212,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -9859,11 +10237,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -9885,11 +10262,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -9911,11 +10287,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -9937,11 +10312,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -9963,11 +10337,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -9989,11 +10362,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -10015,11 +10387,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -10041,11 +10412,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -10067,11 +10437,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -10093,11 +10462,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -10119,11 +10487,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -10145,11 +10512,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -10171,11 +10537,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -10197,11 +10562,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -10223,11 +10587,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -10249,11 +10612,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -10275,11 +10637,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -10301,11 +10662,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -10327,11 +10687,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -10353,11 +10712,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -10379,11 +10737,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -10405,11 +10762,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -10431,11 +10787,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -10457,11 +10812,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -10483,11 +10837,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -10509,11 +10862,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -10535,11 +10887,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -10561,11 +10912,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -10587,11 +10937,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -10613,11 +10962,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -10639,11 +10987,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -10665,11 +11012,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -10691,11 +11037,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -10717,11 +11062,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -10743,11 +11087,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -10769,11 +11112,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -10795,11 +11137,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -10821,11 +11162,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -10847,11 +11187,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -10873,11 +11212,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -10899,11 +11237,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -10925,11 +11262,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -10951,11 +11287,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -10977,11 +11312,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -11003,11 +11337,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -11029,11 +11362,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -11055,11 +11387,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -11081,11 +11412,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -11107,11 +11437,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -11133,11 +11462,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -11159,11 +11487,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -11185,11 +11512,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -11211,11 +11537,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -11237,11 +11562,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -11263,11 +11587,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -11289,11 +11612,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -11315,11 +11637,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -11341,11 +11662,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -11367,11 +11687,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -11393,11 +11712,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -11419,11 +11737,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -11445,11 +11762,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -11471,11 +11787,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -11497,11 +11812,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -11523,11 +11837,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -11549,11 +11862,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -11575,11 +11887,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -11601,11 +11912,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -11627,11 +11937,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -11653,11 +11962,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -11679,11 +11987,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -11705,11 +12012,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -11731,11 +12037,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -11757,11 +12062,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -11783,11 +12087,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -11809,11 +12112,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -11835,11 +12137,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -11861,11 +12162,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -11887,11 +12187,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -11913,11 +12212,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -11939,11 +12237,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -11965,11 +12262,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -11991,11 +12287,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -12017,11 +12312,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -12043,11 +12337,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -12069,11 +12362,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -12095,11 +12387,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -12121,11 +12412,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -12147,11 +12437,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -12173,11 +12462,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -12199,11 +12487,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -12225,11 +12512,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -12251,11 +12537,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -12277,11 +12562,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -12303,11 +12587,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -12329,11 +12612,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -12355,11 +12637,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -12381,11 +12662,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -12407,11 +12687,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -12433,11 +12712,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -12459,11 +12737,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -12485,11 +12762,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -12511,11 +12787,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -12537,11 +12812,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -12563,11 +12837,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -12589,11 +12862,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -12615,11 +12887,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -12641,11 +12912,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -12667,11 +12937,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -12693,11 +12962,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -12719,11 +12987,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -12745,11 +13012,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -12771,11 +13037,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -12797,11 +13062,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -12823,11 +13087,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -12849,11 +13112,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -12875,11 +13137,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -12901,11 +13162,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -12927,11 +13187,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -12953,11 +13212,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -12979,11 +13237,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -13005,11 +13262,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -13031,11 +13287,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -13057,11 +13312,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -13083,11 +13337,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -13109,11 +13362,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -13135,11 +13387,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -13161,11 +13412,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -13187,11 +13437,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -13213,11 +13462,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -13239,11 +13487,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -13265,11 +13512,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -13291,11 +13537,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -13317,11 +13562,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -13343,11 +13587,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -13369,11 +13612,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -13395,11 +13637,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -13421,11 +13662,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -13447,11 +13687,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -13473,11 +13712,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -13499,11 +13737,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -13525,11 +13762,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -13551,11 +13787,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -13577,11 +13812,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -13603,11 +13837,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -13629,11 +13862,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -13655,11 +13887,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -13681,11 +13912,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -13707,11 +13937,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -13733,11 +13962,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -13759,11 +13987,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -13785,11 +14012,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -13811,11 +14037,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -13837,11 +14062,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -13863,11 +14087,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -13889,11 +14112,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -13915,11 +14137,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -13941,11 +14162,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -13967,11 +14187,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -13993,11 +14212,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -14019,11 +14237,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -14045,11 +14262,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -14071,11 +14287,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -14097,11 +14312,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -14123,11 +14337,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -14149,11 +14362,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -14175,11 +14387,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -14201,11 +14412,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -14227,11 +14437,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -14253,11 +14462,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -14279,11 +14487,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -14305,11 +14512,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -14331,11 +14537,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -14357,11 +14562,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -14383,11 +14587,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -14409,11 +14612,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -14435,11 +14637,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-red-brick"
+        },
+        "heat": {
+          "substance": "brick"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -14461,11 +14662,10 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-concrete"
+        },
+        "heat": {
+          "substance": "concrete"
         }
-      },
-      "temperature": {
-        "value": 22,
-        "conductance": 3
       }
     },
     {
@@ -14490,16 +14690,15 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-concrete"
+        },
+        "heat": {
+          "substance": "concrete"
         }
-      },
-      "temperature": {
-        "value": 20,
-        "conductance": 6
       }
     },
     {
       "name": "pond",
-      "description": "Water takes the near infrared: black",
+      "description": "Water takes the near infrared, this one as much as a metre of it: dark",
       "form": {
         "type": "cylinder"
       },
@@ -14521,17 +14720,9 @@
         "roughness": 0.01,
         "absorption": {
           "color": {
-            "linear-srgb": [
-              0.45,
-              0.75,
-              0.72
-            ]
+            "spectrum": "water-1m"
           },
-          "distance": 0.4
-        },
-        "beyondVisible": {
-          "nearInfrared": 0.002,
-          "ultraviolet": 0.6
+          "distance": 0.056
         }
       },
       "temperature": {
@@ -14621,6 +14812,9 @@
           },
           "beyondVisible": {
             "spectrum": "usgs-weathered-cedar"
+          },
+          "heat": {
+            "substance": "wood"
           }
         },
         "fir_sapling_twigs": {
@@ -14641,6 +14835,9 @@
           },
           "beyondVisible": {
             "spectrum": "usgs-spruce-needles"
+          },
+          "heat": {
+            "substance": "leaf"
           }
         }
       },
@@ -14695,6 +14892,9 @@
           },
           "beyondVisible": {
             "spectrum": "usgs-weathered-cedar"
+          },
+          "heat": {
+            "substance": "wood"
           }
         },
         "fir_sapling_twigs": {
@@ -14715,6 +14915,9 @@
           },
           "beyondVisible": {
             "spectrum": "usgs-spruce-needles"
+          },
+          "heat": {
+            "substance": "leaf"
           }
         }
       },
@@ -14769,6 +14972,9 @@
           },
           "beyondVisible": {
             "spectrum": "usgs-weathered-cedar"
+          },
+          "heat": {
+            "substance": "wood"
           }
         },
         "fir_sapling_twigs": {
@@ -14789,6 +14995,9 @@
           },
           "beyondVisible": {
             "spectrum": "usgs-spruce-needles"
+          },
+          "heat": {
+            "substance": "leaf"
           }
         }
       },
@@ -14843,6 +15052,9 @@
           },
           "beyondVisible": {
             "spectrum": "usgs-weathered-cedar"
+          },
+          "heat": {
+            "substance": "wood"
           }
         },
         "fir_sapling_twigs": {
@@ -14863,6 +15075,9 @@
           },
           "beyondVisible": {
             "spectrum": "usgs-spruce-needles"
+          },
+          "heat": {
+            "substance": "leaf"
           }
         }
       },
@@ -14917,6 +15132,9 @@
           },
           "beyondVisible": {
             "spectrum": "usgs-weathered-cedar"
+          },
+          "heat": {
+            "substance": "wood"
           }
         },
         "fir_sapling_twigs": {
@@ -14937,6 +15155,9 @@
           },
           "beyondVisible": {
             "spectrum": "usgs-spruce-needles"
+          },
+          "heat": {
+            "substance": "leaf"
           }
         }
       },
@@ -14991,6 +15212,9 @@
           },
           "beyondVisible": {
             "spectrum": "usgs-weathered-cedar"
+          },
+          "heat": {
+            "substance": "wood"
           }
         },
         "fir_sapling_twigs": {
@@ -15011,6 +15235,9 @@
           },
           "beyondVisible": {
             "spectrum": "usgs-spruce-needles"
+          },
+          "heat": {
+            "substance": "leaf"
           }
         }
       },
@@ -15065,6 +15292,9 @@
           },
           "beyondVisible": {
             "spectrum": "usgs-weathered-cedar"
+          },
+          "heat": {
+            "substance": "wood"
           }
         },
         "fir_sapling_twigs": {
@@ -15085,6 +15315,9 @@
           },
           "beyondVisible": {
             "spectrum": "usgs-spruce-needles"
+          },
+          "heat": {
+            "substance": "leaf"
           }
         }
       },
@@ -15139,6 +15372,9 @@
           },
           "beyondVisible": {
             "spectrum": "usgs-weathered-cedar"
+          },
+          "heat": {
+            "substance": "wood"
           }
         },
         "fir_sapling_twigs": {
@@ -15159,6 +15395,9 @@
           },
           "beyondVisible": {
             "spectrum": "usgs-spruce-needles"
+          },
+          "heat": {
+            "substance": "leaf"
           }
         }
       },
@@ -15213,6 +15452,9 @@
           },
           "beyondVisible": {
             "spectrum": "usgs-weathered-cedar"
+          },
+          "heat": {
+            "substance": "wood"
           }
         },
         "fir_sapling_twigs": {
@@ -15233,6 +15475,9 @@
           },
           "beyondVisible": {
             "spectrum": "usgs-spruce-needles"
+          },
+          "heat": {
+            "substance": "leaf"
           }
         }
       },
@@ -15287,6 +15532,9 @@
           },
           "beyondVisible": {
             "spectrum": "usgs-weathered-cedar"
+          },
+          "heat": {
+            "substance": "wood"
           }
         },
         "pachira_aquatica_01_leaves": {
@@ -15307,6 +15555,9 @@
           },
           "beyondVisible": {
             "spectrum": "usgs-maple-leaf"
+          },
+          "heat": {
+            "substance": "leaf"
           }
         }
       },
@@ -15361,6 +15612,9 @@
           },
           "beyondVisible": {
             "spectrum": "usgs-maple-leaf"
+          },
+          "heat": {
+            "substance": "leaf"
           }
         }
       },
@@ -15415,6 +15669,9 @@
           },
           "beyondVisible": {
             "spectrum": "usgs-maple-leaf"
+          },
+          "heat": {
+            "substance": "leaf"
           }
         }
       },
@@ -15469,6 +15726,9 @@
           },
           "beyondVisible": {
             "spectrum": "usgs-maple-leaf"
+          },
+          "heat": {
+            "substance": "leaf"
           }
         }
       },
@@ -15523,6 +15783,9 @@
           },
           "beyondVisible": {
             "spectrum": "usgs-weathered-cedar"
+          },
+          "heat": {
+            "substance": "wood"
           }
         },
         "pine_sapling_small_twig": {
@@ -15543,6 +15806,9 @@
           },
           "beyondVisible": {
             "spectrum": "usgs-spruce-needles"
+          },
+          "heat": {
+            "substance": "leaf"
           }
         }
       },
@@ -15597,6 +15863,9 @@
           },
           "beyondVisible": {
             "spectrum": "usgs-maple-leaf"
+          },
+          "heat": {
+            "substance": "leaf"
           }
         }
       },
@@ -15784,18 +16053,10 @@
       "material": {
         "type": "plastic",
         "color": {
-          "linear-srgb": [
-            0.5,
-            0.02,
-            0.02
-          ]
+          "spectrum": "usgs-red-vinyl"
         },
         "specular": 0.04,
-        "roughness": 0.2,
-        "beyondVisible": {
-          "nearInfrared": 0.75,
-          "ultraviolet": 0.05
-        }
+        "roughness": 0.2
       }
     },
     {
@@ -15827,6 +16088,9 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-blue-nylon"
+        },
+        "heat": {
+          "substance": "textile"
         }
       }
     },
@@ -15858,6 +16122,9 @@
         "type": "matte",
         "color": {
           "spectrum": "usgs-white-cotton"
+        },
+        "heat": {
+          "substance": "textile"
         }
       }
     }

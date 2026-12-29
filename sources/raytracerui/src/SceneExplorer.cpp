@@ -22,6 +22,8 @@
 #include <optional>
 #include <raytracing/shading/spectral/built_in_sensor.h>
 #include <scenemodel/celsius.h>
+#include <scenemodel/device_compilation.h>
+#include <scenemodel/substance_properties.h>
 #include <string>
 #include <system_error>
 #include <utility>
@@ -107,6 +109,18 @@ namespace raytracerui
             {{std::nullopt, "By its colour"}, {raytracer::spectral::Metal::Al, "Aluminium"},
              {raytracer::spectral::Metal::Cu, "Copper"}, {raytracer::spectral::Metal::Au, "Gold"},
              {raytracer::spectral::Metal::Fe, "Iron"}, {raytracer::spectral::Metal::Ag, "Silver"}}
+        };
+        constexpr std::array<Option<Substance>, 28> Substances{
+            {{Substance::Plaster, "Plaster, painted"}, {Substance::Concrete, "Concrete"}, {Substance::Stone, "Stone"},
+             {Substance::Marble, "Marble"}, {Substance::Brick, "Brick"}, {Substance::Asphalt, "Asphalt"},
+             {Substance::Soil, "Soil"}, {Substance::Sand, "Sand, dry"}, {Substance::Ceramic, "Ceramic"},
+             {Substance::Glass, "Glass"}, {Substance::Wood, "Wood"}, {Substance::Paper, "Paper"},
+             {Substance::Textile, "Textile"}, {Substance::Foam, "Foam"}, {Substance::Plastic, "Plastic"},
+             {Substance::Rubber, "Rubber"}, {Substance::Skin, "Skin"}, {Substance::Leaf, "Leaf"},
+             {Substance::Water, "Water"}, {Substance::Ice, "Ice"}, {Substance::Snow, "Snow"},
+             {Substance::Steel, "Steel"}, {Substance::StainlessSteel, "Stainless steel"},
+             {Substance::Aluminium, "Aluminium"}, {Substance::Copper, "Copper"}, {Substance::Brass, "Brass"},
+             {Substance::Silver, "Silver"}, {Substance::Gold, "Gold"}}
         };
         // How a dielectric disperses: not at all, by an Abbe number around its index, or as a named glass
         enum class DispersionChoice { None, AbbeNumber, BK7, F2, SF11, Water, Diamond };
@@ -399,11 +413,116 @@ namespace raytracerui
             });
         }
 
+        // The illuminance that the scene's white stands for: given, or by its background
+        bool whiteIlluminanceRow(HeatModel& heat, const BackgroundModel& background, const std::string& help)
+        {
+            auto without = heat;
+            without.whiteIlluminance.reset();
+            const auto white = SceneCompiler::whiteIlluminance(without, background);
+            return optionalRow(
+                "White at", heat.whiteIlluminance, white, std::format("{:.6g} lux", white),
+                std::max(1e-6f, static_cast<float>(heat.whiteIlluminance.value_or(white)) * 0.01f), 0.f, "%.6g lux",
+                help
+            );
+        }
+
+        // What the device around an image intensifier or a thermal camera adds to its image
+        bool deviceRows(CameraModel& camera)
+        {
+            constexpr auto Clamped = ImGuiSliderFlags_AlwaysClamp;
+            auto given = camera.device.has_value();
+            auto changed = row(
+                "Device's look",
+                "The image as the device shows it, with its noise and its resolution, an intensifier's halos around "
+                "bright lights too; else as its sensor alone would see it",
+                [&] { return ImGui::Checkbox("##value", &given); }
+            );
+            if (changed)
+            {
+                camera.device = given ? std::optional(DeviceModel{}) : std::nullopt;
+            }
+            if (!camera.device)
+            {
+                return changed;
+            }
+            auto& device = *camera.device;
+            if (!isIntensifier(camera.sensor))
+            {
+                changed |= dragRow("Pixels", device.pixels, 1.f, 1.f, FLT_MAX, "%.0f",
+                                   "The detector's along the image's longer side: 160 to 640 as a rule", Clamped);
+                changed |= dragRow("Noise", device.noise, 0.5f, 0.f, FLT_MAX, "%.0f mK",
+                                   "The temperature difference at 30 deg C that is as large as the noise, in "
+                                   "thousandths of a degree: 30 to 100 without cooling, 20 with it. Colder things have "
+                                   "more noise", Clamped);
+                return changed;
+            }
+            changed |= dragRow("Signal to noise", device.signalToNoise, 0.05f, 0.01f, FLT_MAX, "%.1f",
+                               "Of a spot of 0.2 mm on the tube under 108 microlux, as data sheets have it: 12 for an "
+                               "old tube, 25 to 35 for a new one. Its square counts the photons the tube sees",
+                               Clamped);
+            changed |= dragRow("Exposure time", device.exposureTime,
+                               std::max(1e-5f, static_cast<float>(device.exposureTime) * 0.01f), 1e-6f, FLT_MAX,
+                               "%.3g s", "The longer, the less it flickers: the eye sums up about a tenth of a second",
+                               Clamped);
+            changed |= dragRow("Resolution", device.resolution, 0.1f, 0.1f, FLT_MAX, "%.0f lp/mm",
+                               "The finest lines that show, in pairs of a bright and a dark one per millimetre of the "
+                               "tube's 17.5: 45 to 72", Clamped);
+            changed |= dragRow("Halo", device.haloDiameter, 0.005f, 0.f, FLT_MAX, "%.2f mm",
+                               "The diameter of the disc of light around a bright light, whatever its distance, on the "
+                               "tube's 17.5 mm: four times the gap behind its photocathode, whose electrons bounce off "
+                               "the channel plate", Clamped);
+            changed |= row("Round image", "The tube's own, as wide as the image is high, black around it",
+                           [&] { return ImGui::Checkbox("##value", &device.roundWindow); });
+            return changed;
+        }
+
         // A temperature that may be given or not, in degrees Celsius
         bool temperatureRow(const char* label, std::optional<Float>& celsius, const Float start,
                             const std::string& without, const std::string& help)
         {
             return optionalRow(label, celsius, start, without, 0.1f, LeastCelsius, "%.1f deg C", help);
+        }
+
+        // What a material is made of, given or its type's
+        bool substanceRow(MaterialModel& material)
+        {
+            return row("Substance",
+                       "What it is made of, which takes up heat, keeps it and lets it spread: stone in the evening "
+                       "still has the noon's sun, a metal sheet evens its heat out. With its emissivity where none is "
+                       "given. By its type: plaster what is matte, skin what scatters, metals themselves",
+                       [&]
+                       {
+                           const auto byType = std::string(nameOf(Substances, [&]
+                           {
+                               auto typed = material;
+                               typed.heat.substance.reset();
+                               return typed.substance();
+                           }())) + " (the type's)";
+                           const auto* const shown =
+                               material.heat.substance ? nameOf(Substances, *material.heat.substance) : byType.c_str();
+                           ImGui::SetNextItemWidth(-FLT_MIN);
+                           if (!ImGui::BeginCombo("##value", shown))
+                           {
+                               return false;
+                           }
+                           auto edited = false;
+                           if (ImGui::Selectable(byType.c_str(), !material.heat.substance) && material.heat.substance)
+                           {
+                               material.heat.substance.reset();
+                               edited = true;
+                           }
+                           for (const auto& [substance, name] : Substances)
+                           {
+                               const auto selected = material.heat.substance == substance;
+                               if (ImGui::Selectable(name, selected) && !selected)
+                               {
+                                   material.heat.substance = substance;
+                                   edited = true;
+                               }
+                           }
+                           ImGui::EndCombo();
+                           return edited;
+                       });
         }
 
         // What a lamp or a glowing surface gives per watt
@@ -2357,6 +2476,21 @@ namespace raytracerui
                                        "exposure counts from there",
                                        [&] { return ImGui::Checkbox("##value", &camera.automaticGain); });
             }
+            if (hasDevice(camera.sensor))
+            {
+                changes.display |= deviceRows(camera);
+                if (camera.device && isIntensifier(camera.sensor)
+                    && whiteIlluminanceRow(
+                        model.heat, model.background,
+                        "The illuminance under which a white surface shows as white: how much light there is for the "
+                        "tube to count. Dusk 10, a full moon 0.2, starlight 0.001: the less, the more the image "
+                        "flickers"
+                    ))
+                {
+                    session.commit();
+                    changes.display = true;
+                }
+            }
             if (changes.sensor || changes.display)
             {
                 // (nothing to compile)
@@ -3204,14 +3338,26 @@ namespace raytracerui
     {
         auto& heat = material.heat;
         const auto properties = material.heatProperties();
-        auto changed = false;
+        auto changed = substanceRow(material);
+        const auto usual = substanceProperties(material.substance()).thickness;
+        const auto told = [](const Float thickness)
+        {
+            return thickness > Zero<Float>() ? std::format("{:.3g} mm", thickness) : std::string("solid");
+        };
+        changed |= optionalRow(
+            "Thickness", heat.thickness, usual, told(usual) + " (the substance's)", 0.05f, 0.f,
+            heat.thickness == Zero<Float>() ? "solid" : "%.3g mm",
+            "How thick the substance is: a hull around nothing, or a sheet whose other side the heat gets to. The "
+            "thicker, the later the surface follows what warms it, also where the object is modelled thinner. 0: "
+            "solid, as thick as the object is"
+        );
         // (what heat passes has no emissivity)
         if (!properties.refractionIndex)
         {
             changed |= row("Emissivity",
                            "The share of a blackbody's heat that it emits; the rest is what it reflects of the heat "
                            "around it: paint, wood, stone, skin and water 0.9 to 0.98, polished metals 0.02 to 0.1. "
-                           "Without a tick its type's",
+                           "Without a tick its substance's",
                            [&]
                            {
                                auto given = heat.emissivity.has_value();
@@ -3223,7 +3369,8 @@ namespace raytracerui
                                ImGui::SameLine();
                                if (!heat.emissivity)
                                {
-                                   ImGui::TextDisabled("%.2f (the type's)", static_cast<double>(properties.emissivity));
+                                   ImGui::TextDisabled("%.2f (the substance's)",
+                                                       static_cast<double>(properties.emissivity));
                                    return edited;
                                }
                                ImGui::SetNextItemWidth(-FLT_MIN);
@@ -3341,16 +3488,26 @@ namespace raytracerui
         changed |= dragRow("Wind", heat.wind, 0.05f, 0.f, FLT_MAX, "%.2f m/s",
                            "It carries heat away from what is warmer than the air, and brings some to what is colder",
                            ImGuiSliderFlags_AlwaysClamp);
-        auto withoutLight = heat;
-        withoutLight.whiteIlluminance.reset();
-        const auto white = SceneCompiler::whiteIlluminance(withoutLight, background);
-        changed |= optionalRow(
-            "White at", heat.whiteIlluminance, white, std::format("{:.6g} lux", white),
-            std::max(0.5f, static_cast<float>(heat.whiteIlluminance.value_or(white)) * 0.01f), 0.f, "%.6g lux",
+        changed |= whiteIlluminanceRow(
+            heat, background,
             "The illuminance under which a white surface shows as white: how much power the scene's light has, which "
             "warms what absorbs it and the lamps. A living room 50, an office 500, the sun 100000; at 0 light warms "
             "nothing"
         );
+        if (background.kind == BackgroundKind::Sky)
+        {
+            changed |= dragRow("Daily range", heat.dailyRange, 0.05f, 0.f, FLT_MAX, "%.1f deg C",
+                               "By how many degrees the air gets warmer from the night to the afternoon, the warmest "
+                               "at 15 o'clock; the air's temperature is that of the sky's time. What keeps heat, as "
+                               "stone, follows it late", ImGuiSliderFlags_AlwaysClamp);
+        }
+        changed |= sliderRow("Humidity", heat.humidity, 0.f, 100.f, "%.0f %%",
+                             "The water vapour in the air takes heat radiation on its way: 6 % over 100 m on a mild "
+                             "day, more the warmer and the more humid the air is");
+        changed |= dragRow("Units per metre", heat.unitsPerMeter,
+                           std::max(1e-4f, static_cast<float>(heat.unitsPerMeter) * 0.01f), 1e-6f, FLT_MAX, "%.4g",
+                           "How large the scene is: how far heat gets in the objects, and how much air is in between",
+                           ImGuiSliderFlags_AlwaysClamp);
         ImGui::TreePop();
         return changed;
     }

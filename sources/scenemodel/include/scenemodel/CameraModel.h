@@ -1,5 +1,7 @@
 #pragma once
 
+#include "DeviceModel.h"
+
 #include <raytracing/shading/color/Palette.h>
 #include <raytracing/shading/spectral/Sensor.h>
 #include <vectorization.h>
@@ -32,6 +34,10 @@ namespace scenemodel
         // The temperatures (degrees Celsius) that a thermal camera shows in its palette's first and last colour: its
         // level and span. None: from the coldest to the warmest in the image
         std::optional<Float2> temperatureRange{};
+
+        // The device around the sensor of an image intensifier or a thermal camera, whose noise, halos and resolution
+        // the image shows; none: a perfect one
+        std::optional<DeviceModel> device{};
 
         // Compares every member (Float3's == yields a mask per component, so it can't be defaulted)
         [[nodiscard]] bool operator==(const CameraModel& other) const noexcept;

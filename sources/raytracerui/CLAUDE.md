@@ -54,9 +54,11 @@ MessageLoopBasedUI (abstract, Windows message loop)
   longest label at a material's depth, the values filling the rest). The scene's notes, environment (camera: position,
   look-at point, field of view, *Use current view*, *Back to it*, the sensor with the wavelengths it sees and, for one
   of a single channel, its palette, *Automatic gain*, or a thermal camera's temperatures (*Automatic* or the coldest and
-  the warmest); *Heat*, with a thermal camera alone: the air's and an open sky's temperature, the wind, and *White at*,
-  the illuminance that stands for white; ambient light (its colour and brightness, or *From background*: the
-  background's mean radiance times a share, with its brightness as a readout); background color and brightness (and
+  the warmest), and for an image intensifier or a thermal camera *Device's look* with what its data sheet tells and, for
+  a tube, *White at*, the illuminance that stands for white, by which it counts its photons; *Heat*, with a thermal
+  camera alone: the air's and an open sky's temperature, the wind, *White at*, the air's daily range (under a physical
+  sky), its humidity and the scene's units per metre; ambient light (its colour and brightness, or *From background*:
+  the background's mean radiance times a share, with its brightness as a readout); background color and brightness (and
   *Environment light*: whether it lights as an image and a sky do), environment image (its rotation and brightness) or
   sky (the latitude, the day of the year, the solar time, the axial tilt and north, the sun's elevation and azimuth they
   give, the turbidity, the ground's colour, the brightness), with the light it gives a white surface facing up (and a
@@ -93,8 +95,9 @@ MessageLoopBasedUI (abstract, Windows message loop)
   range, and a row that can't have an effect is hidden: the roughness without a specular lobe, the anisotropy with the
   profile, the absorption distance of a white absorption colour, the scattering tint without a scattering distance;
   channel overrides down to the factors of products, with the images of `data/textures`; *Beyond the visible*, its level
-  in the near infrared and the ultraviolet or a measured spectrum, and with a thermal camera its emissivity, whether
-  heat passes it, what glows its efficacy, and a mesh's or an operand's material a temperature of its own), its
+  in the near infrared and the ultraviolet or a measured spectrum, and with a thermal camera its substance and
+  thickness, its emissivity, whether heat passes it, what glows its efficacy, and a mesh's or an operand's material a
+  temperature of its own), its
   temperature with its conductance and a map (a thermal camera's; a light has an efficacy and a temperature there, a fog
   its droplets' size; what isn't given is a readout of what it comes to) and texture transform. A form light's form is
   any of them but the plane, a CSG form's operands without materials there, a tube path's points dragged, added and
@@ -385,21 +388,23 @@ and glass under an image of a sky became today's Outdoors; Procedural was a grid
 ### Sensors
 
 Scenes that a device sees (`CameraModel::sensor`); the explorer's camera, or `--sensor=<name>`, switches it, back to the
-eye too. Written by `tools/make_sensor_scenes.py`, their surfaces the measured `usgs-*` spectra. With `--sensor=thermal`
-the first two show heat as well: the sun warms the garden's stones, cushions and dry grass, leaves cool themselves, and
-at night the clear sky cools the yard below the air while the house loses its warmth
+eye too. Written by `tools/make_sensor_scenes.py`, their surfaces the measured `usgs-*` spectra, skin the `nist-skin`,
+the pond's water `water-1m`. With `--sensor=thermal` the first two show heat as well: the sun warms the garden's
+cushions and dry grass at once and its stones and bricks late, leaves cool themselves, and at night the clear sky cools
+the yard below the air while the house loses its warmth. Night Yard and Thermal Kitchen show their devices' look, too
 
-- `night-yard` (`scenes/night-yard.json`) -- a yard by night through an image intensifier of generation 3: the Moon and
-  the night sky, dim, and above the door an illuminator of 850 nm, a spot that only the sensors see (to the eye the yard
-  is nearly black). Grass, a cedar fence and leaves are bright, a rubber bin is black, and in the fence's shadow someone
-  crouches in black fleece, whose dye lets the near infrared through. 682 objects
+- `night-yard` (`scenes/night-yard.json`) -- a yard by night through an image intensifier of generation 3: a thin
+  moon and the night sky, so dim (white is 0.05 lux) that the dark parts flicker with single photons, a street lamp far
+  away in the tube's halo, and above the door an illuminator of 850 nm, a spot that only the sensors see (to the eye the
+  yard is nearly black). Grass, a cedar fence and leaves are bright, a rubber bin is black, and in the fence's shadow
+  someone crouches in black fleece, whose dye lets the near infrared through. 682 objects
 - `infrared-garden` (`scenes/infrared-garden.json`) -- a garden in the sun in colour infrared: what lives is red (leaves
-  reflect the near infrared), a fern of plastic isn't, dry grass is pale, the pond black, green paint blue. 490 objects
+  reflect the near infrared), a fern of plastic isn't, dry grass is pale, the pond dark, green paint blue. 490 objects
 - `thermal-kitchen` (`scenes/thermal-kitchen.json`) -- a kitchen through a thermal camera, 16 to 40 degrees: the pipes
   under the floor and a hand's print on the wall (patterns, `floor_heating.png`, `handprint.png`), a rabbit that a glass
   pane hides and another that a black film of polyethylene doesn't (to the eye the other way round), two of Leslie's
   cubes at 60 degrees whose metal sides look cold, a panel of polished steel that shows the cook's back, hot tea, ice
-  water. Half the time that it takes to the eye
+  water. Two thirds of the time that it takes to the eye
 
 ### All scenes
 
@@ -547,6 +552,11 @@ OpenEXR reader shows the file; exposed and tone-mapped as the image). The image 
 another way: one of a single channel in its palette after AgX's curve (`color::showSignal`), with automatic gain scaled
 first so that its brightest hundredth is white; a thermal camera's as temperatures (`color::showTemperatures`), its
 palette over the camera's range or the image's own (`color::automaticSpan`), without exposure (its slider is hidden).
+The device around a sensor of one channel (`setDeviceLook`, the camera's compiled by `applySceneDevice`, again with each
+edit of the scene, as its light tells a tube's photons) comes before gain, range and palette (`deviceImage`, in the
+displayed image's own pixels), with the noise of the render's run, so that a repaint keeps it and each frame has its
+own. It is in what shows and in the PNG alone: the scene-linear output (`--save-hdr`, Save As), the temperature at the
+cursor and the tiles of a running render are the sensor's.
 Unticking the explorer's *Automatic* keeps the range shown. The Metrics panel's *Temperatures* shows that palette with
 its ends' degrees, and beside the cursor stands the apparent temperature of what it points at (`temperatureAt`: a
 blackbody's that looks alike, so polished metal reads as what it mirrors). While tiles show, gain and range go by the

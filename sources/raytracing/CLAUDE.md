@@ -686,35 +686,63 @@ Sky, five objects under an image of a sky and under a physical one, became one s
     - The display is the caller's: `showSignal` through AgX, or for one channel its curve and then a `Palette`
       (`paletteColor`; AgX after a palette would pale it), `automaticGain` per frame, `showTemperatures` for heat.
       `SpectralImage` keeps a sensor's 8 bins, saved under their own wavelengths
+    - The device around a sensor of one channel (`shading/device/`, `deviceImage(image, seen, resolution, look, seed)`,
+      a post process on the greys before gain and palette, also the caller's; `DeviceLook`, each part off at 0): an
+      image intensifier's halo (`HaloKernel`: the electrons that bounce off the channel plate, arccos(r) / (2 pi r) per
+      area up to a radius that no brightness changes), its photons (`photonCounts`: Poisson's distribution, the noise
+      the root of the count, so the dark parts flicker), its screen's blur and its round window; a thermal camera's
+      lens blur, its detector's pixels (`RowFilter::average`, smooth steps between them by `interpolate`) and their
+      noise (`normalNumbers`). All in lanes over a `SignalPlane` (a `Float8` per 8 pixels; columns are filtered as the
+      rows of its transpose), the numbers by integer hashes of the seed and the pixel: 3 to 5 ms for 512 x 512 pixels
+      with the view transform, nothing where no device is asked for
     - Heat (`Sensor::Thermal`, 8 to 14 micrometres; `WavelengthRange::isThermal`, `SpectralContext::heat`, a
       `HeatContext`; `shading/heat/`): what surfaces emit by their temperature, Planck's law times what they don't
       reflect (Kirchhoff, `emittedShare`, by the lobes' own albedos), and what they reflect of the others by glossy and
       diffuse rays. No light shows, no photons, environment light or clamp; a lamp is its glowing object at its
       temperature. `ObjectShader::shadeHeat` takes the material's `HeatProperties` in place of its colours: the
-      emissivity along the normal, how much of the rest the specular lobe has, the metal part's emissivity, and a
-      refraction index for what heat passes (germanium, polyethylene; glass and water are opaque). Its roughness counts
-      less, by the wavelength (`heatRoughness`, Bennett and Porteus 1961: brushed metal mirrors heat). All sub-samples
-      and pixels take one set of wavelengths (`createSpectralContexts`): heat has no colours to alias, and with sets of
-      their own neighbouring pixels read a warm plate up to 1.4 degrees apart, a pattern in the image
+      emissivity along the normal, how much of the rest the specular lobe has, whether it is a metal, the metal part's
+      emissivity, and a refraction index for what heat passes (germanium, polyethylene; glass and water are opaque). Its
+      roughness counts less, by the wavelength (`heatRoughness`, Bennett and Porteus 1961: brushed metal mirrors heat).
+      All sub-samples and pixels take one set of wavelengths (`createSpectralContexts`): heat has no colours to alias,
+      and with sets of their own neighbouring pixels read a warm plate up to 1.4 degrees apart, a pattern in the image
     - The rays carry what is above or below the air's heat, and the primary ones' light alone gets that back
       (`HeatContext::excess`, `primaryLight`): in an enclosure of one temperature every surface shows it whatever it
       reflects, and by the transport's linearity only what is warmer or colder adds anything. So a scene at one
       temperature has no noise (with the whole heat, leaves and the rims of round things had 1 to 3 K of it), and what
       no ray looks for (the bounce's end, a cut-off path) is as warm as the air, not at 0 K. Radiances are below 0 then:
       nothing on their way may clamp them there or compare them with 0
+    - By the direction (`HeatReflection`): what isn't a metal emits less to the sides, by its lobe's Schlick curve
+      (water and glass mirror the sky at the horizon), a metal more, three times as much at 82 degrees (F82-tint through
+      the reflectance of an index n = k that has its emissivity along the normal: Hagen and Rubens 1903); what a surface
+      loses in all counts by the mean over the hemisphere. One emissivity for all wavelengths of the band: a camera sees
+      their mean, and for fused silica, whose reflectance goes from 0 to 0.47 there, the two differ by 0.3 degrees where
+      it mirrors a clear sky and by 1.2 where it mirrors something of 80 degrees, for water by less than 0.1
     - What isn't held at a temperature settles at one (`SurfaceBalance`, the steady state, per hit by Newton's steps):
-      what it takes up of light and of its own power it loses to the air (convection: 2.8 W/(m^2 K) in still air and 3
-      more per m/s of wind), by its heat radiation, and through its conductance to what lies behind it.
-      `ObjectShader::surfaceHeatAt` gives a hit's `SurfaceHeat` from the `ObjectTemperature` (the object's, or
-      `ObjectShader::Material::temperature` of the hit's material): held at `kelvin`, with a `conductance` that behind
-      the surface, a lamp's `power`, a pattern
-    - The light it absorbs (`Raytracer::absorbedLight`): the lights, the sky and the sun at the hit, as `sampleLighting`
-      has them with `warmingLightRays` shadow rays per area light, through a second context (`HeatContext::getLight`) of
-      a flat sensor from 350 to 1100 nm (`radiometer`), times what the material's colours don't reflect. Its watts:
+      what it takes up of light and of its own power it loses to the air (convection: 3 W/(m^2 K) per m/s of wind, and
+      the flow that it starts itself, by the cube root of the difference and by its tilt, Walton's fits as EnergyPlus'
+      TARP has them: a warm floor loses more than a warm ceiling, `setBuoyancy`), by its heat radiation, and through its
+      conductance to what lies behind it. `ObjectShader::surfaceHeatAt` gives a hit's `SurfaceHeat` from the
+      `ObjectTemperature` (the object's, or `ObjectShader::Material::temperature` of the hit's material): held at
+      `kelvin`, with a `conductance` that behind the surface, a lamp's `power`, a pattern
+    - The light it absorbs (`Raytracer::absorbedLight`), through a second context (`HeatContext::getLight`) of a flat
+      sensor from 350 to 1100 nm (`radiometer`), times what the material's colours don't reflect, is what it has taken
+      up until now: a surface follows its light late, and heat spreads along it and through it (`HeatConduction`: the
+      conductivity, the heat capacity, the thickness; Carslaw and Jaeger 1959). Its temperature is an expectation over
+      the moments before, so each sample is a time (`delays`, the inverse of the step response of a solid or of a
+      sheet), a point beside the hit (a normal distribution of the variance 2 diffusivity t per axis, moved along the
+      object's surface; where there is none, the hit) and a side (`farShare` of them the sheet's other one,
+      `heatSheetAt`; a form thinner than its substance's thickness counts as that thick: a wall modelled as a sheet),
+      with a shadow ray per area light and a diffuse ray, whose hits bring the light by way of other surfaces. A shadow
+      on stone has a soft edge and stays behind, on cloth it is sharp, a leaf's unlit side is warm. With half as many
+      samples as `warmingLightRays`, fewer (4 at least) where the scene's light warms a white surface by less than 2
+      kelvins, as in most rooms
+    - Under a physical sky the light then is that of the hour (`SkyCourse` in `HeatSurroundings::skyCourse`: the sun and
+      the sky over the last 24 hours as `Daylight`s, the sky linear in the direction, so without the noise of its
+      glow), as the air's temperature is (`dailySwing`, a wave that is highest at 15 o'clock; what follows it by
+      `HeatConduction::response`). Lamps have been on for ever. Its watts:
       `HeatSurroundings::illuminance`, the lux under which a white surface shows as white, times `wattsPerLux`; beyond
       1100 nm `LightInfo::infrared` times as much (a sun 1.25, a filament about 2.7). Of the hits of diffuse rays one of
-      four takes the light, four times as strong. Not counted: light that comes by way of other surfaces, and what a gel
-      absorbs
+      four takes the light, four times as strong. Not counted: what a gel or a lampshade absorbs
     - What it absorbs of warmer surroundings' heat radiation warms it too: it sends `radiatedShare` of that back (two
       thirds in still air, the rest goes to the air), a diffusion on top of what it reflects, so the diffuse rays that
       find the reflection find this (`warmthOf`). Linear in the difference: exact near the surface's temperature, little
@@ -723,17 +751,22 @@ Sky, five objects under an image of a sky and under a physical one, became one s
       what the light's power leaves in the body. The sun's disc shows at 5772 K through what the sky's air lets pass
       (`HeatContext::passedBySky`), to rays that smooth surfaces sent alone: a glossy ray in ten thousand would find it,
       400 times as bright as all else
+    - The air on the way takes heat, by its water vapour (`HeatContext::passedByAir`, the formula of FLIR's cameras;
+      `waterVapour`: 6 % over 100 m on a mild day) and by `unitsPerMeter`: what is far away looks as warm as the air
     - Fog is as warm as the air: it only takes from what the rays carry (`SceneShader::getHeatFog`, a copy of the fog
       with each volume's distance per its `FogVolume::heatShare`, the droplets' extinction at 10 micrometres per that of
       light)
-    - `HeatSurroundings`: the air's temperature, the wind's convection, the light's power, and an open sky's at the
-      zenith, warmer towards the horizon by the air mass. `TemperatureScale` (`SensorResponse::getTemperatures`) turns a
-      signal into the apparent temperature, a blackbody's that looks alike, and back; `automaticSpan` finds the
-      temperatures that show most of an image
+    - `HeatSurroundings`: the air's temperature, its course over the day and its water vapour, the wind's convection,
+      the light's power, how many units a metre has, and an open sky's temperature at the zenith, warmer towards the
+      horizon by the air mass. `TemperatureScale` (`SensorResponse::getTemperatures`) turns a signal into the apparent
+      temperature, a blackbody's that looks alike, and back; `automaticSpan` finds the temperatures that show most of an
+      image
     - Tests: a sensor of y-bar gives the luminance, a blackbody reads its temperature within 0.01 K in every pixel, an
       enclosure of one temperature within 0.01 K for seven kinds of surfaces, a wall in a known light the temperature of
       its watts, a free surface among walls of 330 K without air theirs (`Raytracer_test`). Cost: the observer's check
-      scenes as before; a thermal preview takes 0.4 to 0.75 of the time of the observer's or the scene's own sensor
+      scenes as before; a thermal preview takes 0.65 to 1.1 of the observer's time (1.5 in the Night Yard, nearly black
+      to the eye), 34 to 67 % more CPU time than with a steady state by the light at the hit alone (0.4 to 0.75): the
+      samples of time and place with their shadow and diffuse rays. The heat's own computations are about a tenth
 
 ## Subsystems
 

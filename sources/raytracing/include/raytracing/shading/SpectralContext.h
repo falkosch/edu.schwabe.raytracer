@@ -24,6 +24,8 @@ namespace raytracer
     struct LightInfo;
     struct SpotLightGeometry;
 
+    class SkyCourse;
+
     namespace spectral
     {
         struct CumulativeSpectrum;
@@ -128,6 +130,10 @@ namespace raytracer
         // Whether the lights' spectra are what they radiate in all, with the infrared beyond the range
         // (LightInfo::infrared): a radiometer's context, which tells how much their light warms (HeatContext::getLight)
         bool radiometric{};
+
+        // Where the light warms what follows it late: the sky and its sun are those of the time that is looked for
+        // (SkyCourse), so that a hit's lighting (SceneShader::sampleLighting) leaves them out; nullptr else
+        const SkyCourse* skyCourse{};
 
         // What a thermal camera's context has in the place of all light (SceneShader::createSpectralContext): objects
         // glow by their temperatures. None for the observer and the sensors of light

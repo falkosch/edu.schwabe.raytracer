@@ -7,6 +7,8 @@
 
 #include <raytracing/shading/PortalView.h>
 #include <raytracing/shading/fog/Fog.h>
+#include <raytracing/shading/heat/SkyCourse.h>
+#include <raytracing/shading/heat/radiometer.h>
 #include <raytracing/shading/shaders/IntersectionNormalShader.h>
 #include <raytracing/shading/spectral/built_in_sensor.h>
 #include <raytracing/shading/spectral/lamp_spectrum.h>
@@ -1557,8 +1559,8 @@ namespace scenemodel::test
             compiler.apply(model);
 
             const auto& objects = scene.getSceneObjects();
-            Assert::AreEqual(static_cast<Float>(2.8), scene.getHeatSurroundings().convection, Tolerance, L"still air",
-                             LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), scene.getHeatSurroundings().convection, L"still air", LINE_INFO());
+            Assert::AreEqual(One<Float>(), scene.getHeatSurroundings().buoyancy, L"which rises", LINE_INFO());
             Assert::AreEqual(static_cast<Float>(500), scene.getHeatSurroundings().illuminance, L"an office's",
                              LINE_INFO());
             Assert::IsFalse(objects[0]->getTemperature().kelvin.has_value(), L"the lamp settles", LINE_INFO());
@@ -1580,7 +1582,7 @@ namespace scenemodel::test
             model.objects[0].material.heat.temperature = TemperatureModel{static_cast<Float>(5)};
             compiler.apply(model);
             Assert::IsTrue(before == objects[0].get(), L"in place", LINE_INFO());
-            Assert::AreEqual(static_cast<Float>(8.8), scene.getHeatSurroundings().convection, Tolerance, L"wind",
+            Assert::AreEqual(static_cast<Float>(6), scene.getHeatSurroundings().convection, Tolerance, L"wind",
                              LINE_INFO());
             Assert::AreEqual(static_cast<Float>(50), scene.getHeatSurroundings().illuminance, L"dimmer", LINE_INFO());
             Assert::IsTrue(objects[0]->getTemperature().power > static_cast<Float>(10) * power, L"a poor lamp",
@@ -1593,6 +1595,64 @@ namespace scenemodel::test
             Assert::IsTrue(compiler.lightInfos()[0].celsius.has_value(), L"told", LINE_INFO());
             Assert::AreEqual(static_cast<Float>(70), *compiler.lightInfos()[0].celsius, Tolerance, L"as given",
                              LINE_INFO());
+        }
+
+        // What the heat of hours before goes by: a physical sky's day, the air's, the scene's size, the substances
+        TEST_METHOD(theHeatKnowsTheDay)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            ObjectModel object;
+            object.form.kind = FormKind::Sphere;
+            object.material.heat.substance = Substance::Brick;
+            model.objects.push_back(object);
+            model.heat.dailyRange = static_cast<Float>(12);
+            model.heat.unitsPerMeter = static_cast<Float>(10);
+            compiler.apply(model);
+            const auto& surroundings = scene.getHeatSurroundings();
+            Assert::IsTrue(surroundings.skyCourse == nullptr, L"no sky, no day", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), surroundings.dailySwing, L"nor the air's", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(10), surroundings.unitsPerMeter, L"its size", LINE_INFO());
+            const auto vapour = surroundings.waterVapour;
+            Assert::IsTrue(vapour && *vapour > static_cast<Float>(8) && *vapour < static_cast<Float>(9), L"8.6 g / m^3",
+                           LINE_INFO());
+            const auto& conduction = scene.getSceneObjects()[0]->getHeatProperties().conduction;
+            Assert::AreEqual(static_cast<Float>(0.77), conduction.conductivity, L"brick", LINE_INFO());
+
+            const auto* const before = scene.getSceneObjects()[0].get();
+            model.heat.humidity = Zero<Float>();
+            model.objects[0].material.heat.substance = Substance::Wood;
+            compiler.apply(model);
+            Assert::IsTrue(before == scene.getSceneObjects()[0].get(), L"in place", LINE_INFO());
+            Assert::IsTrue(surroundings.waterVapour == Zero<Float>(), L"dry", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.13), scene.getSceneObjects()[0]->getHeatProperties().conduction
+                             .conductivity, L"wood", LINE_INFO());
+
+            model.background.kind = BackgroundKind::Sky;
+            model.background.latitude = static_cast<Float>(50);
+            model.background.day = static_cast<Float>(80);
+            model.background.time = static_cast<Float>(18.5);
+            compiler.apply(model);
+            const auto& course = scene.getHeatSurroundings().skyCourse;
+            Assert::IsTrue(course != nullptr, L"the sky's day", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(6), scene.getHeatSurroundings().dailySwing, L"to either side",
+                             LINE_INFO());
+            const auto hour = scene.getHeatSurroundings().hour;
+            Assert::AreEqual(static_cast<Float>(18.5), hour, L"the sky's time", LINE_INFO());
+            // the equinox half an hour after sunset: six hours ago nearly noon, twelve hours ago just before sunrise
+            const auto range = raytracer::radiometer()->getRange();
+            course->prepare(
+                raytracer::SpectralContext(range.heroAt(Half<Float>()), range.step(), raytracer::radiometer().get())
+            );
+            const auto sun = [&](const double hoursAgo)
+            {
+                return horizontalSum(course->ago(static_cast<Float>(hoursAgo * 3600)).sun.data);
+            };
+            Assert::AreEqual(Zero<Float>(), sun(0), L"set", LINE_INFO());
+            Assert::IsTrue(sun(6) > sun(2) && sun(2) > Zero<Float>(), L"the day's", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), sun(14), L"the night's", LINE_INFO());
         }
 
         // A physical sky brings its own clear sky and the light its exposure stands for; what is given goes first

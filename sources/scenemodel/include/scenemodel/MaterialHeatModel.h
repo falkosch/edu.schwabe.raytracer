@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Substance.h"
 #include "TemperatureModel.h"
 
 #include <vectorization.h>
@@ -14,6 +15,14 @@ namespace scenemodel
     // (MaterialModel::heatProperties)
     struct MaterialHeatModel
     {
+        // What it is made of, which takes up heat and lets it spread; none: its type's (MaterialModel::substance)
+        std::optional<Substance> substance;
+
+        // How thick the substance is, in millimetres: a hull around nothing, or a sheet whose other side heat gets to.
+        // 0: solid, as thick as the object is. None: as things of the substance are (SubstanceProperties::thickness).
+        // More than the object is thick: a wall modelled as a thin sheet that stands for a thick one
+        std::optional<Float> thickness;
+
         // The share of a blackbody's heat that it emits, 0 to 1: paint, wood, stone, skin and water 0.9 to 0.98,
         // polished metals 0.02 to 0.1. The rest is what it reflects
         std::optional<Float> emissivity;

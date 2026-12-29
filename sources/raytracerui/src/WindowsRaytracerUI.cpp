@@ -6,6 +6,7 @@
 #include <map>
 #include <raytracing/shading/spectral/built_in_sensor.h>
 #include <scenemodel/celsius.h>
+#include <scenemodel/device_compilation.h>
 #include <string>
 
 #include <windowsx.h>
@@ -187,6 +188,17 @@ namespace raytracerui
         }
         setSensorDisplay(
             camera.palette.value_or(scenemodel::devicePalette(camera.sensor)), camera.automaticGain, temperatures
+        );
+        applySceneDevice();
+    }
+
+    void WindowsRaytracerUI::applySceneDevice() noexcept
+    {
+        const auto& model = session->model();
+        setDeviceLook(
+            scenemodel::compileDevice(
+                model.camera, scenemodel::SceneCompiler::whiteIlluminance(model.heat, model.background)
+            )
         );
     }
 

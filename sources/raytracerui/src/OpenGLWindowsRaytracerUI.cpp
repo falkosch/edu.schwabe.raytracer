@@ -284,6 +284,11 @@ namespace raytracerui
             {
                 applySceneSensor();
             }
+            else if (sceneChanged)
+            {
+                // (an intensifier's noise goes by the light that the scene has)
+                applySceneDevice();
+            }
             if (cameraChanged)
             {
                 applySceneCamera();

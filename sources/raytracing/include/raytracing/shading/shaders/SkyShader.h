@@ -3,6 +3,7 @@
 #include "EnvironmentLight.h"
 
 #include "../LightInfo.h"
+#include "../heat/Daylight.h"
 #include "../sky/HosekWilkieSky.h"
 
 #include <memory>
@@ -84,6 +85,14 @@ namespace raytracer
         // The luminance of the irradiance by the sky and the sun on a surface facing the unit direction, without
         // shadows (pi times what a white surface there reflects)
         [[nodiscard]] Float daylight(const Float4& normal) const noexcept;
+
+        // The light of the sky with its sun at a place (elevation, azimuth) at the context's wavelengths, without a
+        // shader's sampler (SkyCourse)
+        [[nodiscard]] static Daylight daylightAt(
+            Float elevation, Float azimuth, Float turbidity,
+            const std::array<double, sky::HosekWilkieBands>& groundAlbedo, Float brightness,
+            const SpectralContext& context
+        );
 
         [[nodiscard]] const sky::HosekWilkieSky& getModel() const noexcept;
     };

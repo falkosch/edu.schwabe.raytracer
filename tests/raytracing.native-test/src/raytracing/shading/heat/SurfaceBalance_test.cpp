@@ -21,7 +21,9 @@ namespace raytracer::test
             constexpr auto StefanBoltzmann = 5.670374e-8;
             const auto t = static_cast<double>(kelvin);
             const auto air = static_cast<double>(balance.air);
-            return static_cast<double>(power) + static_cast<double>(balance.conductance) * (balance.inside - t)
+            const auto flow = static_cast<double>(t > air ? balance.rising : balance.sinking)
+                * std::cbrt(std::abs(t - air)) * (air - t);
+            return flow + static_cast<double>(power) + static_cast<double>(balance.conductance) * (balance.inside - t)
                 + static_cast<double>(balance.convection) * (air - t)
                 + static_cast<double>(balance.emissivity) * StefanBoltzmann * (std::pow(air, 4) - std::pow(t, 4));
         }
@@ -34,20 +36,63 @@ namespace raytracer::test
                 {
                     for (const auto conductance : floatArray({0.0, 3.0, 100.0}))
                     {
-                        const auto balance = SurfaceBalance{
-                            Air, static_cast<Float>(310), static_cast<Float>(2.8), conductance, emissivity
-                        };
-                        const auto kelvin = balance.temperature(power);
-                        // (a hundredth of a kelvin's losses, or the last digits of large ones)
-                        const auto slope = 4 * 5.670374e-8 * emissivity * std::pow(static_cast<double>(kelvin), 3) + 2.8
-                            + conductance;
-                        Assert::AreEqual(
-                            0.0, surplus(balance, power, kelvin), std::max(0.01 * slope, 1e-4 * std::abs(power)),
-                            L"steady", LINE_INFO()
-                        );
+                        for (const auto upwards : floatArray({-1.0, 0.0, 1.0}))
+                        {
+                            auto balance = SurfaceBalance{
+                                Air, static_cast<Float>(310), static_cast<Float>(2.8), conductance, emissivity
+                            };
+                            balance.setBuoyancy(upwards, One<Float>());
+                            const auto kelvin = balance.temperature(power);
+                            // (a hundredth of a kelvin's losses, or the last digits of large ones)
+                            const auto slope = 4 * 5.670374e-8 * emissivity * std::pow(static_cast<double>(kelvin), 3)
+                                + 2.8 + conductance;
+                            Assert::AreEqual(
+                                0.0, surplus(balance, power, kelvin), std::max(0.01 * slope, 1e-4 * std::abs(power)),
+                                L"steady", LINE_INFO()
+                            );
+                        }
                     }
                 }
             }
+        }
+
+        // Still air alone settles it too, however little it takes up
+        TEST_METHOD(stillAirAloneSettlesIt)
+        {
+            for (const auto power : floatArray({-200.0, -1.0, 0.01, 1.0, 300.0}))
+            {
+                auto balance = SurfaceBalance{Air, Air};
+                balance.setBuoyancy(Zero<Float>(), One<Float>());
+                const auto kelvin = balance.temperature(power);
+                Assert::AreEqual(
+                    0.0, surplus(balance, power, kelvin), 0.01 * std::abs(power) + 1e-4, L"steady", LINE_INFO()
+                );
+            }
+        }
+
+        // By Walton's fits: warm air rises from a warm floor and stays below a warm ceiling, cold air the other way
+        // round
+        TEST_METHOD(stillAirTakesMoreFromAWarmFloorThanFromACeiling)
+        {
+            const auto flows = [](const double upwards)
+            {
+                auto balance = SurfaceBalance{};
+                balance.setBuoyancy(static_cast<Float>(upwards), One<Float>());
+                return Float2(balance.rising, balance.sinking);
+            };
+            constexpr auto Tolerance = static_cast<Float>(0.005);
+            const auto floor = flows(1);
+            const auto ceiling = flows(-1);
+            const auto side = flows(0);
+            Assert::AreEqual(static_cast<Float>(1.509), x(floor), Tolerance, L"a warm floor", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.760), y(floor), Tolerance, L"a cold floor", LINE_INFO());
+            Assert::AreEqual(y(floor), x(ceiling), L"a warm ceiling", LINE_INFO());
+            Assert::AreEqual(x(floor), y(ceiling), L"a cold ceiling", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(1.31), x(side), static_cast<Float>(0.01), L"a warm wall", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(1.31), y(side), static_cast<Float>(0.01), L"a cold wall", LINE_INFO());
+            auto without = SurfaceBalance{};
+            without.setBuoyancy(Half<Float>(), Zero<Float>());
+            Assert::IsTrue(without.rising == Zero<Float>() && without.sinking == Zero<Float>(), L"no air", LINE_INFO());
         }
 
         TEST_METHOD(isExactlyTheAirsWhereNothingDrivesIt)

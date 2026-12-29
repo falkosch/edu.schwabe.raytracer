@@ -6,6 +6,7 @@
 #include <raytracing.h>
 #include <raytracing/shading/color/Palette.h>
 #include <raytracing/shading/color/TemperatureSpan.h>
+#include <raytracing/shading/device/DeviceLook.h>
 
 #include <atomic>
 #include <memory>
@@ -44,6 +45,9 @@ namespace raytracerui
             // the temperatures that a thermal camera's image shows between the palette's ends; none: the image's own
             // (color::automaticSpan)
             std::optional<color::TemperatureSpan> temperatures;
+
+            // what the device around a sensor of one channel adds to its image (deviceImage); none: nothing
+            std::optional<DeviceLook> device;
 
             [[nodiscard]] bool operator==(const DisplaySettings& other) const noexcept = default;
         };
@@ -86,6 +90,8 @@ namespace raytracerui
 
         std::atomic<std::optional<color::TemperatureSpan>> temperatureSpan{};
 
+        std::atomic<std::optional<DeviceLook>> deviceLook{};
+
         // the least super-sampling factor of a full render (Enter), against the aliasing of one sample per pixel
         ASizeT fullRenderSuperSamplingFactor{};
 
@@ -121,6 +127,9 @@ namespace raytracerui
 
         // what saw it (null: the observer)
         std::shared_ptr<const spectral::SensorResponse> renderedSensor;
+
+        // its run: the noise that its device adds goes by it, so that each frame has its own and a repaint the same
+        ASizeT renderedRunId{};
 
         // the gain of the image shown last, which a running render's tiles take (its own is known when it is done)
         std::optional<Float> shownGain;
@@ -192,9 +201,9 @@ namespace raytracerui
 
         // What the display mode shows of a render's outputs: the image and the spectra's colours exposed and
         // view-transformed, in the palette where the sensor has one channel (into displayImage, where it is given and
-        // of their resolution), the maps as they are
+        // of their resolution), the image as the device has it with the noise of the run, the maps as they are
         [[nodiscard]] static ShownOutput shownOutputOf(
-            const DisplaySettings& settings, const spectral::SensorResponse* sensor,
+            const DisplaySettings& settings, const spectral::SensorResponse* sensor, ASizeT runId,
             const std::shared_ptr<const HDRImage>& image, const std::shared_ptr<const HDRImage>& timingMap,
             const std::shared_ptr<const HDRImage>& depthMap, const std::shared_ptr<const SpectralImage>& spectra,
             std::shared_ptr<HDRImage> displayImage = nullptr
@@ -238,6 +247,9 @@ namespace raytracerui
         void setSensorDisplay(
             color::Palette palette, bool automaticGain, const std::optional<color::TemperatureSpan>& temperatures = {}
         ) noexcept;
+
+        // What the device around the sensor adds to the image (none: nothing), as setSensorDisplay's
+        void setDeviceLook(const std::optional<DeviceLook>& look) noexcept;
 
         // Shows the last render by the display settings of now, without rendering again
         void showDisplaySettings();

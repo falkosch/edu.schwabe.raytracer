@@ -136,12 +136,21 @@ set(SOURCES
         src/raytracing/shading/color/primaries_test.cpp
         src/raytracing/shading/color/show_signal_test.cpp
         src/raytracing/shading/color/show_temperatures_test.cpp
+        src/raytracing/shading/device/HaloKernel_test.cpp
+        src/raytracing/shading/device/RowFilter_test.cpp
+        src/raytracing/shading/device/SignalPlane_test.cpp
+        src/raytracing/shading/device/device_image_test.cpp
+        src/raytracing/shading/device/device_noise_test.cpp
+        src/raytracing/shading/heat/HeatConduction_test.cpp
         src/raytracing/shading/heat/HeatContext_test.cpp
+        src/raytracing/shading/heat/HeatReflection_test.cpp
+        src/raytracing/shading/heat/SkyCourse_test.cpp
         src/raytracing/shading/heat/SurfaceBalance_test.cpp
         src/raytracing/shading/heat/SurfaceHeat_test.cpp
         src/raytracing/shading/heat/TemperatureScale_test.cpp
         src/raytracing/shading/heat/heat_roughness_test.cpp
         src/raytracing/shading/heat/radiometer_test.cpp
+        src/raytracing/shading/heat/water_vapour_test.cpp
         src/raytracing/shading/color/view_transform_test.cpp
         src/raytracing/shading/spectral/blackbody_share_test.cpp
         src/raytracing/shading/spectral/blackbody_test.cpp

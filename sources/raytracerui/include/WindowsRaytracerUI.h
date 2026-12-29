@@ -116,6 +116,9 @@ namespace raytracerui
         // Sees the next renders with the scene model's sensor and shows them in its palette, with its gain
         void applySceneSensor() noexcept;
 
+        // Shows the images as the device around that sensor has them, by the scene's light
+        void applySceneDevice() noexcept;
+
         // The apparent temperature (kelvins) of what the cursor points at in the last render, a thermal camera's; none
         // where the cursor isn't over the image
         [[nodiscard]] std::optional<Float> temperatureAtCursor() const noexcept;

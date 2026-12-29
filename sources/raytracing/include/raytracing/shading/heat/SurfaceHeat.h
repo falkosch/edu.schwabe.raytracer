@@ -1,5 +1,6 @@
 #pragma once
 
+#include "HeatConduction.h"
 #include "SurfaceBalance.h"
 
 #include <vectorization.h>
@@ -18,6 +19,9 @@ namespace raytracer
 
         // What it takes up without the light: a lamp's own heat (W / m^2)
         Float power{};
+
+        // What lies behind the surface, where its heat goes and comes from
+        HeatConduction conduction;
 
         // The pattern of an object without a temperature: kelvins on top of what it settles at
         Float offset{};

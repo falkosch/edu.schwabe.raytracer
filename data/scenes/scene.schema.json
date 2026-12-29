@@ -362,8 +362,62 @@
           "minItems": 2,
           "maxItems": 2,
           "description": "The temperatures (degrees Celsius, the lower one first) that a thermal camera shows in its palette's first and last colour. Left out, the coldest and the warmest in the image"
+        },
+        "device": {
+          "description": "What the image shows of the device around an image intensifier or a thermal camera, as its data sheet describes it: its noise, its resolution, halos around bright lights. {} is a usual one; left out, a perfect one. An error with the other sensors. An intensifier takes signalToNoise to roundWindow (how much light it has tells the scene's heat.whiteIlluminance), a thermal camera pixels and noise",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "signalToNoise": {
+              "type": "number", "exclusiveMinimum": 0, "default": 25,
+              "description": "The tube's signal per its noise in a spot of 0.2 mm under 108 microlux: how many of the photons it counts. Little light comes in flashes"
+            },
+            "resolution": {
+              "type": "number", "exclusiveMinimum": 0, "default": 64,
+              "description": "The finest lines that the tube shows, in pairs of a bright and a dark one per millimetre of its 17.5"
+            },
+            "haloDiameter": {
+              "type": "number", "minimum": 0, "default": 0.8,
+              "description": "The diameter of the halo around a bright light, in millimetres of the tube's 17.5"
+            },
+            "exposureTime": {
+              "type": "number", "exclusiveMinimum": 0, "default": 0.1,
+              "description": "How long the image takes, in seconds: the longer, the less it flickers. The eye sums up about a tenth"
+            },
+            "roundWindow": {
+              "type": "boolean", "default": true,
+              "description": "Whether the image is the tube's round one"
+            },
+            "pixels": {
+              "type": "number", "exclusiveMinimum": 0, "default": 320,
+              "description": "The thermal camera's pixels along the image's longer side"
+            },
+            "noise": {
+              "type": "number", "minimum": 0, "default": 50,
+              "description": "The temperature difference at 30 degrees Celsius that is as large as the thermal camera's noise, in thousandths of a degree"
+            }
+          }
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {"required": ["device"]},
+          "then": {"required": ["sensor"], "properties": {"sensor": {"enum": ["intensifier-2", "intensifier-3", "thermal"]}}}
+        },
+        {
+          "if": {"required": ["sensor"], "properties": {"sensor": {"const": "thermal"}}},
+          "then": {
+            "properties": {
+              "device": {
+                "properties": {
+                  "signalToNoise": false, "resolution": false, "haloDiameter": false, "exposureTime": false, "roundWindow": false
+                }
+              }
+            }
+          },
+          "else": {"properties": {"device": {"properties": {"pixels": false, "noise": false}}}}
+        }
+      ]
     },
     "temperature": {
       "description": "Degrees Celsius",
@@ -385,7 +439,10 @@
           "description": "An open sky's apparent temperature at the zenith: about 40 degrees below the air's when it is clear and dry, 10 to 20 in moist air, the air's below thick clouds; warmer towards the horizon. Left out, a clear sky's (40 degrees below the air's) over a physical sky as the background, else a room: all around as warm as the air"
         },
         "wind": {"type": "number", "minimum": 0, "default": 0, "description": "Metres per second: it carries heat away from surfaces that are warmer than the air"},
-        "whiteIlluminance": {"type": "number", "minimum": 0, "description": "The lux under which a white surface shows as white, which tell how much the scene's light warms: 500 in an office, 50 in a living room, 100000 in the sun, 0 for light that warms nothing. Left out, what a physical sky's brightness says, else 500"}
+        "whiteIlluminance": {"type": "number", "minimum": 0, "description": "The lux under which a white surface shows as white, which tell how much the scene's light warms: 500 in an office, 50 in a living room, 100000 in the sun, 0 for light that warms nothing. Left out, what a physical sky's brightness says, else 500"},
+        "unitsPerMeter": {"type": "number", "exclusiveMinimum": 0, "default": 1, "description": "How many of the scene's units a metre has: how far heat gets in the objects, and how much air is in between"},
+        "dailyRange": {"type": "number", "minimum": 0, "default": 0, "description": "By how many degrees the air's temperature changes over the day under a physical sky, the warmest at 15 o'clock; the air's is that of the sky's time. What keeps heat, as stone, follows late"},
+        "humidity": {"type": "number", "minimum": 0, "maximum": 100, "default": 50, "description": "The air's relative humidity in percent: its vapour takes heat radiation on its way, about 6 % over 100 m on a mild day"}
       }
     },
     "ambient": {
@@ -1241,6 +1298,19 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
+            "substance": {
+              "enum": [
+                "plaster", "concrete", "stone", "marble", "brick", "asphalt", "soil", "sand", "ceramic", "glass",
+                "wood", "paper", "textile", "foam", "plastic", "rubber", "skin", "leaf", "water", "ice", "snow",
+                "steel", "stainless-steel", "aluminium", "copper", "brass", "silver", "gold"
+              ],
+              "description": "What it is made of: how it takes up heat, keeps it and lets it spread, and its emissivity where none is given. Left out, by its type: plaster what is matte, skin what scatters, paper what is thin and translucent, steel or the measured metal, glass or water, else plastic"
+            },
+            "thickness": {
+              "type": "number",
+              "minimum": 0,
+              "description": "How thick the substance is, in millimetres: a hull around nothing, or a sheet whose other side the heat gets to; more than the object is thick where a thin form stands for a thick wall. 0: solid, as thick as the object is. Left out, as things of the substance are: metals 2, plastic 3, ceramic 5, leaves and paper 0.3, the others solid"
+            },
             "emissivity": {
               "type": "number",
               "minimum": 0,

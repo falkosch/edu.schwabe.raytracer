@@ -67,6 +67,18 @@ namespace scenemodel::test
             }
         }
 
+        TEST_METHOD(differsByDevice)
+        {
+            auto changed = given();
+            changed.device = DeviceModel{};
+            Assert::IsFalse(changed == given(), L"a device", LINE_INFO());
+            auto same = given();
+            same.device = DeviceModel{};
+            Assert::IsTrue(changed == same, L"the same one", LINE_INFO());
+            same.device->noise += One<Float>();
+            Assert::IsFalse(changed == same, L"another one", LINE_INFO());
+        }
+
         TEST_METHOD(differsBySensorPaletteAndGain)
         {
             auto sensor = given();
