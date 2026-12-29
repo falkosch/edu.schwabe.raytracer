@@ -1,7 +1,4 @@
-# Sensors for invisible light: false colour images of near infrared, ultraviolet and heat (done parts)
-
-Carved out of `.backlog/illumination-false-colour-sensors.md`. What a gel absorbs, further bounces of heat and warm air
-stay there.
+# Sensors for invisible light: false colour images of near infrared, ultraviolet and heat
 
 ## What the pipeline assumes today
 
@@ -268,7 +265,59 @@ it may show:
   band, a strong one, by [Franta et al. 2016](https://doi.org/10.1117/12.2227580)) against its mean: mirroring a sky of
   -40 °C 0.3 K apart, something at 37 °C 0.25 K, at 80 °C 1.2 K; for water below 0.1 K. A camera that splits the band
   would need it.
-- Still open: a gel's absorbed light, further diffuse bounces of heat, warm air that rises.
+- A gel's absorbed light, further diffuse bounces of heat and warm air that rises: "What the heat leaves out" below.
+
+## What the heat leaves out
+
+The temperatures follow from an energy balance per hit ("The energy balance" and "What the heat left out" above). What
+it still simplifies:
+
+- **A gel's and a lampshade's absorbed light** doesn't warm them.
+- **More than one diffuse bounce of heat:** what the hits of diffuse rays reflect is the air's. It shows on surfaces of
+  low emissivity alone (rough metal).
+- **Warm air rising** from a candle or a heater warms nothing: the air has one temperature everywhere.
+
+### Resolution
+
+- **What a fixture keeps** warms the lamp (`scenemodel::fixtureShare`, in `lampPower` beside what the body keeps:
+  `LampHeat::radiatedWattsPerLumen`, a filament's infrared with it). A gel's share is a radiometer's reading of the
+  light with and without it (`SpectralContext::emittanceOf`): dyed gels pass the near infrared, so a blue one takes a
+  fifth of a filament's power and more of a daylight colour's. A spot's hull and honeycomb take what 2048 rays from the
+  emitter's points through the shutter's outline don't get out (a mirror lining sends on its reflectance per bounce), a
+  softbox's honeycomb by its slope (0.8 at 45 degrees). A lampshade is an object of its own: the light it absorbs
+  warmed it already (`absorbedLight`).
+- **Further bounces** (`Raytracer::traceHeatBounce`): a hit of a diffuse ray sends one ray on by chance, its diffuse
+  albedo with what it sends back of the heat it takes up, through a sheet's far side by its translucency, up to
+  `RaytraceBaseParameters::heatBounces` rays in a row (`Raytrace::heatBounce`; `--heat-bounces=<n>`, the Config
+  panel's *Heat Bounces* with the thermal camera; 0 in the library, 1 in the app). A wall among walls that are held at
+  nothing reads the one held wall's 330 K without air, whatever they emit (`heatGetsAroundByWayOfWhatIsNotHeld`: 329.8
+  and 329.2 K with 24 for emissivities of 1 and 0.3; 321 and 297 K with none).
+- **Warm air** (`HeatPlumes`, `HeatPlume`, `PlumeAir`; `SceneCompiler::setPlumes`): a plume above each object held
+  above the air's temperature (by what its surface gives the air), each lamp's glowing object and each point light, by
+  Heskestad's fits of the excess and the speed on the axis above a virtual origin, a normal distribution to the sides
+  (half at 0.12 z), never warmer than its source. A fire's origin (1.02 D below) is that of a plume that necks in; what
+  is only warm starts as wide as it is (D / 0.48 below). A candle of 40 W: 10 K and 0.45 m/s half a metre above it, 3 K
+  at a metre. A hit in a plume whose source it sees (one any-hit ray: a shelf shields what is above it) has faster and
+  warmer air in its balance (`warmByAir`, `SurfaceBalance::convected`): 0.2 to 2 K on a wall above a candle
+  (`warmAirWarmsWhatStandsInIt`). Only in still air, not for held surfaces; 8 plumes per block in lanes, a branch for
+  hits outside all of them. The camera doesn't see the air itself, and the air's flow around things stays out of scope.
+- Checks: `cornell-box`, `light-colors` and `studio` are byte-identical for the observer, with the same counters, their
+  CPU time over 8 alternating runs each within the noise (0.989, 1.017 and 0.996 of that before; 15.9, 10.3 and 19.4
+  s before and after). Thermal previews by the bounces (CPU time and the noise between two seeds without the
+  denoiser, per those with none):
+
+  | Heat bounces | Cornell box | Thermal Kitchen | Halloween (time) |
+  |---|---|---|---|
+  | 0 | 1, 1 | 1, 1 | 6.7 s |
+  | 1 (the app's) | 1.31, 1.10 | 1.22, 1.16 | 9.2 s |
+  | 2 | 1.53, 1.15 | 1.28, 1.18 | 10.7 s |
+  | 4 | 1.74, 1.15 | 1.27, 1.19 | 12.9 s |
+  | 64 | 1.86, 1.16 | 1.26, 1.19 | 14.3 s |
+
+  A first variant sent half of the rays on, each twice as heavy, without a limit: 1.2 times the time, but 1.5 times
+  the noise (blotches on Halloween's walls, where heavy rays find the small flames); a count costs no noise. The
+  plumes' and the fixtures' cost isn't measurable (0 bounces against the commit before: within the noise).
+- `release`, `clang-release` and `high-precision` pass (raytracing 1583, scenemodel 352, raytracerui 96).
 
 ## The devices' own look
 
@@ -345,6 +394,13 @@ it may show:
   were up to 1.4 K apart, see The energy balance), `anEnclosureOfOneTemperatureLooksEven`.
 - `release`, `clang-release` and `high-precision` pass (raytracing 1514, scenemodel 323, raytracerui 93).
 
+## Out of scope
+
+- Fluorescence and phosphorescence: light re-emitted at longer wavelengths, a material's matrix of wavelengths in and
+  out, which the hero lanes would have to share. A separate item, which needs the range per render.
+- Heat transfer between objects that touch, and the air's flow.
+- The mid infrared (3 to 5 µm, cooled cameras), beyond what the same model gives with another band.
+
 ## Alternatives
 
 - **16 lanes** (the visible 8 and 8 for the sensor) in one render: fused images (a thermal overlay on the visible, as
@@ -383,3 +439,5 @@ it may show:
   sensors' devices with their noise, halos and pixels, and measured skin, vinyl, tarpaulin and water
 - `05dabfab` docs: README: the scenes as other sensors see them, nine screenshots in night vision, colour infrared and
   heat
+- `a12d5353` feat(raytracing): heat that a lamp's gel, honeycomb and hull keep, further bounces of heat as a count and warm
+  air that rises in plumes
