@@ -388,11 +388,13 @@ and glass under an image of a sky became today's Outdoors; Procedural was a grid
   still use)
 - `alien-sky` (`scenes/alien-sky.json`) -- everything a sky can show in one view: dusk on the moon of a ringed gas
   giant, with a white sun (7500 K) and an orange one (3700 K) that circles it, both just above the horizon on the left,
-  the giant 13 degrees wide with rings of 29, two small moons in other phases, the first stars; standing stones, a slab
-  and a still pool on a plane of sand, to become a generated landscape. The orbits put them there at day 262, 17:42 (20
-  degrees south, axial tilt 28): an hour later the suns are down and the stars are out, two hours later the giant sets
-  over the pool, which shows it. The layers' brightnesses are a photographer's: the moons 12, the giant 1.5, the
-  stars 5e5, under an exposure of 4. 0.2 s as a preview
+  the giant 14 degrees wide with rings of 33, two small moons in other phases, the first stars; standing stones and a
+  slab in a still lake on a plane of sand, to become a generated landscape. The lake shows all of it once more: it
+  begins in front of the camera and ends 140 m behind the stones. Its water is black, without any diffuse colour, so
+  that the preview's denoiser follows what it mirrors (`PixelFeatures`; a trace of blue smeared the suns). The orbits
+  put them there at day 262, 17:41 (45 degrees south, axial tilt 28): an hour later the suns are down and the stars are
+  out, two hours later the giant stands on the horizon. The layers' brightnesses are a photographer's: the moons 12,
+  the giant 2, the stars 5e5, under an exposure of 4. 0.25 s as a preview
 - `fog-shapes` (`scenes/fog-shapes.json`) -- fogs in the shape of solids, each with a light and an object of its own: a
   box without a ball (a CSG form) with a solid ball in the hollow, whose shadow falls into the fog; a ghost (a closed
   mesh) with an ember inside; a ring with a thin beam through its hole and a rod through it; a pierced cube (a CSG
