@@ -1,7 +1,7 @@
 # Sensors for invisible light: false colour images of near infrared, ultraviolet and heat (done parts)
 
-Carved out of `.backlog/illumination-false-colour-sensors.md`. The look of an image intensifier (its noise, halos and
-round field of view), measured skin, paints and water, and fog in the thermal camera's image stay there.
+Carved out of `.backlog/illumination-false-colour-sensors.md`. What a gel absorbs, further bounces of heat and warm air
+stay there.
 
 ## What the pipeline assumes today
 
@@ -217,6 +217,116 @@ power, and fog was clear to it. A render also showed three things that looked wr
 - Not done: a sampling profile of the thermal camera's renders.
 - `release`, `clang-release` and `high-precision` pass (raytracing 1534, scenemodel 334, raytracerui 94).
 
+## What the heat left out
+
+The temperatures follow from an energy balance per hit ("The energy balance", above). What it simplifies, by how much
+it may show:
+
+- **Thermal inertia:** the balance is the steady state. Stone in the evening still has the afternoon's sun, a shadow
+  that has just moved stays warm. It needs a history (the sun's way over the day, a material's heat capacity and
+  conductivity), at least the ground's phase lag.
+- **Conduction along the surface and through it:** each point settles by itself, so a shadow's edge is as sharp as in
+  the light, metal, which would even it out over centimetres, isn't different from cloth, and the unlit side of a leaf
+  or a sheet stays cool.
+- **Light by way of other surfaces** (the diffuse interreflection) doesn't warm; in a white room that is up to as much
+  as the lamps' own. A gel's and a lampshade's absorbed light doesn't warm them.
+- **More than one diffuse bounce of heat:** what the hits of diffuse rays reflect is the air's. It shows on surfaces of
+  low emissivity alone (rough metal).
+- **Emissivities by the wavelength and the direction:** one number per material, flat over 8 to 14 µm. Quartz has a
+  band at 9 µm, glass too; the ECOSTRESS library has measured ones (Measured surfaces, above).
+- **The air on the way:** water vapour takes about a tenth over 100 m.
+- **The camera:** its noise (about 0.05 K), its resolution (160 to 640 pixels) and its lens's blur.
+- **Convection** is one number for all surfaces: hot ones facing up lose more than ones facing down, small ones more
+  than large ones, and warm air rising from a candle or a heater warms nothing.
+
+### Resolution
+
+- **Inertia and conduction** (`HeatConduction`, `Raytracer::absorbedLight`): a surface's temperature is the mean of what
+  it took up before, weighed by its step response (Carslaw and Jaeger 1959), and the heat has spread sideways by a
+  normal distribution whose variance grows with the time. So each sample of the light is a time, a point beside the hit
+  and, in a thin sheet, a side. By what things are made of (`scenemodel::Substance`, 28 of them with conductivity, heat
+  capacity, emissivity and thickness).
+- **Thin walls** lose heat on both sides, so they warm less than before: beside objects held at 60 °C (air 20 °C) the
+  Cornell box's left wall, 0.6 mm of plaster as it is modelled, is at 27.6 °C, for 33.7 °C where the back lost nothing.
+  With a wall 17 cm thick it is at 33.3 °C as foam (33.4 °C by the conductances) and at 31.4 °C as plaster (31.2 °C).
+  A `thickness` larger than the form is what counts, so a thin form can stand for a thick wall: the walls as 20 cm of
+  brick give 30.8 °C.
+- **The day** (`SkyCourse`, `Daylight`): under a physical sky the light and the air's temperature are those of the hours
+  before; stone in the evening has the noon's sun.
+- **Light by way of other surfaces:** a diffuse ray per sample.
+- **Convection** by the surface's tilt and its difference from the air (Walton 1983, as
+  [EnergyPlus](https://bigladdersoftware.com/epx/docs/8-9/engineering-reference/inside-heat-balance.html) has the TARP
+  algorithm), 3 W/(m² K) more per m/s of wind.
+- **The air on the way** by its water vapour (`HeatContext::passedByAir`: the formula of FLIR's cameras, as
+  [Thermimage](https://raw.githubusercontent.com/gtatters/Thermimage/master/R/raw2temp.R) has it; Minkina and Dudzik
+  2009), by the scene's units per metre.
+- **The camera's** noise, resolution and blur: "The devices' own look", below.
+- **Emissivities by the direction** (`HeatReflection`): metals emit up to three times as much to the sides, what isn't a
+  metal less (its lobe's Fresnel curve, as before). What a surface loses in all follows: a polished metal a third more.
+- **Not built: emissivities by the wavelength.** One camera sees the band's mean alone, and so far a lone number per
+  material is that mean. Computed for a plate at 20 °C with the spectral reflectance of fused silica (0 to 0.47 over the
+  band, a strong one, by [Franta et al. 2016](https://doi.org/10.1117/12.2227580)) against its mean: mirroring a sky of
+  -40 °C 0.3 K apart, something at 37 °C 0.25 K, at 80 °C 1.2 K; for water below 0.1 K. A camera that splits the band
+  would need it.
+- Still open: a gel's absorbed light, further diffuse bounces of heat, warm air that rises.
+
+## The devices' own look
+
+- **The intensifier's look** (optional, a post process): its noise (scintillation: the photon count's), the halo
+  around bright lights, the round field of view.
+
+### Resolution
+
+- **A post process on the greys** (`shading/device/`, `deviceImage` with a `DeviceLook`), before gain and palette, in
+  what shows and in the PNG; the scene-linear output and the temperature at the cursor stay the sensor's.
+- **By data sheets** (`scenemodel::DeviceModel`, `compileDevice`): the tube's signal to noise tells how many photons it
+  counts at 0.108 mlx on 0.2 mm behind a filter of 10 Hz, the scene's lux through an f/1.2 objective how many a pixel
+  gets (the objective is an assumption). Defaults: a signal to noise of 25, 64 lp/mm, a halo of 0.8 mm on a field of
+  17.5 mm, which the sheets of [Photonis](https://cdn.shopify.com/s/files/1/3019/2174/files/184-7386A0.pdf) have; the
+  [test's conditions](https://wydawnictwo.pan.pl/index.php/mms/article/download/1035/848/4096) also tell that a sixth of
+  the electrons land in the halo.
+- **The halo** is a disc whose size depends on no brightness, as
+  [Allison et al.](https://percept.eecs.yorku.ca/papers/Allison-%20Psychophysics%20of%20Night%20Vision%20Device%20Halo.pdf)
+  measured it: electrons that bounce off the channel plate and fall back within twice the gap.
+- **The thermal camera:** 320 pixels on the longer side and 50 mK, as
+  [common detectors](https://pmc.ncbi.nlm.nih.gov/articles/PMC4721776/table/array2) have, a lens blur of 0.4 of its
+  pixels (assumed).
+- The Night Yard (now a thin moon and a street lamp, white at 0.05 lux: the dark parts flicker) and the Thermal Kitchen
+  show it.
+
+## Measured surfaces
+
+- **Skin, paints and water**, which the USGS files taken so far lack: the sensor scenes give their near infrared as a
+  level by hand (skin 0.6, a red ball's paint 0.75, the pond 0.002). The ECOSTRESS library (0.35 to 15.4 µm) has paints
+  and water, and thermal emissivities as well, which are per material type now.
+
+### Resolution
+
+- **Skin:** [NIST's reference data](https://doi.org/10.18434/M38597) of 100 people (`nist-skin`, and the ten lightest's
+  and darkest's means): these two reflect 0.64 and 0.56 at 850 nm, where the eye sees them far apart.
+- **Paints:** a red vinyl toy, a blue tarpaulin and light grey paint on aluminium of the USGS library, which has them.
+- **Water:** what a metre lets through (`water-1m`), from Segelstein's index, as an absorption colour: 0.55 at 700 nm,
+  0.01 at 850.
+- **Not ECOSTRESS:** its library is given out by an order form that asks who one is. Water's thermal emissivity (0.987
+  along the normal) follows from the same index.
+- The figure's face, the red balls and the pond take them. The garden's pond is 5 cm deep and absorbs as a metre does.
+
+## The second part: checks and costs
+
+- The observer's `cornell-box`, `light-colors` and `studio` stay byte-identical, with the same counters. Paired runs
+  against `5b9376e2` (one thread each, 8 pairs), the CPU time per that commit's: 0.998 (standard error 0.006), 0.996
+  (0.003) and 1.000 (0.004).
+- Thermal previews take more CPU time than with the steady state (paired, 3 pairs): Cornell box 1.67, Outdoors 1.34,
+  Infrared Garden 1.36, Thermal Kitchen 1.44. That is what the change buys: samples of the light by time, place and
+  side, each with shadow rays and a diffuse ray. Previews with all threads: 0.64, 0.74, 0.95 and 0.47 s, the observer's
+  0.66, 0.72, 1.18 and 0.69 s.
+- A sampling profile of these four: the rays take most of the time, no function of the heat more than 1.5 %. Cube roots
+  (`std::cbrt` of the convection) were 2.1 and 2.6 % in the garden and on the terrace, now 1.2 and 1.6: near the air's
+  temperature the losses take a constant, with byte-identical images.
+- The devices' look takes 3 ms (Night Yard) and 5 ms (Thermal Kitchen) per frame on the worker thread, nothing without
+  one.
+- `release`, `clang-release` and `high-precision` pass (raytracing 1575, scenemodel 348, raytracerui 96).
+
 ## Acceptance criteria
 
 - The observer's renders are byte-identical, with the same counters; the three regression renders' time unchanged
@@ -269,3 +379,7 @@ power, and fog was clear to it. A render also showed three things that looked wr
 
 - `5b9376e2` feat(raytracing): sensors for infrared, ultraviolet and heat in place of the eye, in false colours, with
   temperatures from light, lamps' power, air, wind and sky
+- `20adb8a9` feat(raytracing): heat that stays, spreads and gets through what things are made of, over the day, the
+  sensors' devices with their noise, halos and pixels, and measured skin, vinyl, tarpaulin and water
+- `05dabfab` docs: README: the scenes as other sensors see them, nine screenshots in night vision, colour infrared and
+  heat
