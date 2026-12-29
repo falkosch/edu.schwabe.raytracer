@@ -1636,15 +1636,16 @@ namespace raytracer
             for (const auto& library : model.libraries)
             {
                 std::string content;
-                std::string error;
-                std::vector<MeshMaterial> read;
                 if (!readMeshFileContent(folder + library, content))
                 {
                     Log.warn([fn = filename, library] { return fn + ": its library " + library + " doesn't open"; });
+                    continue;
                 }
-                else if (!parseMTL(content, read, error))
+                std::vector<std::string> warnings;
+                auto read = parseMTL(content, warnings);
+                for (const auto& warning : warnings)
                 {
-                    Log.warn([library, error] { return "File " + library + " is not a material library: " + error; });
+                    Log.warn([library, warning] { return library + ": " + warning; });
                 }
                 described.insert(
                     described.end(), std::make_move_iterator(read.begin()), std::make_move_iterator(read.end())
@@ -1760,9 +1761,11 @@ namespace raytracer
                 const auto& n0 = model.normals[facet.normals[0]];
                 const auto& n1 = model.normals[facet.normals[1]];
                 const auto& n2 = model.normals[facet.normals[2]];
-                // a normal without a length tells nothing
-                withNormals =
-                    allTrue(Float4{dot3(n0, n0), dot3(n1, n1), dot3(n2, n2), One<Float>()} > Zero<Float4>());
+                // a normal without a length tells nothing, nor does one that is no number or whose square isn't
+                const Float4 squares{dot3(n0, n0), dot3(n1, n1), dot3(n2, n2), One<Float>()};
+                withNormals = allTrue(
+                    (squares > Zero<Float4>()) & (squares <= Float4(std::numeric_limits<Float>::max()))
+                );
                 if (withNormals)
                 {
                     const auto& p0 = model.positions[facet.positions[0]];

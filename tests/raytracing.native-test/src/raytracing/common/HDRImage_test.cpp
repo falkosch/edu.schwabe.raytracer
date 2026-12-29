@@ -222,10 +222,24 @@ namespace raytracer::test {
       assertTexel(zeroW(Float4(static_cast<Float>(8))), (*loaded)[1], L"second pixel");
     }
 
+    TEST_METHOD(loadPFMMultipliesByTheScale) {
+      TempFile temp{".pfm"};
+      writePFM(temp.path, "PF\n1 1\n-2.5\n", {1.0f, 2.0f, 4.0f}, false);
+      const auto loaded = HDRImage::loadPFM(temp.str());
+      Assert::IsNotNull(loaded.get(), L"loadPFM succeeds", LINE_INFO());
+      assertTexel(
+          Float4{static_cast<Float>(2.5), static_cast<Float>(5), static_cast<Float>(10), Zero<Float>()}, (*loaded)[0],
+          L"2.5 times the file's values"
+      );
+    }
+
     TEST_METHOD(loadPFMRejectsBrokenFiles) {
       TempFile temp{".pfm"};
       writePFM(temp.path, "PF\n2 2\n-1.0\n", {1.0f, 2.0f, 3.0f}, false);
       Assert::IsNull(HDRImage::loadPFM(temp.str()).get(), L"truncated", LINE_INFO());
+      // (before anything of that size is allocated)
+      writePFM(temp.path, "PF\n4000000000 4000000000\n-1.0\n", {1.0f, 2.0f, 3.0f}, false);
+      Assert::IsNull(HDRImage::loadPFM(temp.str()).get(), L"far beyond the file", LINE_INFO());
       writePFM(temp.path, "P6\n1 1\n255\n", {}, false);
       Assert::IsNull(HDRImage::loadPFM(temp.str()).get(), L"PPM", LINE_INFO());
       writePFM(temp.path, "PF\n1 1\n0.0\n", {1.0f, 2.0f, 3.0f}, false);
@@ -387,6 +401,19 @@ namespace raytracer::test {
       Assert::AreEqual(One<Float>(), z(image[1]), static_cast<Float>(0.001), L"max z -> 1", LINE_INFO());
       Assert::AreEqual(Zero<Float>(), w(image[0]), L"w -> 0", LINE_INFO());
       Assert::AreEqual(Zero<Float>(), w(image[1]), L"w -> 0 at the reach", LINE_INFO());
+    }
+
+    // The depths where every ray misses, the timings of an empty image: no range, whose reciprocal is infinite
+    TEST_METHOD(normalizeEachChannelMapsAConstantChannelToZero) {
+      HDRImage image{Size2{2, 1}};
+      image[0] = Float4{Two<Float>(), static_cast<Float>(4), Zero<Float>(), One<Float>()};
+      image[1] = Float4{Two<Float>(), static_cast<Float>(8), Zero<Float>(), One<Float>()};
+      image.normalizeEachChannel();
+      for (const ASizeT pixel : {0, 1}) {
+        Assert::AreEqual(Zero<Float>(), x(image[pixel]), L"2 everywhere", LINE_INFO());
+        Assert::AreEqual(Zero<Float>(), z(image[pixel]), L"0 everywhere", LINE_INFO());
+      }
+      Assert::AreEqual(One<Float>(), y(image[1]), static_cast<Float>(0.001), L"the others as ever", LINE_INFO());
     }
 
     TEST_METHOD(sampleBilinearAtTexelCenter) {

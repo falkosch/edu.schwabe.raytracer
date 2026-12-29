@@ -10,7 +10,7 @@ namespace primitives {
   }
 
   SplittingPlane::SplittingPlane(const Float4 &origin, const Float4 &normal) noexcept
-      : normalDistance(replaceW(normal, dot3(normal, origin))) {
+      : normalDistance(replaceW(normal, -dot3(normal, origin))) {
   }
 
   AxisAlignedBoundingBox bounding(const SplittingPlane & /* p */) noexcept {

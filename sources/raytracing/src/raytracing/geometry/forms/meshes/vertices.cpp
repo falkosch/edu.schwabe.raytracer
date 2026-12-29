@@ -1,6 +1,8 @@
 #include "raytracing/geometry/forms/meshes/vertices.h"
 #include "../../../../stdafx.h"
 
+#include <limits>
+
 namespace raytracer
 {
     AxisAlignedBoundingBox computeBounding(const std::vector<Float4>& vertices) noexcept
@@ -31,8 +33,11 @@ namespace raytracer
         const auto bounds = computeBounding(vertices);
         const auto translation = center(bounds);
         const auto verticesExtents = extents(bounds);
+        const auto smallest =
+            min3v(blendMasked(verticesExtents, max3v(verticesExtents), verticesExtents == Zero<Float4>()));
+        // vertices all at one point have no extent (nor a reciprocal of it): their facets, without area, go later
         const auto scale =
-            reciprocal(min3v(blendMasked(verticesExtents, max3v(verticesExtents), verticesExtents == Zero<Float4>())));
+            select(smallest >= Float4(std::numeric_limits<Float>::min()), reciprocal(smallest), One<Float4>());
 
 #pragma omp parallel for
         for (auto i = int{0}; i < static_cast<int>(vertices.size()); i++)

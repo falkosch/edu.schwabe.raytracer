@@ -99,6 +99,19 @@ namespace raytracer::test {
       }
     }
 
+    TEST_METHOD(staysInItsTablesWhereAPointIsNoNumber) {
+      // (an index beyond the table read other memory)
+      const SimplexNoiseGenerator generator{7u};
+      const auto nan = NotANumber<Float>();
+      const auto infinite = Infinity<Float>();
+      const auto one = One<Float>();
+      for (const auto& point : {Float4{nan, nan, nan, one}, Float4{nan, one, one, one}, Float4{one, nan, one, one},
+                                Float4{one, one, nan, one}, Float4{infinite, one, -infinite, one}}) {
+        const auto value = generator.noise3(point);
+        Assert::IsTrue(!(std::abs(value) > static_cast<Float>(10)), L"no number or one of the noise's", LINE_INFO());
+      }
+    }
+
     TEST_METHOD(sameSeedSameValuesOtherSeedOtherValues) {
       const SimplexNoiseGenerator a{7u}, b{7u}, c{8u};
       auto differs = false;

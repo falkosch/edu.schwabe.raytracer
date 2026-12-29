@@ -1,6 +1,7 @@
 #include "raytracing/common/load_coded_image.h"
 
 #include <logging.h>
+#include <cstdint>
 #include <memory>
 #include <string>
 
@@ -109,13 +110,22 @@ namespace raytracer
         return false;
       }
 
+      // larger images aren't decoded, whatever their header says (as Radiance HDR files): 2^28 pixels
+      constexpr std::uint64_t MaxPixels = std::uint64_t{1} << 28;
+      if (w == 0 || h == 0 || std::uint64_t{w} * h > MaxPixels)
+      {
+        Log.error([fn = filename, w, h]
+                  { return fn + " has " + std::to_string(w) + "x" + std::to_string(h) + " pixels, too many or none"; });
+        return false;
+      }
+
       // the files store the top row first, the bitmap the bottom row first: read the rows in reverse
       const auto stride = withAlpha ? 4u * w : (3u * w + 3u) & ~3u;
       bgrData.assign(static_cast<std::size_t>(stride) * h, 0);
       for (UINT row = 0; row < h; ++row)
       {
         const WICRect rect{0, static_cast<INT>(row), static_cast<INT>(w), 1};
-        if (FAILED(converter->CopyPixels(&rect, stride, stride, bgrData.data() + (h - 1 - row) * stride)))
+        if (FAILED(converter->CopyPixels(&rect, stride, stride, bgrData.data() + std::size_t{h - 1 - row} * stride)))
         {
           Log.error([r = row] { return "pixel read failed at row " + std::to_string(r); });
           return false;

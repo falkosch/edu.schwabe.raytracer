@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <fstream>
 #include <logging.h>
 #include <sstream>
@@ -218,6 +219,8 @@ namespace raytracer
 
         // the header: "#?<program>", then lines of variables and comments up to an empty line
         auto position = Zero<ASizeT>();
+        // the product of the header's exposures, by which the pixels' values were multiplied
+        auto exposure = 1.0;
         std::string line;
         if (!readLine(data, position, line) || !line.starts_with("#?"))
         {
@@ -232,6 +235,20 @@ namespace raytracer
             if (line.empty())
             {
                 break;
+            }
+            constexpr std::string_view ExposureVariable = "EXPOSURE=";
+            if (line.starts_with(ExposureVariable))
+            {
+                const auto value = std::strtod(line.c_str() + ExposureVariable.size(), nullptr);
+                if (!(value > 0.0) || !std::isfinite(value))
+                {
+                    return rejected(line);
+                }
+                exposure *= value;
+            }
+            else if (line.starts_with("PRIMARIES=") || line.starts_with("COLORCORR="))
+            {
+                Log.warn([fn = filename, line] { return "Image " + fn + " is read as linear sRGB, without " + line; });
             }
             constexpr std::string_view FormatVariable = "FORMAT=";
             if (line.starts_with(FormatVariable))
@@ -277,6 +294,7 @@ namespace raytracer
             return ascending ? index : count - One<ASizeT>() - index;
         };
 
+        const auto scale = Float4(static_cast<Float>(1.0 / exposure));
         std::vector<Byte> rgbe(pixelCount * RGBEBytes);
         for (auto scanline = Zero<ASizeT>(); scanline < scanlineCount; ++scanline)
         {
@@ -294,7 +312,7 @@ namespace raytracer
                 const auto pixelIndex = along(pixelsAscending, pixelCount, pixel);
                 const auto column = transposed ? scanlineIndex : pixelIndex;
                 const auto row = transposed ? pixelIndex : scanlineIndex;
-                texels[row * width + column] = decodePixel(rgbe.data() + pixel * RGBEBytes);
+                texels[row * width + column] = decodePixel(rgbe.data() + pixel * RGBEBytes) * scale;
             }
         }
 

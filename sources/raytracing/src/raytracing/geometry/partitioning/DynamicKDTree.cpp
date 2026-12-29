@@ -119,6 +119,11 @@ namespace raytracer
         {
             const auto known = boundings.find(node);
             assert(known != boundings.end());
+            if (known == boundings.end())
+            {
+                // not in the tree: nothing of it moves there
+                continue;
+            }
             const auto current = boundingOf(*node);
             count += allTrue3((known->second.minimum == current.minimum) & (known->second.maximum == current.maximum))
                 ? Zero<ASizeT>()
@@ -134,6 +139,10 @@ namespace raytracer
         {
             const auto known = boundings.find(node);
             assert(known != boundings.end());
+            if (known == boundings.end())
+            {
+                continue;
+            }
             const auto current = boundingOf(*node);
             if (allTrue3((known->second.minimum == current.minimum) & (known->second.maximum == current.maximum)))
             {

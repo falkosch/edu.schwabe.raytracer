@@ -811,6 +811,17 @@ namespace raytracer::test {
       );
     }
 
+    TEST_METHOD(loadingVerticesAllAtOnePointGivesAMeshWithoutFaces) {
+      // no extent to scale by: the scale was infinite, the facets without numbers weren't found to be without area
+      TempFile file{".off"};
+      {
+        std::ofstream off{file.path};
+        off << "OFF\n3 1 0\n2 2 2\n2 2 2\n2 2 2\n3 0 1 2\n";
+      }
+      const auto mesh = Mesh::loadFromOffFile(file.str(), false, nullptr, nullptr);
+      Assert::AreEqual(Zero<ASizeT>(), mesh->getFaceCount(), L"no facet has an area", LINE_INFO());
+    }
+
     TEST_METHOD(loadingAFileThatDoesntReadGivesAMeshWithoutFaces) {
       // a file that ends among its vertices (the loader waited for its next line forever), and a facet of a vertex
       // that isn't there (its corners were read beyond the vertices)
@@ -1639,6 +1650,16 @@ namespace raytracer::test {
       assertNear(1, z(intersection.smoothedNormal), L"the file's normal");
       assertNear(0.75, x(intersection.texCoords), L"its texture coordinates turn with it");
       assertNear(0.25, y(intersection.texCoords), L"its texture coordinates turn with it");
+    }
+
+    TEST_METHOD(objFileNormalsThatAreTooLongAreComputedAnew) {
+      // 1e30 is a number, its square isn't
+      TempFile file{".obj"};
+      writeText(file, "v -1 -1 0\nv 1 -1 0\nv 1 1 0\nvn 0 0 1e30\nvn 0 0 1\nf 1//1 2//2 3//2\n");
+      const auto mesh = Mesh::loadFromObjFile(file.str(), nullptr, nullptr);
+      FacetIntersection intersection{};
+      assertNear(5, mesh->findNearestIntersection(downAt(0.25, -0.25), nullptr, intersection), L"hits the facet");
+      assertNear(1, z(intersection.smoothedNormal), L"the facet's own normal");
     }
 
     TEST_METHOD(objFileWithoutNormalsSmoothsWithinSmoothingGroups) {

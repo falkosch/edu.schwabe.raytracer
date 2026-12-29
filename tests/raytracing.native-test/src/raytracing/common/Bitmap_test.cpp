@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
@@ -245,13 +246,22 @@ namespace raytracer::test {
 
     TEST_METHOD(loadPPMScalesSmallerMaximumValues) {
       TempFile temp{".ppm"};
-      // 255 / 100 is 2 in whole numbers: the values times 2
+      // to [0, 255], rounded
       writePPMWithHeader(temp.path, "1 1\n100\n", {100, 50, 0});
       const auto loaded = Bitmap::loadPPM(temp.str());
       Assert::IsNotNull(loaded.get(), L"a maximum of 100 loads", LINE_INFO());
       Assert::AreEqual(0, static_cast<int>((*loaded)[0]), L"blue", LINE_INFO());
-      Assert::AreEqual(100, static_cast<int>((*loaded)[1]), L"green", LINE_INFO());
-      Assert::AreEqual(200, static_cast<int>((*loaded)[2]), L"red", LINE_INFO());
+      Assert::AreEqual(128, static_cast<int>((*loaded)[1]), L"green", LINE_INFO());
+      Assert::AreEqual(255, static_cast<int>((*loaded)[2]), L"red", LINE_INFO());
+
+      // 255 / 200 is 1 in whole numbers: no scale at all
+      TempFile most{".ppm"};
+      writePPMWithHeader(most.path, "1 1\n200\n", {200, 100, 255});
+      const auto loadedMost = Bitmap::loadPPM(most.str());
+      Assert::IsNotNull(loadedMost.get(), L"a maximum of 200 loads", LINE_INFO());
+      Assert::AreEqual(255, static_cast<int>((*loadedMost)[2]), L"red of 200", LINE_INFO());
+      Assert::AreEqual(128, static_cast<int>((*loadedMost)[1]), L"green of 100", LINE_INFO());
+      Assert::AreEqual(255, static_cast<int>((*loadedMost)[0]), L"blue beyond the maximum", LINE_INFO());
 
       TempFile bits{".ppm"};
       writePPMWithHeader(bits.path, "1 1\n1\n", {1, 0, 1});
@@ -260,6 +270,19 @@ namespace raytracer::test {
       Assert::AreEqual(255, static_cast<int>((*loadedBits)[0]), L"blue of 1", LINE_INFO());
       Assert::AreEqual(0, static_cast<int>((*loadedBits)[1]), L"green of 0", LINE_INFO());
       Assert::AreEqual(255, static_cast<int>((*loadedBits)[2]), L"red of 1", LINE_INFO());
+    }
+
+    TEST_METHOD(loadPPMReadsHeadersOfAnyLines) {
+      for (const std::string header :
+           {"1 1 255\n", "1\n1\n255 ", "1 # width\n1\n# height\n255\n", "1 1\r\n255\r\n"}) {
+        TempFile temp{".ppm"};
+        writePPMWithHeader(temp.path, header, {10, 13, 32});
+        const auto loaded = Bitmap::loadPPM(temp.str());
+        Assert::IsNotNull(loaded.get(), L"loads", LINE_INFO());
+        Assert::AreEqual(10, static_cast<int>((*loaded)[2]), L"red", LINE_INFO());
+        Assert::AreEqual(13, static_cast<int>((*loaded)[1]), L"green", LINE_INFO());
+        Assert::AreEqual(32, static_cast<int>((*loaded)[0]), L"blue", LINE_INFO());
+      }
     }
 
     TEST_METHOD(loadPPMRejectsHeadersWithoutASize) {
@@ -486,6 +509,15 @@ namespace raytracer::test {
       TempFile temp{".bmp"};
       writeBMP(temp.path, 2, 24, {255, 0, 0, 0});
       Assert::IsNull(Bitmap::loadBMP(temp.str()).get(), L"missing scanline is rejected", LINE_INFO());
+    }
+
+    TEST_METHOD(loadBMPRejectsSizesBeyondTheFile) {
+      // before anything of that size is allocated
+      TempFile temp{".bmp"};
+      for (const auto height : {LONG{0x7fffffff}, LONG{-0x7fffffff}, std::numeric_limits<LONG>::min()}) {
+        writeBMP(temp.path, height, 24, {1, 2, 3, 0});
+        Assert::IsNull(Bitmap::loadBMP(temp.str()).get(), L"2^31 rows of one", LINE_INFO());
+      }
     }
 
     TEST_METHOD(loadBMPRejectsOtherFiles) {

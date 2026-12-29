@@ -10,6 +10,7 @@ namespace primitives {
 
     SplittingPlane() noexcept;
     explicit SplittingPlane(const Float4 &normalDistance) noexcept;
+    // The plane through the origin given
     explicit SplittingPlane(const Float4 &origin, const Float4 &normal) noexcept;
   };
 

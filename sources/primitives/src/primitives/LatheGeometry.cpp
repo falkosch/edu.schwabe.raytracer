@@ -195,6 +195,12 @@ namespace primitives
                 points.push_back(point);
             }
         }
+        // without a surface (below too) the bounds are a point, not the empty box, whose ends the trees can't sort
+        const auto start = points.empty() ? Zero<Float>() : y(points.front());
+        bounding = AxisAlignedBoundingBox(
+            Float4(Zero<Float>(), start, Zero<Float>(), One<Float>()),
+            Float4(Zero<Float>(), start, Zero<Float>(), One<Float>())
+        );
         if (points.size() < 2)
         {
             return;

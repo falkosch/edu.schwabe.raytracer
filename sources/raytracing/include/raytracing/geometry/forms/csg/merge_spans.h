@@ -17,4 +17,9 @@ namespace raytracer
     // How far beyond a crossing at the distance another operand's counts as the same one: 64 eps of the distance and
     // of the operands' size (about 1 in their node's space)
     [[nodiscard]] Float sameCrossing(Float distance) noexcept;
+
+    // Where a ray goes on whose full list of spans ends at the crossing at the distance (above 0): so far before it
+    // that the crossing, which the new ray finds again, lies ahead of its start whatever the rounding (at the start it
+    // might be behind it: a surface missed)
+    [[nodiscard]] Float beforeCrossing(Float distance) noexcept;
 }

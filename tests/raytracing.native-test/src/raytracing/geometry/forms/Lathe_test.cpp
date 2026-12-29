@@ -182,6 +182,12 @@ namespace raytracer::test {
       const Lathe axis(points({{0, -1}, {0, 1}}));
       Assert::AreEqual(static_cast<Float>(100), nearestDistance(axis, rayCast(at(0, 3, 0), -OneY<Float4>())),
                        L"along the axis", LINE_INFO());
+      // their bounds are a point there, not the empty box, whose infinite ends a scene's tree can't sort
+      for (const auto *const lathe : {&point, &axis}) {
+        const auto bounding = lathe->getBounding();
+        Assert::IsTrue(allTrue(bounding.minimum == bounding.maximum), L"a point", LINE_INFO());
+        Assert::IsTrue(std::abs(y(bounding.minimum)) <= One<Float>(), L"on the profile", LINE_INFO());
+      }
     }
   };
 }

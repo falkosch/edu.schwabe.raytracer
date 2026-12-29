@@ -9,6 +9,7 @@
 #include <raytracing/geometry/forms/Sphere.h>
 #include <raytracing/geometry/forms/Torus.h>
 #include <raytracing/geometry/forms/csg/CSGNode.h>
+#include <raytracing/geometry/forms/csg/merge_spans.h>
 #include <raytracing/geometry/forms/meshes/Mesh.h>
 #include <raytracing/geometry/forms/meshes/MeshGeometryNode.h>
 #include <raytracing/geometry/partitioning/treebalancer/BruteForceSAHKDTreeBalancer.h>
@@ -642,6 +643,110 @@ namespace raytracer::test
                 static_cast<Float>(8.6), nearestDistance(*form, backwards), static_cast<Float>(1e-4),
                 L"the last sphere", LINE_INFO()
             );
+        }
+
+        TEST_METHOD(looksOnBeyondAnOperandWithoutSpansAsFarAsItKnows)
+        {
+            // the spheres cut to those from x = 19.5 on are the first operand of further nodes: its list is empty where
+            // its operands' lists were full before the first sphere that counts, which isn't the end of the ray
+            const auto cutSpheres = []
+            {
+                std::vector<std::unique_ptr<const Form>> level;
+                for (auto index = 0; index < 32; ++index)
+                {
+                    level.push_back(std::make_unique<Sphere>(point4(index, 0, 0), static_cast<Float>(0.4)));
+                }
+                while (level.size() > 1)
+                {
+                    std::vector<std::unique_ptr<const Form>> next;
+                    for (ASizeT index = 0; index < level.size(); index += 2)
+                    {
+                        next.push_back(node(
+                            CSGOperation::Union, operand(std::move(level[index])), operand(std::move(level[index + 1]))
+                        ));
+                    }
+                    level = std::move(next);
+                }
+                return node(
+                    CSGOperation::Intersection, operand(std::move(level.front())),
+                    operand(std::make_unique<Box>(point4(19.5, -1, -1), point4(40, 1, 1)))
+                );
+            };
+            const auto cast = RayCast(
+                Ray(point4(-1, 0, 0), OneX<Float4>()), Zero<Float4::VectorBoolType>(), Size2(0, 0),
+                static_cast<Float>(1000)
+            );
+            const auto beside = [] { return operand(std::make_unique<Sphere>(point4(25.5, 0.9, 0), Half<Float>())); };
+            for (const auto operation : {CSGOperation::Difference, CSGOperation::Intersection, CSGOperation::Union})
+            {
+                auto second = operation == CSGOperation::Intersection
+                    ? operand(std::make_unique<Box>(point4(-10, -2, -2), point4(50, 2, 2)))
+                    : beside();
+                const auto form = node(operation, operand(cutSpheres()), std::move(second));
+                Assert::AreEqual(
+                    static_cast<Float>(20.6), nearestDistance(*form, cast), static_cast<Float>(1e-4),
+                    L"the 21st sphere", LINE_INFO()
+                );
+            }
+        }
+
+        TEST_METHOD(looksOnFromJustBeforeTheCrossingItsListsEndAt)
+        {
+            // rays into a row of thin plates, more than the lists hold: the crossing at which a list ends is found
+            // again from just before it, whatever the rounding
+            constexpr auto Plates = 40;
+            std::vector<std::unique_ptr<const Form>> level;
+            for (auto index = 0; index < Plates; ++index)
+            {
+                level.push_back(std::make_unique<Box>(point4(index, -5, -5), point4(index + 0.01, 5, 5)));
+            }
+            while (level.size() > 1)
+            {
+                std::vector<std::unique_ptr<const Form>> next;
+                for (ASizeT index = 0; index + 1 < level.size(); index += 2)
+                {
+                    next.push_back(node(
+                        CSGOperation::Union, operand(std::move(level[index])), operand(std::move(level[index + 1]))
+                    ));
+                }
+                if (level.size() % 2 == 1)
+                {
+                    next.push_back(std::move(level.back()));
+                }
+                level = std::move(next);
+            }
+            for (auto step = 0; step < 50; ++step)
+            {
+                const auto slope = 0.002 * step;
+                const auto away = 0.37 * step;
+                const auto direction = normalize3(Float4(
+                    One<Float>(), static_cast<Float>(slope), static_cast<Float>(0.5 * slope), Zero<Float>()
+                ));
+                const auto origin = point4(-1.0 - away, -0.02 * step, 0.01 * step);
+                const auto cast = RayCast(
+                    Ray(origin, direction), Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(1000)
+                );
+                SpanList spans;
+                level.front()->findSpans(cast, spans);
+                Assert::IsTrue(spans.knownUntil < Infinity<Float>(), L"more than a list holds", LINE_INFO());
+                // on from where the list ends: its last crossing is seen again
+                const auto from = beforeCrossing(spans.knownUntil);
+                Assert::IsTrue(from < spans.knownUntil && from > Zero<Float>(), L"before it", LINE_INFO());
+                SpanList onwards;
+                level.front()->findSpans(
+                    RayCast(
+                        Ray(point(cast.ray, from), direction), Zero<Float4::VectorBoolType>(), Size2(0, 0),
+                        static_cast<Float>(1000)
+                    ),
+                    onwards
+                );
+                Assert::IsTrue(onwards.count > Zero<ASizeT>(), L"plates behind it", LINE_INFO());
+                const auto& [entry, exit] = onwards.spans[0];
+                const auto next = entry.distance > Zero<Float>() ? entry.distance : exit.distance;
+                Assert::AreEqual(
+                    spans.knownUntil - from, next, static_cast<Float>(1e-4), L"the crossing it ended at", LINE_INFO()
+                );
+            }
         }
     };
 }

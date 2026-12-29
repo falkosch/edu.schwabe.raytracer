@@ -35,12 +35,14 @@ namespace raytracer {
   Float SimplexNoiseGenerator::noise3(const Float4 &v) const noexcept {
     const auto ijk = floor(v + staticAverage<3, Float4::ValueType>(&v[0]));
     const auto uvw = v - ijk + Half<Float>() * staticAverage<3>(&ijk[0]);
+    // the axes of the highest and the lowest offset by the same three comparisons: also where an offset is no number,
+    // and each comparison false, their sum leaves the number of an axis
     const auto hi1 = select(x(uvw) >= y(uvw), Zero<Int>(), One<Int>());
     const auto hi2 = select(y(uvw) >= z(uvw), One<Int>(), Two<Int>());
     const auto hi = select(x(uvw) >= z(uvw), hi1, hi2);
-    const auto lo1 = select(x(uvw) < y(uvw), Zero<Int>(), One<Int>());
-    const auto lo2 = select(y(uvw) < z(uvw), One<Int>(), Two<Int>());
-    const auto lo = select(x(uvw) < z(uvw), lo1, lo2);
+    const auto lo1 = select(x(uvw) >= y(uvw), One<Int>(), Zero<Int>());
+    const auto lo2 = select(y(uvw) >= z(uvw), Two<Int>(), One<Int>());
+    const auto lo = select(x(uvw) >= z(uvw), lo2, lo1);
     // The simplex's four corners in the reference's order: the origin, then a step along the axis of the highest
     // offset, along the middle one and along the lowest. Corner c lies c / 6 nearer in every unskewed coordinate.
     const Float4 axes[3] = {OneX<Float4>(), OneY<Float4>(), OneZ<Float4>()};

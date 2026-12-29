@@ -539,7 +539,11 @@ namespace raytracer
                         const auto tangentOf = [&](const UInt vertex)
                         {
                             const auto turned = Directions::combined(directions.columns, tangents[vertex]);
-                            return dot3(turned, turned) > Zero<Float>() ? normalize3(turned) : Zero<Float4>();
+                            const auto square = dot3(turned, turned);
+                            // (none where it is no number either)
+                            return square > Zero<Float>() && square <= std::numeric_limits<Float>::max()
+                                       ? normalize3(turned)
+                                       : Zero<Float4>();
                         };
                         // the bitangent's side: a mirrored cross product points the other way
                         const auto side =

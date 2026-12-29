@@ -42,10 +42,13 @@ namespace raytracer
             ImageChannel channel{ImageChannel::All};
             // -bm
             Float strength{One<Float>()};
+            // -o, -s or -t: it lies elsewhere on the surface than without them
+            bool placed{};
         };
 
         // An image statement's file name, what follows its options (-o, -s and -t with up to three numbers, -mm with
-        // two, the others with one word), and of the options the channel (-imfchan) and the bump multiplier (-bm)
+        // two, the others with one word), and of the options the channel (-imfchan), the bump multiplier (-bm) and
+        // whether one of them moves, scales or bends the image
         [[nodiscard]] MtlImage mtlImage(std::string_view line)
         {
             MtlImage image;
@@ -80,6 +83,7 @@ namespace raytracer
                 }
                 if (option == "-o" || option == "-s" || option == "-t")
                 {
+                    const auto unplaced = option == "-s" ? One<Float>() : Zero<Float>();
                     auto number = Zero<Float>();
                     for (auto count = 0; count < 3; ++count)
                     {
@@ -90,6 +94,7 @@ namespace raytracer
                         {
                             break;
                         }
+                        image.placed = image.placed || number != unplaced;
                         line = ahead;
                     }
                 }
@@ -108,14 +113,29 @@ namespace raytracer
         }
     }
 
-    bool parseMTL(std::string_view text, std::vector<MeshMaterial>& materials, std::string& error)
+    std::vector<MeshMaterial> parseMTL(std::string_view text, std::vector<std::string>& warnings)
     {
-        materials.clear();
-        const auto fail = [&materials, &error](const std::string_view statement)
+        std::vector<MeshMaterial> materials;
+        warnings.clear();
+        const auto warn = [&materials, &warnings](const std::string_view statement, const std::string_view what)
         {
-            error = "the " + std::string(statement) + " of its material '" + materials.back().name + "' doesn't read";
-            materials.clear();
-            return false;
+            warnings.push_back(
+                "the " + std::string(statement) + " of its material '" + materials.back().name + "' "
+                + std::string(what)
+            );
+        };
+        const auto unread = [&warn](const std::string_view statement)
+        {
+            warn(statement, "doesn't read, it is skipped");
+        };
+        const auto imageOf = [&warn](const std::string_view statement, const std::string_view rest)
+        {
+            auto image = mtlImage(rest);
+            if (image.placed)
+            {
+                warn(statement, "without its options -o, -s and -t: the image lies as the texture coordinates say");
+            }
+            return image;
         };
 
         std::string_view line;
@@ -137,68 +157,84 @@ namespace raytracer
             {
                 auto& color = statement == "Kd" ? material.diffuse : statement == "Ks" ? material.specular
                                                                                          : material.emission;
-                if (!takeMtlColor(line, color))
+                // (a colour by a spectrum's file or as XYZ isn't read)
+                if (auto read = color; takeMtlColor(line, read))
                 {
-                    return fail(statement);
+                    color = read;
+                }
+                else
+                {
+                    unread(statement);
                 }
             }
             else if (statement == "Ns" || statement == "Ni" || statement == "Pr" || statement == "Pm")
             {
                 if (!takeNumber(line, number))
                 {
-                    return fail(statement);
+                    unread(statement);
+                    continue;
                 }
                 (statement == "Ns" ? material.shininess : statement == "Ni" ? material.ior
                      : statement == "Pr" ? material.roughness : material.metallic) = number;
             }
             else if (statement == "d" || statement == "Tr")
             {
+                // -halo: more opaque where the surface is seen edge-on; its opacity head-on is taken
+                if (restOfLine(line).starts_with("-halo"))
+                {
+                    static_cast<void>(takeWord(line));
+                }
                 if (!takeNumber(line, number))
                 {
-                    return fail(statement);
+                    unread(statement);
+                    continue;
                 }
                 material.opacity = statement == "d" ? number : One<Float>() - number;
             }
             else if (statement == "illum")
             {
-                if (!takeNumber(line, material.illumination))
+                if (auto illumination = material.illumination; takeNumber(line, illumination))
                 {
-                    return fail(statement);
+                    material.illumination = illumination;
+                }
+                else
+                {
+                    unread(statement);
                 }
             }
             else if (statement == "map_Kd")
             {
-                material.diffuseTexture = mtlImage(line).name;
+                material.diffuseTexture = imageOf(statement, line).name;
             }
             else if (statement == "map_Ke")
             {
-                material.emissionTexture = mtlImage(line).name;
+                material.emissionTexture = imageOf(statement, line).name;
             }
             else if (statement == "map_Pr")
             {
-                auto image = mtlImage(line);
+                auto image = imageOf(statement, line);
                 material.roughnessTexture = std::move(image.name);
                 material.roughnessChannel = image.channel;
             }
             else if (statement == "map_Pm")
             {
-                auto image = mtlImage(line);
+                auto image = imageOf(statement, line);
                 material.metallicTexture = std::move(image.name);
                 material.metallicChannel = image.channel;
             }
             else if (statement == "map_d")
             {
-                auto image = mtlImage(line);
+                auto image = imageOf(statement, line);
                 material.opacityTexture = std::move(image.name);
                 material.opacityChannel = image.channel;
             }
             else if (statement == "map_Bump" || statement == "map_bump" || statement == "bump" || statement == "norm")
             {
-                auto image = mtlImage(line);
+                auto image = imageOf(statement, line);
                 material.normalTexture = std::move(image.name);
                 material.normalStrength = image.strength;
             }
         }
-        return true;
+        return materials;
     }
 }

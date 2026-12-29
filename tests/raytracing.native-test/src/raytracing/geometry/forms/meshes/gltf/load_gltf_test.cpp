@@ -415,6 +415,43 @@ namespace raytracer::test
             Assert::IsFalse(warns(model, "KHR_materials_ior"), L"read", LINE_INFO());
         }
 
+        TEST_METHOD(tangentsThatAreNoNumbersTellNothing)
+        {
+            const auto infinite = std::numeric_limits<float>::infinity();
+            for (const auto broken : {infinite, std::numeric_limits<float>::quiet_NaN(), 0.0f})
+            {
+                Triangle triangle;
+                triangle.tangents = triangle.data.floats("VEC4", {broken, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1});
+                const auto model = load(triangle.data.embedded(
+                    triangle.mesh(", \"material\": 0") + Triangle::scene()
+                    + ", \"materials\": [{\"normalTexture\": {\"index\": 0}}], \"textures\": [{\"source\": 0}]"
+                      ", \"images\": [{\"uri\": \"a.png\"}]"
+                ));
+                Assert::AreEqual(ASizeT{1}, model.tangents.size(), L"the triangle's", LINE_INFO());
+                assertVector({0, 0, 0}, zeroW(model.tangents[0].v0), L"none");
+                assertVector({1, 0, 0}, model.tangents[0].v1, L"as the file has it");
+            }
+        }
+
+        TEST_METHOD(tellsWhichImagesItRepeatsAgainstTheirSampler)
+        {
+            const auto withSampler = [](const std::string& sampler)
+            {
+                const Triangle triangle;
+                return load(triangle.data.embedded(
+                    triangle.mesh(", \"material\": 0") + Triangle::scene()
+                    + ", \"materials\": [{\"name\": \"paint\", \"pbrMetallicRoughness\": "
+                      "{\"baseColorTexture\": {\"index\": 0}}}], \"textures\": [{\"source\": 0, \"sampler\": 0}], "
+                      "\"images\": [{\"uri\": \"a.png\"}], \"samplers\": ["
+                    + sampler + "]"
+                ));
+            };
+            Assert::IsTrue(warns(withSampler("{\"wrapS\": 33071}"), "repeated"), L"clamped along u", LINE_INFO());
+            Assert::IsTrue(warns(withSampler("{\"wrapT\": 33648}"), "repeated"), L"mirrored along v", LINE_INFO());
+            Assert::IsFalse(warns(withSampler("{}"), "repeated"), L"repeated without one", LINE_INFO());
+            Assert::IsFalse(warns(withSampler("{\"wrapS\": 10497}"), "repeated"), L"repeated", LINE_INFO());
+        }
+
         TEST_METHOD(refusesWhatItCantRead)
         {
             const Triangle triangle;

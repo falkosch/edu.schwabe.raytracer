@@ -164,6 +164,8 @@ namespace raytracer
         operandSpans(first, Zero<UInt_32>(), false, rayCast, startsOnNode, firstSpans);
         if (firstSpans.empty() && operation != CSGOperation::Union)
         {
+            // (none as far as they are known: a full list may have ended before the first that counts)
+            spansOut.knownUntil = min(spansOut.knownUntil, firstSpans.knownUntil);
             return;
         }
         SpanList secondSpans;
@@ -184,6 +186,7 @@ namespace raytracer
         {
             if (firstPart.empty())
             {
+                spansOut.knownUntil = min(spansOut.knownUntil, firstPart.knownUntil);
                 return;
             }
             SpanList secondSpans;
@@ -200,6 +203,7 @@ namespace raytracer
         }
         // an intersection: either's part within the other operand
         SpanList firstWithin;
+        firstWithin.knownUntil = firstPart.knownUntil;
         if (!firstPart.empty())
         {
             SpanList secondSpans;
@@ -207,6 +211,7 @@ namespace raytracer
             mergeSpans(operation, firstPart, secondSpans, firstWithin);
         }
         SpanList secondWithin;
+        secondWithin.knownUntil = secondPart.knownUntil;
         if (!secondPart.empty())
         {
             SpanList firstSpans;
@@ -316,11 +321,12 @@ namespace raytracer
                 break;
             }
 
-            // Too many spans for the lists: on from where they end, as a ray of its own (what it starts on lies behind)
-            offset += spans.knownUntil;
+            // Too many spans for the lists: on from just before where they end, as a ray of its own (what it starts on
+            // lies behind)
+            const auto from = beforeCrossing(spans.knownUntil);
+            offset += from;
             cast = RayCast(
-                Ray(point(cast.ray, spans.knownUntil), cast.ray.direction), cast.cullingMask, Zero<Size2>(),
-                cast.maxDistance - spans.knownUntil
+                Ray(point(cast.ray, from), cast.ray.direction), cast.cullingMask, Zero<Size2>(), cast.maxDistance - from
             );
         }
         return false;

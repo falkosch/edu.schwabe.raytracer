@@ -563,6 +563,30 @@ namespace raytracer::test
             Assert::AreEqual(ASizeT{1}, spans.count, L"the inside up to there", LINE_INFO());
         }
 
+        TEST_METHOD(surfacesThatTouchInOtherLeavesAreNoSurface)
+        {
+            // a row of 40 boxes side by side, in many leaves of the tree: a ray along it from inside leaves it at its
+            // end alone, though where two boxes touch the one's exit may come before the other's leaf is met
+            std::vector<Recipe> recipes;
+            for (auto index = 0; index < 40; ++index)
+            {
+                recipes.push_back(boxOf(point4(0.1 * index, -1, -1), point4(0.1 * (index + 1), 1, 1), false));
+            }
+            const auto layer = layerOf(recipes);
+            std::mt19937 random(3);
+            std::uniform_real_distribution<double> uniform(-1.0, 1.0);
+            for (auto index = 0; index < 500; ++index)
+            {
+                const auto from = point4(0.05 + 0.04 * uniform(random), 0.5 * uniform(random), 0.5 * uniform(random));
+                const auto direction = normalize3(vector4(1, 0.1 * uniform(random), 0.1 * uniform(random)));
+                const auto expected = (static_cast<Float>(4) - x(from)) / x(direction);
+                Assert::AreEqual(
+                    expected, nearestDistance(*layer, rayCast(from, direction)), static_cast<Float>(1e-4),
+                    L"the row's end", LINE_INFO()
+                );
+            }
+        }
+
         TEST_METHOD(nestsWithNodesBothWays)
         {
             // a countersunk hole: a cylinder and a cone in a node, as a cutout

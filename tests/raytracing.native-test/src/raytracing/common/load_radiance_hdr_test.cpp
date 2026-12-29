@@ -136,10 +136,23 @@ namespace raytracer::test {
     TEST_METHOD(acceptsOtherProgramsAndVariables) {
       // any #? line, comments and other variables, no format line, CR LF line ends
       TempFile temp{".hdr"};
-      writeFile(temp.path, "#?RGBE\r\n# made by hand\r\nEXPOSURE=2.0\r\n\r\n-Y 1 +X 1\r\n", {128, 128, 128, 129});
+      writeFile(temp.path, "#?RGBE\r\n# made by hand\r\nVIEW=-vtv\r\n\r\n-Y 1 +X 1\r\n", {128, 128, 128, 129});
       const auto loaded = HDRImage::loadHDR(temp.str());
       Assert::IsNotNull(loaded.get(), L"loadHDR succeeds", LINE_INFO());
-      assertTexel(gray(129), (*loaded)[0], L"pixel, the exposure ignored");
+      assertTexel(gray(129), (*loaded)[0], L"pixel");
+    }
+
+    TEST_METHOD(takesTheExposuresBack) {
+      // the file's values are the scene's times all of them
+      TempFile temp{".hdr"};
+      writeFile(temp.path, "#?RADIANCE\nEXPOSURE=2.0\nEXPOSURE=4\n\n-Y 1 +X 1\n", {128, 128, 128, 132});
+      const auto loaded = HDRImage::loadHDR(temp.str());
+      Assert::IsNotNull(loaded.get(), L"loadHDR succeeds", LINE_INFO());
+      assertTexel(gray(129), (*loaded)[0], L"an eighth of the file's value");
+      for (const std::string exposure : {"0", "-1", "bright", "inf", "nan"}) {
+        writeFile(temp.path, "#?RADIANCE\nEXPOSURE=" + exposure + "\n\n-Y 1 +X 1\n", {128, 128, 128, 129});
+        Assert::IsNull(HDRImage::loadHDR(temp.str()).get(), L"an exposure that can't be", LINE_INFO());
+      }
     }
 
     TEST_METHOD(rejectsBrokenFiles) {

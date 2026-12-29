@@ -12,8 +12,9 @@ namespace raytracer
     // Ks and Ke (r g b, or one number for all three), Ns, Ni, d or Tr (1 - d), illum, Pr, Pm and the images map_Kd,
     // map_Ke, map_Pr, map_Pm, map_d (the opacity: cutouts) and map_Bump, map_bump, bump or norm (a normal map): the
     // file's name, which may hold blanks, after its options, of which -imfchan (the channel of map_Pr, map_Pm and
-    // map_d: r, g, b, m or l) and -bm (the normal map's strength) are read and the others skipped. Empty lines,
-    // comments (from a # to the line's end), other statements and those before the first newmtl are skipped. False,
-    // with the reason in error and no materials, where a number of these statements doesn't read.
-    [[nodiscard]] bool parseMTL(std::string_view text, std::vector<MeshMaterial>& materials, std::string& error);
+    // map_d: r, g, b, m or l) and -bm (the normal map's strength) are read and the others skipped, with a warning
+    // for those that place the image (-o, -s, -t). Empty lines, comments (from a # to the line's end), other
+    // statements and those before the first newmtl are skipped. A statement whose numbers don't read, or that gives a
+    // colour as a spectrum's file or in XYZ, is skipped too, with a warning: its material keeps the others.
+    [[nodiscard]] std::vector<MeshMaterial> parseMTL(std::string_view text, std::vector<std::string>& warnings);
 }

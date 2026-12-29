@@ -80,6 +80,19 @@ namespace raytracer
                 );
                 return std::nullopt;
             }
+            // the meshes' images repeat, as a glTF texture does without a sampler
+            constexpr ASizeT Repeat = 10497;
+            const auto samplerIndex = GltfFile::count(*described, "sampler");
+            const auto* const sampler = samplerIndex ? gltf.element("samplers", *samplerIndex) : nullptr;
+            if (sampler
+                && (GltfFile::count(*sampler, "wrapS").value_or(Repeat) != Repeat
+                    || GltfFile::count(*sampler, "wrapT").value_or(Repeat) != Repeat))
+            {
+                warnings.insert(
+                    "its material " + material + " with its image '" + std::string{key}
+                    + "' repeated, not clamped or mirrored"
+                );
+            }
             TextureUse use{GltfImageName{name, *source}.text(), {}};
             use.placement.set = GltfFile::count(*info, "texCoord").value_or(Zero<ASizeT>());
             if (const auto* const transform = GltfFile::extension(*info, "KHR_texture_transform"))

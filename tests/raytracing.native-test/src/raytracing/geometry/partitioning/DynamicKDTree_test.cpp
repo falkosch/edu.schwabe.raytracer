@@ -352,6 +352,26 @@ namespace raytracer::test
             );
         }
 
+        TEST_METHOD(movedGeometryThatIsntInTheTreeIsLeftOut)
+        {
+            Objects objects{40};
+            Objects others{3};
+            const BruteForceSAHKDTreeBalancer balancer{};
+            DynamicKDTree tree{balancer, objects.nodes};
+            auto moved = others.nodes;
+            objects.owned[5]->translate(Float3(static_cast<Float>(0.3), Zero<Float>(), Zero<Float>()));
+            moved.push_back(objects.nodes[5]);
+            tree.update(moved);
+            for (const auto* const other : others.nodes)
+            {
+                Assert::AreEqual(Zero<ASizeT>(), references(tree.root(), other), L"not in the tree", LINE_INFO());
+            }
+            Assert::AreEqual(ASizeT{1}, references(tree.root(), objects.nodes[5]), L"moved", LINE_INFO());
+            assertEqualBoxes(
+                KDTreeBounding::findMinimumBoundingOfGeometry(objects.nodes), tree.root().rootBounding, L"its bounds"
+            );
+        }
+
         TEST_METHOD(geometryThatStaysKeepsTheTree)
         {
             Objects objects{300};

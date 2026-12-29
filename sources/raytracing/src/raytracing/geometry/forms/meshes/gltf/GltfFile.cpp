@@ -220,7 +220,13 @@ namespace raytracer
             }
             return true;
         }
-        if (const auto file = relativePath(*uri))
+        if (decoded.size() <= *bufferIndex)
+        {
+            decoded.resize(*bufferIndex + 1);
+        }
+        auto& data = decoded[*bufferIndex];
+        // (a decoded buffer's URI, all of its data, isn't looked at again: hundreds of accessors read from one)
+        if (const auto file = data.empty() ? relativePath(*uri) : std::nullopt)
         {
             if (!readRange(path.parent_path() / *file, start + offset, size, bytes))
             {
@@ -229,11 +235,6 @@ namespace raytracer
             }
             return true;
         }
-        if (decoded.size() <= *bufferIndex)
-        {
-            decoded.resize(*bufferIndex + 1);
-        }
-        auto& data = decoded[*bufferIndex];
         if (data.empty() && !readUri(*uri, {}, data, error))
         {
             return false;

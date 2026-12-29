@@ -23,7 +23,11 @@ namespace primitives::test {
       Assert::AreEqual(Zero<Float>(), x(plane.normalDistance), L"normal x should be 0", LINE_INFO());
       Assert::AreEqual(Zero<Float>(), y(plane.normalDistance), L"normal y should be 0", LINE_INFO());
       Assert::AreEqual(One<Float>(), z(plane.normalDistance), L"normal z should be 1", LINE_INFO());
-      Assert::AreEqual(static_cast<Float>(5), w(plane.normalDistance), L"distance should be 5", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(-5), w(plane.normalDistance), L"the origin lies on it", LINE_INFO());
+      const RayCast ray{
+          Ray{OneW<Float4>(), OneZ<Float4>()}, Zero<Float4::VectorBoolType>(), Size2(0, 1), static_cast<Float>(100)
+      };
+      Assert::AreEqual(static_cast<Float>(5), nearestIntersection(ray, plane, 0), L"where a ray meets it", LINE_INFO());
     }
 
     TEST_METHOD(overlapsBoxTrue) {

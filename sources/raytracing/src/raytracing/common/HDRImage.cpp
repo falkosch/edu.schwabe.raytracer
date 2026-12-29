@@ -155,9 +155,8 @@ namespace raytracer
 
         // find scaling of the image from range [0, |Imax|] to [0, 1]
         const VectorType::ValueType epsilon = reciprocal(static_cast<VectorType::ValueType>(256));
-        VectorType::ValueType maxLength = length3(Imax);
+        const VectorType::ValueType maxLength = max(length3(Imax), epsilon);
         const VectorType::ValueType f = reciprocal(maxLength);
-        maxLength = max(maxLength, epsilon);
 
         // find base of logarithmic scaling
         const VectorType::ValueType minLength = max(length3(Imin), epsilon);
@@ -199,9 +198,11 @@ namespace raytracer
         // A channel whose range is so wide that its scale is subnormal maps to 0 (the depth map's fourth, which is no
         // depth: a missed ray's reach as it is, 3.4e38). Scaled as it is, every pixel's product is subnormal and takes
         // a microcode assist: 2.3 ms for the two maps of a 512 x 512 preview on 32 threads, 0.3 ms without
-        // (.backlog/DONE/rendering-frame-output-costs.md)
+        // (.backlog/DONE/rendering-frame-output-costs.md). So does a channel that is the same everywhere (the depths
+        // where every ray misses), whose range of 0 has no reciprocal.
         const auto smallestNormal = VectorType(std::numeric_limits<VectorType::ValueType>::min());
-        max = select(abs(max) >= smallestNormal, max, Zero<VectorType>());
+        const auto largest = VectorType(std::numeric_limits<VectorType::ValueType>::max());
+        max = select((abs(max) >= smallestNormal) & (abs(max) <= largest), max, Zero<VectorType>());
         min *= -max;
 
         // the last step, apply a scaling of the image from range [min, max] to [0, 1]
@@ -477,15 +478,27 @@ namespace raytracer
         }
 
         const auto channels = magic == "PF" ? PFMColorChannels : One<ASizeT>();
-        // a positive scale marks big-endian data
+        // a positive scale marks big-endian data, its size is what the values are multiplied by
         const auto byteSwapped = scale > Zero<double>();
+        const auto factor = static_cast<Float>(std::abs(scale));
+
+        // the pixels the rest of the file holds, before anything of the header's size is allocated
+        const auto dataStart = file.tellg();
+        file.seekg(0, std::ios::end);
+        const auto filePixels = static_cast<ASizeT>(file.tellg() - dataStart) / (channels * sizeof(PFMValueType));
+        file.seekg(dataStart);
+        if (!file || width > filePixels / height)
+        {
+            Log.error([fn = filename] { return "File " + fn + " is truncated"; });
+            return nullptr;
+        }
         auto loaded = std::make_unique<HDRImage>(Size2(width, height));
 
         std::vector<std::uint32_t> scanline(channels * width);
-        const auto value = [&scanline, byteSwapped](const ASizeT index)
+        const auto value = [&scanline, byteSwapped, factor](const ASizeT index)
         {
             const auto bits = byteSwapped ? std::byteswap(scanline[index]) : scanline[index];
-            return static_cast<Float>(std::bit_cast<PFMValueType>(bits));
+            return static_cast<Float>(std::bit_cast<PFMValueType>(bits)) * factor;
         };
         for (auto row = Zero<ASizeT>(); row < height; ++row)
         {

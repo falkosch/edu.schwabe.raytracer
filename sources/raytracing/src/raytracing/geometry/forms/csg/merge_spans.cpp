@@ -35,6 +35,11 @@ namespace raytracer
         return static_cast<Float>(64) * Epsilon<Float>() * (std::abs(distance) + One<Float>());
     }
 
+    Float beforeCrossing(const Float distance) noexcept
+    {
+        return max(distance - Two<Float>() * sameCrossing(distance), Half<Float>() * distance);
+    }
+
     void mergeSpans(
         const CSGOperation operation, const SpanList& first, const SpanList& second, SpanList& spansOut
     ) noexcept

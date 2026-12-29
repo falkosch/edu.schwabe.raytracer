@@ -5,11 +5,14 @@
 #include "raytracing/common/save_png.h"
 #include "../../stdafx.h"
 
+#include <array>
 #include <cassert>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <istream>
+#include <limits>
 #include <logging.h>
-#include <sstream>
 #include <string>
 #include <vector>
 
@@ -96,6 +99,33 @@ namespace raytracer
         this->data = std::make_unique<VectorType::ValueType[]>(this->stride * y(resolution));
     }
 
+    namespace
+    {
+        // The next number of a PPM file's header, after white space and comments (from a # to the line's end)
+        [[nodiscard]] bool readPPMNumber(std::istream& file, ASizeT& number)
+        {
+            while ((file >> std::ws).peek() == '#')
+            {
+                file.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+            }
+            return static_cast<bool>(file >> number);
+        }
+
+        // Whether the file's rest, from where it is read next, holds that many pixels of the size in bytes: asked
+        // before anything of a header's size is allocated
+        [[nodiscard]] bool holdsPixels(
+            std::istream& file, const ASizeT width, const ASizeT height, const ASizeT pixelSize
+        )
+        {
+            const auto dataStart = file.tellg();
+            file.seekg(0, std::ios::end);
+            const auto dataEnd = file.tellg();
+            file.seekg(dataStart);
+            return file && dataEnd >= dataStart
+                && width <= static_cast<ASizeT>(dataEnd - dataStart) / pixelSize / height;
+        }
+    }
+
     std::unique_ptr<Bitmap> Bitmap::loadPPM(const std::string& filename)
     {
         std::ifstream file(filename.c_str(), std::ios::binary);
@@ -107,55 +137,42 @@ namespace raytracer
 
         // grab first two chars of the file and make sure that it has the
         // correct magic cookie for a raw PPM file.
-        std::string magic;
-        getline(file, magic);
-        if (magic.substr(Zero<ASizeT>(), Two<ASizeT>()) != "P6")
+        std::array<char, 2> magic{};
+        file.read(magic.data(), static_cast<std::streamsize>(magic.size()));
+        if (!file || magic[0] != 'P' || magic[1] != '6')
         {
             Log.error([fn = filename] { return "File " + fn + " is not a raw PPM file"; });
             return nullptr;
         }
 
-        // grab the three elements in the header (width, height, maxval).
-        // where the file ends in a comment, the line stays that comment: the stream ends the loop
-        std::string dimensions;
-        do
-        {
-            getline(file, dimensions);
-        }
-        while (file && dimensions[Zero<ASizeT>()] == '#');
-
-        Size2 resolution;
-        std::stringstream dimensionsStream(dimensions);
-        dimensionsStream >> resolution[VectorIndices::X] >> resolution[VectorIndices::Y];
-        if (!file || !dimensionsStream || x(resolution) == Zero<ASizeT>() || y(resolution) == Zero<ASizeT>())
+        // grab the three elements in the header (width, height, maxval), whatever lines they are on
+        auto width = Zero<ASizeT>();
+        auto height = Zero<ASizeT>();
+        if (!readPPMNumber(file, width) || !readPPMNumber(file, height) || width == Zero<ASizeT>()
+            || height == Zero<ASizeT>())
         {
             Log.error([fn = filename] { return "File " + fn + " has no image size in its PPM header"; });
             return nullptr;
         }
 
         using BitmapValueType = VectorType::ValueType;
-        using BitmapValueLimits = std::numeric_limits<BitmapValueType>;
-        constexpr BitmapValueType scaleMin = BitmapValueLimits::lowest();
-        constexpr BitmapValueType scaleMax = BitmapValueLimits::max();
+        constexpr auto scaleMax = std::numeric_limits<BitmapValueType>::max();
 
         // a byte per value: files with a maximum above 255 hold two
-        std::string max;
-        getline(file, max);
         auto rawMaxValue = Zero<ASizeT>();
-        std::stringstream maxStream(max);
-        maxStream >> rawMaxValue;
-        if (!file || !maxStream || rawMaxValue == Zero<ASizeT>() || rawMaxValue > ASizeT{scaleMax})
+        if (!readPPMNumber(file, rawMaxValue) || rawMaxValue == Zero<ASizeT>() || rawMaxValue > ASizeT{scaleMax})
         {
             Log.error([fn = filename] { return "File " + fn + " is not a PPM file of 8 bits per channel"; });
             return nullptr;
         }
 
-        // the pixels the rest of the file holds, before anything of the header's size is allocated
-        const auto dataStart = file.tellg();
-        file.seekg(0, std::ios::end);
-        const auto filePixels = static_cast<ASizeT>(file.tellg() - dataStart) / VectorType::SIZE;
-        file.seekg(dataStart);
-        if (!file || x(resolution) > filePixels / y(resolution))
+        // one white space character ends the header, or a Windows line end
+        if (file.get() == '\r' && file.peek() == '\n')
+        {
+            file.get();
+        }
+        const Size2 resolution(width, height);
+        if (!holdsPixels(file, width, height, VectorType::SIZE))
         {
             Log.error([fn = filename] { return "File " + fn + " is truncated"; });
             return nullptr;
@@ -174,8 +191,10 @@ namespace raytracer
 
         auto loaded = std::make_unique<Bitmap>(resolution);
 
-        const auto scale = Int4((scaleMax - scaleMin) / convert<Int4::ValueType>(rawMaxValue));
-        const auto scaleOffset = Int4(-convert<Int4::ValueType>(scaleMin));
+        // from [0, the file's maximum] to [0, 255], rounded: times 255 first, which is exact, so that a half between
+        // two values (50 of 100) stays one in either precision
+        const auto largest = Float4(static_cast<Float>(scaleMax));
+        const auto rawLargest = Float4(static_cast<Float>(rawMaxValue));
         const auto heighti = convert<int>(y(resolution));
 
 #pragma omp parallel for
@@ -187,12 +206,11 @@ namespace raytracer
             for (auto j = VectorIndices::X; j < rawStride; j += VectorType::SIZE)
             {
                 const auto rawData = &raw[scanlineRaw + j];
-                const auto texel = (Int4(
-                            static_cast<BitmapValueType>(*rawData), static_cast<BitmapValueType>(*(rawData + 1)),
-                            static_cast<BitmapValueType>(*(rawData + 2))
-                        )
-                        + scaleOffset)
-                    * scale;
+                const auto rawTexel = convert<Float4>(Int4(
+                    static_cast<BitmapValueType>(*rawData), static_cast<BitmapValueType>(*(rawData + 1)),
+                    static_cast<BitmapValueType>(*(rawData + 2))
+                ));
+                const auto texel = convert<Int4>(min(rawTexel * largest / rawLargest, largest));
 
                 // swap r,g,b to b,g,r
                 BitmapValueType* dataLoaded = &loaded->data[scanline + j];
@@ -238,11 +256,17 @@ namespace raytracer
 
         // a negative height stores the top scanline first
         const auto topDown = infoHeader.biHeight < LONG{0};
-        const auto height = static_cast<ASizeT>(topDown ? -infoHeader.biHeight : infoHeader.biHeight);
-        auto loaded = std::make_unique<Bitmap>(Size2(static_cast<ASizeT>(infoHeader.biWidth), height));
+        const auto height = static_cast<ASizeT>(std::abs(static_cast<long long>(infoHeader.biHeight)));
+        const auto width = static_cast<ASizeT>(infoHeader.biWidth);
+        file.seekg(static_cast<std::streamoff>(fileHeader.bfOffBits));
+        if (!holdsPixels(file, width, height, VectorType::SIZE))
+        {
+            Log.error([fn = filename] { return "File " + fn + " is truncated"; });
+            return nullptr;
+        }
+        auto loaded = std::make_unique<Bitmap>(Size2(width, height));
 
         // the file pads its scanlines to 4 bytes as the bitmap does
-        file.seekg(static_cast<std::streamoff>(fileHeader.bfOffBits));
         for (auto row = Zero<ASizeT>(); row < height; ++row)
         {
             const auto scanline = topDown ? height - row - One<ASizeT>() : row;

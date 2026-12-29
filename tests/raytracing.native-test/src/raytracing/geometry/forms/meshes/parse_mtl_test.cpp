@@ -12,15 +12,14 @@ namespace raytracer::test
         // What parseMTL gives for a text
         struct ParsedMtl
         {
-            bool read{};
             std::vector<MeshMaterial> materials;
-            std::string error;
+            std::vector<std::string> warnings;
         };
 
         ParsedMtl parseMtlText(const std::string& text)
         {
             ParsedMtl parsed;
-            parsed.read = parseMTL(text, parsed.materials, parsed.error);
+            parsed.materials = parseMTL(text, parsed.warnings);
             return parsed;
         }
 
@@ -32,12 +31,23 @@ namespace raytracer::test
             );
         }
 
-        void assertMtlRefused(const std::string& text, const wchar_t* const what)
+        // One statement is skipped, with a warning that names it, and the material keeps the defaults and its opacity
+        void assertStatementSkipped(const std::string& statement, const wchar_t* const what)
         {
-            const auto parsed = parseMtlText(text);
-            Assert::IsFalse(parsed.read, what, LINE_INFO());
-            Assert::IsFalse(parsed.error.empty(), L"the reason is told", LINE_INFO());
-            Assert::IsTrue(parsed.materials.empty(), L"no materials of a file that doesn't read", LINE_INFO());
+            const auto parsed = parseMtlText("newmtl a\n" + statement + "\nmap_Kd wood.png\n");
+            Assert::AreEqual(ASizeT{1}, parsed.warnings.size(), what, LINE_INFO());
+            const auto name = "the " + statement.substr(0, statement.find(' ')) + " of its material 'a'";
+            Assert::IsTrue(parsed.warnings[0].starts_with(name), L"the warning names it", LINE_INFO());
+            Assert::AreEqual(ASizeT{1}, parsed.materials.size(), L"the material stays", LINE_INFO());
+            const auto& material = parsed.materials[0];
+            assertColor(material.diffuse, 0.8, 0.8, 0.8, L"the default colour");
+            assertColor(material.emission, 0, 0, 0, L"no emission");
+            Assert::AreEqual(One<Float>(), material.opacity, L"opaque", LINE_INFO());
+            Assert::AreEqual(2, material.illumination, L"illum 2", LINE_INFO());
+            Assert::IsFalse(
+                material.shininess || material.ior || material.roughness || material.metallic, L"no number", LINE_INFO()
+            );
+            Assert::AreEqual(std::string("wood.png"), material.diffuseTexture, L"the statement after it", LINE_INFO());
         }
     }
 
@@ -50,8 +60,7 @@ namespace raytracer::test
                 "newmtl dark wood\nKd 0.5 0.25 0.125\nKs 0.5\nKe 4 2 0.5\nNs 250\nNi 1.45\nd 0.5\nillum 7\nPr 0.25\n"
                 "Pm 1\nmap_Kd wood.png\nmap_Ke glow.jpg\nmap_Pr rough.png\n"
             );
-            Assert::IsTrue(parsed.read, L"every statement it takes", LINE_INFO());
-            Assert::IsTrue(parsed.error.empty(), L"no error", LINE_INFO());
+            Assert::IsTrue(parsed.warnings.empty(), L"every statement it takes", LINE_INFO());
             Assert::AreEqual(ASizeT{1}, parsed.materials.size(), L"one material", LINE_INFO());
             const auto& material = parsed.materials[0];
             Assert::AreEqual(std::string("dark wood"), material.name, L"a name with a blank", LINE_INFO());
@@ -72,7 +81,7 @@ namespace raytracer::test
         TEST_METHOD(aMaterialWithoutStatementsHasTheDefaults)
         {
             const auto parsed = parseMtlText("newmtl plain\n");
-            Assert::IsTrue(parsed.read, L"a name alone", LINE_INFO());
+            Assert::IsTrue(parsed.warnings.empty(), L"a name alone", LINE_INFO());
             const auto& material = parsed.materials[0];
             assertColor(material.diffuse, 0.8, 0.8, 0.8, L"a grey");
             assertColor(material.specular, 0, 0, 0, L"no specular colour");
@@ -93,7 +102,7 @@ namespace raytracer::test
                 "# Blender MTL File\r\nKd 1 0 0\r\n\r\nnewmtl first\r\nKa 1 1 1\r\nKd 0.25 0.5 1 # blue\r\nTf 1 1 1\r\n"
                 "map_Bump -bm 0.3 bump.png\r\nPs 0\r\n\r\nnewmtl second\r\n\tTr 0.25\r\naniso 0\r\n"
             );
-            Assert::IsTrue(parsed.read, L"two materials", LINE_INFO());
+            Assert::IsTrue(parsed.warnings.empty(), L"two materials", LINE_INFO());
             Assert::AreEqual(ASizeT{2}, parsed.materials.size(), L"two materials", LINE_INFO());
             Assert::AreEqual(std::string("first"), parsed.materials[0].name, L"the first", LINE_INFO());
             assertColor(parsed.materials[0].diffuse, 0.25, 0.5, 1, L"its own Kd, not the one before it");
@@ -108,7 +117,10 @@ namespace raytracer::test
                 "newmtl a\nmap_Kd -s 2 2 2 -o 0.5 0 -blendu on -mm 0 1 textures\\my wood.png\n"
                 "newmtl b\nmap_Kd -clamp on -s 4 2k_wood.jpg\nnewmtl c\nmap_Kd -o 1 1 1 7.png\nnewmtl d\nmap_Kd\n"
             );
-            Assert::IsTrue(parsed.read, L"images with options", LINE_INFO());
+            Assert::AreEqual(
+                ASizeT{3}, parsed.warnings.size(), L"a warning for each image that -o or -s would place elsewhere",
+                LINE_INFO()
+            );
             Assert::AreEqual(
                 std::string("textures\\my wood.png"), parsed.materials[0].diffuseTexture,
                 L"after -s, -o, -blendu and -mm, with its folder and a blank", LINE_INFO()
@@ -135,7 +147,7 @@ namespace raytracer::test
                 "newmtl luminance\nmap_d -imfchan l leaf.jpg\n"
                 "newmtl other\nmap_d -imfchan z leaf.png\n"
             );
-            Assert::IsTrue(parsed.read, L"opacity images", LINE_INFO());
+            Assert::AreEqual(ASizeT{1}, parsed.warnings.size(), L"the channel it doesn't know", LINE_INFO());
             Assert::AreEqual(ASizeT{7}, parsed.materials.size(), L"the materials", LINE_INFO());
             const auto& materials = parsed.materials;
             Assert::AreEqual(std::string("leaf_alpha.png"), materials[0].opacityTexture, L"map_d", LINE_INFO());
@@ -169,7 +181,7 @@ namespace raytracer::test
                 "newmtl plain\nmap_Pr rough.png\n"
                 "newmtl red\nmap_Pr -imfchan r orm.png\nnewmtl blue\nmap_Pr -imfchan b orm.png\n"
             );
-            Assert::IsTrue(parsed.read, L"roughness images", LINE_INFO());
+            Assert::IsTrue(parsed.warnings.empty(), L"roughness images", LINE_INFO());
             const auto& materials = parsed.materials;
             Assert::AreEqual(std::string("orm.png"), materials[0].roughnessTexture, L"after -imfchan", LINE_INFO());
             Assert::IsTrue(materials[0].roughnessChannel == ImageChannel::Green, L"g", LINE_INFO());
@@ -193,7 +205,7 @@ namespace raytracer::test
                 "newmtl c\nbump -bm 2 -s 1 1 1 textures\\my normal.jpg\nnewmtl d\nnorm -bm 0 normal.png\n"
                 "newmtl e\nnorm -bm strong normal.png\nnewmtl f\nnorm -clamp on -bm -1.5 normal.png\n"
             );
-            Assert::IsTrue(parsed.read, L"normal maps", LINE_INFO());
+            Assert::IsTrue(parsed.warnings.empty(), L"normal maps", LINE_INFO());
             const auto& materials = parsed.materials;
             Assert::AreEqual(ASizeT{6}, materials.size(), L"the materials", LINE_INFO());
             Assert::AreEqual(std::string("bump.png"), materials[0].normalTexture, L"map_Bump", LINE_INFO());
@@ -224,7 +236,7 @@ namespace raytracer::test
         TEST_METHOD(aMaterialWithoutMapsHasNone)
         {
             const auto parsed = parseMtlText("newmtl plain\nKd 1 0 0\nmap_Kd wood.png\nmap_Pr rough.png\n");
-            Assert::IsTrue(parsed.read, L"reads", LINE_INFO());
+            Assert::IsTrue(parsed.warnings.empty(), L"reads", LINE_INFO());
             const auto& material = parsed.materials[0];
             Assert::IsTrue(material.opacityTexture.empty(), L"no opacity image", LINE_INFO());
             Assert::IsTrue(material.opacityChannel == ImageChannel::All, L"nor its channel", LINE_INFO());
@@ -239,7 +251,7 @@ namespace raytracer::test
                 "newmtl leaves\nmap_d -imfchan m leaves.png\nnorm -bm 0.5 leaves_normal.png\nmap_Pr -imfchan g orm.png\n"
                 "newmtl bark\nmap_Kd bark.png\n"
             );
-            Assert::IsTrue(parsed.read, L"reads", LINE_INFO());
+            Assert::IsTrue(parsed.warnings.empty(), L"reads", LINE_INFO());
             Assert::AreEqual(std::string("leaves.png"), parsed.materials[0].opacityTexture, L"the first's", LINE_INFO());
             Assert::AreEqual(
                 std::string("leaves_normal.png"), parsed.materials[0].normalTexture, L"the first's", LINE_INFO()
@@ -254,24 +266,33 @@ namespace raytracer::test
             Assert::AreEqual(One<Float>(), bark.normalStrength, L"its own default", LINE_INFO());
         }
 
-        TEST_METHOD(refusesNumbersThatDontRead)
+        TEST_METHOD(skipsStatementsWhoseNumbersDontRead)
         {
-            assertMtlRefused("newmtl a\nKd red\n", L"a colour that is no number");
-            assertMtlRefused("newmtl a\nKd 1 0\n", L"a colour of two numbers");
-            assertMtlRefused("newmtl a\nKe 1 0 x\n", L"a third channel that is no number");
-            assertMtlRefused("newmtl a\nNs\n", L"Ns without a number");
-            assertMtlRefused("newmtl a\nNi glass\n", L"Ni that is no number");
-            assertMtlRefused("newmtl a\nd half\n", L"d that is no number");
-            assertMtlRefused("newmtl a\nTr\n", L"Tr without a number");
-            assertMtlRefused("newmtl a\nillum two\n", L"illum that is no number");
-            assertMtlRefused("newmtl a\nPr rough\n", L"Pr that is no number");
-            assertMtlRefused("newmtl a\nnewmtl b\nPm inf\n", L"Pm that isn't finite");
+            assertStatementSkipped("Kd red", L"a colour that is no number");
+            assertStatementSkipped("Kd 1 0", L"a colour of two numbers");
+            assertStatementSkipped("Kd spectral wood.rfl", L"a colour as a spectrum's file");
+            assertStatementSkipped("Kd xyz 0.4 0.4 0.4", L"a colour in XYZ");
+            assertStatementSkipped("Ke 1 0 x", L"a third channel that is no number");
+            assertStatementSkipped("Ns", L"Ns without a number");
+            assertStatementSkipped("Ni glass", L"Ni that is no number");
+            assertStatementSkipped("d half", L"d that is no number");
+            assertStatementSkipped("Tr", L"Tr without a number");
+            assertStatementSkipped("illum two", L"illum that is no number");
+            assertStatementSkipped("Pr rough", L"Pr that is no number");
+            assertStatementSkipped("Pm inf", L"Pm that isn't finite");
+        }
+
+        TEST_METHOD(readsAHalosOpacity)
+        {
+            const auto parsed = parseMtlText("newmtl a\nd -halo 0.25\n");
+            Assert::IsTrue(parsed.warnings.empty(), L"reads", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.25), parsed.materials[0].opacity, L"seen head-on", LINE_INFO());
         }
 
         TEST_METHOD(anEmptyTextHasNoMaterials)
         {
             const auto parsed = parseMtlText("# nothing\n");
-            Assert::IsTrue(parsed.read, L"reads", LINE_INFO());
+            Assert::IsTrue(parsed.warnings.empty(), L"reads", LINE_INFO());
             Assert::IsTrue(parsed.materials.empty(), L"no materials", LINE_INFO());
         }
     };

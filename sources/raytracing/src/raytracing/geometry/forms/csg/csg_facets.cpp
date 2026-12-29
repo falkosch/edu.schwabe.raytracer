@@ -383,7 +383,7 @@ namespace raytracer
         {
             const auto& model = operand.getModelMatrix();
             const auto normal = zeroW(plane.plane.normalDistance);
-            const auto anchor = model * oneW(normal * wwww(plane.plane.normalDistance));
+            const auto anchor = model * oneW(-normal * wwww(plane.plane.normalDistance));
             // across the plane: the axis the normal has the least of, and what is across both
             const auto size = vectorization::abs(normal);
             const auto axis = x(size) <= y(size) && x(size) <= z(size) ? OneX<Float4>()

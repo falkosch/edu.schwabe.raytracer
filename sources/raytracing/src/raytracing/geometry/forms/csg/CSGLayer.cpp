@@ -205,13 +205,18 @@ namespace raytracer
         // several operands cross, the inside changes by all of them: the first crossing that goes its way stands for
         // them (a positive's entry or a cutout's exit enters the layer, the others leave it), one whose surface is
         // there before one that is cut out. Crossings within sameCrossing count as at one distance, as the nodes' merge
-        // takes them.
+        // takes them: those that lie that close before until wait for what may cross there in the subtrees behind it
+        // (whose boxes begin at their crossings but for rounding).
         const auto take = [&](const Float until)
         {
-            const auto end = min(until, events.knownUntil);
+            const auto end = events.knownUntil;
             while (!events.empty() && events.front().bound.distance < end)
             {
                 const auto distance = events.front().bound.distance;
+                if (!(distance + Two<Float>() * sameCrossing(distance) < until || until == Infinity<Float>()))
+                {
+                    break;
+                }
                 const auto before = positives > Zero<Int>() && cutouts == Zero<Int>();
                 const Event* entering = nullptr;
                 const Event* leaving = nullptr;
@@ -478,11 +483,12 @@ namespace raytracer
                 break;
             }
 
-            // Too many events at once: on from where they end, as a ray of its own (what it starts on lies behind)
-            offset += known;
+            // Too many events at once: on from just before where they end, as a ray of its own (what it starts on lies
+            // behind)
+            const auto from = beforeCrossing(known);
+            offset += from;
             cast = RayCast(
-                Ray(point(cast.ray, known), cast.ray.direction), cast.cullingMask, Zero<Size2>(),
-                cast.maxDistance - known
+                Ray(point(cast.ray, from), cast.ray.direction), cast.cullingMask, Zero<Size2>(), cast.maxDistance - from
             );
         }
         return false;
