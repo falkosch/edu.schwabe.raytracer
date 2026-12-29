@@ -77,19 +77,60 @@ namespace raytracer::spectral
         0.000000 // 780
     });
 
+    // Beyond the visible range, where the CIE's table goes on: 360 to 380 and 780 to 830 nm (CIE 018:2019, DOI
+    // 10.25039/CIE.DS.xvudnb9b)
+    static constexpr auto ULTRAVIOLET_MIN = static_cast<Float>(360);
+    static constexpr auto g_xBarUltraviolet = floatArray({0.0001299, 0.0002321, 0.0004149, 0.0007416, 0.001368});
+    static constexpr auto g_yBarUltraviolet = floatArray({0.000003917, 0.000006965, 0.00001239, 0.00002202, 0.000039});
+    static constexpr auto g_zBarUltraviolet = floatArray({0.0006061, 0.001086, 0.001946, 0.003486, 0.006450});
+    static constexpr auto INFRARED_MAX = static_cast<Float>(830);
+    static constexpr auto g_xBarInfrared = floatArray({
+        0.00004150994, 0.00002935326, 0.00002067383, 0.00001455977, 0.00001025398, 0.000007221456, 0.000005085868,
+        0.000003581652, 0.000002522525, 0.000001776509, 0.000001251141
+    });
+    static constexpr auto g_yBarInfrared = floatArray({
+        0.00001499, 0.0000106, 0.0000074657, 0.0000052578, 0.0000037029, 0.0000026078, 0.0000018366, 0.0000012934,
+        0.00000091093, 0.00000064153, 0.00000045181
+    });
+
     // the functions' peaks: linear between the table's steps, so the largest entries
     static constexpr auto PEAK_X_BAR = std::ranges::max(g_xBar);
     static constexpr auto PEAK_Y_BAR = std::ranges::max(g_yBar);
     static constexpr auto PEAK_Z_BAR = std::ranges::max(g_zBar);
 
+    // The functions where some of the wavelengths lie beyond the visible range, 0 beyond the CIE's table
+    static CmfSample cmfBeyond(const Float8& wavelengths, const CmfSample& visible) noexcept
+    {
+        const auto isBelow = wavelengths < Float8(LAMBDA_MIN);
+        const auto isAbove = wavelengths > Float8(LAMBDA_MAX);
+        const auto isOutside = (wavelengths < Float8(ULTRAVIOLET_MIN)) | (wavelengths > Float8(INFRARED_MAX));
+        const auto below = tableCoordinates(wavelengths, ULTRAVIOLET_MIN, TABLE_STEP, g_xBarUltraviolet.size());
+        const auto above = tableCoordinates(wavelengths, LAMBDA_MAX, TABLE_STEP, g_xBarInfrared.size());
+        const auto of = [&](const Float8& inside, const Float8& ultraviolet, const Float8& infrared)
+        {
+            return select(isOutside, Zero<Float8>(), select(isBelow, ultraviolet, select(isAbove, infrared, inside)));
+        };
+        return CmfSample{
+            of(visible.xBar, lookupTable(g_xBarUltraviolet.data(), below), lookupTable(g_xBarInfrared.data(), above)),
+            of(visible.yBar, lookupTable(g_yBarUltraviolet.data(), below), lookupTable(g_yBarInfrared.data(), above)),
+            of(visible.zBar, lookupTable(g_zBarUltraviolet.data(), below), Zero<Float8>())
+        };
+    }
+
     CmfSample cmfAt(const Float8& wavelengths) noexcept
     {
         const auto coordinates = tableCoordinates(wavelengths, LAMBDA_MIN, TABLE_STEP, TABLE_SIZE);
-        return CmfSample{
+        const auto visible = CmfSample{
             lookupTable(g_xBar.data(), coordinates),
             lookupTable(g_yBar.data(), coordinates),
             lookupTable(g_zBar.data(), coordinates)
         };
+        // a branch: the observer's wavelengths are all visible
+        if (anyTrue((wavelengths < Float8(LAMBDA_MIN)) | (wavelengths > Float8(LAMBDA_MAX))))
+        {
+            return cmfBeyond(wavelengths, visible);
+        }
+        return visible;
     }
 
     Float8 visibilityAt(const CmfSample& cmf) noexcept

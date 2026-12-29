@@ -24,8 +24,13 @@
 #include <raytracing/shading/PhotometricProfile.h>
 #include <raytracing/shading/color/primaries.h>
 #include <raytracing/shading/fog/FogVolume.h>
+#include <raytracing/shading/heat/SurfaceBalance.h>
+#include <raytracing/shading/heat/TemperatureScale.h>
+#include <raytracing/shading/heat/radiometer.h>
 #include <raytracing/shading/spectral/CumulativeSpectrum.h>
 #include <raytracing/shading/spectral/Dispersion.h>
+#include <raytracing/shading/spectral/SensorResponse.h>
+#include <raytracing/shading/spectral/built_in_sensor.h>
 #include <raytracing/shading/spectral/cmf.h>
 #include <raytracing/shading/shaders/ColorSpectrumBackgroundShader.h>
 #include <raytracing/shading/shaders/ColorEnvironmentShader.h>
@@ -1317,6 +1322,476 @@ namespace raytracer::test {
       const auto green = xyzOf(render(LightInfo::banded(band, One<Float>())));
       Assert::IsTrue(sameChromaticity(band->xyz(), green, static_cast<Float>(0.01)), L"the band's", LINE_INFO());
       Assert::AreEqual(One<Float>(), y(green), static_cast<Float>(0.02), L"its luminance", LINE_INFO());
+    }
+
+    TEST_METHOD(aSensorOfTheLuminanceGivesTheLuminance) {
+      // a blue wall beside a red plate under a warm light, by the observer and by a sensor whose one channel is y-bar:
+      // the same wavelengths, so the sensor's grey is the luminance of the observer's colour, exactly without diffuse
+      // rays, and with them within their noise (how many a hit traces goes by what each sees of its reflectance)
+      const auto yBar = [] {
+        std::vector<Float> values;
+        for (auto index = 0; index <= 80; ++index) {
+          values.push_back(x1(spectral::cmfAt(Float8(static_cast<Float>(380 + 5 * index))).yBar));
+        }
+        return values;
+      }();
+      const auto luminances = std::make_shared<const spectral::SensorResponse>(
+          spectral::WavelengthRange(), spectral::LAMBDA_MIN, static_cast<Float>(5), yBar
+      );
+      const auto render = [](std::shared_ptr<const spectral::SensorResponse> sensor, const ASizeT diffuseSamples,
+                             const ASizeT superSampling) {
+        Scene scene{};
+        setUpEmpty(scene);
+        auto blue = wall();
+        blue->setDiffusionShader(std::make_unique<Resources::ConstMaterialShader>(
+            Float4(static_cast<Float>(0.1), static_cast<Float>(0.3), static_cast<Float>(0.8), Zero<Float>())
+        ));
+        scene.getSceneObjects().push_back(std::move(blue));
+        scene.getSceneObjects().push_back(plate(
+            Float4(static_cast<Float>(0.8), static_cast<Float>(0.05), static_cast<Float>(0.05), Zero<Float>())
+        ));
+        auto light = std::make_unique<LightInfo>(LightInfo::blackbody(static_cast<Float>(3000), One<Float>()));
+        light->direction = Float4(NegativeOne<Float>(), Zero<Float>(), One<Float>(), Zero<Float>());
+        scene.getLights().push_back(std::move(light));
+        RaytraceParameters parameters{};
+        parameters.diffuseSamples = diffuseSamples;
+        parameters.sensor = std::move(sensor);
+        return renderWallCenter(scene, parameters, superSampling);
+      };
+      const auto compare = [&](const ASizeT diffuseSamples, const ASizeT superSampling, const Float tolerance) {
+        const auto colour = xyzOf(render(nullptr, diffuseSamples, superSampling));
+        const auto grey = render(luminances, diffuseSamples, superSampling);
+        Assert::IsTrue(y(colour) > static_cast<Float>(0.01), L"the light reaches the wall", LINE_INFO());
+        Assert::AreEqual(y(colour), x(grey), tolerance * y(colour), L"the luminance", LINE_INFO());
+        Assert::AreEqual(x(grey), z(grey), static_cast<Float>(1e-6), L"a grey", LINE_INFO());
+      };
+      compare(0, 0, static_cast<Float>(1e-4));
+      compare(0, 2, static_cast<Float>(1e-4));
+      compare(256, 3, static_cast<Float>(0.01));
+    }
+
+    TEST_METHOD(anInfraredIlluminatorLightsTheSensorsImageAlone) {
+      // an illuminator of 850 nm, straight on the wall and by way of the white plate: exactly 0 to the observer, light
+      // to what sees the near infrared; and to colour infrared's camera in its third channel alone, red
+      const auto band = narrowBand(static_cast<Float>(850), static_cast<Float>(40));
+      const auto render = [&band](const spectral::Sensor sensor) {
+        Scene scene{};
+        setUpEmpty(scene);
+        scene.getSceneObjects().push_back(wall());
+        scene.getSceneObjects().push_back(plate(zeroW(One<Float4>())));
+        auto light = std::make_unique<LightInfo>(LightInfo::banded(band, One<Float>()));
+        light->direction = Float4(NegativeOne<Float>(), Zero<Float>(), One<Float>(), Zero<Float>());
+        scene.getLights().push_back(std::move(light));
+        RaytraceParameters parameters{};
+        parameters.diffuseSamples = 16;
+        parameters.sensor = spectral::builtInSensor(sensor);
+        return renderWallCenter(scene, parameters, 3);
+      };
+      const auto dark = render(spectral::Sensor::Observer);
+      Assert::IsTrue(allTrue3(dark == Zero<Float4>()), L"exactly nothing", LINE_INFO());
+      for (const auto sensor :
+           {spectral::Sensor::Silicon, spectral::Sensor::Infrared, spectral::Sensor::GalliumArsenideIntensifier}) {
+        Assert::IsTrue(x(render(sensor)) > static_cast<Float>(0.05), L"lit", LINE_INFO());
+      }
+      const auto shown = render(spectral::Sensor::ColorInfrared);
+      Assert::IsTrue(x(shown) > static_cast<Float>(0.05), L"near infrared", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), y(shown), static_cast<Float>(1e-3) * x(shown), L"no red", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), z(shown), static_cast<Float>(1e-3) * x(shown), L"no green", LINE_INFO());
+      Assert::IsTrue(
+          x(render(spectral::Sensor::Ultraviolet)) < static_cast<Float>(1e-6), L"nor in the ultraviolet", LINE_INFO()
+      );
+    }
+
+    TEST_METHOD(irradianceRecordsAreAtTheSensorsWavelengths) {
+      // the light that the plate throws on the wall, by its diffuse rays and from irradiance records, which keep their
+      // rays' light at their own contexts' wavelengths: the same to a sensor with another range
+      const auto render = [](const bool irradianceCaching) {
+        Scene scene{};
+        setUpEmpty(scene);
+        scene.getSceneObjects().push_back(wall());
+        scene.getSceneObjects().push_back(plate(
+            Float4(static_cast<Float>(0.9), static_cast<Float>(0.4), static_cast<Float>(0.1), Zero<Float>())
+        ));
+        auto light = std::make_unique<LightInfo>(LightInfo::blackbody(static_cast<Float>(2700), One<Float>()));
+        light->direction = Float4(NegativeOne<Float>(), Zero<Float>(), Zero<Float>(), Zero<Float>());
+        scene.getLights().push_back(std::move(light));
+        RaytraceParameters parameters{};
+        parameters.diffuseSamples = 256;
+        parameters.irradianceCaching = irradianceCaching;
+        parameters.sensor = spectral::builtInSensor(spectral::Sensor::ColorInfrared);
+        return renderWallCenter(scene, parameters, 3);
+      };
+      const auto traced = render(false);
+      const auto cached = render(true);
+      Assert::IsTrue(z(traced) > static_cast<Float>(0.01), L"the plate's light reaches the wall", LINE_INFO());
+      Assert::IsTrue(x(traced) > Two<Float>() * z(traced), L"infrared more than green", LINE_INFO());
+      for (auto channel = Zero<ASizeT>(); channel < ASizeT{3}; ++channel) {
+        Assert::AreEqual(
+            traced[channel], cached[channel], static_cast<Float>(0.03) * traced[channel], L"the same", LINE_INFO()
+        );
+      }
+    }
+
+    // A surface's heat: the emissivity, the most of the rest that the specular lobe reflects, and its roughness
+    struct HeatSurface {
+      Float emissivity;
+      Float specular;
+      Float roughness;
+    };
+
+    static void heat(SceneObject &object, const HeatSurface &surface, const std::optional<Float> kelvin) {
+      auto properties = HeatProperties();
+      properties.emissivity = surface.emissivity;
+      properties.specular = surface.specular;
+      object.setHeatProperties(properties);
+      object.setRoughnessShader(std::make_unique<Resources::ConstMaterialShader>(Float4(surface.roughness)));
+      auto temperature = ObjectTemperature();
+      temperature.kelvin = kelvin;
+      object.setTemperature(std::move(temperature));
+    }
+
+    // The apparent temperature of the wall's center to the thermal camera
+    static Float wallTemperature(Scene &scene) {
+      RaytraceParameters parameters{};
+      parameters.diffuseSamples = 64;
+      parameters.glossySamples = 32;
+      parameters.sensor = spectral::builtInSensor(spectral::Sensor::Thermal);
+      const auto seen = renderWallCenter(scene, parameters, 3);
+      return parameters.sensor->getTemperatures()->temperature(y(seen));
+    }
+
+    static constexpr auto AirTemperature = static_cast<Float>(280);
+
+    static void setUpHeat(Scene &scene) {
+      setUpEmpty(scene);
+      scene.setHeatSurroundings({AirTemperature, std::nullopt});
+    }
+
+    TEST_METHOD(aBlackbodyReadsItsTemperature) {
+      for (const auto kelvin : floatArray({233.15, 280.0, 310.0, 500.0})) {
+        Scene scene{};
+        setUpHeat(scene);
+        auto plate = wall();
+        heat(*plate, {One<Float>(), Zero<Float>(), One<Float>()}, kelvin);
+        scene.getSceneObjects().push_back(std::move(plate));
+        Assert::AreEqual(kelvin, wallTemperature(scene), static_cast<Float>(0.05), L"its own", LINE_INFO());
+      }
+    }
+
+    TEST_METHOD(everyPixelReadsABlackbodyAlike) {
+      // a preview's pixels take wavelengths of their own by turns, which showed as a pattern of 1.4 degrees in the
+      // image of a plate of 50 degrees Celsius
+      for (const auto kelvin : floatArray({200.0, 323.15, 400.0})) {
+        Scene scene{};
+        setUpHeat(scene);
+        auto plate = wall();
+        heat(*plate, {One<Float>(), Zero<Float>(), One<Float>()}, kelvin);
+        scene.getSceneObjects().push_back(std::move(plate));
+        RaytraceParameters parameters{};
+        parameters.sensor = spectral::builtInSensor(spectral::Sensor::Thermal);
+        auto spread = Zero<Float>();
+        const auto mean = renderPanelMean(scene, parameters, 10, 0, true, spread);
+        const auto &scale = *parameters.sensor->getTemperatures();
+        Assert::AreEqual(kelvin, scale.temperature(y(mean)), static_cast<Float>(0.01), L"its own", LINE_INFO());
+        Assert::AreEqual(Zero<Float>(), spread, static_cast<Float>(1e-5) * y(mean), L"no pattern", LINE_INFO());
+      }
+    }
+
+    TEST_METHOD(anEnclosureOfOneTemperatureLooksEven) {
+      // six walls at one temperature and in the view a surface at that temperature: whatever it reflects it doesn't
+      // emit (Kirchhoff), so it can't be told from the walls. Where the air outside is colder, the hits of diffuse rays
+      // take that for what lies beyond them: the twentieth that the walls reflect is the air's then, at most
+      constexpr auto Kelvin = static_cast<Float>(330);
+      constexpr auto Half = static_cast<Float>(6);
+      constexpr auto Thin = static_cast<Float>(0.001);
+      const auto none = Zero<Float>();
+      const std::array surfaces{
+          HeatSurface{static_cast<Float>(0.95), none, One<Float>()},
+          HeatSurface{static_cast<Float>(0.3), none, One<Float>()},
+          HeatSurface{static_cast<Float>(0.9), static_cast<Float>(0.04), static_cast<Float>(0.5)},
+          HeatSurface{static_cast<Float>(0.6), static_cast<Float>(0.2), static_cast<Float>(0.8)},
+          HeatSurface{static_cast<Float>(0.05), One<Float>(), none},
+          HeatSurface{static_cast<Float>(0.05), One<Float>(), static_cast<Float>(0.6)},
+          HeatSurface{static_cast<Float>(0.4), One<Float>(), One<Float>()}
+      };
+      constexpr auto WallEmissivity = static_cast<Float>(0.95);
+      const auto sensor = spectral::builtInSensor(spectral::Sensor::Thermal);
+      const auto &scale = *sensor->getTemperatures();
+      const auto whole = scale.signal(Kelvin);
+      for (const auto &surface : surfaces) {
+        for (const auto outside : {Kelvin, AirTemperature}) {
+          Scene scene{};
+          setUpEmpty(scene);
+          scene.setHeatSurroundings({outside, std::nullopt});
+          auto seen = wall();
+          heat(*seen, surface, Kelvin);
+          scene.getSceneObjects().push_back(std::move(seen));
+          for (auto axis = Zero<ASizeT>(); axis < ASizeT{3}; ++axis) {
+            for (const auto side : {-Half, Half}) {
+              auto halfExtents = Float3(Half, Half, Half);
+              halfExtents[axis] = Thin;
+              auto center = Zero<Float3>();
+              center[axis] = side;
+              auto enclosing = panel(halfExtents, center, Zero<Float4>());
+              heat(*enclosing, {WallEmissivity, none, One<Float>()}, Kelvin);
+              scene.getSceneObjects().push_back(std::move(enclosing));
+            }
+          }
+          const auto lost = (One<Float>() - surface.emissivity) * (One<Float>() - WallEmissivity)
+              * (whole - scale.signal(outside));
+          const auto temperature = wallTemperature(scene);
+          // (the noise of the rough ones' reflections; none where the air has the walls' temperature)
+          const auto tolerance = static_cast<Float>(outside == Kelvin ? 0.01 : 0.25);
+          Assert::IsTrue(temperature < Kelvin + tolerance, L"not warmer than the walls", LINE_INFO());
+          Assert::IsTrue(temperature > scale.temperature(whole - lost) - tolerance, L"nor colder", LINE_INFO());
+        }
+      }
+    }
+
+    TEST_METHOD(polishedMetalReadsAsWhatItMirrors) {
+      // a hot plate of polished metal that faces the air: a twentieth of its own heat and the rest of the air's
+      constexpr auto Kelvin = static_cast<Float>(400);
+      constexpr auto Emissivity = static_cast<Float>(0.05);
+      const auto sensor = spectral::builtInSensor(spectral::Sensor::Thermal);
+      const auto &scale = *sensor->getTemperatures();
+      const auto expected = scale.temperature(
+          Emissivity * scale.signal(Kelvin) + (One<Float>() - Emissivity) * scale.signal(AirTemperature)
+      );
+      Scene scene{};
+      setUpHeat(scene);
+      auto plate = wall();
+      heat(*plate, {Emissivity, One<Float>(), Zero<Float>()}, Kelvin);
+      scene.getSceneObjects().push_back(std::move(plate));
+      Assert::AreEqual(expected, wallTemperature(scene), static_cast<Float>(0.05), L"mostly the air's", LINE_INFO());
+    }
+
+    TEST_METHOD(anObjectWithoutATemperatureHasTheAirs) {
+      // and its pattern adds to it
+      for (const auto patterned : {false, true}) {
+        Scene scene{};
+        setUpHeat(scene);
+        auto plate = wall();
+        heat(*plate, {static_cast<Float>(0.95), Zero<Float>(), One<Float>()}, std::nullopt);
+        if (patterned) {
+          auto temperature = ObjectTemperature();
+          temperature.pattern = std::make_unique<Resources::ConstMaterialShader>(Half<Float4>());
+          temperature.span = static_cast<Float>(20);
+          heat(*plate, {One<Float>(), Zero<Float>(), One<Float>()}, std::nullopt);
+          plate->setTemperature(std::move(temperature));
+        }
+        scene.getSceneObjects().push_back(std::move(plate));
+        const auto expected = AirTemperature + (patterned ? static_cast<Float>(10) : Zero<Float>());
+        Assert::AreEqual(expected, wallTemperature(scene), static_cast<Float>(0.05), L"the air's", LINE_INFO());
+      }
+    }
+
+    TEST_METHOD(lightsDontShowToAThermalCamera) {
+      const auto render = [](const bool lit) {
+        Scene scene{};
+        setUpHeat(scene);
+        auto plate = wall();
+        heat(*plate, {static_cast<Float>(0.7), static_cast<Float>(0.1), Half<Float>()}, static_cast<Float>(300));
+        scene.getSceneObjects().push_back(std::move(plate));
+        if (lit) {
+          scene.getLights().push_back(squareLight());
+          scene.setBackgroundShader(std::make_unique<RGBBackgroundShader>(One<RGBS>()));
+          scene.setAmbientLight(One<RGBS>());
+        }
+        return wallTemperature(scene);
+      };
+      Assert::AreEqual(render(false), render(true), L"the same", LINE_INFO());
+    }
+
+    // A sun of a flat spectrum that lights a white surface to white, facing the wall
+    static std::unique_ptr<LightInfo> flatSun() {
+      const auto flat = floatArray({1.0, 1.0});
+      auto light = std::make_unique<LightInfo>(LightInfo::banded(
+          std::make_shared<const spectral::CumulativeSpectrum>(
+              spectral::CumulativeSpectrum::ofTable(static_cast<Float>(300), static_cast<Float>(800), flat)
+          ), Pi<Float>()
+      ));
+      light->direction = OneZ<Float4>();
+      return light;
+    }
+
+    TEST_METHOD(lightWarmsWhatAbsorbsIt) {
+      // a black, a grey and a white wall in the light of 50000 lux: what each absorbs it loses to the air and by its
+      // own radiation. Held at a temperature it keeps that
+      constexpr auto Lux = static_cast<Float>(50000);
+      for (const auto held : {false, true}) {
+        for (const auto diffusion : floatArray({0.0, 0.6, 1.0})) {
+          Scene scene{};
+          setUpHeat(scene);
+          auto surroundings = HeatSurroundings{AirTemperature, std::nullopt};
+          surroundings.illuminance = Lux;
+          scene.setHeatSurroundings(surroundings);
+          scene.getLights().push_back(flatSun());
+          auto lit = wall();
+          lit->setDiffusionShader(std::make_unique<Resources::ConstMaterialShader>(zeroW(Float4(diffusion))));
+          heat(*lit, {One<Float>(), Zero<Float>(), One<Float>()},
+               held ? std::optional(static_cast<Float>(300)) : std::nullopt);
+          scene.getSceneObjects().push_back(std::move(lit));
+          const auto absorbed = (One<Float>() - diffusion) * Lux * wattsPerLux();
+          const auto balance = SurfaceBalance{
+              AirTemperature, AirTemperature, surroundings.convection, Zero<Float>(), One<Float>()
+          };
+          const auto expected = held ? static_cast<Float>(300) : balance.temperature(absorbed);
+          Assert::AreEqual(expected, wallTemperature(scene), static_cast<Float>(0.2), L"by its watts", LINE_INFO());
+        }
+      }
+    }
+
+    TEST_METHOD(aLampsPowerWarmsIt) {
+      // (its power is per lux under which a white surface shows as white)
+      constexpr auto Power = static_cast<Float>(400);
+      constexpr auto Lux = static_cast<Float>(500);
+      Scene scene{};
+      setUpHeat(scene);
+      auto surroundings = HeatSurroundings{AirTemperature, std::nullopt};
+      surroundings.illuminance = Lux;
+      scene.setHeatSurroundings(surroundings);
+      auto lamp = wall();
+      heat(*lamp, {One<Float>(), Zero<Float>(), One<Float>()}, std::nullopt);
+      auto temperature = ObjectTemperature();
+      temperature.power = Power / Lux;
+      lamp->setTemperature(std::move(temperature));
+      scene.getSceneObjects().push_back(std::move(lamp));
+      const auto balance = SurfaceBalance{
+          AirTemperature, AirTemperature, HeatSurroundings().convection, Zero<Float>(), One<Float>()
+      };
+      Assert::AreEqual(
+          balance.temperature(Power), wallTemperature(scene), static_cast<Float>(0.05), L"its watts", LINE_INFO()
+      );
+    }
+
+    TEST_METHOD(warmSurroundingsWarmWhatIsNotHeld) {
+      // a surface without a temperature among walls of 330 K, in air of 280 K. Without convection nothing but the
+      // walls' heat radiation tells its temperature: it gets as warm as they are, whatever its emissivity, and can't be
+      // told from them. The air takes a part of that
+      constexpr auto Kelvin = static_cast<Float>(330);
+      constexpr auto Half = static_cast<Float>(6);
+      constexpr auto Thin = static_cast<Float>(0.001);
+      const auto none = Zero<Float>();
+      const std::array surfaces{
+          HeatSurface{One<Float>(), none, One<Float>()},
+          HeatSurface{static_cast<Float>(0.5), none, One<Float>()},
+          HeatSurface{static_cast<Float>(0.9), static_cast<Float>(0.04), static_cast<Float>(0.5)}
+      };
+      const auto render = [&](const HeatSurface &surface, const Float convection) {
+        Scene scene{};
+        setUpEmpty(scene);
+        auto surroundings = HeatSurroundings{AirTemperature, std::nullopt};
+        surroundings.convection = convection;
+        scene.setHeatSurroundings(surroundings);
+        auto seen = wall();
+        heat(*seen, surface, std::nullopt);
+        scene.getSceneObjects().push_back(std::move(seen));
+        for (auto axis = Zero<ASizeT>(); axis < ASizeT{3}; ++axis) {
+          for (const auto side : {-Half, Half}) {
+            auto halfExtents = Float3(Half, Half, Half);
+            halfExtents[axis] = Thin;
+            auto center = Zero<Float3>();
+            center[axis] = side;
+            auto enclosing = panel(halfExtents, center, Zero<Float4>());
+            heat(*enclosing, {One<Float>(), none, One<Float>()}, Kelvin);
+            scene.getSceneObjects().push_back(std::move(enclosing));
+          }
+        }
+        return wallTemperature(scene);
+      };
+      for (const auto &surface : surfaces) {
+        Assert::AreEqual(
+            Kelvin, render(surface, none), static_cast<Float>(0.6), L"as warm as the walls", LINE_INFO()
+        );
+      }
+      const auto cooled = render(surfaces[0], HeatSurroundings().convection);
+      Assert::IsTrue(
+          cooled > AirTemperature + static_cast<Float>(25) && cooled < Kelvin - static_cast<Float>(10),
+          L"between the walls and the air", LINE_INFO()
+      );
+    }
+
+    TEST_METHOD(fogTakesTheHeatsShareOfItsDepth) {
+      // a hot wall behind fog of the air's temperature, whose droplets take half as much of heat as of light, or none
+      constexpr auto Kelvin = static_cast<Float>(400);
+      constexpr auto Distance = static_cast<Float>(3);
+      const auto sensor = spectral::builtInSensor(spectral::Sensor::Thermal);
+      const auto &scale = *sensor->getTemperatures();
+      for (const auto share : floatArray({0.0, 0.5, 1.0})) {
+        Scene scene{};
+        setUpHeat(scene);
+        auto hot = wall();
+        heat(*hot, {One<Float>(), Zero<Float>(), One<Float>()}, Kelvin);
+        scene.getSceneObjects().push_back(std::move(hot));
+        FogVolume fog{};
+        fog.distance = Distance;
+        fog.heatShare = share;
+        scene.setFog({&fog, One<ASizeT>()});
+        // (the rays start at the camera's near plane)
+        const auto passed = std::exp(-(static_cast<Float>(3.19) - WallZ) * share / Distance);
+        const auto air = scale.signal(AirTemperature);
+        const auto expected = scale.temperature(air + (scale.signal(Kelvin) - air) * passed);
+        Assert::AreEqual(expected, wallTemperature(scene), static_cast<Float>(0.1), L"what it lets through",
+                         LINE_INFO());
+      }
+    }
+
+    TEST_METHOD(theSunsDiscIsHot) {
+      // seen straight, and by smooth metal that mirrors it, but not by the reflections of matt surfaces: their light
+      // warms them
+      const auto sensor = spectral::builtInSensor(spectral::Sensor::Thermal);
+      const auto &scale = *sensor->getTemperatures();
+      const auto sunlit = [&](const bool towardsSun, const std::optional<Float> roughness) {
+        Scene scene{};
+        setUpHeat(scene);
+        auto sun = flatSun();
+        sun->direction = towardsSun ? -OneZ<Float4>() : OneZ<Float4>();
+        sun->setAngularRadius(static_cast<Float>(0.2));
+        sun->showsDisc = true;
+        scene.getLights().push_back(std::move(sun));
+        if (roughness) {
+          auto metal = wall();
+          heat(*metal, {Zero<Float>(), One<Float>(), *roughness}, AirTemperature);
+          scene.getSceneObjects().push_back(std::move(metal));
+        }
+        RaytraceParameters parameters{};
+        parameters.glossySamples = 32;
+        parameters.sensor = sensor;
+        return y(renderWallCenter(scene, parameters, 3));
+      };
+      const auto disc = sunlit(true, std::nullopt);
+      Assert::IsTrue(disc > static_cast<Float>(20) * scale.signal(static_cast<Float>(300)), L"the sun", LINE_INFO());
+      Assert::AreEqual(disc, sunlit(false, Zero<Float>()), static_cast<Float>(0.01) * disc, L"mirrored", LINE_INFO());
+      Assert::AreEqual(
+          AirTemperature, scale.temperature(sunlit(false, One<Float>())), static_cast<Float>(0.1), L"not on a matt one",
+          LINE_INFO()
+      );
+    }
+
+    TEST_METHOD(heatPassesPolyethyleneAndNotGlass) {
+      // a pane before a hot wall: film lets its heat through, glass shows its own temperature
+      constexpr auto Kelvin = static_cast<Float>(350);
+      const auto render = [Kelvin](const std::optional<Float> index) {
+        Scene scene{};
+        setUpHeat(scene);
+        auto hot = wall();
+        heat(*hot, {One<Float>(), Zero<Float>(), One<Float>()}, Kelvin);
+        scene.getSceneObjects().push_back(std::move(hot));
+        auto pane = clearPane();
+        auto properties = HeatProperties();
+        properties.emissivity = One<Float>();
+        properties.refractionIndex = index;
+        pane->setHeatProperties(properties);
+        scene.getSceneObjects().push_back(std::move(pane));
+        return wallTemperature(scene);
+      };
+      Assert::AreEqual(Kelvin, render(One<Float>()), static_cast<Float>(0.05), L"film", LINE_INFO());
+      Assert::AreEqual(AirTemperature, render(std::nullopt), static_cast<Float>(0.05), L"glass", LINE_INFO());
+      const auto germanium = render(static_cast<Float>(4));
+      Assert::IsTrue(
+          germanium > AirTemperature + static_cast<Float>(10) && germanium < Kelvin - static_cast<Float>(10),
+          L"germanium reflects a part", LINE_INFO()
+      );
     }
 
     TEST_METHOD(aPhotometricOpeningGlowsByItsProfile) {

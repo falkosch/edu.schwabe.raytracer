@@ -35,6 +35,10 @@ namespace raytracer
         Float4 albedo;
         UInt_32 albedoSpectrum;
 
+        // How much of what it takes of the light it takes of the heat that a thermal camera sees, which droplets
+        // smaller than its wavelengths let pass
+        Float heatShare;
+
         // Where it scatters the light to: Henyey and Greenstein's mean cosine in (-1, 1), 0 evenly, above it forwards
         // (mist: halos around the lights), below it back
         Float anisotropy;

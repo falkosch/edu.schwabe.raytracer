@@ -4,6 +4,7 @@
 
 #include <windows.h>
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -19,18 +20,23 @@ namespace raytracerui
     class SceneExplorer
     {
     public:
-        // The view the UI shows: its camera's view matrix and vertical field of view in degrees
+        // The view the UI shows: its camera's view matrix and vertical field of view in degrees, and a thermal camera's
+        // coldest and warmest temperature that its palette shows, in degrees Celsius
         struct View
         {
             MFloat4x4 matrix;
             Float fieldOfView{};
+            std::optional<Float2> temperatures{};
         };
 
-        // What drawing the panel changed: the scene (committed: render it), the scene's camera (move the view to it)
+        // What drawing the panel changed: the scene (committed: render it), the scene's camera (move the view to it),
+        // its sensor (render with it) and how its images show (show the last one again)
         struct Changes
         {
             bool scene{};
             bool camera{};
+            bool sensor{};
+            bool display{};
         };
 
         // The window that owns the file dialogs
@@ -52,6 +58,9 @@ namespace raytracerui
 
         // The selection the tree shows: one made elsewhere (added, duplicated, deleted) opens its node, scrolled to
         SceneSelection shownSelection{};
+
+        // The scene camera's sensor: the materials' rows show what it sees of them
+        raytracer::spectral::Sensor sensor{};
 
         void listFiles();
 
@@ -85,6 +94,20 @@ namespace raytracerui
         ) const;
 
         bool drawMaterial(scenemodel::MaterialModel& material) const;
+
+        // The material's colour beyond the visible, on the sides that the camera's sensor sees (no rows for the eye)
+        bool drawBeyondVisible(scenemodel::MaterialModel& material) const;
+
+        // How the material emits, reflects and passes heat, and an object's temperature with its pattern (rows for a
+        // thermal camera alone)
+        bool drawMaterialHeat(scenemodel::MaterialModel& material) const;
+        bool drawTemperature(scenemodel::TemperatureModel& temperature) const;
+
+        // The temperature of the parts that a CSG operand's or a mesh's material covers, where it isn't the object's
+        bool drawPartTemperature(scenemodel::MaterialModel& material) const;
+
+        // The air, the sky, the wind and the light's power, for a thermal camera
+        static bool drawHeat(scenemodel::HeatModel& heat, const scenemodel::BackgroundModel& background);
 
         // A material channel's editor; a scalar channel (the roughness) edits its constants as one value
         bool drawChannel(scenemodel::ChannelModel& channel, bool scalar) const;

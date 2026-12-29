@@ -34,6 +34,20 @@ namespace raytracer::spectral
         63.3828
     });
 
+    // D65 beyond the visible range (the CIE's table, DOI 10.25039/CIE.DS.hjfjmt59): 300 to 380 and 780 to 830 nm
+    static constexpr auto ULTRAVIOLET_MIN = static_cast<Float>(300);
+    static constexpr auto g_D65Ultraviolet = floatArray({
+        0.0341, 1.6643, 3.2945, 11.7652, 20.236, 28.6447, 37.0535, 38.5011, 39.9488, // 300-340
+        42.4302, 44.9117, 45.775, 46.6383, 49.3637, 52.0891, 51.0323, 49.9755 // 345-380
+    });
+    static constexpr auto INFRARED_MAX = static_cast<Float>(830);
+    static constexpr auto g_D65Infrared = floatArray({
+        63.3828, 63.8434, 64.304, 61.8779, 59.4519, 55.7054, 51.959, 54.6998, 57.4406, 58.8765, 60.3125 // 780-830
+    });
+
+    // The temperature whose daylight D65 is (K)
+    static constexpr auto D65_TEMP = static_cast<Float>(6504);
+
     static constexpr auto ILLUMINANT_A_TEMP = static_cast<Float>(2856);
     static constexpr auto NORMALIZATION_WAVELENGTH = static_cast<Float>(560);
     static constexpr auto NORMALIZATION_VALUE = static_cast<Float>(100);
@@ -45,12 +59,43 @@ namespace raytracer::spectral
         return blackbody(ILLUMINANT_A_TEMP, wavelengths) * (NORMALIZATION_VALUE / atNormalizationWavelength);
     }
 
+    // D65 where some of the wavelengths aren't visible: its table, 0 below 300 nm, and beyond 830 nm, where the CIE's
+    // table ends, a Planckian radiator of its temperature that joins on
+    static Float8 d65Beyond(const Float8& wavelengths, const Float8& visible) noexcept
+    {
+        const auto ultraviolet = lookupTable(
+            g_D65Ultraviolet.data(), tableCoordinates(wavelengths, ULTRAVIOLET_MIN, TABLE_STEP, g_D65Ultraviolet.size())
+        );
+        const auto infrared = lookupTable(
+            g_D65Infrared.data(), tableCoordinates(wavelengths, LAMBDA_MAX, TABLE_STEP, g_D65Infrared.size())
+        );
+        const auto planckian = blackbody(D65_TEMP, max(wavelengths, Float8(INFRARED_MAX)))
+            * Float8(g_D65Infrared.back() / x1(blackbody(D65_TEMP, Float8(INFRARED_MAX))));
+        const auto below = select(wavelengths < Float8(ULTRAVIOLET_MIN), Zero<Float8>(), ultraviolet);
+        const auto above = select(wavelengths > Float8(INFRARED_MAX), planckian, infrared);
+        return select(
+            wavelengths < Float8(LAMBDA_MIN), below, select(wavelengths > Float8(LAMBDA_MAX), above, visible)
+        );
+    }
+
+    static Float8 illuminantD65(const Float8& wavelengths) noexcept
+    {
+        const auto visible =
+            lookupTable(g_D65.data(), tableCoordinates(wavelengths, LAMBDA_MIN, TABLE_STEP, TABLE_SIZE));
+        // a branch: the observer's wavelengths are all visible
+        if (anyTrue((wavelengths < Float8(LAMBDA_MIN)) | (wavelengths > Float8(LAMBDA_MAX))))
+        {
+            return d65Beyond(wavelengths, visible);
+        }
+        return visible;
+    }
+
     Float8 illuminantAt(const Illuminant illuminant, const Float8& wavelengths) noexcept
     {
         switch (illuminant)
         {
         case Illuminant::D65:
-            return lookupTable(g_D65.data(), tableCoordinates(wavelengths, LAMBDA_MIN, TABLE_STEP, TABLE_SIZE));
+            return illuminantD65(wavelengths);
         case Illuminant::A:
             return illuminantA(wavelengths);
         }

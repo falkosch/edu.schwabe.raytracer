@@ -38,6 +38,7 @@ namespace scenemodel::test
                 {L"name", [](FogModel& fog) { fog.name = "smoke"; }},
                 {L"distance", [](FogModel& fog) { fog.distance += One<Float>(); }},
                 {L"color", [](FogModel& fog) { fog.color = Color::grey(Half<Float>()); }},
+                {L"droplet size", [](FogModel& fog) { fog.dropletSize += One<Float>(); }},
                 {L"anisotropy", [](FogModel& fog) { fog.anisotropy += Half<Float>(); }},
                 {L"shape", [](FogModel& fog) { fog.shape = raytracer::FogShape::Box; }},
                 {L"position x", [](FogModel& fog) { fog.position[0] += One<Float>(); }},

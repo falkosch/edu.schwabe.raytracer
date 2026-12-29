@@ -8,6 +8,7 @@
 namespace raytracer {
   class IrradianceCache;
   struct IrradianceRecord;
+  struct SpectralContext;
 
   namespace spectral {
     struct Spectrum;
@@ -29,6 +30,10 @@ namespace raytracer {
     // where the cache separates its contexts (IrradianceCache::separatesContexts): where the record leaves its
     // irradiance at each context of its set
     spectral::Spectrum *recordingContexts;
+
+    // At whose wavelengths the denoiser's guides take the surfaces' albedos (one for all pixels, whose own wavelengths
+    // vary in previews), as the frame's sensor sees them; nullptr for the observer, who sees their RGB
+    const SpectralContext *albedoContext;
 
     // The angle of a pixel at the image's centre (radians, the field of view's tangent per row): a dispersive
     // refraction whose wavelengths spread further apart splits them (Raytracer::traceDispersedTransmission)

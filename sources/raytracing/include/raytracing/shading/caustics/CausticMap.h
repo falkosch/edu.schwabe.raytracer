@@ -18,7 +18,7 @@ namespace raytracer
         // probe: as CausticPhotonTree takes it. Not in a parallel region
         CausticMap(
             const CausticPhotonTree::Photons& photons, const Float4& eye, Float pixelAngle,
-            const CausticPhotonTree::Probe& probe
+            const CausticPhotonTree::Probe& probe, Float wavelengthStep = spectral::DELTA_LAMBDA
         );
 
         // The light on the point of a surface with the unit normal, at the context's wavelengths. coarse: by an eighth

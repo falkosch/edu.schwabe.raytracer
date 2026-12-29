@@ -22,6 +22,7 @@ namespace raytracer {
       this->cullingOrientation = parameters.cullingOrientation;
       this->glossySamples = parameters.glossySamples;
       this->areaLightRays = parameters.areaLightRays;
+      this->warmingLightRays = parameters.warmingLightRays;
       this->areaLightFirstRays = parameters.areaLightFirstRays;
       this->diffuseSamples = parameters.diffuseSamples;
       this->subsurfaceSamples = parameters.subsurfaceSamples;
@@ -50,6 +51,7 @@ namespace raytracer {
       this->keepIrradianceRecords = parameters.keepIrradianceRecords;
       this->spectralOutput = parameters.spectralOutput;
       this->rawMaps = parameters.rawMaps;
+      this->sensor = parameters.sensor;
       this->observer = parameters.observer;
       this->camera = parameters.camera;
 

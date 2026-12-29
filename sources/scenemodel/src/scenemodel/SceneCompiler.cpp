@@ -1,8 +1,11 @@
 #include "scenemodel/SceneCompiler.h"
 #include "../stdafx.h"
 
+#include "scenemodel/celsius.h"
 #include "scenemodel/color_conversion.h"
+#include "scenemodel/droplet_heat_share.h"
 #include "scenemodel/form_compilation.h"
+#include "scenemodel/lamp_heat.h"
 #include "scenemodel/light_compilation.h"
 #include "scenemodel/mesh_materials.h"
 #include "scenemodel/metal_spectra.h"
@@ -661,6 +664,11 @@ namespace scenemodel
                     setMaterial(index, object);
                     regroup = true;
                 }
+                else if (object.temperature != previous.temperature)
+                {
+                    // (its pattern's shaders are kept with the material's)
+                    setMaterial(index, object);
+                }
                 if (object.textureTransform != previous.textureTransform)
                 {
                     setTextureTransform(*objects[index], object.textureTransform);
@@ -687,6 +695,10 @@ namespace scenemodel
             if (model.fogs != applied->fogs)
             {
                 setFogs(model.fogs);
+            }
+            if (model.heat != applied->heat || otherBackground)
+            {
+                setHeat(model.heat, model.background);
             }
             updateGlows(changed);
             if (!moved.empty())
@@ -769,6 +781,7 @@ namespace scenemodel
         setBackground(model.background);
         setAmbientLight(model.ambient, model.background);
         setFogs(model.fogs);
+        setHeat(model.heat, model.background);
 
         for (auto index = Zero<ASizeT>(); index < model.lights.size(); ++index)
         {
@@ -926,14 +939,20 @@ namespace scenemodel
                      &material.subsurfaceSpectrum
                  })
             {
-                if (spectrum->index != ObjectShader::ChannelSpectrum::None)
+                for (const auto taken : {spectrum->index, spectrum->beyond})
                 {
-                    held.push_back(spectrum->index);
+                    if (taken != ObjectShader::ChannelSpectrum::None)
+                    {
+                        held.push_back(taken);
+                    }
                 }
             }
-            if (material.edgeSpectrum != ObjectShader::ChannelSpectrum::None)
+            for (const auto taken : {material.edgeSpectrum, material.edgeBeyond})
             {
-                held.push_back(material.edgeSpectrum);
+                if (taken != ObjectShader::ChannelSpectrum::None)
+                {
+                    held.push_back(taken);
+                }
             }
         };
         auto compiled = compileMaterial(object.material, inner);
@@ -946,8 +965,27 @@ namespace scenemodel
             hold(operands.back());
         }
         target.setOperandMaterials(std::move(operands));
+        target.setTemperature(compileTemperature(object.temperature, inner));
         objectShaders[index] = std::move(inner);
         holdSpectra(objectSpectra[index], std::move(held));
+    }
+
+    ObjectTemperature SceneCompiler::compileTemperature(
+        const TemperatureModel& model, std::vector<std::unique_ptr<const MaterialShader>>& inner
+    )
+    {
+        ObjectTemperature temperature;
+        if (model.celsius)
+        {
+            temperature.kelvin = kelvinOf(*model.celsius);
+            temperature.conductance = model.conductance;
+        }
+        if (model.pattern)
+        {
+            temperature.pattern = compileChannel(*model.pattern, inner);
+            temperature.span = model.span;
+        }
+        return temperature;
     }
 
     std::vector<MaterialModel> SceneCompiler::numberedMaterials(const ObjectModel& object) const
@@ -987,6 +1025,31 @@ namespace scenemodel
             }
         }
         holder = std::move(held);
+    }
+
+    void SceneCompiler::compileBeyondVisible(const MaterialModel& material, ObjectShader::Material& compiled)
+    {
+        // (the metal's tables compile with the observer's image too: its sensor may change without a compilation)
+        if (const auto metal = material.measuredMetal())
+        {
+            compiled.specularSpectrum.beyond = colorSpectrumIndex(*metalReflectanceBeyond(*metal), false);
+            compiled.specularSpectrum.nearInfrared = true;
+            compiled.specularSpectrum.ultraviolet = true;
+            compiled.edgeBeyond = colorSpectrumIndex(*metalEdgeReflectanceBeyond(*metal), false);
+        }
+        const auto channel = material.beyondVisibleChannel();
+        const auto nearInfrared = material.beyondVisible.tellsNearInfrared();
+        const auto ultraviolet = material.beyondVisible.tellsUltraviolet();
+        if (!channel || !(nearInfrared || ultraviolet))
+        {
+            return;
+        }
+        auto& spectrum = *channel == MaterialChannel::Specular        ? compiled.specularSpectrum
+                         : *channel == MaterialChannel::Transmittance ? compiled.transmittanceSpectrum
+                                                                      : compiled.diffusionSpectrum;
+        spectrum.beyond = colorSpectrumIndex(material.beyondVisible.table(), false);
+        spectrum.nearInfrared = nearInfrared;
+        spectrum.ultraviolet = ultraviolet;
     }
 
     ObjectShader::Material SceneCompiler::compileMaterial(
@@ -1069,6 +1132,16 @@ namespace scenemodel
                 material.effectiveChannel(MaterialChannel::Translucency), inner, SpectrumUse::Reflectance,
                 &compiled.translucencySpectrum
             );
+        }
+        compileBeyondVisible(material, compiled);
+        compiled.heat = material.heatProperties();
+        if (material.type == MaterialType::Emissive)
+        {
+            compiled.heat.wattsPerLumen = lampHeat(material.color, material.heat.efficacy).bodyWattsPerLumen;
+        }
+        if (material.heat.temperature)
+        {
+            compiled.temperature = compileTemperature(*material.heat.temperature, inner);
         }
         // a dielectric's thin film: its channel's share of the thickness
         if (material.filmed())
@@ -1296,6 +1369,16 @@ namespace scenemodel
         SceneObject& emitter, const LightModel& light, const LightInfo& info, const std::optional<GlowingForm>& glowing
     ) const
     {
+        ObjectTemperature temperature;
+        if (light.temperature)
+        {
+            temperature.kelvin = kelvinOf(*light.temperature);
+        }
+        else
+        {
+            temperature.power = emitterPower(light, info, glowing);
+        }
+        emitter.setTemperature(std::move(temperature));
         // a form light's geometry is built already: its area, not another one's (5 to 100 ms for a CSG form)
         const auto opening = light.type == LightType::Photometric && info.isShape();
         // an opening with a height glows all around, by the direction (Raytracer::trace)
@@ -1369,6 +1452,46 @@ namespace scenemodel
         }
         emitter.setEmittanceShader(std::make_unique<Resources::ConstMaterialShader>(radiance));
         emitter.setDiffusionShader(std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>()));
+    }
+
+    Float SceneCompiler::emitterPower(
+        const LightModel& light, const LightInfo& info, const std::optional<GlowingForm>& glowing
+    ) const
+    {
+        constexpr auto Four = static_cast<Float>(4);
+        auto area = Zero<Float>();
+        switch (light.type)
+        {
+        case LightType::Sphere: area = Four * Pi<Float>() * light.radius * light.radius;
+            break;
+        case LightType::Box: area = scenemodel::emittingArea(light.size, LightModel::AllFaces);
+            break;
+        case LightType::Disc: area = Two<Float>() * Pi<Float>() * light.radius * light.radius;
+            break;
+        case LightType::Tube: area = Two<Float>() * Pi<Float>() * light.radius * (light.radius + light.length);
+            break;
+        case LightType::Spot: area = info.spot ? hullArea(*info.spot) : Zero<Float>();
+            break;
+        case LightType::Photometric:
+            area = info.form    ? info.form->emittingArea
+                   : info.shape ? info.shape->emittingArea() * (info.shape->twoSided ? One<Float>() : Two<Float>())
+                                : Zero<Float>();
+            break;
+        case LightType::Form:
+            if (info.form || glowing)
+            {
+                area = info.form ? info.form->emittingArea : glowing->area;
+            }
+            else if (const auto luminance = emittedLuminance(light, lightMesh(light), meshLookup());
+                     luminance > Zero<Float>())
+            {
+                // a mesh that only glows: the area that its light is spread over
+                area = Four * Pi<Float>() * light.brightness / luminance;
+            }
+            break;
+        default: break;
+        }
+        return lampPower(light, area);
     }
 
     LightInfo SceneCompiler::compiledLight(const LightModel& light) const
@@ -1693,6 +1816,7 @@ namespace scenemodel
                 volume.albedoSpectrum = colorSpectrumIndex(*fog.color.spectrum, false);
                 held.push_back(volume.albedoSpectrum);
             }
+            volume.heatShare = dropletHeatShare(fog.dropletSize);
             volume.anisotropy = fog.anisotropy;
             volume.center = convert<Float4>(fog.position, One<Float>());
             volume.orientation = orientationOf(fog.rotation);
@@ -1735,6 +1859,41 @@ namespace scenemodel
         }
         scene->setFog(volumes);
         holdSpectra(fogSpectra, std::move(held));
+    }
+
+    std::optional<Float> SceneCompiler::skyTemperature(
+        const HeatModel& heat, const BackgroundModel& background
+    ) noexcept
+    {
+        constexpr auto ClearSky = static_cast<Float>(40);
+        return !heat.sky && background.kind == BackgroundKind::Sky
+                   ? std::optional(max(heat.air - ClearSky, AbsoluteZero + One<Float>()))
+                   : heat.sky;
+    }
+
+    Float SceneCompiler::whiteIlluminance(const HeatModel& heat, const BackgroundModel& background) noexcept
+    {
+        if (heat.whiteIlluminance)
+        {
+            return max(*heat.whiteIlluminance, Zero<Float>());
+        }
+        constexpr auto Indoors = static_cast<Float>(500);
+        return background.kind == BackgroundKind::Sky && background.brightness > Zero<Float>()
+                   ? static_cast<Float>(SkyShader::WhiteIlluminance) / background.brightness
+                   : Indoors;
+    }
+
+    void SceneCompiler::setHeat(const HeatModel& heat, const BackgroundModel& background)
+    {
+        HeatSurroundings surroundings;
+        surroundings.air = kelvinOf(heat.air);
+        if (const auto sky = skyTemperature(heat, background))
+        {
+            surroundings.sky = kelvinOf(*sky);
+        }
+        surroundings.convection += HeatSurroundings::ConvectionPerWind * max(heat.wind, Zero<Float>());
+        surroundings.illuminance = whiteIlluminance(heat, background);
+        scene->setHeatSurroundings(surroundings);
     }
 
     void SceneCompiler::updateGlows(const std::span<const ASizeT> changed)
@@ -2042,6 +2201,18 @@ namespace scenemodel
             if (const auto& photometric = lights[index]->photometric)
             {
                 compiledEmitters[index].profile = photometric->profile;
+            }
+            if (emitters[index])
+            {
+                const auto& temperature = emitters[index]->getTemperature();
+                const auto& surroundings = scene->getHeatSurroundings();
+                const auto balance = SurfaceBalance{
+                    surroundings.air, surroundings.air, surroundings.convection, Zero<Float>(),
+                    emitters[index]->getHeatProperties().emissivity
+                };
+                compiledEmitters[index].celsius = celsiusOf(
+                    temperature.kelvin.value_or(balance.temperature(temperature.power * surroundings.illuminance))
+                );
             }
         }
         std::lock_guard lock(infosMutex);

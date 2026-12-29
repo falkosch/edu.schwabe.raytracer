@@ -8,9 +8,9 @@ namespace raytracer
 {
     FogVolume::FogVolume() noexcept
         : shape(FogShape::Everywhere), distance(static_cast<Float>(10)), albedo(zeroW(One<Float4>())),
-          albedoSpectrum(NoSpectrum), anisotropy(), center(OneW<Float4>()), orientation(Identity<MFloat4x4>()),
-          halfExtents(zeroW(One<Float4>())), softness(), falloffHeight(), baseHeight(), wisps(),
-          wispSize(One<Float>()), wispSeed()
+          albedoSpectrum(NoSpectrum), heatShare(Half<Float>()), anisotropy(), center(OneW<Float4>()),
+          orientation(Identity<MFloat4x4>()), halfExtents(zeroW(One<Float4>())), softness(), falloffHeight(),
+          baseHeight(), wisps(), wispSize(One<Float>()), wispSeed()
     {
     }
 

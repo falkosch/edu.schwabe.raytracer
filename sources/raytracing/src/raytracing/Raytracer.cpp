@@ -29,8 +29,9 @@
 #include "raytracing/shading/fog/Fog.h"
 #include "raytracing/shading/fog/PrimaryFog.h"
 #include "raytracing/shading/fog/scatter_in_fog.h"
+#include "raytracing/shading/heat/radiometer.h"
+#include "raytracing/shading/spectral/SensorResponse.h"
 #include "raytracing/shading/spectral/SigmoidTable.h"
-#include "raytracing/shading/spectral/conversion.h"
 #include "raytracing/shading/spectral/spectrum.h"
 #include "raytracing/shading/spectral/wavelengths.h"
 
@@ -288,6 +289,35 @@ namespace raytracer
                 return One<spectral::SpectralVector>();
             }
             return One<spectral::SpectralVector>() - brdf.fresnel.averageAlbedo(x(brdf.surface.roughness));
+        }
+
+        // The light that a primary ray brings the image: a thermal camera's rays leave the air's heat out (HeatContext)
+        [[nodiscard]] spectral::Spectrum primaryLight(
+            const spectral::Spectrum& traced, const SpectralContext& spectralContext
+        ) noexcept
+        {
+            // a branch, once per sub-sample
+            return spectralContext.heat ? traced + spectralContext.heat->surroundings() : traced;
+        }
+
+        // What an opaque surface of one temperature emits of a blackbody's heat towards the ray: what it doesn't
+        // reflect from there (Kirchhoff), its specular lobe as the reflection takes it (a mirror's or a rough one's)
+        // and its diffuse base under it. So an enclosure of one temperature shows that everywhere, whatever its walls
+        // reflect
+        spectral::SpectralVector
+        emittedShare(const BRDFParameters& brdf, const RaytraceConfiguration& configuration) noexcept
+        {
+            const auto undiffused = One<spectral::SpectralVector>() - brdf.surface.diffusion.data;
+            if (!brdf.fresnel.reflects())
+            {
+                return undiffused;
+            }
+            const auto roughness = x(brdf.surface.roughness);
+            const auto mirrors = !(roughness > brdf::MirrorRoughness) || configuration.glossySamples == Zero<ASizeT>();
+            const auto reflected =
+                mirrors ? brdf.reflectanceCoefficient
+                        : brdf.fresnel.directionalAlbedo(x(abs(brdf.intersection.smoothedNdotI)), roughness);
+            return undiffused * (One<spectral::SpectralVector>() - reflected);
         }
 
         // What a transmissive surface's diffusion leaves of the light its specular lobe lets pass: the transmission and
@@ -735,6 +765,10 @@ namespace raytracer
             running.timingMap = set.timingMap;
             running.passIndexMap = set.passIndexMap;
             running.spectralImage = running.spectralOutput ? set.spectralImage : nullptr;
+            if (running.spectralImage)
+            {
+                running.spectralImage->setSensor(running.sensor);
+            }
             return;
         }
 
@@ -742,7 +776,8 @@ namespace raytracer
         running.depthMap = std::make_shared<HDRImage>(resolution);
         running.timingMap = std::make_shared<HDRImage>(resolution);
         running.passIndexMap = std::make_shared<PassIndexMap>(resolution);
-        running.spectralImage = running.spectralOutput ? std::make_shared<SpectralImage>(resolution) : nullptr;
+        running.spectralImage =
+            running.spectralOutput ? std::make_shared<SpectralImage>(resolution, running.sensor) : nullptr;
         if (pixels <= MaxRecycledPixels && outputSets.size() < MaxOutputSets)
         {
             auto& set = outputSets.emplace_back();
@@ -776,9 +811,20 @@ namespace raytracer
                     work = std::move(pendingWork);
                     pendingWork = nullptr;
                     running = current;
-                    // work changes the scene
-                    keepsRecords = !recordsStale && !work;
+                    if (running.sensor && running.sensor->getRange().isThermal())
+                    {
+                        // heat comes from surfaces alone: no lights to send rays or photons to but for their warmth,
+                        // and a clamp would cool what mirrors a flame
+                        running.warmingLightRays = running.areaLightRays;
+                        running.areaLightRays = Zero<ASizeT>();
+                        running.causticPhotons = Zero<ASizeT>();
+                        running.glossyClamp = Zero<Float>();
+                        running.regularizePaths = false;
+                    }
+                    // work changes the scene, a sensor the wavelengths
+                    keepsRecords = !recordsStale && !work && running.sensor == keptSensor;
                     recordsStale = false;
+                    keptSensor = running.sensor;
                 }
                 if (work) work();
             }
@@ -907,33 +953,40 @@ namespace raytracer
         // with perSubSample contexts per sub-sample, on the pixel (pixelContext). So a frame needs one SpectralContext
         // per sub-sample and pixel context, shared by all pixels, and per round of adaptive sampling: round 0 at the
         // centers of the strata, the further rounds shifted within them (by the golden ratio's fraction from round to
-        // round). The strata divide one wavelength step (DELTA_LAMBDA): a context's 8 wavelengths lie a step apart, so
-        // that strata of the whole visible range would give 1, 2, 4 or 8 sub-samples the same 8 wavelengths, and strata
-        // of the sub-samples alone would give every pixel the same 8 or 32 (a fixed quadrature that shifts saturated
-        // colours). Context round * subSamplesCount * perSubSample + s * perSubSample + c is the sub-sample s's
-        // context c. Each wavelength stands for a tent TentStrata strata wide to either side, at most a step
-        // (SpectralContext::bandwidth, its half-width: a full render's 11.1 nm, a preview's 12.5, a single stratum's
-        // 50): a lamp's line lights the strata whose wavelengths lie within the half-width of it, each by its distance.
-        // The tents of the strata's lattice sum to the same everywhere and reproduce it linearly
+        // round). The strata divide one wavelength step (DELTA_LAMBDA, or a step of the sensor's range): a context's 8
+        // wavelengths lie a step apart, so that strata of the whole visible range would give 1, 2, 4 or 8 sub-samples
+        // the same 8 wavelengths, and strata of the sub-samples alone would give every pixel the same 8 or 32 (a fixed
+        // quadrature that shifts saturated colours). Context round * subSamplesCount * perSubSample + s * perSubSample
+        // + c is the sub-sample s's context c. Each wavelength stands for a tent TentStrata strata wide to either side,
+        // at most a step (SpectralContext::bandwidth, its half-width: a full render's 11.1 nm, a preview's 12.5, a
+        // single stratum's 50): a lamp's line lights the strata whose wavelengths lie within the half-width of it, each
+        // by its distance. The tents of the strata's lattice sum to the same everywhere and reproduce it linearly
         // (CumulativeSpectrum::meanAt), so every pixel sees all of the line's light, to first order at the line's own
         // wavelength: a green laser's xy within +0.003 and -0.004 of its exact integral over a full render's nine
         // sub-samples, +0.004 and -0.005 over a preview's eight pixel contexts, sodium's within 0.002. Boxes of three
-        // strata saw the line at the mean of the strata they covered (the laser at +0.008 and -0.007), a preview's
-        // 50 nm boxes at the sub-sample's (the laser at +0.013 and -0.038 and 9 % dark, sodium's x at -0.017). Tents
-        // of one stratum would leave the line in fewer strata: in a preview in fewer pixels (dots the denoiser keeps),
-        // in a full render with more noise (a box of one stratum each had 1.1 to 2.6 times the noise in the Lamps
-        // scene's line niches). In a preview the line lies in about four of the eight pixel contexts, so the irradiance
-        // records keep their contexts apart there (IrradianceCache::separatesContexts).
+        // strata saw the line at the mean of the strata they covered (the laser at +0.008 and -0.007), a preview's 50
+        // nm boxes at the sub-sample's (the laser at +0.013 and -0.038 and 9 % dark, sodium's x at -0.017). Tents of
+        // one stratum would leave the line in fewer strata: in a preview in fewer pixels (dots the denoiser keeps), in
+        // a full render with more noise (a box of one stratum each had 1.1 to 2.6 times the noise in the Lamps scene's
+        // line niches). In a preview the line lies in about four of the eight pixel contexts, so the irradiance records
+        // keep their contexts apart there (IrradianceCache::separatesContexts).
         [[nodiscard]] SpectralContexts createSpectralContexts(
             const SceneShader& sceneShader, const Size2::ValueType subSamplesCount, const ASizeT perSubSample,
-            const ASizeT rounds
+            const ASizeT rounds, const spectral::SensorResponse* const sensor
         )
         {
+            const auto range = sensor ? sensor->getRange() : spectral::WavelengthRange();
             constexpr auto GoldenRatioFraction = static_cast<Float>(0.6180339887);
             const auto strata = subSamplesCount * perSubSample;
+            if (range.isThermal())
+            {
+                // all alike (WavelengthRange::heroAt); their light's context is built once
+                const auto heat = sceneShader.createSpectralContext(range.heroAt(Half<Float>()), range.step(), sensor);
+                return SpectralContexts(strata * (rounds + One<ASizeT>()), heat);
+            }
             constexpr auto TentStrata = static_cast<Float>(2);
             const auto bandwidth =
-                spectral::DELTA_LAMBDA * min(One<Float>(), TentStrata / static_cast<Float>(strata));
+                range.step() * min(One<Float>(), TentStrata / static_cast<Float>(strata));
             auto contexts = SpectralContexts();
             contexts.reserve(strata * (rounds + One<ASizeT>()));
             for (auto round = Zero<ASizeT>(); round <= rounds; ++round)
@@ -943,9 +996,9 @@ namespace raytracer
                                        : fract(Half<Float>() + GoldenRatioFraction * static_cast<Float>(round));
                 for (auto stratum = Zero<ASizeT>(); stratum < strata; ++stratum)
                 {
-                    const auto heroLambda = spectral::LAMBDA_MIN
-                        + (static_cast<Float>(stratum) + shift) / static_cast<Float>(strata) * spectral::DELTA_LAMBDA;
-                    contexts.push_back(sceneShader.createSpectralContext(heroLambda, bandwidth));
+                    const auto heroLambda =
+                        range.heroAt((static_cast<Float>(stratum) + shift) / static_cast<Float>(strata));
+                    contexts.push_back(sceneShader.createSpectralContext(heroLambda, bandwidth, sensor));
                 }
             }
             return contexts;
@@ -1086,7 +1139,10 @@ namespace raytracer
               passIndexSubSample(static_cast<UInt_32>(subSamplesCount / 2)),
               perSubSample(contextsPerSubSample(subSamplesCount, denoising)),
               spectralContexts(
-                  createSpectralContexts(*configuration.sceneShader, subSamplesCount, perSubSample, adaptiveRounds)
+                  createSpectralContexts(
+                      *configuration.sceneShader, subSamplesCount, perSubSample, adaptiveRounds,
+                      configuration.sensor.get()
+                  )
               ),
               lineContexts(
                   perSubSample > One<ASizeT>() && concentratesLines(spectralContexts) ? perSubSample : One<ASizeT>()
@@ -1099,7 +1155,11 @@ namespace raytracer
                   2, subSampleMoments ? configuration.image->getResolution() : Zero<Size2>()
               )),
               spectralImage(configuration.spectralImage.get()),
-              fogImage(denoising && configuration.sceneShader->getFog() ? &raytracer.fogImage : nullptr)
+              fogImage(
+                  denoising && configuration.sceneShader->getFog() && !spectralContexts.front().heat
+                      ? &raytracer.fogImage
+                      : nullptr
+              )
         {
             if (fogImage)
             {
@@ -1143,8 +1203,7 @@ namespace raytracer
         void addFog(const ASizeT imageIndex, const PrimaryFog& fog, const SpectralContext& context) noexcept
         {
             fogImage->add(
-                imageIndex, spectral::xyzToDisplayRGB(spectral::spectrumToXYZ(fog.light, context.xyz)).value,
-                fog.light.data, fog.expected, fog.depth
+                imageIndex, context.signal.displayOf(fog.light).value, fog.light.data, fog.expected, fog.depth
             );
         }
 
@@ -1446,6 +1505,7 @@ namespace raytracer
             // per worker states
             auto cache = RaytracerCache(running);
             cache.irradianceCache = frame.irradianceCache;
+            cache.albedoContext = running.sensor ? &frame.spectralContexts.front() : nullptr;
             StatisticsCookie::current = &cache.statistics;
 
             const auto cancelled = [&frame] { return frame.cancelled(); };
@@ -1593,20 +1653,20 @@ namespace raytracer
                         raytrace.passIndex = &(*configuration.passIndexMap)[imageIndex];
                     }
                     const auto hit = trace(raytrace, cache);
+                    const auto light = primaryLight(hit.color, *raytrace.spectralContext);
                     if (frame.fogImage)
                     {
                         frame.addFog(imageIndex, fog, *raytrace.spectralContext);
                     }
                     cache.statistics.missedPrimaryRays += static_cast<ASizeT>(outOfReach(rayCast, x(hit.depth)));
 
-                    const auto xyz = spectral::spectrumToXYZ(hit.color, raytrace.spectralContext->xyz);
-                    const auto displayRGB = spectral::xyzToDisplayRGB(xyz);
+                    const auto displayRGB = raytrace.spectralContext->signal.displayOf(light);
                     // Sample colour into output
                     rays.samplePixel(outputPixel, displayRGB.value);
                     if (frame.spectralImage)
                     {
                         auto& spectra = (*frame.spectralImage)[imageIndex];
-                        spectra = multiplyAdd(hit.color.data, spectralShare, spectra);
+                        spectra = multiplyAdd(light.data, spectralShare, spectra);
                     }
 
                     // Fill depth information and store it in depthMap
@@ -1754,18 +1814,18 @@ namespace raytracer
                 }
 
                 const auto hit = trace(raytrace, cache);
+                const auto light = primaryLight(hit.color, *raytrace.spectralContext);
                 if (frame.fogImage)
                 {
                     frame.addFog(imageIndex, fog, *raytrace.spectralContext);
                 }
                 cache.statistics.primaryRays += One<ASizeT>();
                 cache.statistics.missedPrimaryRays += static_cast<ASizeT>(outOfReach(rayCast, x(hit.depth)));
-                const auto xyz = spectral::spectrumToXYZ(hit.color, raytrace.spectralContext->xyz);
-                const auto displayRGB = spectral::xyzToDisplayRGB(xyz);
+                const auto displayRGB = raytrace.spectralContext->signal.displayOf(light);
                 sum += displayRGB.value;
                 if (frame.spectralImage)
                 {
-                    spectralSum += hit.color.data;
+                    spectralSum += light.data;
                 }
                 if (frame.subSampleMoments)
                 {
@@ -1868,10 +1928,20 @@ namespace raytracer
         {
             return FogScattering();
         }
-        const auto distance = x(hit.depth);
+        const auto distance = outOfReach(raytrace.rayCast, x(hit.depth)) ? std::numeric_limits<Float>::max()
+                                                                         : x(hit.depth);
+        if (raytrace.spectralContext->heat)
+        {
+            // as warm as the air: it only takes from what the ray carries above or below the air's heat
+            auto passed = FogScattering();
+            if (const auto* const fog = configuration.sceneShader->getHeatFog())
+            {
+                passed.transmittance = fog->transmittance(raytrace.rayCast.ray, distance);
+            }
+            return passed;
+        }
         return scatterInFog(
-            *configuration.sceneShader, raytrace,
-            outOfReach(raytrace.rayCast, distance) ? std::numeric_limits<Float>::max() : distance,
+            *configuration.sceneShader, raytrace, distance,
             configuration.fogSamples, configuration.visibilityCutoff, cache.fog, cache.statistics
         );
     }
@@ -1887,7 +1957,7 @@ namespace raytracer
         std::array<SceneIntersection, 2> hits;
         auto nearest = traceSurface(raytrace, cache, hits.data());
         // the fog up to each hit takes a part of all the light from there on and adds its own
-        const auto foggy = cache.configuration.sceneShader->getFog() != nullptr;
+        const auto* const foggy = cache.configuration.sceneShader->getFog();
         const auto fogToNearest = foggy ? fogAlong(raytrace, nearest, cache) : FogScattering();
         auto rest = One<Float>() - hits[0].coverage;
         // a branch: nearly every hit covers the ray whole, or as much of it as counts in the image
@@ -1967,6 +2037,77 @@ namespace raytracer
         return {nearest.depth, color};
     }
 
+    Float Raytracer::absorbedLight(
+        const Raytrace& raytrace, const ObjectShader& objectShader, const SpectralContext& light,
+        RaytracerCache& cache, const BRDFParameters& brdf
+    )
+    {
+        // of the sun's light a pane of glass takes about a tenth
+        constexpr auto TransmissiveAbsorptance = static_cast<Float>(0.1);
+        const auto& configuration = cache.configuration;
+        const auto material = objectShader.shade(brdf.intersection, light);
+        const auto absorptance = spectral::spectralMax(material.transmittance) > Zero<Float>()
+                                     ? spectral::SpectralVector(TransmissiveAbsorptance)
+                                     : max(
+                                         One<spectral::SpectralVector>() - material.diffusion.data
+                                         - (material.reflectance * material.specular).data,
+                                         Zero<spectral::SpectralVector>()
+                                     );
+        auto lightRay = raytrace;
+        lightRay.spectralContext = &light;
+        const auto lighting = configuration.sceneShader->sampleLighting(
+            lightRay, SceneShader::adaptedVisibilityCutoff(configuration.visibilityCutoff, raytrace.importance),
+            One<Float>(), brdf::SpecularFresnel(), brdf.intersection, configuration.warmingLightRays, Zero<ASizeT>(),
+            raytrace.diffuseBounce ? configuration.manyLightSamples : Zero<ASizeT>(), cache.shadowCache,
+            cache.statistics, Zero<ASizeT>(), configuration.areaLightFirstRays
+        );
+        // the irradiance per pi: a white surface's radiance
+        const auto arriving =
+            lighting.diffuse * ReciprocalPi<spectral::SpectralVector>() + lighting.ambient;
+        constexpr auto Lanes = static_cast<Float>(spectral::SPECTRAL_SAMPLES);
+        return horizontalSum(absorptance * arriving.data) / Lanes * wattsPerLux()
+            * raytrace.spectralContext->heat->getHeatSurroundings().illuminance;
+    }
+
+    ARCH_NOINLINE Raytracer::Warmth Raytracer::warmthOf(
+        const Raytrace& raytrace, const ObjectShader& objectShader, const SurfaceHeat& surfaceHeat,
+        const spectral::SpectralVector& emitted, RaytracerCache& cache, const BRDFParameters& brdf
+    )
+    {
+        auto warmth = Warmth();
+        if (surfaceHeat.held)
+        {
+            return warmth;
+        }
+        const auto& heat = *raytrace.spectralContext->heat;
+        auto kelvin = surfaceHeat.temperature(Zero<Float>());
+        // (a lamp's glowing object would find its own light at its surface: it has its power's warmth alone.) Of the
+        // hundreds of diffuse rays' hits one of four takes the light, its emittance as much stronger
+        constexpr UInt_32 DiffuseHits = 4;
+        constexpr UInt_32 WarmthSeed = 0x3ea7u;
+        const auto taken =
+            !raytrace.diffuseBounce || deriveSeed(raytrace.seed, WarmthSeed) % DiffuseHits == Zero<UInt_32>();
+        if (const auto* const light = objectShader.getEmittedLight() || !taken ? nullptr : heat.getLight())
+        {
+            const auto absorbed = absorbedLight(raytrace, objectShader, *light, cache, brdf);
+            if (absorbed > Zero<Float>())
+            {
+                const auto lit = surfaceHeat.temperature(absorbed);
+                warmth.emittance = (heat.blackbody(lit) - heat.blackbody(kelvin)) * emitted
+                    * (raytrace.diffuseBounce ? static_cast<Float>(DiffuseHits) : One<Float>());
+                kelvin = lit;
+            }
+        }
+        // its base sends it back, which gets what the specular lobe leaves (traceDiffuseReflection, applyBRDF): the
+        // emissivity towards the ray counts it already
+        const auto left = max(
+            uniformDiffuseShare(brdf) * brdf.diffuseCoupling, spectral::SpectralVector(static_cast<Float>(0.01))
+        );
+        warmth.reemission =
+            spectral::Spectrum{emitted / left * spectral::SpectralVector(surfaceHeat.radiatedShare(kelvin))};
+        return warmth;
+    }
+
     // checks intersections, applies lighting and texturing and shoots secondary rays
     IlluminatedIntersection
     Raytracer::traceSurface(const Raytrace& raytrace, RaytracerCache& cache, SceneIntersection* const partialHit)
@@ -1980,8 +2121,26 @@ namespace raytracer
         );
         cache.statistics.intersectionTicks += __rdtsc() - intersectionStart;
 
+        // a thermal camera's ray: objects glow by their temperatures, and nothing else is light (a branch here and
+        // there below: the rest is the same for all surfaces that reflect)
+        const auto& heat = raytrace.spectralContext->heat;
+
         if (outOfReach(raytrace.rayCast, brdf.viewDistance))
         {
+            if (heat)
+            {
+                // with the sun's disc for the rays that smooth mirrors sent alone: a glossy or diffuse ray in ten
+                // thousand would find it, 400 times as bright as all else, for a hundredth of a degree
+                const auto& direction = raytrace.rayCast.ray.direction;
+                const auto beyond = heat->backgroundExcess(direction);
+                const auto& discs = raytrace.spectralContext->discs;
+                return {
+                    raytrace.rayCast.maxDistance,
+                    discs.empty() || raytrace.glossy || raytrace.diffuseBounce
+                        ? beyond
+                        : beyond + raytrace.spectralContext->discRadiance(direction)
+                };
+            }
             // an image filtered over the ray's cone, but at its point for a ray that shares the background with the
             // shadow rays of the hit it left: its weight is for the light in its direction alone, and the light of a
             // small sun spread over the cone would count beside theirs
@@ -2045,10 +2204,10 @@ namespace raytracer
         // glossy ray's weight against them leaves of its emittance (the weight at the hit it left, taken here: the
         // surfaces on the way back take their share of it).
         auto emitterWeight = One<Float>();
-        const auto sharesEmitter = (raytrace.glossy || raytrace.lightShare) && objectShader.isLightEmitter()
+        const auto sharesEmitter = !heat && (raytrace.glossy || raytrace.lightShare) && objectShader.isLightEmitter()
             && objectShader.emitsAt(brdf.intersection);
         // the light that glass or a mirror sent on to a diffuse surface is the photons' (SpectralContext::caustics)
-        if (raytrace.causticPath && leavesToPhotons(raytrace) && objectShader.isLightEmitter()
+        if (!heat && raytrace.causticPath && leavesToPhotons(raytrace) && objectShader.isLightEmitter()
             && objectShader.emitsAt(brdf.intersection))
         {
             return {brdf.viewDistance, spectral::Spectrum::zero()};
@@ -2071,12 +2230,22 @@ namespace raytracer
                 return {brdf.viewDistance, spectral::Spectrum::zero()};
             }
         }
-        brdf.surface = objectShader.shade(brdf.intersection, *raytrace.spectralContext);
+        SurfaceHeat surfaceHeat;
+        if (heat)
+        {
+            surfaceHeat = objectShader.surfaceHeatAt(brdf.intersection, heat->getHeatSurroundings());
+            brdf.surface = objectShader.shadeHeat(brdf.intersection, *raytrace.spectralContext, surfaceHeat);
+        }
+        else
+        {
+            brdf.surface = objectShader.shade(brdf.intersection, *raytrace.spectralContext);
+        }
         // the glowing object of a light with a spectrum of its own (not RGB) or a measured gel shows that spectrum, not
         // its colour's upsampling: its emittance channel is the light's colour times its radiance, the light's
         // emittance its radiance already (box, spot, disc, tube and form lights) or a sphere's intensity over its cross
         // section
-        if (const auto* const emittedLight = objectShader.getEmittedLight(); emittedLight
+        const auto* const emittedLight = heat ? nullptr : objectShader.getEmittedLight();
+        if (emittedLight
             && (emittedLight->kind != EmitterKind::RGB || emittedLight->gelSpectrum)
             && spectral::spectralMax(brdf.surface.emittance) > Zero<Float>())
         {
@@ -2096,7 +2265,7 @@ namespace raytracer
             }
         }
         // a spot light's opening glows by the direction: the emitter where the ray, traced on into the hull, meets it
-        if (const auto* const emittedLight = objectShader.getEmittedLight(); emittedLight && emittedLight->isSpot())
+        if (emittedLight && emittedLight->isSpot())
         {
             const auto& spot = *emittedLight->spot;
             const auto view = spot.openingView(
@@ -2189,6 +2358,19 @@ namespace raytracer
             brdf.diffuseCoupling = viewShare / max(uniformDiffuseShare(brdf), Epsilon<spectral::SpectralVector>());
         }
 
+        // what the light warms the surface by, its emittance alone, and what it sends back of its surroundings' heat
+        // (below, after the denoiser's guides)
+        auto warmth = Warmth();
+        if (heat)
+        {
+            const auto emitted = emittedShare(brdf, cache.configuration);
+            brdf.surface.emittance = brdf.surface.emittance * emitted;
+            if (!transmissive)
+            {
+                warmth = warmthOf(raytrace, objectShader, surfaceHeat, emitted, cache, brdf);
+            }
+        }
+
         // the area lights weigh the shadow rays of their highlights against the glossy rays
         const auto glossyRays = cache.configuration.areaLightRays > Zero<ASizeT>()
                                     ? glossyRaysOf(raytrace, maxDistance, cache.configuration, brdf)
@@ -2199,11 +2381,13 @@ namespace raytracer
         const auto pointLightSamples =
             raytrace.diffuseBounce ? cache.configuration.manyLightSamples : Zero<ASizeT>();
         const auto diffuseRays = diffuseRaysOf(raytrace, maxDistance, cache.configuration, brdf);
-        brdf.lighting = cache.configuration.sceneShader->sampleLighting(
-            raytrace, adapted_visibility_cutoff, x(brdf.surface.roughness), brdf.fresnel,
-            brdf.intersection, cache.configuration.areaLightRays, glossyRays, pointLightSamples,
-            cache.shadowCache, cache.statistics, diffuseRays, cache.configuration.areaLightFirstRays
-        );
+        brdf.lighting = heat ? LightShading(spectral::Spectrum::zero())
+                             : cache.configuration.sceneShader->sampleLighting(
+                                 raytrace, adapted_visibility_cutoff, x(brdf.surface.roughness), brdf.fresnel,
+                                 brdf.intersection, cache.configuration.areaLightRays, glossyRays, pointLightSamples,
+                                 cache.shadowCache, cache.statistics, diffuseRays,
+                                 cache.configuration.areaLightFirstRays
+                             );
 
         cache.statistics.shadingTicks += __rdtsc() - shadingStart;
 
@@ -2218,7 +2402,14 @@ namespace raytracer
             features.normal =
                 zeroW(select(facesViewer, brdf.intersection.smoothedNormal, -brdf.intersection.smoothedNormal));
             // the diffusion's RGB, the same at every hero wavelength (the pixels' wavelengths vary in previews)
-            features.albedo = zeroW(objectShader.sampleDiffusion(brdf.intersection));
+            features.albedo = zeroW(
+                heat ? raytrace.spectralContext->signal.displayOf(brdf.surface.emittance + heat->surroundings()).value
+                : cache.albedoContext
+                    ? cache.albedoContext->signal
+                          .displayOf(objectShader.diffusionAt(brdf.intersection, *cache.albedoContext))
+                          .value
+                    : objectShader.sampleDiffusion(brdf.intersection)
+            );
             features.depth += brdf.viewDistance;
             if (!(spectral::spectralMax(brdf.surface.diffusion) > Zero<Float>()))
             {
@@ -2231,6 +2422,14 @@ namespace raytracer
                     reflectedFeatures = raytrace.features;
                 }
             }
+        }
+
+        if (heat)
+        {
+            // not in the guides: what a shadow's edge does to the temperature is noise to them, as light is, and a
+            // metal's trace of warmth would hide what it mirrors
+            brdf.surface.emittance += warmth.emittance;
+            brdf.surface.diffusion += warmth.reemission;
         }
 
         // the primary ray of an irradiance record needs the diffuse rays only
@@ -3361,7 +3560,15 @@ namespace raytracer
                     limit = RecordOutlierFactor * peaks / static_cast<Float>(raysPerContext);
                 }
                 auto limited = spectral::Spectrum::zero();
-                if (limit > Zero<Float>())
+                if (incidentRaytrace.spectralContext->heat)
+                {
+                    // (heat has no peaks, and what is colder than the air is below 0)
+                    for (auto index = first; index < first + raysPerContext; ++index)
+                    {
+                        limited += recordRays[index];
+                    }
+                }
+                else if (limit > Zero<Float>())
                 {
                     for (auto index = first; index < first + raysPerContext; ++index)
                     {

@@ -98,6 +98,16 @@ namespace raytracerui
         // Uploads the tiles the render finished or refined since the last look; whether any did
         [[nodiscard]] bool showRenderedTiles(const RenderProgress& progress);
 
+        // The pixels of the tiles that the render has finished so far: what its automatic gain or its temperatures go
+        // by while it runs
+        [[nodiscard]] static std::vector<Float4> finishedPixels(const RenderProgress& progress);
+
+        // The palette of a thermal camera's image between its lowest and its highest temperature (the Metrics panel's)
+        void drawTemperatureScale() const;
+
+        // The apparent temperature of what the cursor points at, beside it, in a thermal camera's image
+        void drawTemperatureAtCursor() const;
+
         void renderUI();
 
         // The Metrics panel's Selection: what the compiled scene knows of the selected light or object

@@ -1,5 +1,6 @@
 #include "raytracing/shading/spectral/SigmoidTable.h"
 
+#include "raytracing/common/in_precision.h"
 #include "raytracing/shading/color/primaries.h"
 #include "raytracing/shading/spectral/cmf.h"
 #include "raytracing/shading/spectral/illuminants.h"
@@ -10,7 +11,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <type_traits>
 #include <vector>
 
 namespace raytracer::spectral
@@ -30,20 +30,6 @@ namespace raytracer::spectral
         constexpr int MaxSteps = 15;
         constexpr int MaxDampings = 10;
         constexpr double SolvedCost = 1e-4;
-
-        // A vector in another precision (the fit's double, the API's), or as it is
-        template <typename To, typename From>
-        [[nodiscard]] To inPrecision(const From& v) noexcept
-        {
-            if constexpr (std::is_same_v<To, From>)
-            {
-                return v;
-            }
-            else
-            {
-                return convert<To>(v);
-            }
-        }
 
         // Three dot products in the lanes of one vector: (a . v, b . v, c . v, 0) for vectors whose w is 0, the
         // products' rows transposed and summed

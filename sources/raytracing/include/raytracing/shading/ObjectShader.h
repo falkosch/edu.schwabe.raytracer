@@ -7,6 +7,10 @@
 #include "SurfaceShading.h"
 #include "TextureTransformInfo.h"
 #include "brdf/ThinFilm.h"
+#include "heat/HeatProperties.h"
+#include "heat/HeatSurroundings.h"
+#include "heat/ObjectTemperature.h"
+#include "heat/SurfaceHeat.h"
 #include "spectral/Dispersion.h"
 
 #include <memory>
@@ -28,7 +32,11 @@ namespace raytracer
         // what takes RGB); otherwise the spectrum multiplies the shader's value as the channel upsamples it (a texture
         // times a spectrum), and rgb is the spectrum's colour, which multiplies the shader's RGB (sampleDiffusion). An
         // emittance alone takes its spectrum times scale (an emissive material's brightness, which its shader's colour
-        // has too)
+        // has too).
+        // Beyond the visible a reflectance or an absorption colour goes on as it ends, but where the material says
+        // otherwise: beyond is another of the scene's colour spectra, which takes its place in the near infrared, the
+        // ultraviolet or both (spectral::nearInfraredShare, ultravioletShare). Sensors alone see it: the observer's
+        // contexts don't ask for it
         struct ChannelSpectrum
         {
             static constexpr UInt_32 None = ~UInt_32{};
@@ -37,6 +45,9 @@ namespace raytracer
             bool alone{};
             Float4 rgb{One<Float4>()};
             Float scale{One<Float>()};
+            UInt_32 beyond{None};
+            bool nearInfrared{};
+            bool ultraviolet{};
         };
 
         // The upsampling of a material's constant channels (a ConstShader's RGB), prepared as the material is set
@@ -97,6 +108,9 @@ namespace raytracer
             // index, the specular channel its F0: its Fresnel reflectance meets the exact equations' there; None for
             // Schlick's curve of the specular channel
             UInt_32 edgeSpectrum{ChannelSpectrum::None};
+            // The same beyond the visible, where the specular channel's spectrum has one there
+            // (ChannelSpectrum::beyond)
+            UInt_32 edgeBeyond{ChannelSpectrum::None};
             // How a dielectric's refraction index varies with the wavelength around the refractionEta channel's (none:
             // one index at every wavelength)
             spectral::Dispersion dispersion;
@@ -108,6 +122,10 @@ namespace raytracer
             // that share of the diffusion becomes the specular channel's F0 in place of diffuse light. May be null:
             // none
             std::unique_ptr<const MaterialShader> metalness;
+            // How it emits and reflects heat, for a thermal camera, and the temperature of the surface it covers, where
+            // that isn't the object's (ObjectShader::setTemperature)
+            HeatProperties heat;
+            std::optional<ObjectTemperature> temperature;
             // what the ObjectShader prepares of the channels above as it takes the material (ignored where it is given)
             PreparedChannels prepared;
         };
@@ -178,6 +196,10 @@ namespace raytracer
         [[nodiscard]] const MaterialShader* getMetalnessShader() const noexcept;
         void setMetalnessShader(std::unique_ptr<const MaterialShader> value) noexcept;
 
+        // How its own material emits and reflects heat
+        [[nodiscard]] const HeatProperties& getHeatProperties() const noexcept;
+        void setHeatProperties(const HeatProperties& value) noexcept;
+
         // The objects that share the scattering medium of one of its materials (0: its own, from 1: those its form's
         // operands name, FacetIntersection::material; its own beyond them), itself among them; nullptr where it
         // scatters alone. Setting the operand materials keeps the groups of those that stay.
@@ -202,6 +224,22 @@ namespace raytracer
         [[nodiscard]] bool isLightEmitter() const noexcept;
         [[nodiscard]] const LightInfo* getEmittedLight() const noexcept;
         void setLightEmitter(const LightInfo* light) noexcept;
+
+        // What it glows by for a thermal camera; the glowing object of a light too (a lamp's glass, not its light)
+        [[nodiscard]] const ObjectTemperature& getTemperature() const noexcept;
+        void setTemperature(ObjectTemperature value) noexcept;
+
+        // What the temperature at the intersection comes from, but for the light: the material's or else the object's
+        // temperature with its pattern, the surroundings' air and what the surface glows by
+        [[nodiscard]] SurfaceHeat
+        surfaceHeatAt(const SceneIntersection& intersection, const HeatSurroundings& surroundings) const noexcept;
+
+        // shade() for a thermal camera's context: how the surface reflects heat, and as its emittance what a blackbody
+        // of its temperature without the light's warmth emits above the air's (what it doesn't reflect of that is what
+        // it emits, Raytracer::traceSurface); nothing for a material that heat passes
+        [[nodiscard]] SurfaceShading shadeHeat(
+            const SceneIntersection& intersection, const SpectralContext& spectralContext, const SurfaceHeat& surface
+        ) const noexcept;
 
         void resetTextureMatrix() noexcept;
 
@@ -275,6 +313,8 @@ namespace raytracer
         Material material;
         std::vector<Material> operandMaterials;
 
+        ObjectTemperature temperature;
+
         const LightInfo* emittedLight{};
         // mayTransmit, from the materials' transmittance channels as they are set
         bool transmits{};
@@ -308,6 +348,11 @@ namespace raytracer
         [[nodiscard]] spectral::Spectrum channelAbsorption(
             const MaterialShader& shader, const ChannelSpectrum& spectrum,
             const std::optional<SpectralContext::AbsorptionColour>& prepared, const FacetIntersection& intersection,
+            const SpectralContext& spectralContext
+        ) const noexcept;
+        // The same with the channel's colour beyond the visible
+        [[nodiscard]] spectral::Spectrum invisibleAbsorption(
+            const MaterialShader& shader, const ChannelSpectrum& spectrum, const FacetIntersection& intersection,
             const SpectralContext& spectralContext
         ) const noexcept;
     };

@@ -13,4 +13,9 @@ namespace scenemodel
     // along the normal (F0, its specular channel) and at F82-tint's edge (raytracer::brdf::SpecularFresnel::EdgeCosine)
     [[nodiscard]] std::shared_ptr<const SpectrumTable> metalReflectance(raytracer::spectral::Metal metal);
     [[nodiscard]] std::shared_ptr<const SpectrumTable> metalEdgeReflectance(raytracer::spectral::Metal metal);
+
+    // The same to the sensors, which look beyond the visible: every 10 nm from 300 to 1100 nm
+    // (raytracer::spectral::metalReflectancesBeyond)
+    [[nodiscard]] std::shared_ptr<const SpectrumTable> metalReflectanceBeyond(raytracer::spectral::Metal metal);
+    [[nodiscard]] std::shared_ptr<const SpectrumTable> metalEdgeReflectanceBeyond(raytracer::spectral::Metal metal);
 }

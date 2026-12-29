@@ -430,6 +430,112 @@ namespace scenemodel::test
             Assert::IsTrue(changed != given(), L"another metalness", LINE_INFO());
         }
 
+        TEST_METHOD(differsByTheColourBeyondTheVisible)
+        {
+            auto changed = given();
+            changed.beyondVisible.nearInfrared = Half<Float>();
+            Assert::IsTrue(changed != given(), L"another near infrared", LINE_INFO());
+            changed = given();
+            changed.beyondVisible.ultraviolet = Half<Float>();
+            Assert::IsTrue(changed != given(), L"another ultraviolet", LINE_INFO());
+            const auto table =
+                SpectrumTable{{}, static_cast<Float>(400), static_cast<Float>(400), {Zero<Float>(), One<Float>()}};
+            changed = given();
+            changed.beyondVisible.spectrum = std::make_shared<const SpectrumTable>(table);
+            Assert::IsTrue(changed != given(), L"a spectrum", LINE_INFO());
+            auto same = given();
+            same.beyondVisible.spectrum = std::make_shared<const SpectrumTable>(table);
+            Assert::IsTrue(changed == same, L"compared by content", LINE_INFO());
+        }
+
+        TEST_METHOD(differsByItsHeat)
+        {
+            auto changed = given();
+            changed.heat.emissivity = Half<Float>();
+            Assert::IsTrue(changed != given(), L"another emissivity", LINE_INFO());
+            changed = given();
+            changed.heat.refractionIndex = static_cast<Float>(4);
+            Assert::IsTrue(changed != given(), L"heat passes", LINE_INFO());
+        }
+
+        // What a thermal camera sees of a material that says nothing of it: its type's
+        TEST_METHOD(theTypeTellsHowAMaterialEmitsHeat)
+        {
+            const auto of = [](const MaterialType type)
+            {
+                MaterialModel material;
+                material.type = type;
+                return material;
+            };
+            const auto wood = of(MaterialType::Matte).heatProperties();
+            Assert::AreEqual(static_cast<Float>(0.95), wood.emissivity, L"matte", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), wood.specular, L"its rest diffuse", LINE_INFO());
+            const auto metal = of(MaterialType::Metal).heatProperties();
+            Assert::AreEqual(static_cast<Float>(0.05), metal.emissivity, L"metal", LINE_INFO());
+            Assert::AreEqual(One<Float>(), metal.specular, L"a mirror", LINE_INFO());
+            auto glass = of(MaterialType::Dielectric);
+            Assert::AreEqual(static_cast<Float>(0.9), glass.heatProperties().emissivity, L"glass", LINE_INFO());
+            Assert::IsFalse(glass.heatProperties().refractionIndex.has_value(), L"opaque to heat", LINE_INFO());
+            glass.glass = raytracer::spectral::Glass::Water;
+            Assert::AreEqual(static_cast<Float>(0.97), glass.heatProperties().emissivity, L"water", LINE_INFO());
+            glass.glass = raytracer::spectral::Glass::Diamond;
+            Assert::IsTrue(glass.heatProperties().refractionIndex.has_value(), L"heat passes diamond", LINE_INFO());
+
+            // what the material says counts more
+            glass.heat.emissivity = Half<Float>();
+            Assert::AreEqual(Half<Float>(), glass.heatProperties().emissivity, L"given", LINE_INFO());
+            Assert::IsFalse(glass.heatProperties().refractionIndex.has_value(), L"so it is opaque", LINE_INFO());
+            auto germanium = of(MaterialType::Metal);
+            germanium.heat.refractionIndex = static_cast<Float>(4);
+            Assert::IsTrue(germanium.heatProperties().refractionIndex == static_cast<Float>(4), L"a window",
+                           LINE_INFO());
+        }
+
+        // The channel that goes on by it, by the type
+        TEST_METHOD(theColourBeyondTheVisibleIsTheTypesColour)
+        {
+            auto material = MaterialModel{};
+            Assert::IsFalse(material.beyondVisibleChannel().has_value(), L"nothing told", LINE_INFO());
+            material.beyondVisible.nearInfrared = Half<Float>();
+            Assert::IsTrue(material.beyondVisibleChannel() == MaterialChannel::Diffusion, L"matte", LINE_INFO());
+            material.type = MaterialType::Metal;
+            Assert::IsTrue(material.beyondVisibleChannel() == MaterialChannel::Specular, L"metal", LINE_INFO());
+            material.type = MaterialType::Dielectric;
+            Assert::IsTrue(material.beyondVisibleChannel() == MaterialChannel::Transmittance, L"glass", LINE_INFO());
+            material.channelOverride(MaterialChannel::Transmittance) = ChannelModel::constant(Color{});
+            Assert::IsFalse(material.beyondVisibleChannel().has_value(), L"lengths of its own", LINE_INFO());
+            material.type = MaterialType::Emissive;
+            Assert::IsFalse(material.beyondVisibleChannel().has_value(), L"glowing", LINE_INFO());
+        }
+
+        // The levels as a table, each held on its side; a spectrum counts on the sides it reaches
+        TEST_METHOD(theLevelsBeyondTheVisibleAreHeldOnTheirSides)
+        {
+            auto beyond = BeyondVisibleModel{static_cast<Float>(0.7), static_cast<Float>(0.1), nullptr};
+            const auto table = beyond.table();
+            const auto at = [](const SpectrumTable& values, const double wavelength)
+            {
+                return x1(values.at(Float8(static_cast<Float>(wavelength))));
+            };
+            constexpr auto Tolerance = static_cast<Float>(1e-6);
+            Assert::AreEqual(static_cast<Float>(0.7), at(table, 680.0), Tolerance, L"from the red edge", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.7), at(table, 1000.0), Tolerance, L"near infrared", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.1), at(table, 420.0), Tolerance, L"to the violet", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.1), at(table, 320.0), Tolerance, L"ultraviolet", LINE_INFO());
+            beyond.ultraviolet.reset();
+            Assert::IsTrue(beyond.tellsNearInfrared() && !beyond.tellsUltraviolet(), L"one side", LINE_INFO());
+            const auto spectrumFrom = [](const double first, const double step)
+            {
+                return BeyondVisibleModel{{}, {}, std::make_shared<const SpectrumTable>(SpectrumTable{
+                    {}, static_cast<Float>(first), static_cast<Float>(step), {Zero<Float>(), One<Float>()}
+                })};
+            };
+            Assert::IsFalse(spectrumFrom(400.0, 300.0).tellsNearInfrared(), L"ends at 700 nm", LINE_INFO());
+            Assert::IsTrue(spectrumFrom(400.0, 600.0).tellsNearInfrared(), L"ends at 1000 nm", LINE_INFO());
+            Assert::IsFalse(spectrumFrom(400.0, 600.0).tellsUltraviolet(), L"begins at 400 nm", LINE_INFO());
+            Assert::IsTrue(spectrumFrom(350.0, 600.0).tellsUltraviolet(), L"begins at 350 nm", LINE_INFO());
+        }
+
         TEST_METHOD(onlyAPlasticIsPartlyMetal)
         {
             MaterialModel material;

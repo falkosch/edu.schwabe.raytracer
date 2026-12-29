@@ -40,7 +40,8 @@ namespace scenemodel::test
             scene.description = "every kind of thing";
             scene.camera = {
                 Float3(One<Float>(), OneHalf<Float>(), static_cast<Float>(4)),
-                Float3(Zero<Float>(), Half<Float>(), Zero<Float>()), static_cast<Float>(35)
+                Float3(Zero<Float>(), Half<Float>(), Zero<Float>()), static_cast<Float>(35),
+                Sensor::GalliumArsenideIntensifier, raytracer::color::Palette::Rainbow, true
             };
             scene.background.kind = BackgroundKind::Environment;
             scene.background.texture = "sky";
@@ -415,6 +416,30 @@ namespace scenemodel::test
             assertError(R"({"camera": {"fieldOfView": 180}})",
                         "camera.fieldOfView: expected an angle above 0 and below 180");
             assertError(R"({"camera": {"target": [0, 0, 0]}})", "camera: unknown key 'target'");
+            assertError(R"({"camera": {"sensor": "film"}})", "camera.sensor: unknown value 'film'");
+            assertError(R"({"camera": {"palette": "grey"}})", "camera.palette: unknown value 'grey'");
+            assertError(R"({"camera": {"temperatureRange": [30, 20]}})",
+                        "camera.temperatureRange: expected two temperatures in degrees Celsius, the higher one second");
+            assertError(R"({"heat": {"air": -300}})", "heat.air: expected a temperature above -273.15");
+            assertError(R"({"heat": {"ground": 10}})", "heat: unknown key 'ground'");
+            assertError(R"({"objects": [{"form": "sphere", "temperature": "hot"}]})",
+                        "objects[0].temperature: expected a number");
+            assertError(R"({"objects": [{"form": "sphere", "temperature": {"value": 30, "span": 5}}]})",
+                        "objects[0].temperature: a 'span' needs a 'pattern'");
+            assertError(R"({"objects": [{"form": "sphere", "temperature": {"conductance": 5}}]})",
+                        "objects[0].temperature: a 'conductance' needs a 'value'");
+            assertError(R"({"heat": {"wind": -1}})", "heat.wind: expected a number of at least 0");
+            assertError(R"({"lights": [{"type": "sphere", "efficacy": 0}]})",
+                        "lights[0].efficacy: expected a number above 0");
+            assertError(R"({"lights": [{"type": "directional", "efficacy": 90}]})",
+                        "lights[0]: unknown key 'efficacy'");
+            assertError(R"({"fog": [{"dropletSize": 0}]})", "fog[0].dropletSize: expected a number above 0");
+            assertError(R"({"objects": [{"form": "sphere", "material": {"heat": {"emissivity": 1.1}}}]})",
+                        "objects[0].material.heat.emissivity: expected a number from 0 to 1");
+            assertError(R"({"objects": [{"form": "sphere", "material": {"heat": {"refractionIndex": 0}}}]})",
+                        "objects[0].material.heat.refractionIndex: expected a number above 0");
+            assertError(R"({"lights": [{"type": "point", "temperature": 60}]})",
+                        "lights[0]: unknown key 'temperature'");
             assertError(R"({"objects": [{"form": {"type": "csg", "operation": "xor"}}]})",
                         "objects[0].form.operation: unknown value 'xor'");
             assertError(R"({"objects": [{"form": {"type": "csg", "operands": [{"form": "sphere"}]}}]})",
@@ -851,6 +876,23 @@ namespace scenemodel::test
             Assert::IsTrue(writeSceneJson(SceneModel{}).find("camera") == std::string::npos, L"left out", LINE_INFO());
         }
 
+        // Every sensor by its name; without one the human eye, in the device's palette and without gain
+        TEST_METHOD(camerasNameTheirSensor)
+        {
+            for (const auto& [sensor, name] : SensorNames)
+            {
+                const auto scene = readOk(R"({"camera": {"sensor": ")" + std::string{name} + R"("}})");
+                Assert::IsTrue(scene.camera.sensor == sensor, L"by its name", LINE_INFO());
+                Assert::IsFalse(scene.camera.palette.has_value(), L"the device's palette", LINE_INFO());
+                Assert::IsFalse(scene.camera.automaticGain, L"no gain", LINE_INFO());
+                Assert::IsTrue(sensorNamed(name) == sensor, L"the name's sensor", LINE_INFO());
+            }
+            Assert::IsFalse(sensorNamed("retina").has_value(), L"no sensor", LINE_INFO());
+            const auto shown = readOk(R"({"camera": {"palette": "black-hot", "automaticGain": true}})");
+            Assert::IsTrue(shown.camera.palette == raytracer::color::Palette::BlackHot, L"palette", LINE_INFO());
+            Assert::IsTrue(shown.camera.automaticGain, L"gain", LINE_INFO());
+        }
+
         TEST_METHOD(dielectricsDefaultToGlass)
         {
             const auto scene = readOk(R"({"objects": [{"form": "sphere", "material": {"type": "dielectric"}}]})");
@@ -1072,6 +1114,104 @@ namespace scenemodel::test
             Assert::AreEqual(text.find("\"metalness\""), text.find("\"metalness\": 0.35"), L"where it isn't 0",
                              LINE_INFO());
             Assert::IsTrue(readOk(text) == scene, L"read back", LINE_INFO());
+        }
+
+        TEST_METHOD(materialsKeepTheirColourBeyondTheVisible)
+        {
+            const auto scene = readOk(
+                R"({"objects": [{"form": "sphere", "material": {"type": "matte", "beyondVisible":
+                {"nearInfrared": 0.65, "ultraviolet": 0.05}}},
+                {"form": "sphere", "material": {"type": "dielectric", "beyondVisible":
+                {"spectrum": {"start": 350, "step": 325, "values": [0, 0.25, 1]}}}},
+                {"form": "sphere", "material": {"type": "matte"}}]})"
+            );
+            const auto& levels = scene.objects[0].material.beyondVisible;
+            Assert::IsTrue(levels.nearInfrared == static_cast<Float>(0.65), L"near infrared", LINE_INFO());
+            Assert::IsTrue(levels.ultraviolet == static_cast<Float>(0.05), L"ultraviolet", LINE_INFO());
+            const auto& measured = scene.objects[1].material.beyondVisible;
+            Assert::IsTrue(
+                measured.spectrum && measured.spectrum->values.size() == ASizeT{3}, L"a spectrum", LINE_INFO()
+            );
+            Assert::IsTrue(scene.objects[2].material.beyondVisible.empty(), L"none", LINE_INFO());
+            const auto text = writeSceneJson(scene);
+            Assert::IsTrue(readOk(text) == scene, L"read back", LINE_INFO());
+            Assert::IsTrue(text.find("\"beyondVisible\": {\"nearInfrared\": 0.65, \"ultraviolet\": 0.05}")
+                               != std::string::npos, L"written", LINE_INFO());
+        }
+
+        // What a thermal camera sees: the air and the sky, the objects', materials' and lights' heat, the camera's
+        // range
+        TEST_METHOD(scenesKeepTheirTemperatures)
+        {
+            const auto scene = readOk(
+                R"({"camera": {"sensor": "thermal", "temperatureRange": [18, 38.5]}, "heat": {"air": 5, "sky": -35},
+                "lights": [{"type": "sphere", "temperature": 120}, {"type": "sphere"},
+                {"type": "spot", "temperature": 80}],
+                "objects": [{"form": "sphere", "temperature": 37, "material": {"type": "metal", "heat":
+                {"emissivity": 0.1}}},
+                {"form": "sphere", "temperature": {"value": 28, "pattern": {"texture": "checker"}, "span": 6},
+                "material": {"type": "metal", "heat": {"refractionIndex": 4}}},
+                {"form": "sphere", "temperature": {"pattern": {"noise": "perlin"}}},
+                {"form": "sphere"}]})"
+            );
+            const auto range = Float2(static_cast<Float>(18), static_cast<Float>(38.5));
+            Assert::IsTrue(
+                scene.camera.temperatureRange && allTrue(*scene.camera.temperatureRange == range),
+                L"the range", LINE_INFO()
+            );
+            Assert::AreEqual(static_cast<Float>(5), scene.heat.air, L"air", LINE_INFO());
+            Assert::IsTrue(scene.heat.sky == static_cast<Float>(-35), L"sky", LINE_INFO());
+            Assert::IsTrue(scene.lights[0].temperature == static_cast<Float>(120), L"a light's", LINE_INFO());
+            Assert::IsFalse(scene.lights[1].temperature.has_value(), L"by its power", LINE_INFO());
+            const auto& objects = scene.objects;
+            Assert::IsTrue(objects[0].temperature.celsius == static_cast<Float>(37), L"an object's", LINE_INFO());
+            Assert::IsTrue(objects[0].material.heat.emissivity == static_cast<Float>(0.1), L"emissivity", LINE_INFO());
+            Assert::IsTrue(objects[1].temperature.pattern.has_value(), L"a pattern", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(6), objects[1].temperature.span, L"its span", LINE_INFO());
+            Assert::IsTrue(
+                objects[1].material.heat.refractionIndex == static_cast<Float>(4), L"heat passes", LINE_INFO()
+            );
+            Assert::IsFalse(objects[2].temperature.celsius.has_value(), L"the air's, with a pattern", LINE_INFO());
+            Assert::IsTrue(objects[3].temperature == TemperatureModel{}, L"the air's", LINE_INFO());
+
+            const auto text = writeSceneJson(scene);
+            Assert::IsTrue(readOk(text) == scene, L"read back", LINE_INFO());
+            Assert::AreEqual(text, writeSceneJson(readOk(text)), L"written the same again", LINE_INFO());
+            Assert::IsTrue(text.find("\"temperature\": 37") != std::string::npos, L"a number alone", LINE_INFO());
+            const auto cold = writeSceneJson(SceneModel{});
+            Assert::IsTrue(cold.find("heat") == std::string::npos, L"defaults left out", LINE_INFO());
+        }
+
+        // What warms a scene and what cools it: the wind, the light's power, the lamps' efficacy, heat that passes a
+        // surface, a material's own temperature, the fog's droplets
+        TEST_METHOD(scenesKeepWhatWarmsThem)
+        {
+            const auto scene = readOk(
+                R"({"heat": {"wind": 2.5, "whiteIlluminance": 80},
+                "lights": [{"type": "point", "efficacy": 0.3}, {"type": "sphere", "efficacy": 90}],
+                "objects": [{"form": "sphere", "temperature": {"value": 60, "conductance": 20}, "material":
+                {"type": "emissive", "heat": {"efficacy": 12, "temperature": {"value": 5, "span": 3, "pattern":
+                {"texture": "checker"}}}}}, {"form": "sphere", "material": {"heat": {"temperature": 7}}}],
+                "fog": [{"dropletSize": 1.5}, {}]})"
+            );
+            Assert::AreEqual(static_cast<Float>(2.5), scene.heat.wind, L"wind", LINE_INFO());
+            Assert::IsTrue(scene.heat.whiteIlluminance == static_cast<Float>(80), L"lux", LINE_INFO());
+            Assert::IsTrue(scene.lights[0].efficacy == static_cast<Float>(0.3), L"a candle", LINE_INFO());
+            Assert::IsTrue(scene.lights[1].efficacy == static_cast<Float>(90), L"an LED", LINE_INFO());
+            const auto& cup = scene.objects[0];
+            Assert::IsTrue(cup.temperature.conductance == static_cast<Float>(20), L"conductance", LINE_INFO());
+            Assert::IsTrue(cup.material.heat.efficacy == static_cast<Float>(12), L"what glows", LINE_INFO());
+            const auto& own = cup.material.heat.temperature;
+            Assert::IsTrue(own && own->celsius == static_cast<Float>(5) && own->pattern, L"a material's", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(3), own->span, L"its span", LINE_INFO());
+            const auto& other = scene.objects[1].material.heat.temperature;
+            Assert::IsTrue(other && other->celsius == static_cast<Float>(7), L"a number alone", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(1.5), scene.fogs[0].dropletSize, L"droplets", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(10), scene.fogs[1].dropletSize, L"the default", LINE_INFO());
+
+            const auto text = writeSceneJson(scene);
+            Assert::IsTrue(readOk(text) == scene, L"read back", LINE_INFO());
+            Assert::AreEqual(text, writeSceneJson(readOk(text)), L"written the same again", LINE_INFO());
         }
 
         TEST_METHOD(translucentMaterialsKeepTheirTranslucency)

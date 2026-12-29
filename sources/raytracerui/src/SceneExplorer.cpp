@@ -20,6 +20,8 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <raytracing/shading/spectral/built_in_sensor.h>
+#include <scenemodel/celsius.h>
 #include <string>
 #include <system_error>
 #include <utility>
@@ -187,12 +189,35 @@ namespace raytracerui
             {{raytracer::FogShape::Everywhere, "Everywhere"}, {raytracer::FogShape::Box, "Box"},
              {raytracer::FogShape::Ellipsoid, "Ellipsoid"}, {raytracer::FogShape::Form, "Form"}}
         };
+        constexpr std::array<Option<Sensor>, 9> Sensors{
+            {{Sensor::Observer, "Human eye"}, {Sensor::Silicon, "Silicon camera, no infrared cut"},
+             {Sensor::Infrared, "Infrared filter, 720 nm"}, {Sensor::ColorInfrared, "Colour infrared camera"},
+             {Sensor::ColorInfraredFilm, "Colour infrared film"},
+             {Sensor::MultialkaliIntensifier, "Night vision, generation 2"},
+             {Sensor::GalliumArsenideIntensifier, "Night vision, generation 3"},
+             {Sensor::Ultraviolet, "Ultraviolet camera"}, {Sensor::Thermal, "Thermal camera"}}
+        };
+        static_assert(Sensors.size() == SensorNames.size());
+        using raytracer::color::Palette;
+        constexpr std::array<Option<std::optional<Palette>>, 7> PaletteChoices{
+            {{std::nullopt, "The device's"}, {Palette::WhiteHot, "White is most"}, {Palette::BlackHot, "Black is most"},
+             {Palette::GreenPhosphor, "Green phosphor P43"}, {Palette::WhitePhosphor, "White phosphor P45"},
+             {Palette::Iron, "Iron"}, {Palette::Rainbow, "Rainbow"}}
+        };
         constexpr std::array ChannelNames{
             "Diffusion", "Reflectance", "Specular", "Roughness", "Transmittance", "Emittance", "Subsurface",
             "Translucency", "Film", "Metalness"
         };
         constexpr std::array FaceLabels{"-x", "+x", "-y", "+y", "-z", "+z"};
         constexpr float Degrees = 180.f / 3.14159265f;
+
+        // Just above absolute zero
+        // The least span of a palette, in degrees
+        constexpr auto LeastDegrees = 0.1f;
+
+        constexpr auto Thousand = static_cast<Float>(1000);
+
+        constexpr auto LeastCelsius = static_cast<float>(AbsoluteZero) + 0.01f;
 
         // The smallest scale the panel sets: a scale of 0 has no inverse
         constexpr auto MinScale = static_cast<Float>(1e-3);
@@ -343,6 +368,56 @@ namespace raytracerui
                 );
                 return true;
             });
+        }
+
+        // A value that may be given or not (without: what it is then); start: as it begins when it is given
+        bool optionalRow(const char* label, std::optional<Float>& value, const Float start, const std::string& without,
+                         const float speed, const float minimum, const char* const format, const std::string& help)
+        {
+            return row(label, help, [&]
+            {
+                auto given = value.has_value();
+                auto edited = ImGui::Checkbox("##given", &given);
+                if (edited)
+                {
+                    value = given ? std::optional{start} : std::nullopt;
+                }
+                ImGui::SameLine();
+                if (!value)
+                {
+                    ImGui::TextDisabled("%s", without.c_str());
+                    return edited;
+                }
+                ImGui::SetNextItemWidth(-FLT_MIN);
+                auto shown = static_cast<float>(*value);
+                if (ImGui::DragFloat("##value", &shown, speed, minimum, FLT_MAX, format, ImGuiSliderFlags_AlwaysClamp))
+                {
+                    value = static_cast<Float>(shown);
+                    edited = true;
+                }
+                return edited;
+            });
+        }
+
+        // A temperature that may be given or not, in degrees Celsius
+        bool temperatureRow(const char* label, std::optional<Float>& celsius, const Float start,
+                            const std::string& without, const std::string& help)
+        {
+            return optionalRow(label, celsius, start, without, 0.1f, LeastCelsius, "%.1f deg C", help);
+        }
+
+        // What a lamp or a glowing surface gives per watt
+        bool efficacyRow(std::optional<Float>& efficacy, const Color& color)
+        {
+            const auto lamps = lampEfficacy(color);
+            const auto speed = std::max(0.001f, static_cast<float>(efficacy.value_or(lamps)) * 0.01f);
+            return optionalRow(
+                "Efficacy", efficacy, std::max(lamps, static_cast<Float>(0.01)),
+                std::format("{:.3g} lm/W (its colour's lamp)", lamps), speed, 0.001f, "%.3g lm/W",
+                "The light it gives per watt. What doesn't leave it as light warms it, or leaves a blackbody's as "
+                "infrared, which warms what it falls on: a candle 0.3, a light bulb 15, a fluorescent tube 70, an "
+                "LED 100"
+            );
         }
 
         bool sliderRow(const char* label, Float& value, const float minimum, const float maximum, const char* format,
@@ -1806,7 +1881,8 @@ namespace raytracerui
         // The rows of a fog; the values without an effect are left out (the place of one that is everywhere, the base
         // height without a falloff, the wisps' size without wisps, the softness of a form without an end); formNode:
         // the rows of its form
-        bool fogRows(FogModel& fog, const std::function<bool(FormModel&)>& formNode, const CompiledObjectInfo& info)
+        bool fogRows(FogModel& fog, const std::function<bool(FormModel&)>& formNode, const CompiledObjectInfo& info,
+                     const bool thermal)
         {
             auto changed = nameRow(fog.name, "");
             if (dragRow("Distance", fog.distance, std::max(0.0005f, static_cast<float>(fog.distance) * 0.01f), FLT_MIN,
@@ -1821,6 +1897,17 @@ namespace raytracerui
                 "Colour", fog.color, false,
                 "The share of the light the fog takes that it scatters, as a surface's colour: white mist, dark smoke"
             );
+            if (thermal)
+            {
+                changed |= dragRow(
+                    "Droplets", fog.dropletSize, 0.05f, 0.01f, FLT_MAX, "%.2f um",
+                    std::format(
+                        "How large the fog's droplets are across. A thermal camera sees through small ones: these take "
+                        "{:.0f} % as much of the heat as of the light. Haze and smoke 1, thin fog 10, dense fog and "
+                        "steam 20 and more", dropletHeatShare(fog.dropletSize) * static_cast<Float>(100)
+                    ), ImGuiSliderFlags_AlwaysClamp
+                );
+            }
             changed |= sliderRow(
                 "Anisotropy", fog.anisotropy, -0.999f, 0.999f, "%.3f",
                 "Where the fog scatters the light to: 0 evenly to all sides, above it forwards (mist: bright halos "
@@ -1902,8 +1989,8 @@ namespace raytracerui
         // portals'
         bool fogListRows(
             std::vector<FogModel>& fogs, const std::function<bool(FormModel&)>& formNode,
-            const std::function<CompiledObjectInfo(ASizeT)>& infoOf, SceneSelection& selection, SceneSelection& shown,
-            const bool reveal
+            const std::function<CompiledObjectInfo(ASizeT)>& infoOf, const bool thermal, SceneSelection& selection,
+            SceneSelection& shown, const bool reveal
         )
         {
             auto changed = false;
@@ -1925,7 +2012,7 @@ namespace raytracerui
                 if (selectableNode((title + "###fog").c_str(), std::format("1/e over {:g}", fog.distance),
                                    {SelectionKind::Fog, index}, selection, shown, revealed))
                 {
-                    changed |= fogRows(fog, formNode, infoOf(index));
+                    changed |= fogRows(fog, formNode, infoOf(index), thermal);
                     propertyRow("");
                     if (ImGui::Button("Remove"))
                     {
@@ -2035,6 +2122,7 @@ namespace raytracerui
         // a selection made elsewhere (added, duplicated, deleted) opens its node and scrolls there, once
         const auto reveal = session.selection != shownSelection;
         shownSelection = session.selection;
+        sensor = session.model().camera.sensor;
 
         ImGui::SetNextWindowPos(ImVec2(340.f, 10.f), ImGuiCond_FirstUseEver);
         ImGui::SetNextWindowSize(ImVec2(480.f, 720.f), ImGuiCond_FirstUseEver);
@@ -2070,9 +2158,12 @@ namespace raytracerui
                 ImGui::TableSetupColumn("value", ImGuiTableColumnFlags_WidthStretch);
 
                 notesRow(session, session.edit().description, "The scene's, shown as its name's tooltip");
-                const auto [sceneChanged, cameraChanged] = drawEnvironment(session, view, reveal);
+                const auto [sceneChanged, cameraChanged, sensorChanged, displayChanged] =
+                    drawEnvironment(session, view, reveal);
                 changes.scene |= sceneChanged;
                 changes.camera |= cameraChanged;
+                changes.sensor |= sensorChanged;
+                changes.display |= displayChanged;
                 changes.scene |= drawLights(session, reveal);
                 changes.scene |= drawObjects(session, reveal);
                 ImGui::EndTable();
@@ -2200,6 +2291,77 @@ namespace raytracerui
             cameraChanged |= dragRow("Look at", camera.lookAt, 0.01f, -FLT_MAX, FLT_MAX, "%.3f",
                                      "The point in the middle of the view; the camera stays level with the horizon");
             cameraChanged |= sliderRow("Field of view", camera.fieldOfView, 10.f, 120.f, "%.0f deg", "Vertical");
+            changes.sensor = choiceRow(
+                "Sensor", camera.sensor, Sensors,
+                "What sees the scene: the eye, or a device that also sees infrared or ultraviolet light and shows it "
+                "in colours of its own. The same scene, other wavelengths"
+            );
+            const auto response = raytracer::spectral::builtInSensor(camera.sensor);
+            if (response)
+            {
+                propertyRow("Wavelengths");
+                const auto& range = response->getRange();
+                ImGui::TextUnformatted(
+                    (range.isThermal()
+                         ? std::format("{:.0f} to {:.0f} um", range.first / Thousand, range.last() / Thousand)
+                         : std::format("{:.0f} to {:.0f} nm", range.first, range.last()))
+                        .c_str()
+                );
+            }
+            const auto thermal = response && response->getTemperatures();
+            if (response && response->getChannelCount() == One<ASizeT>())
+            {
+                changes.display |= choiceRow(
+                    "Palette", camera.palette, PaletteChoices,
+                    "The colours that show the sensor's one signal, from dark to bright: an intensifier's phosphor, a "
+                    "camera's greys, or false colours"
+                );
+            }
+            if (thermal)
+            {
+                auto& range = camera.temperatureRange;
+                auto automatic = !range;
+                if (row("Temperatures",
+                        "What the palette's first and last colour stand for: the coldest and the warmest of the image, "
+                        "so that its colours change with what is in view, or a range of its own (at first the one "
+                        "shown), in which a colour stays the same temperature",
+                        [&] { return ImGui::Checkbox("Automatic##value", &automatic); }))
+                {
+                    // the one shown now stays
+                    const auto around = Float2(static_cast<Float>(-5), static_cast<Float>(20));
+                    range = automatic ? std::nullopt
+                                      : std::optional(view.temperatures.value_or(Float2(model.heat.air) + around));
+                    changes.display = true;
+                }
+                if (range)
+                {
+                    auto low = x(*range);
+                    auto high = y(*range);
+                    auto edited = dragRow("Coldest", low, 0.1f, LeastCelsius, static_cast<float>(high) - LeastDegrees,
+                                          "%.1f deg C", "Colder ones show in the same colour",
+                                          ImGuiSliderFlags_AlwaysClamp);
+                    edited |= dragRow("Warmest", high, 0.1f, static_cast<float>(low) + LeastDegrees, FLT_MAX,
+                                      "%.1f deg C", "Warmer ones show in the same colour",
+                                      ImGuiSliderFlags_AlwaysClamp);
+                    if (edited)
+                    {
+                        range = Float2(low, high);
+                        changes.display = true;
+                    }
+                }
+            }
+            else
+            {
+                changes.display |= row("Automatic gain",
+                                       "The image is brightened or dimmed until its brightest parts are white; the "
+                                       "exposure counts from there",
+                                       [&] { return ImGui::Checkbox("##value", &camera.automaticGain); });
+            }
+            if (changes.sensor || changes.display)
+            {
+                // (nothing to compile)
+                session.markEdited();
+            }
             propertyRow("");
             if (ImGui::Button("Use current view"))
             {
@@ -2400,8 +2562,9 @@ namespace raytracerui
         }, [&session](const ASizeT index)
         {
             return session.fogInfo(index);
-        }, session.selection, shownSelection, reveal);
-        if (ambientChanged || backgroundChanged || fogChanged)
+        }, sensor == Sensor::Thermal, session.selection, shownSelection, reveal);
+        const auto heatChanged = sensor == Sensor::Thermal && drawHeat(model.heat, background);
+        if (ambientChanged || backgroundChanged || fogChanged || heatChanged)
         {
             session.commit();
             changes.scene = true;
@@ -2729,6 +2892,21 @@ namespace raytracerui
             changed |= lightFalloffRow(light.falloff);
         }
 
+        if (sensor == Sensor::Thermal && light.type != LightType::Directional)
+        {
+            changed |= efficacyRow(light.efficacy, light.color);
+            // (a point has no object to see, a box's and a sphere's count no faces)
+            if (const auto info = session.lightInfo(index); info.compiled)
+            {
+                const auto celsius = info.celsius.value_or(session.model().heat.air);
+                changed |= temperatureRow(
+                    "Temperature", light.temperature, celsius, std::format("{:.1f} deg C (by its power)", celsius),
+                    "All that a thermal camera sees of a light: its glass or its housing. Without a tick what its "
+                    "power that doesn't leave it as light makes of it, spread over its surface, in the air and its wind"
+                );
+            }
+        }
+
         noteRow(light.type == LightType::Directional
                     ? light.anchor ? "Light mode (3): right-drag moves its anchor along z"
                                    : "Directional lights without an anchor don't move in Light mode"
@@ -2784,7 +2962,11 @@ namespace raytracerui
         {
             changed |= formRows(
                 form, meshes,
-                ofObject ? MaterialRows([this](MaterialModel& material) { return drawMaterial(material); })
+                ofObject ? MaterialRows([this](MaterialModel& material)
+                         {
+                             const auto edited = drawMaterial(material);
+                             return drawPartTemperature(material) || edited;
+                         })
                          : MaterialRows(),
                 around
             );
@@ -2818,7 +3000,7 @@ namespace raytracerui
 
     bool SceneExplorer::drawObject(SceneSession& session, const ASizeT index) const
     {
-        auto& [name, description, form, placement, material, meshMaterials, transform] =
+        auto& [name, description, form, placement, material, meshMaterials, transform, temperature] =
             session.edit().objects[index];
         // one object's, not a copy of all (10000 in the Procedural scene, for each open node and frame). An object
         // added since the model was compiled last has none yet (not compiled, as one whose mesh is missing): only the
@@ -2887,6 +3069,7 @@ namespace raytracerui
                 if (replaced != meshMaterials.end())
                 {
                     changed |= drawMaterial(replaced->material);
+                    changed |= drawPartTemperature(replaced->material);
                 }
                 else
                 {
@@ -2915,6 +3098,8 @@ namespace raytracerui
             ImGui::TreePop();
         }
 
+        changed |= drawTemperature(temperature);
+
         ImGui::SetNextItemOpen(transform != TextureTransformModel{}, ImGuiCond_Once);
         if (groupNode("Texture transform", ""))
         {
@@ -2928,6 +3113,245 @@ namespace raytracerui
         {
             session.commit();
         }
+        return changed;
+    }
+
+    bool SceneExplorer::drawBeyondVisible(MaterialModel& material) const
+    {
+        const auto response = raytracer::spectral::builtInSensor(sensor);
+        if (response && response->getTemperatures())
+        {
+            return drawMaterialHeat(material);
+        }
+        const auto overridden = material.type == MaterialType::Dielectric
+            && material.channelOverride(MaterialChannel::Transmittance).has_value();
+        if (!response || material.type == MaterialType::Emissive || overridden)
+        {
+            return false;
+        }
+        auto& beyond = material.beyondVisible;
+        auto measured = beyond.spectrum != nullptr;
+        auto changed = false;
+        if (row("Beyond the visible",
+                "What the sensor sees of the colour where the eye sees nothing: a picked colour goes on as it ends at "
+                "the red and the violet unless a level or a measured spectrum tells otherwise",
+                [&] { return ImGui::Checkbox("Measured##value", &measured); }))
+        {
+            beyond = {};
+            if (measured)
+            {
+                // the first file that reaches the infrared, to start with
+                for (const auto& name : spectrumFiles(SpectraDirectory))
+                {
+                    if (auto loaded = loadSpectrumFile(name, SpectraDirectory))
+                    {
+                        beyond.spectrum = std::move(*loaded);
+                        if (beyond.tellsNearInfrared())
+                        {
+                            break;
+                        }
+                    }
+                }
+            }
+            changed = true;
+        }
+        if (beyond.spectrum)
+        {
+            changed |= spectrumFileRow("Spectrum", beyond.spectrum,
+                                       "A measured reflectance of data/spectra: it counts beyond 750 nm and below "
+                                       "380 nm, where it reaches there");
+            return changed;
+        }
+        const auto levelRow = [&](const char* label, std::optional<Float>& level, const char* help)
+        {
+            changed |= row(label, help, [&]
+            {
+                auto given = level.has_value();
+                auto edited = ImGui::Checkbox("##given", &given);
+                if (edited)
+                {
+                    level = given ? std::optional{Half<Float>()} : std::nullopt;
+                }
+                if (level)
+                {
+                    ImGui::SameLine();
+                    ImGui::SetNextItemWidth(-FLT_MIN);
+                    auto shown = static_cast<float>(*level);
+                    if (ImGui::SliderFloat("##value", &shown, 0.f, 1.f, "%.3f"))
+                    {
+                        level = std::clamp(static_cast<Float>(shown), Zero<Float>(), One<Float>());
+                        edited = true;
+                    }
+                }
+                return edited;
+            });
+        };
+        const auto& range = response->getRange();
+        if (range.last() > static_cast<Float>(700))
+        {
+            levelRow("Near infrared", beyond.nearInfrared,
+                     "From 750 nm on: leaves 0.5 to 0.7, dyed cotton about 0.5, asphalt and black rubber 0.05 to 0.2");
+        }
+        if (range.first < static_cast<Float>(400))
+        {
+            levelRow("Ultraviolet", beyond.ultraviolet,
+                     "Below 380 nm: most paints and leaves about 0.05, snow 0.9");
+        }
+        return changed;
+    }
+
+    bool SceneExplorer::drawMaterialHeat(MaterialModel& material) const
+    {
+        auto& heat = material.heat;
+        const auto properties = material.heatProperties();
+        auto changed = false;
+        // (what heat passes has no emissivity)
+        if (!properties.refractionIndex)
+        {
+            changed |= row("Emissivity",
+                           "The share of a blackbody's heat that it emits; the rest is what it reflects of the heat "
+                           "around it: paint, wood, stone, skin and water 0.9 to 0.98, polished metals 0.02 to 0.1. "
+                           "Without a tick its type's",
+                           [&]
+                           {
+                               auto given = heat.emissivity.has_value();
+                               auto edited = ImGui::Checkbox("##given", &given);
+                               if (edited)
+                               {
+                                   heat.emissivity = given ? std::optional{properties.emissivity} : std::nullopt;
+                               }
+                               ImGui::SameLine();
+                               if (!heat.emissivity)
+                               {
+                                   ImGui::TextDisabled("%.2f (the type's)", static_cast<double>(properties.emissivity));
+                                   return edited;
+                               }
+                               ImGui::SetNextItemWidth(-FLT_MIN);
+                               auto shown = static_cast<float>(*heat.emissivity);
+                               constexpr auto Flags = ImGuiSliderFlags_AlwaysClamp;
+                               if (ImGui::SliderFloat("##value", &shown, 0.f, 1.f, "%.3f", Flags))
+                               {
+                                   heat.emissivity = static_cast<Float>(shown);
+                                   edited = true;
+                               }
+                               return edited;
+                           });
+        }
+        if (material.type == MaterialType::Emissive)
+        {
+            changed |= efficacyRow(heat.efficacy, material.color);
+        }
+        auto passes = heat.refractionIndex.has_value();
+        if (row("Heat passes", "As through a window of germanium or a film of polyethylene; glass and water are opaque "
+                "to heat", [&] { return ImGui::Checkbox("##value", &passes); }))
+        {
+            heat.refractionIndex = passes ? std::optional{static_cast<Float>(4)} : std::nullopt;
+            changed = true;
+        }
+        if (heat.refractionIndex)
+        {
+            changed |= dragRow("Index for heat", *heat.refractionIndex, 0.01f, 0.01f, FLT_MAX, "%.2f",
+                               "Germanium 4, zinc selenide 2.4, thin polyethylene film 1 (neither bends nor reflects)",
+                               ImGuiSliderFlags_AlwaysClamp);
+        }
+        return changed;
+    }
+
+    bool SceneExplorer::drawTemperature(TemperatureModel& temperature) const
+    {
+        if (sensor != Sensor::Thermal)
+        {
+            return false;
+        }
+        auto changed = temperatureRow(
+            "Temperature", temperature.celsius, static_cast<Float>(30), "by the light and the air",
+            "What a thermal camera sees of the object, with its emissivity: held at a temperature by a heater, a body "
+            "or ice, or without a tick what the air, the light it absorbs and the sky or warmer objects around "
+            "make of it"
+        );
+        if (temperature.celsius)
+        {
+            changed |= optionalRow(
+                "Conductance", temperature.conductance, static_cast<Float>(5), "held at it", 0.05f, 0.f,
+                "%.3g W/(m2 K)",
+                "Ticked, the temperature is that inside, and so much heat passes through to the surface, which settles "
+                "between it and the air: 0.3 an insulated wall, 3 a double window, 20 a ceramic cup, 100 thin metal"
+            );
+        }
+        auto patterned = temperature.pattern.has_value();
+        if (row("Temperature map", "An image or noise over the surface that makes parts of it warmer: its value times "
+                "the span is added to the temperature", [&] { return ImGui::Checkbox("##value", &patterned); }))
+        {
+            temperature.pattern =
+                patterned ? std::optional{ChannelModel::noiseOf(NoiseKind::Perlin, 4)} : std::nullopt;
+            changed = true;
+        }
+        if (temperature.pattern)
+        {
+            changed |= dragRow("Span", temperature.span, 0.1f, -FLT_MAX, FLT_MAX, "%.1f deg",
+                               "How much warmer the surface is where the map is 1");
+            if (groupNode("Map", channelText(*temperature.pattern), ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                changed |= drawChannel(*temperature.pattern, true);
+                ImGui::TreePop();
+            }
+        }
+        return changed;
+    }
+
+    bool SceneExplorer::drawPartTemperature(MaterialModel& material) const
+    {
+        if (sensor != Sensor::Thermal)
+        {
+            return false;
+        }
+        auto changed = false;
+        auto own = material.heat.temperature.has_value();
+        if (row("Own temperature", "The parts of this material have a temperature of their own, else the object's",
+                [&] { return ImGui::Checkbox("##value", &own); }))
+        {
+            material.heat.temperature = own ? std::optional{TemperatureModel{}} : std::nullopt;
+            changed = true;
+        }
+        if (material.heat.temperature)
+        {
+            changed |= drawTemperature(*material.heat.temperature);
+        }
+        return changed;
+    }
+
+    bool SceneExplorer::drawHeat(HeatModel& heat, const BackgroundModel& background)
+    {
+        if (!groupNode("Heat", std::format("air {:.1f} deg C", heat.air), ImGuiTreeNodeFlags_DefaultOpen))
+        {
+            return false;
+        }
+        auto changed = dragRow("Air", heat.air, 0.1f, LeastCelsius, FLT_MAX, "%.1f deg C",
+                               "The temperature of the air, the ground beyond the scene and every object that has none "
+                               "of its own and that nothing warms or cools", ImGuiSliderFlags_AlwaysClamp);
+        auto withoutSky = heat;
+        withoutSky.sky.reset();
+        const auto clear = SceneCompiler::skyTemperature(withoutSky, background);
+        changed |= temperatureRow("Open sky", heat.sky, clear.value_or(heat.air - static_cast<Float>(40)),
+                                  clear ? std::format("{:.1f} deg C (clear)", *clear) : "none: a room",
+                                  "The sky's apparent temperature straight up: about 40 degrees below the air's when "
+                                  "it is clear and dry, 10 to 20 in moist air, the air's below clouds. Towards the "
+                                  "horizon it is warmer. Surfaces that face it cool below the air. A room's walls and "
+                                  "all around are as warm as the air");
+        changed |= dragRow("Wind", heat.wind, 0.05f, 0.f, FLT_MAX, "%.2f m/s",
+                           "It carries heat away from what is warmer than the air, and brings some to what is colder",
+                           ImGuiSliderFlags_AlwaysClamp);
+        auto withoutLight = heat;
+        withoutLight.whiteIlluminance.reset();
+        const auto white = SceneCompiler::whiteIlluminance(withoutLight, background);
+        changed |= optionalRow(
+            "White at", heat.whiteIlluminance, white, std::format("{:.6g} lux", white),
+            std::max(0.5f, static_cast<float>(heat.whiteIlluminance.value_or(white)) * 0.01f), 0.f, "%.6g lux",
+            "The illuminance under which a white surface shows as white: how much power the scene's light has, which "
+            "warms what absorbs it and the lamps. A living room 50, an office 500, the sun 100000; at 0 light warms "
+            "nothing"
+        );
+        ImGui::TreePop();
         return changed;
     }
 
@@ -3114,8 +3538,8 @@ namespace raytracerui
                 "Absorption colour", material.absorptionColor, false,
                 "The colour white light has after the absorption distance inside (white: clear)"
             );
-            // white takes nothing away, over any distance
-            if (material.absorbs())
+            // white takes nothing away, over any distance, but beyond the visible it may
+            if (material.absorbs() || material.beyondVisibleChannel())
             {
                 changed |= dragRow(
                     "Absorption distance", material.absorptionDistance, 0.05f, FLT_MIN, FLT_MAX, "%.3f",
@@ -3185,6 +3609,8 @@ namespace raytracerui
                 changed = true;
             }
         }
+
+        changed |= drawBeyondVisible(material);
 
         // open where the type's channels are overridden
         const auto hasOverrides = std::ranges::any_of(

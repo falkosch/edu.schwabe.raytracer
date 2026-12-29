@@ -17,6 +17,8 @@
 #include "raytracing/shading/fog/Fog.h"
 #include "raytracing/shading/fog/FogContext.h"
 #include "raytracing/shading/half_angle_sum.h"
+#include "raytracing/shading/heat/radiometer.h"
+#include "raytracing/shading/spectral/SensorResponse.h"
 #include "raytracing/shading/spectral/spectrum.h"
 
 #include <algorithm>
@@ -402,12 +404,29 @@ namespace raytracer
     {
         auto prepared = std::make_shared<const Fog>(volumes);
         fog = prepared->count() > Zero<ASizeT>() ? std::move(prepared) : nullptr;
+        heatFog = nullptr;
+        if (fog)
+        {
+            std::vector<FogVolume> ofHeat(volumes.begin(), volumes.end());
+            for (auto& volume : ofHeat)
+            {
+                volume.distance = volume.heatShare > Zero<Float>() ? volume.distance / volume.heatShare
+                                                                   : std::numeric_limits<Float>::infinity();
+            }
+            auto preparedHeat = std::make_shared<const Fog>(ofHeat);
+            heatFog = preparedHeat->count() > Zero<ASizeT>() ? std::move(preparedHeat) : nullptr;
+        }
         measureEnvironment();
     }
 
     const Fog* SceneShader::getFog() const noexcept
     {
         return fog.get();
+    }
+
+    const Fog* SceneShader::getHeatFog() const noexcept
+    {
+        return heatFog.get();
     }
 
     void SceneShader::setGlows(GlowList value) noexcept
@@ -462,6 +481,16 @@ namespace raytracer
         return colorSpectra;
     }
 
+    namespace
+    {
+        // What the contexts know of a colour spectrum that is light: its luminance, or that only sensors see it
+        [[nodiscard]] Float colorLightLuminance(const spectral::CumulativeSpectrum& spectrum) noexcept
+        {
+            const auto luminance = y(spectrum.xyz());
+            return luminance > Zero<Float>() ? luminance : NegativeOne<Float>();
+        }
+    }
+
     UInt_32
     SceneShader::addColorSpectrum(std::shared_ptr<const spectral::CumulativeSpectrum> spectrum, const bool light)
     {
@@ -471,11 +500,11 @@ namespace raytracer
             const auto index = static_cast<UInt_32>(found - colorSpectra.begin());
             if (light)
             {
-                colorLightLuminances[index] = y((*found)->xyz());
+                colorLightLuminances[index] = colorLightLuminance(**found);
             }
             return index;
         }
-        colorLightLuminances.push_back(light ? y(spectrum->xyz()) : Zero<Float>());
+        colorLightLuminances.push_back(light ? colorLightLuminance(*spectrum) : Zero<Float>());
         colorSpectra.push_back(std::move(spectrum));
         return static_cast<UInt_32>(colorSpectra.size() - 1);
     }
@@ -484,8 +513,18 @@ namespace raytracer
         const UInt_32 index, std::shared_ptr<const spectral::CumulativeSpectrum> spectrum, const bool light
     ) noexcept
     {
-        colorLightLuminances[index] = light ? y(spectrum->xyz()) : Zero<Float>();
+        colorLightLuminances[index] = light ? colorLightLuminance(*spectrum) : Zero<Float>();
         colorSpectra[index] = std::move(spectrum);
+    }
+
+    const HeatSurroundings& SceneShader::getHeatSurroundings() const noexcept
+    {
+        return heatSurroundings;
+    }
+
+    void SceneShader::setHeatSurroundings(const HeatSurroundings& value) noexcept
+    {
+        heatSurroundings = value;
     }
 
     const std::vector<Float>& SceneShader::getColorLightLuminances() const noexcept
@@ -499,14 +538,47 @@ namespace raytracer
         colorLightLuminances.clear();
     }
 
-    SpectralContext SceneShader::createSpectralContext(const Float heroLambda, const Float bandwidth) const
+    SpectralContext SceneShader::createSpectralContext(
+        const Float heroLambda, const Float bandwidth, const spectral::SensorResponse* const sensor
+    ) const
     {
-        const auto contextAt = [this](
+        if (sensor && sensor->getRange().isThermal())
+        {
+            // heat has no lights: every surface is a source, and the light warms them
+            auto light = std::shared_ptr<const SpectralContext>();
+            if (heatSurroundings.illuminance > Zero<Float>()
+                && (!lights.empty() || environment() || anyTrue3(ambientLight.value > Zero<Float4>())))
+            {
+                const auto sees = radiometer();
+                const auto& range = sees->getRange();
+                light = std::make_shared<const SpectralContext>(
+                    createSpectralContext(range.heroAt(Half<Float>()), range.step(), sees.get())
+                );
+            }
+            auto thermal = SpectralContext(heroLambda, bandwidth, sensor);
+            thermal.heat.emplace(thermal.wavelengths, heatSurroundings, std::move(light));
+            // a sun whose disc shows is a blackbody of its surface's temperature, behind what the air lets through
+            constexpr auto SunKelvin = static_cast<Float>(5772);
+            for (const auto& itsLight : lights)
+            {
+                if (itsLight->showsDisc && itsLight->isDirectional()
+                    && itsLight->angularSolidAngle() > Zero<Float>())
+                {
+                    thermal.discs.push_back(SpectralContext::Disc{
+                        itsLight->direction, itsLight->angularRadiusCosine(),
+                        thermal.heat->blackbody(SunKelvin) * thermal.heat->passedBySky(itsLight->direction)
+                    });
+                }
+            }
+            return thermal;
+        }
+        const auto contextAt = [this, sensor](
             const Float lambda, const Float halfWidth, const std::vector<std::unique_ptr<LightInfo>>& itsLights
         )
         {
-            auto context =
-                SpectralContext(lambda, ambientLight, itsLights, halfWidth, colorSpectra, colorLightLuminances);
+            auto context = SpectralContext(
+                lambda, ambientLight, itsLights, halfWidth, colorSpectra, colorLightLuminances, sensor
+            );
             if (ambientSpectrum)
             {
                 context.ambient = context.colorSpectrum(*ambientSpectrum) * ambientScale;
@@ -517,9 +589,8 @@ namespace raytracer
         if (fog)
         {
             // (without the lights' set-up, their lanes and tree: the fog asks for their spectra alone)
-            const auto reference = contextAt(
-                spectral::LAMBDA_MIN + Half<Float>() * spectral::DELTA_LAMBDA, spectral::DELTA_LAMBDA, {}
-            );
+            const auto step = context.range.step();
+            const auto reference = contextAt(context.range.first + Half<Float>() * step, step, {});
             context.fog =
                 FogContext(*fog, context, reference, lights, glows, environmentFluence, environmentPortals);
         }
@@ -1660,8 +1731,7 @@ namespace raytracer
                 {
                     // a peak's sample counts by its light whether it arrives or not
                     radiance = sampleBackground(direction, spectralContext).data;
-                    const auto luminance =
-                        y(spectral::spectrumToXYZ(spectral::Spectrum{radiance}, spectralContext.xyz));
+                    const auto luminance = spectralContext.signal.brightnessOf(spectral::Spectrum{radiance});
                     if (!(luminance > Zero<Float>()))
                     {
                         continue;

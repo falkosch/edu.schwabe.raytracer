@@ -16,6 +16,7 @@
 #include "SpotLightPatch.h"
 #include "SurfaceLightView.h"
 #include "brdf/SpecularFresnel.h"
+#include "heat/HeatSurroundings.h"
 
 #include <memory>
 #include <optional>
@@ -81,7 +82,8 @@ namespace raytracer
             UInt_32 index, std::shared_ptr<const spectral::CumulativeSpectrum> spectrum, bool light = false
         ) noexcept;
 
-        // Per colour spectrum, the luminance of one added as light (CumulativeSpectrum::xyz), 0 for the others
+        // Per colour spectrum, the luminance of one added as light (CumulativeSpectrum::xyz; -1 where it isn't visible,
+        // an infrared band's), 0 for the others
         [[nodiscard]] const std::vector<Float>& getColorLightLuminances() const noexcept;
 
         // For a scene built anew: the materials that had indices are gone
@@ -90,7 +92,9 @@ namespace raytracer
         // Precomputes the spectral data of a hero wavelength, including this scene's ambient light, light spectra and
         // colour spectra, the banded ones over the tents of the bandwidth (SpectralContext::bandwidth).
         [[nodiscard]] SpectralContext
-        createSpectralContext(Float heroLambda, Float bandwidth = spectral::DELTA_LAMBDA) const;
+        createSpectralContext(
+            Float heroLambda, Float bandwidth = spectral::DELTA_LAMBDA, const spectral::SensorResponse* sensor = nullptr
+        ) const;
 
         // The background's radiance in the direction, an image's filtered over the angle spread (BackgroundQuery)
         spectral::Spectrum sampleBackground(
@@ -113,6 +117,14 @@ namespace raytracer
         // them (scatterInFog, Raytracer::trace). Null without any
         void setFog(std::span<const FogVolume> volumes);
         [[nodiscard]] const Fog* getFog() const noexcept;
+
+        // The fog as heat meets it (FogVolume::heatShare): as warm as the air, it takes what the rays carry above or
+        // below the air's heat. Null where it lets all of it pass
+        [[nodiscard]] const Fog* getHeatFog() const noexcept;
+
+        // The air's and the sky's temperature, for a thermal camera
+        [[nodiscard]] const HeatSurroundings& getHeatSurroundings() const noexcept;
+        void setHeatSurroundings(const HeatSurroundings& value) noexcept;
 
         // The glowing objects that are no lights, as form lights (objectGlows): the fog scatters their light, so that
         // they have halos. Nothing else takes them: they light the surfaces through the diffuse rays that find them
@@ -315,6 +327,9 @@ namespace raytracer
 
         // null without fog: a branch for every ray of the scenes that have none
         std::shared_ptr<const Fog> fog;
+        std::shared_ptr<const Fog> heatFog;
+
+        HeatSurroundings heatSurroundings;
         GlowList glows;
         // the luminance of the environment's radiance over all directions, for the fog's picks; 0 without fog or
         // environment

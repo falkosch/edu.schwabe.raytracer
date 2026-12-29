@@ -36,7 +36,8 @@ Sky, five objects under an image of a sky and under a physical one, became one s
    every 5 x 5 pixels take all), since the same 8 wavelengths in every pixel are a fixed quadrature that shifts
    saturated colors (the Cornell box's red wall was +6 % in previews). Undenoised images (Whitted ray tracing,
    `denoise` off) keep that quadrature: their pixels' dither would show on saturated colors. Per frame, the
-   raytracer builds one `SpectralContext` per subsample and pixel context (wavelengths, upsampling, CMF/XYZ context,
+   raytracer builds one `SpectralContext` per subsample and pixel context (wavelengths, upsampling, the observer's or a
+   sensor's weights (`signal`, see 14),
    ambient and light spectra), and every `Raytrace` points to the context of its subsample and pixel. Each wavelength
    stands for a tent two of the frame's strata (its subsamples' and pixel contexts') wide to either side, at most
    `DELTA_LAMBDA` (`SpectralContext::bandwidth`, its half-width: a full render's 11.1 nm, a preview's 12.5): a lamp's
@@ -359,7 +360,8 @@ Sky, five objects under an image of a sky and under a physical one, became one s
    secondary rays and about 8 % more CPU time than with a plain one of the same n_d, of N-BK7 1.7 % more rays and no
    measurable time; the Dispersion scene, whose flint prism spreads the lanes over 9.5 degrees (8 groups at its first
    face), 29 % more CPU time in previews and 42 % in full renders (twice the secondary rays)
-9. Output: `spectrumToXYZ` (with the context's XYZ context) `→ xyzToDisplayRGB` per pixel → HDRImage (sRGB-linear) +
+9. Output: `SpectralContext::signal.displayOf` (to the observer the spectrum's XYZ and from there linear sRGB, to a
+   sensor its channels' colours, see 14) per pixel → HDRImage (sRGB-linear) +
    depth map + timing map + pass index map (`PassIndexMap`: the `ObjectGeometry::getPassIndex` of the
    object each pixel's middle subsample of the first round hits first, 0 for the background; `Raytrace::passIndex`
    points into it for that primary ray only), which the UI picks objects in. A render takes the buffers of one
@@ -655,6 +657,83 @@ Sky, five objects under an image of a sky and under a physical one, became one s
       0.988, byte-identical), nor does `causticPhotons` 0 (1.001, byte-identical). Full renders of the app take 4 times
       as many photons: 8 times took up to a tenth more CPU time than twice as many, for hardly less noise. The photons'
       own pass is 0.3 to 0.8 s of CPU time, the lookups the rest
+
+14. Sensors (`RaytraceParameters::sensor`, a `spectral::SensorResponse`; none, the default, is the observer, whose
+    images stay byte-identical): a device that sees other wavelengths takes the observer's place, and its signal shows
+    in false colours. One range of wavelengths per render
+    - `WavelengthRange` (its start and width, 8 lanes a step apart; the visible one by default) sets the contexts' hero
+      wavelengths, strata and tents (`CumulativeSpectrum::meanAt(..., range)`), the irradiance records' shift and the
+      photons' merging. `SignalContext` takes a spectrum at a context's wavelengths to up to three channels and these to
+      the image's linear RGB: the CIE functions and the sRGB matrix, or a sensor's responses, each weighed so that a
+      flat spectrum of 1 has the signal 1, and its channels' colours. What the luminance is to the observer (the clamp's
+      weights, the visibility of a wavelength, adaptive sampling, a colour light's scale), `brightnessOf` and
+      `visibilityAt` are to a sensor; the denoiser's albedo is the reflectance through the sensor
+      (`RaytracerCache::albedoContext`)
+    - `builtInSensor(Sensor)`: a silicon camera (350 to 1100 nm), that behind an infrared or an ultraviolet filter,
+      colour infrared (the bands of Landsat's ETM+) and Kodak's EIR film, the image intensifiers' multialkali and
+      gallium arsenide photocathodes, a thermal camera. `built_in_sensor.cpp` names each table's source. Every channel
+      must reach over a step of the range, so that each context sees something of it
+    - Beyond the visible a surface's reflectance or absorption colour goes on as its spectrum ends (the sigmoid's
+      normalized wavelength stops at 0 and 1: extrapolated, nothing constrained it), unless its material names another
+      colour spectrum for there (`ObjectShader::ChannelSpectrum::beyond`), which sets in over 680 to 750 nm
+      (vegetation's red edge) and 420 to 380 nm (`nearInfraredShare`, `ultravioletShare`; 0 to the observer, whose
+      contexts don't ask for it). Measured metals have their n and k from 300 to 1100 nm (`metalReflectancesBeyond`,
+      `edgeBeyond`), a sky and its sun go on by ASTM G173's reference spectra (`sky/daylight_beyond.h`;
+      `TabulatedSpectrum::toSensors`: ozone, oxygen's and water's bands, a dark infrared sky). Subsurface scattering and
+      dispersion go on as they do
+    - A light of a narrow band beyond the visible (850 nm) has no luminance to scale it to: it has the power of a flat
+      spectrum of luminance 1, and adds exactly 0 to the observer's image (`Raytracer_test`)
+    - The display is the caller's: `showSignal` through AgX, or for one channel its curve and then a `Palette`
+      (`paletteColor`; AgX after a palette would pale it), `automaticGain` per frame, `showTemperatures` for heat.
+      `SpectralImage` keeps a sensor's 8 bins, saved under their own wavelengths
+    - Heat (`Sensor::Thermal`, 8 to 14 micrometres; `WavelengthRange::isThermal`, `SpectralContext::heat`, a
+      `HeatContext`; `shading/heat/`): what surfaces emit by their temperature, Planck's law times what they don't
+      reflect (Kirchhoff, `emittedShare`, by the lobes' own albedos), and what they reflect of the others by glossy and
+      diffuse rays. No light shows, no photons, environment light or clamp; a lamp is its glowing object at its
+      temperature. `ObjectShader::shadeHeat` takes the material's `HeatProperties` in place of its colours: the
+      emissivity along the normal, how much of the rest the specular lobe has, the metal part's emissivity, and a
+      refraction index for what heat passes (germanium, polyethylene; glass and water are opaque). Its roughness counts
+      less, by the wavelength (`heatRoughness`, Bennett and Porteus 1961: brushed metal mirrors heat). All sub-samples
+      and pixels take one set of wavelengths (`createSpectralContexts`): heat has no colours to alias, and with sets of
+      their own neighbouring pixels read a warm plate up to 1.4 degrees apart, a pattern in the image
+    - The rays carry what is above or below the air's heat, and the primary ones' light alone gets that back
+      (`HeatContext::excess`, `primaryLight`): in an enclosure of one temperature every surface shows it whatever it
+      reflects, and by the transport's linearity only what is warmer or colder adds anything. So a scene at one
+      temperature has no noise (with the whole heat, leaves and the rims of round things had 1 to 3 K of it), and what
+      no ray looks for (the bounce's end, a cut-off path) is as warm as the air, not at 0 K. Radiances are below 0 then:
+      nothing on their way may clamp them there or compare them with 0
+    - What isn't held at a temperature settles at one (`SurfaceBalance`, the steady state, per hit by Newton's steps):
+      what it takes up of light and of its own power it loses to the air (convection: 2.8 W/(m^2 K) in still air and 3
+      more per m/s of wind), by its heat radiation, and through its conductance to what lies behind it.
+      `ObjectShader::surfaceHeatAt` gives a hit's `SurfaceHeat` from the `ObjectTemperature` (the object's, or
+      `ObjectShader::Material::temperature` of the hit's material): held at `kelvin`, with a `conductance` that behind
+      the surface, a lamp's `power`, a pattern
+    - The light it absorbs (`Raytracer::absorbedLight`): the lights, the sky and the sun at the hit, as `sampleLighting`
+      has them with `warmingLightRays` shadow rays per area light, through a second context (`HeatContext::getLight`) of
+      a flat sensor from 350 to 1100 nm (`radiometer`), times what the material's colours don't reflect. Its watts:
+      `HeatSurroundings::illuminance`, the lux under which a white surface shows as white, times `wattsPerLux`; beyond
+      1100 nm `LightInfo::infrared` times as much (a sun 1.25, a filament about 2.7). Of the hits of diffuse rays one of
+      four takes the light, four times as strong. Not counted: light that comes by way of other surfaces, and what a gel
+      absorbs
+    - What it absorbs of warmer surroundings' heat radiation warms it too: it sends `radiatedShare` of that back (two
+      thirds in still air, the rest goes to the air), a diffusion on top of what it reflects, so the diffuse rays that
+      find the reflection find this (`warmthOf`). Linear in the difference: exact near the surface's temperature, little
+      off up to 600 K. A held surface sends nothing back
+    - Lamps: `HeatProperties::wattsPerLumen` (what glows) and `ObjectTemperature::power` (a light's glowing object) are
+      what the light's power leaves in the body. The sun's disc shows at 5772 K through what the sky's air lets pass
+      (`HeatContext::passedBySky`), to rays that smooth surfaces sent alone: a glossy ray in ten thousand would find it,
+      400 times as bright as all else
+    - Fog is as warm as the air: it only takes from what the rays carry (`SceneShader::getHeatFog`, a copy of the fog
+      with each volume's distance per its `FogVolume::heatShare`, the droplets' extinction at 10 micrometres per that of
+      light)
+    - `HeatSurroundings`: the air's temperature, the wind's convection, the light's power, and an open sky's at the
+      zenith, warmer towards the horizon by the air mass. `TemperatureScale` (`SensorResponse::getTemperatures`) turns a
+      signal into the apparent temperature, a blackbody's that looks alike, and back; `automaticSpan` finds the
+      temperatures that show most of an image
+    - Tests: a sensor of y-bar gives the luminance, a blackbody reads its temperature within 0.01 K in every pixel, an
+      enclosure of one temperature within 0.01 K for seven kinds of surfaces, a wall in a known light the temperature of
+      its watts, a free surface among walls of 330 K without air theirs (`Raytracer_test`). Cost: the observer's check
+      scenes as before; a thermal preview takes 0.4 to 0.75 of the time of the observer's or the scene's own sensor
 
 ## Subsystems
 
@@ -1309,11 +1388,11 @@ Traversers (template on intersection type):
 - `spectral::Dispersion` (`spectral/Dispersion.h`, `spectral/glass.h`) -- how a dielectric's index varies with the
   wavelength: none, Cauchy's law from an Abbe number (`abbe`) or a named glass's Sellmeier equation (`of`; `indexOf`
   and `abbeNumberOf` its n_d and V_d); `indicesAt(nd, wavelengths)` 8 wavelengths at once
-- `SpectralContext` -- per hero wavelength: wavelengths, upsampling, XYZ context, ambient and per-light spectra;
+- `SpectralContext` -- per hero wavelength: wavelengths, upsampling, `SignalContext`, ambient and per-light spectra;
   built once per subsample (and pixel context, with fewer than 8 subsamples) and frame
   (`SceneShader::createSpectralContext()`)
 - Lamps (`LightInfo::banded`, `EmitterKind::Banded`): a spectrum by its integral (`spectral::CumulativeSpectrum`,
-  every 0.5 nm from 330 to 833.5 nm, and its integral again, less the quadratic of its mean over the visible range,
+  every 0.5 nm from 300 to 1103.5 nm, and its integral again, less the quadratic of its mean over the visible range,
   so that its differences keep their digits: the mean over a tent is three lookups, 8 wavelengths at a time; scaled to
   luminance 1 by its mean in 1 nm steps against y-bar, so a brightness gives that luminance whatever the spectrum).
   `lampSpectrum` (`spectral::Lamp`, built once per lamp): the lines of low pressure sodium, mercury and neon (NIST's
@@ -1467,7 +1546,8 @@ Traversers (template on intersection type):
   `ArHosekSkyModelData_Spectral.h` under their BSD license). Spectral by itself: per direction the model's 11 bands (320
   to 720 nm) in two `Float8` blocks (one `acos` per direction, its parameters cooked once per sky in double as the
   reference), at the context's wavelengths linear between the bands and held beyond 720 nm (the reference falls to 0 at
-  760). The sun's elevation (0 to 90 degrees), the turbidity (1 to 10) and the ground's albedo per band (its linear sRGB
+  760; to a sensor by `sunBeyond` and `skyBeyond`, see 14). The sun's elevation (0 to 90 degrees), the turbidity (1 to
+  10) and the ground's albedo per band (its linear sRGB
   as a sigmoid reflectance, or a measured reflectance's means over the bands' tents, 80 nm wide:
   `SkyShader::groundAlbedo`) make the model; below the horizon the ground, Lambertian, lit by the sky and the sun
   without shadows. The sun's azimuth is the orientation about the vertical (0 towards -z, 90 degrees towards +x), so a
@@ -1543,6 +1623,9 @@ Traversers (template on intersection type):
   colored light's surface is a pale tint of its color unless it is very bright, as Blender's AgX shows its lamps: the
   scenes' lights are 5 to 100 times white, where AgX alone is nearly white; greys and colors up to white are AgX's
   own), `acesFilmic()` (Narkowicz 2015), `srgbEncode()`/`srgbDecode()`
+- `Palette.h`, `palette_color.h` -- the false colours of a sensor of one channel (white hot, black hot, the phosphors
+  P43 and P45, iron, rainbow); `show_signal.h`, `show_temperatures.h` -- a row of a sensor's image as the display shows
+  it; `automatic_gain.h`, `automatic_span.h` -- what brings an image to the display's range (Rendering pipeline, 14)
 
 ### Common (`common/`)
 

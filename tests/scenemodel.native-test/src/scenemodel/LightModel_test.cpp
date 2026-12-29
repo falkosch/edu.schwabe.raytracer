@@ -384,6 +384,18 @@ namespace scenemodel::test
                 Assert::IsFalse(changed == given(), L"changed.falloff += One<Float>();", LINE_INFO());
                 Assert::IsTrue(changed != given(), L"changed.falloff += One<Float>();", LINE_INFO());
             }
+            {
+                auto changed = given();
+                changed.temperature = static_cast<Float>(50);
+                Assert::IsFalse(changed == given(), L"changed.temperature = 50;", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.temperature = 50;", LINE_INFO());
+            }
+            {
+                auto changed = given();
+                changed.efficacy = static_cast<Float>(100);
+                Assert::IsFalse(changed == given(), L"changed.efficacy = 100;", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.efficacy = 100;", LINE_INFO());
+            }
         }
 
         TEST_METHOD(differsBySpot)

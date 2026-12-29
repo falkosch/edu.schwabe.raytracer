@@ -13,6 +13,7 @@
     "background": {"$ref": "#/$defs/background"},
     "ambient": {"$ref": "#/$defs/ambient"},
     "fog": {"$ref": "#/$defs/fog"},
+    "heat": {"$ref": "#/$defs/heat"},
     "lights": {"type": "array", "items": {"$ref": "#/$defs/light"}},
     "objects": {"type": "array", "items": {"$ref": "#/$defs/object"}}
   },
@@ -20,6 +21,60 @@
     "vector3": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
     "vector2": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
     "nonZero": {"type": "number", "not": {"const": 0}},
+    "measuredSpectrum": {
+      "description": "A measured reflectance or transmittance by wavelength, linear between its values and held beyond them; its colour the one under D65. A surface reflects it, a gel lets it pass, a light of it emits D65 through it",
+      "oneOf": [
+        {"type": "string", "minLength": 1, "description": "The name of a file of data/spectra without its extension .csv: lines of a wavelength in nm and a value, evenly spaced"},
+        {
+          "type": "object",
+          "required": ["start", "values"],
+          "properties": {
+            "start": {"type": "number", "exclusiveMinimum": 0, "description": "The first value's wavelength in nm"},
+            "step": {"type": "number", "exclusiveMinimum": 0, "description": "The nm between the values (needed for two values or more)"},
+            "values": {"type": "array", "minItems": 1, "items": {"type": "number", "minimum": 0}}
+          },
+          "if": {"properties": {"values": {"minItems": 2}}},
+          "then": {"required": ["step"]},
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "A parametric spectrum: its bands summed (1 without bands), times its edges; {} is 1 everywhere",
+          "properties": {
+            "bands": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "description": "A Gaussian band",
+                "required": ["peak", "width"],
+                "properties": {
+                  "peak": {"type": "number", "exclusiveMinimum": 0, "description": "Its peak wavelength in nm"},
+                  "width": {"type": "number", "minimum": 2, "description": "Its full width at half maximum in nm (a line is a band colour's)"},
+                  "height": {"type": "number", "minimum": 0, "default": 1, "description": "Its value at the peak"}
+                },
+                "additionalProperties": false
+              }
+            },
+            "edges": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "description": "A logistic step: a cut-on filter's edge rises, a cut-off filter's falls",
+                "required": ["wavelength", "width"],
+                "properties": {
+                  "wavelength": {"type": "number", "exclusiveMinimum": 0, "description": "Where it is halfway, in nm"},
+                  "width": {"type": "number", "minimum": 0, "description": "The nm from a tenth of the step to nine tenths (0: a sharp step)"},
+                  "below": {"type": "number", "minimum": 0, "default": 0, "description": "The value below it"},
+                  "above": {"type": "number", "minimum": 0, "default": 1, "description": "The value above it"}
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
     "color": {
       "description": "A colour as picked, in one space. A light takes only its chromaticity (its brightness sets the amount); the spectral spaces (blackbody, illuminant, lamp, band, emission) keep their spectrum for lights and stand for luminance 1 elsewhere.",
       "oneOf": [
@@ -113,60 +168,7 @@
           "additionalProperties": false,
           "required": ["spectrum"],
           "properties": {
-            "spectrum": {
-              "description": "A measured reflectance or transmittance by wavelength, linear between its values and held beyond them; its colour the one under D65. A surface reflects it, a gel lets it pass, a light of it emits D65 through it",
-              "oneOf": [
-                {"type": "string", "minLength": 1, "description": "The name of a file of data/spectra without its extension .csv: lines of a wavelength in nm and a value, evenly spaced"},
-                {
-                  "type": "object",
-                  "required": ["start", "values"],
-                  "properties": {
-                    "start": {"type": "number", "exclusiveMinimum": 0, "description": "The first value's wavelength in nm"},
-                    "step": {"type": "number", "exclusiveMinimum": 0, "description": "The nm between the values (needed for two values or more)"},
-                    "values": {"type": "array", "minItems": 1, "items": {"type": "number", "minimum": 0}}
-                  },
-                  "if": {"properties": {"values": {"minItems": 2}}},
-                  "then": {"required": ["step"]},
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "description": "A parametric spectrum: its bands summed (1 without bands), times its edges; {} is 1 everywhere",
-                  "properties": {
-                    "bands": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "description": "A Gaussian band",
-                        "required": ["peak", "width"],
-                        "properties": {
-                          "peak": {"type": "number", "exclusiveMinimum": 0, "description": "Its peak wavelength in nm"},
-                          "width": {"type": "number", "minimum": 2, "description": "Its full width at half maximum in nm (a line is a band colour's)"},
-                          "height": {"type": "number", "minimum": 0, "default": 1, "description": "Its value at the peak"}
-                        },
-                        "additionalProperties": false
-                      }
-                    },
-                    "edges": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "description": "A logistic step: a cut-on filter's edge rises, a cut-off filter's falls",
-                        "required": ["wavelength", "width"],
-                        "properties": {
-                          "wavelength": {"type": "number", "exclusiveMinimum": 0, "description": "Where it is halfway, in nm"},
-                          "width": {"type": "number", "minimum": 0, "description": "The nm from a tenth of the step to nine tenths (0: a sharp step)"},
-                          "below": {"type": "number", "minimum": 0, "default": 0, "description": "The value below it"},
-                          "above": {"type": "number", "minimum": 0, "default": 1, "description": "The value above it"}
-                        },
-                        "additionalProperties": false
-                      }
-                    }
-                  },
-                  "additionalProperties": false
-                }
-              ]
-            }
+            "spectrum": {"$ref": "#/$defs/measuredSpectrum"}
           }
         },
         {
@@ -327,7 +329,7 @@
       }
     },
     "camera": {
-      "description": "Where the scene is seen from: opening the scene and resetting the camera (R) move the view there. The camera looks from its position at the look-at point, level with the horizon. Left out, the start camera: from [0, 0, 3.2] at the origin, 45 degrees.",
+      "description": "Where the scene is seen from: opening the scene and resetting the camera (R) move the view there. The camera looks from its position at the look-at point, level with the horizon. Left out, the start camera: from [0, 0, 3.2] at the origin, 45 degrees. The sensor is what sees the scene in the place of the human eye, which may see other wavelengths; the image shows its signal in false colours.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -339,7 +341,51 @@
           "exclusiveMaximum": 180,
           "default": 45,
           "description": "The vertical field of view in degrees"
+        },
+        "sensor": {
+          "enum": ["observer", "silicon", "infrared", "color-infrared", "color-infrared-film", "intensifier-2", "intensifier-3", "ultraviolet", "thermal"],
+          "default": "observer",
+          "description": "The human eye (380 to 780 nm); a silicon camera without its infrared cut filter (350 to 1100 nm); that behind an infrared filter (from 720 nm on); a camera of green, red and near infrared, shown as blue, green and red; colour infrared film; an image intensifier of generation 2 (a multialkali photocathode) or 3 (gallium arsenide); the silicon camera behind an ultraviolet filter (310 to 400 nm); a thermal camera (8 to 14 um), which sees the heat that every surface emits by its temperature and emissivity, and none of the lights' light"
+        },
+        "palette": {
+          "enum": ["white-hot", "black-hot", "green-phosphor", "white-phosphor", "iron", "rainbow"],
+          "description": "The colours that a sensor of one channel shows its image in. Left out, its device's: the green phosphor of an intensifier of generation 2, the white one of generation 3, iron for a thermal camera, greys for the others"
+        },
+        "automaticGain": {
+          "type": "boolean",
+          "default": false,
+          "description": "Whether the image is brightened or dimmed until its brightest parts (all but a hundredth of its pixels) are white (a thermal camera's never is: temperatureRange)"
+        },
+        "temperatureRange": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/temperature"},
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "The temperatures (degrees Celsius, the lower one first) that a thermal camera shows in its palette's first and last colour. Left out, the coldest and the warmest in the image"
         }
+      }
+    },
+    "temperature": {
+      "description": "Degrees Celsius",
+      "type": "number",
+      "exclusiveMinimum": -273.15
+    },
+    "heat": {
+      "description": "What the objects stand in as a thermal camera sees it; the other sensors' images don't change by it",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "air": {
+          "$ref": "#/$defs/temperature",
+          "default": 20,
+          "description": "The air's and the ground's beyond the scene, and that of every object without one of its own that nothing warms or cools"
+        },
+        "sky": {
+          "$ref": "#/$defs/temperature",
+          "description": "An open sky's apparent temperature at the zenith: about 40 degrees below the air's when it is clear and dry, 10 to 20 in moist air, the air's below thick clouds; warmer towards the horizon. Left out, a clear sky's (40 degrees below the air's) over a physical sky as the background, else a room: all around as warm as the air"
+        },
+        "wind": {"type": "number", "minimum": 0, "default": 0, "description": "Metres per second: it carries heat away from surfaces that are warmer than the air"},
+        "whiteIlluminance": {"type": "number", "minimum": 0, "description": "The lux under which a white surface shows as white, which tell how much the scene's light warms: 500 in an office, 50 in a living room, 100000 in the sun, 0 for light that warms nothing. Left out, what a physical sky's brightness says, else 500"}
       }
     },
     "ambient": {
@@ -369,6 +415,7 @@
           "distance": {"type": "number", "exclusiveMinimum": 0, "default": 10, "description": "The way over which the light falls to 1/e (37 %) in it: the shorter, the denser"},
           "color": {"$ref": "#/$defs/color", "description": "The share of the light it takes that it scatters, as a surface's colour: white mist (the default), dark smoke"},
           "anisotropy": {"type": "number", "exclusiveMinimum": -1, "exclusiveMaximum": 1, "default": 0, "description": "Where it scatters the light to (Henyey and Greenstein's mean cosine): 0 evenly, above it forwards (mist, about 0.5 to 0.9), below it back"},
+          "dropletSize": {"type": "number", "exclusiveMinimum": 0, "default": 10, "description": "How large its droplets are, in micrometres across, for a thermal camera: haze and smoke (1) let heat pass, thin fog (10) takes half as much of it as of the light, dense fog and steam (20 and more) all"},
           "shape": {"enum": ["everywhere", "box", "ellipsoid", "form"], "default": "everywhere", "description": "What bounds it. It is never inside objects, so everywhere is all the space they leave free. The position, the rotation and the softness need a box, an ellipsoid or a form, the size a box or an ellipsoid, the form and the scale the shape form"},
           "position": {"$ref": "#/$defs/vector3", "default": [0, 0, 0], "description": "The middle of the box or the ellipsoid, the origin of the form"},
           "rotation": {"$ref": "#/$defs/vector3", "default": [0, 0, 0], "description": "Degrees about x, y and z, as objects rotate"},
@@ -520,6 +567,7 @@
           "properties": {
             "name": true, "description": true, "color": true, "brightness": true, "gel": true,
             "type": {"const": "point"},
+            "efficacy": {"$ref": "#/$defs/efficacy"},
             "position": {"$ref": "#/$defs/vector3", "default": [0, 0, 0]}
           },
           "additionalProperties": false
@@ -528,6 +576,8 @@
           "properties": {
             "name": true, "description": true, "color": true, "brightness": true, "gel": true,
             "type": {"const": "sphere"},
+            "temperature": {"$ref": "#/$defs/lightTemperature"},
+            "efficacy": {"$ref": "#/$defs/efficacy"},
             "position": {"$ref": "#/$defs/vector3", "default": [0, 0, 0]},
             "radius": {"type": "number", "exclusiveMinimum": 0, "default": 0.1}
           },
@@ -537,6 +587,8 @@
           "properties": {
             "name": true, "description": true, "color": true, "brightness": true, "gel": true,
             "type": {"const": "box"},
+            "temperature": {"$ref": "#/$defs/lightTemperature"},
+            "efficacy": {"$ref": "#/$defs/efficacy"},
             "position": {"$ref": "#/$defs/vector3", "default": [0, 0, 0]},
             "size": {
               "description": "The full size along its axes, or one number for all; 0 along one axis for a rectangle glowing from both sides",
@@ -591,6 +643,8 @@
           "properties": {
             "name": true, "description": true, "color": true, "brightness": true, "gel": true,
             "type": {"const": "photometric"},
+            "temperature": {"$ref": "#/$defs/lightTemperature"},
+            "efficacy": {"$ref": "#/$defs/efficacy"},
             "position": {"$ref": "#/$defs/vector3", "default": [0, 0, 0]},
             "target": {"$ref": "#/$defs/vector3", "description": "The point it aims at", "default": [0, 0, 0]},
             "roll": {"type": "number", "description": "Degrees about its axis", "default": 0},
@@ -604,6 +658,8 @@
           "properties": {
             "name": true, "description": true, "color": true, "brightness": true, "gel": true,
             "type": {"const": "disc"},
+            "temperature": {"$ref": "#/$defs/lightTemperature"},
+            "efficacy": {"$ref": "#/$defs/efficacy"},
             "position": {"$ref": "#/$defs/vector3", "description": "Its center", "default": [0, 0, 0]},
             "rotation": {"$ref": "#/$defs/vector3", "description": "Degrees about x, y and z, as objects rotate", "default": [0, 0, 0]},
             "radius": {"type": "number", "exclusiveMinimum": 0, "default": 0.1},
@@ -619,6 +675,8 @@
           "properties": {
             "name": true, "description": true, "color": true, "brightness": true, "gel": true,
             "type": {"const": "tube"},
+            "temperature": {"$ref": "#/$defs/lightTemperature"},
+            "efficacy": {"$ref": "#/$defs/efficacy"},
             "position": {"$ref": "#/$defs/vector3", "description": "Its center", "default": [0, 0, 0]},
             "rotation": {"$ref": "#/$defs/vector3", "description": "Degrees about x, y and z, as objects rotate", "default": [0, 0, 0]},
             "radius": {"type": "number", "exclusiveMinimum": 0, "default": 0.1},
@@ -635,6 +693,8 @@
           "properties": {
             "name": true, "description": true, "color": true, "brightness": true, "gel": true,
             "type": {"const": "form"},
+            "temperature": {"$ref": "#/$defs/lightTemperature"},
+            "efficacy": {"$ref": "#/$defs/efficacy"},
             "position": {"$ref": "#/$defs/vector3", "description": "Its center", "default": [0, 0, 0]},
             "form": {
               "$ref": "#/$defs/form",
@@ -665,6 +725,8 @@
           "properties": {
             "name": true, "description": true, "color": true, "brightness": true, "gel": true,
             "type": {"const": "spot"},
+            "temperature": {"$ref": "#/$defs/lightTemperature"},
+            "efficacy": {"$ref": "#/$defs/efficacy"},
             "position": {"$ref": "#/$defs/vector3", "description": "The shutter's center", "default": [0, 0, 0]},
             "target": {"$ref": "#/$defs/vector3", "description": "The point it aims at", "default": [0, 0, 0]},
             "roll": {"type": "number", "description": "Degrees about its axis, which turn the rectangles' sides", "default": 0},
@@ -745,6 +807,32 @@
         }
       ]
     },
+    "lightTemperature": {
+      "$ref": "#/$defs/temperature",
+      "description": "Its glowing object's temperature in degrees Celsius, all that a thermal camera sees of a light: the lamp's glass or its housing. Left out, what the lamp's power makes of it that doesn't leave it as light (its efficacy)"
+    },
+    "efficacy": {
+      "description": "Lumens per watt: what doesn't leave a lamp as light warms it, or leaves it as infrared (a candle's 0.3, a light bulb's 15, an LED's 100). Left out, what a lamp of its colour has",
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "objectTemperature": {
+      "description": "A temperature that a surface is held at, which a thermal camera sees; left out, what the air, the light it absorbs and its surroundings make of it. An object with a pattern: an image or noise whose value (0 to 1) times the span (degrees) is added over the surface. With a conductance (watts per square metre and kelvin: 0.3 an insulated wall, 3 a double window, 20 a ceramic cup) the value is the temperature inside, and the surface settles between it and the air",
+      "oneOf": [
+        {"$ref": "#/$defs/temperature"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "dependentRequired": {"span": ["pattern"], "conductance": ["value"]},
+          "properties": {
+            "value": {"$ref": "#/$defs/temperature"},
+            "conductance": {"type": "number", "minimum": 0},
+            "pattern": {"$ref": "#/$defs/channel"},
+            "span": {"type": "number", "default": 10}
+          }
+        }
+      ]
+    },
     "lightTexture": {
       "type": "object",
       "required": ["image"],
@@ -795,7 +883,8 @@
           "type": "object",
           "additionalProperties": {"$ref": "#/$defs/material"}
         },
-        "textureTransform": {"$ref": "#/$defs/textureTransform"}
+        "textureTransform": {"$ref": "#/$defs/textureTransform"},
+        "temperature": {"$ref": "#/$defs/objectTemperature"}
       }
     },
     "form": {
@@ -1147,6 +1236,37 @@
           "description": "Dielectric: a named glass that disperses by its Sellmeier equation (crown N-BK7, flint F2, dense flint SF11, water, diamond); its index at the d line in place of the ior"
         },
         "abbeNumber": {"type": "number", "exclusiveMinimum": 0, "description": "Dielectric without a glass: the Abbe number (n_d - 1) / (n_F - n_C) of a Cauchy dispersion around the ior (crown glass 64, flint 36), above the least the ior allows, where an index from 380 to 780 nm would fall to 0 (0.22 for an ior of 1.5); no dispersion without it"},
+        "heat": {
+          "description": "How a thermal camera sees the material, which its colour tells nothing about; what is left out is its type's: a metal emits 0.05 and mirrors the rest, glass 0.9, water 0.97, the others 0.95 to 0.97. Only diamond lets heat pass",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "emissivity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "The share of a blackbody's heat that it emits; the rest is what it reflects: paint, wood, stone, skin and water 0.9 to 0.98, polished metals 0.02 to 0.1"
+            },
+            "refractionIndex": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Of what heat passes through: germanium 4, zinc selenide 2.4, thin polyethylene film 1. Left out, opaque, as glass and water are"
+            },
+            "efficacy": {"$ref": "#/$defs/efficacy"},
+            "temperature": {"$ref": "#/$defs/objectTemperature"}
+          }
+        },
+        "beyondVisible": {
+          "description": "What the camera's sensors see of the colour beyond the visible, where the picked colour tells nothing (without it, it goes on as it ends): of the diffuse colour, of a metal's F0, or of the light a dielectric leaves after its absorption distance. The observer's image doesn't change by it",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "nearInfrared": {"type": "number", "minimum": 0, "maximum": 1, "description": "From 750 nm on (setting in at 680 nm): leaves 0.5 to 0.7, dyed cotton 0.5, black rubber and asphalt 0.05 to 0.2, water 0"},
+            "ultraviolet": {"type": "number", "minimum": 0, "maximum": 1, "description": "Below 380 nm (setting in at 420 nm): most paints and leaves 0.05, snow 0.9"},
+            "spectrum": {"$ref": "#/$defs/measuredSpectrum", "description": "A measured reflectance or transmittance in place of the levels, on the sides that it reaches: beyond 750 nm, below 380 nm"}
+          },
+          "not": {"required": ["spectrum"], "anyOf": [{"required": ["nearInfrared"]}, {"required": ["ultraviolet"]}]}
+        },
         "film": {
           "description": "Dielectric: a thin film on its surface, whose two sides' light interferes: colours by the film's thickness and the angle (oil on water; a soap bubble is a sphere of the ior 1 with a film of water). The film channel's values multiply its thickness",
           "type": "object",

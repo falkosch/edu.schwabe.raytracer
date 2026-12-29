@@ -4,6 +4,8 @@
 #include <logging.h>
 #include <cstdlib>
 #include <map>
+#include <raytracing/shading/spectral/built_in_sensor.h>
+#include <scenemodel/celsius.h>
 #include <string>
 
 #include <windowsx.h>
@@ -42,6 +44,7 @@ namespace raytracerui
           hWnd(), session(&sessionIn), cameraGeneration(sessionIn.generation())
     {
         windowHidden = hidden;
+        applySceneSensor();
         // main.cpp set the camera up as the start scene's
         InitWindow(hidden);
     }
@@ -171,6 +174,32 @@ namespace raytracerui
             parameters.perspectiveFOV, convert<Float2>(max(screenSize, One<Size2>())), parameters.perspectiveZPlanes
         );
         parameters.camera->setViewMatrix(scenemodel::compileCamera(camera));
+    }
+
+    void WindowsRaytracerUI::applySceneSensor() noexcept
+    {
+        const auto& camera = session->model().camera;
+        setSensor(spectral::builtInSensor(camera.sensor));
+        auto temperatures = std::optional<color::TemperatureSpan>();
+        if (const auto& range = camera.temperatureRange)
+        {
+            temperatures = {scenemodel::kelvinOf(x(*range)), scenemodel::kelvinOf(y(*range))};
+        }
+        setSensorDisplay(
+            camera.palette.value_or(scenemodel::devicePalette(camera.sensor)), camera.automaticGain, temperatures
+        );
+    }
+
+    std::optional<Float> WindowsRaytracerUI::temperatureAtCursor() const noexcept
+    {
+        if (!cursorOverImage || !renderedImage)
+        {
+            return std::nullopt;
+        }
+        // the cursor at the center of its pixel
+        const auto window = convert<Float2>(cursorPosition) + Half<Float2>();
+        const auto pixel = screenProjection().imagePixel(window, renderedImage->getResolution());
+        return pixel ? temperatureAt(*pixel) : std::nullopt;
     }
 
     ScreenProjection WindowsRaytracerUI::screenProjection() const noexcept

@@ -6,9 +6,15 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <format>
 #include <logging.h>
 #include <raytracing/RenderProgress.h>
-#include <raytracing/shading/color/view_transform.h>
+#include <raytracing/shading/color/automatic_gain.h>
+#include <raytracing/shading/color/automatic_span.h>
+#include <raytracing/shading/color/palette_color.h>
+#include <raytracing/shading/heat/TemperatureScale.h>
+#include <raytracing/shading/spectral/SensorResponse.h>
+#include <scenemodel/celsius.h>
 #include <string>
 #include <vector>
 
@@ -193,7 +199,7 @@ namespace raytracerui
         case WM_RBUTTONUP:
         case WM_MOUSEMOVE:
         case WM_MOUSEWHEEL:
-            if (hasVisiblePanels) InvalidateRect(hwnd, nullptr, FALSE);
+            if (hasVisiblePanels || shownTemperatures) InvalidateRect(hwnd, nullptr, FALSE);
             if (io.WantCaptureMouse)
             {
                 // a panel over the image takes precedence: nothing behind it is hovered
@@ -221,6 +227,7 @@ namespace raytracerui
             *ImGui::GetBackgroundDrawList(), *session, ImGui::GetIO().WantCaptureMouse ? SceneSelection{} : hovered,
             interactionMode, screenProjection()
         );
+        drawTemperatureAtCursor();
 
         if (showControls)
         {
@@ -264,20 +271,34 @@ namespace raytracerui
 
         if (showExplorer)
         {
-            const auto [sceneChanged, cameraChanged] = explorer.draw(
-                *session, showExplorer, {parameters.camera->getViewMatrix(), parameters.perspectiveFOV}
-            );
+            auto view = SceneExplorer::View{parameters.camera->getViewMatrix(), parameters.perspectiveFOV};
+            if (shownTemperatures)
+            {
+                view.temperatures = Float2(
+                    scenemodel::celsiusOf(shownTemperatures->low), scenemodel::celsiusOf(shownTemperatures->high)
+                );
+            }
+            const auto [sceneChanged, cameraChanged, sensorChanged, displayChanged] =
+                explorer.draw(*session, showExplorer, view);
+            if (sensorChanged || displayChanged)
+            {
+                applySceneSensor();
+            }
             if (cameraChanged)
             {
                 applySceneCamera();
             }
-            if (sceneChanged)
+            if (sceneChanged || sensorChanged)
             {
                 triggerRaytracing(true);
             }
             else if (cameraChanged)
             {
                 triggerCameraPreview();
+            }
+            else if (displayChanged)
+            {
+                showDisplaySettings();
             }
         }
 
@@ -382,6 +403,7 @@ namespace raytracerui
                     }
                 }
 
+                drawTemperatureScale();
                 drawSelectionMetrics();
 
                 // Scene Info (collapsible): the raytracer's scene as compiled last
@@ -582,7 +604,9 @@ namespace raytracerui
                 }
 
                 auto exposureStops = static_cast<float>(exposure.load());
-                if (ImGui::SliderFloat("Exposure (stops)", &exposureStops, -6.0f, 6.0f, "%.1f"))
+                // (a thermal camera's colours are temperatures: nothing to expose)
+                if (!(parameters.sensor && parameters.sensor->getTemperatures())
+                    && ImGui::SliderFloat("Exposure (stops)", &exposureStops, -6.0f, 6.0f, "%.1f"))
                 {
                     exposure = static_cast<Float>(exposureStops);
                     viewChanged = true;
@@ -722,6 +746,7 @@ namespace raytracerui
         if (session->generation() != cameraGeneration)
         {
             applySceneCamera();
+            applySceneSensor();
             triggerRaytracing(true);
         }
 
@@ -735,6 +760,57 @@ namespace raytracerui
             }
             ImGui::End();
         }
+    }
+
+    void OpenGLWindowsRaytracerUI::drawTemperatureScale() const
+    {
+        if (!shownTemperatures)
+        {
+            return;
+        }
+        ImGui::SeparatorText("Temperatures");
+        const auto celsius = [](const Float kelvin) { return static_cast<double>(scenemodel::celsiusOf(kelvin)); };
+        const auto shownPalette = palette.load();
+        const auto origin = ImGui::GetCursorScreenPos();
+        const auto width = ImGui::GetContentRegionAvail().x;
+        const auto height = ImGui::GetTextLineHeight();
+        constexpr auto Steps = 64;
+        for (auto step = 0; step < Steps; ++step)
+        {
+            const auto color = color::paletteColor(
+                shownPalette, (static_cast<Float>(step) + Half<Float>()) / static_cast<Float>(Steps)
+            );
+            ImGui::GetWindowDrawList()->AddRectFilled(
+                {origin.x + width * static_cast<float>(step) / Steps, origin.y},
+                {origin.x + width * static_cast<float>(step + 1) / Steps, origin.y + height},
+                ImGui::ColorConvertFloat4ToU32(
+                    {static_cast<float>(x(color)), static_cast<float>(y(color)), static_cast<float>(z(color)), 1.f}
+                )
+            );
+        }
+        ImGui::Dummy({width, height});
+        ImGui::Text("%.1f to %.1f deg C", celsius(shownTemperatures->low), celsius(shownTemperatures->high));
+    }
+
+    void OpenGLWindowsRaytracerUI::drawTemperatureAtCursor() const
+    {
+        const auto kelvin = ImGui::GetIO().WantCaptureMouse ? std::nullopt : temperatureAtCursor();
+        if (!kelvin)
+        {
+            return;
+        }
+        const auto text = std::format("{:.1f} deg C", scenemodel::celsiusOf(*kelvin));
+        constexpr auto Offset = 16.f;
+        constexpr auto Margin = 3.f;
+        const auto cursor = ImGui::GetIO().MousePos;
+        const auto corner = ImVec2(cursor.x + Offset, cursor.y + Offset);
+        const auto size = ImGui::CalcTextSize(text.c_str());
+        auto& list = *ImGui::GetBackgroundDrawList();
+        list.AddRectFilled(
+            {corner.x - Margin, corner.y - Margin}, {corner.x + size.x + Margin, corner.y + size.y + Margin},
+            IM_COL32(0, 0, 0, 170)
+        );
+        list.AddText(corner, IM_COL32_WHITE, text.c_str());
     }
 
     void OpenGLWindowsRaytracerUI::drawSelectionMetrics() const
@@ -978,6 +1054,29 @@ namespace raytracerui
         }
     }
 
+    std::vector<Float4> OpenGLWindowsRaytracerUI::finishedPixels(const RenderProgress& progress)
+    {
+        const auto& rendered = *progress.image();
+        const auto& tiles = progress.tiles();
+        const auto width = x(rendered.getResolution());
+        std::vector<Float4> pixels;
+        for (auto tile = 0; tile < tiles.count(); ++tile)
+        {
+            if (progress.tileRenders(tile) == Zero<UInt_32>())
+            {
+                continue;
+            }
+            const auto start = tiles.startOf(tile);
+            const auto extent = tiles.extentOf(start);
+            for (auto row = y(start); row < y(start) + y(extent); ++row)
+            {
+                const auto* const first = rendered.getData() + row * width + x(start);
+                pixels.insert(pixels.end(), first, first + x(extent));
+            }
+        }
+        return pixels;
+    }
+
     bool OpenGLWindowsRaytracerUI::showRenderedTiles(const RenderProgress& progress)
     {
         const auto& rendered = *progress.image();
@@ -1026,7 +1125,26 @@ namespace raytracerui
 
         // the tiles rendered or refined since the last look, as the finished image will show them; one upload of
         // the rows and columns they span
-        const auto exposureScale = Float4(std::exp2(exposure.load()));
+        const auto settings = displaySettings();
+        const auto* const sensor = parameters.sensor.get();
+        if (const auto* const temperatures = sensor ? sensor->getTemperatures() : nullptr)
+        {
+            if (settings.temperatures)
+            {
+                shownTemperatures = settings.temperatures;
+            }
+            else if (!shownTemperatures)
+            {
+                const auto pixels = finishedPixels(progress);
+                shownTemperatures = color::automaticSpan(pixels.data(), pixels.size(), *temperatures);
+            }
+        }
+        else if (settings.automaticGain && !shownGain)
+        {
+            const auto pixels = finishedPixels(progress);
+            shownGain = color::automaticGain(pixels.data(), pixels.size());
+        }
+        const auto gain = settings.automaticGain ? shownGain.value_or(One<Float>()) : One<Float>();
         auto lower = resolution;
         auto upper = Zero<Size2>();
         for (auto tile = 0; tile < tiles.count(); ++tile)
@@ -1041,13 +1159,12 @@ namespace raytracerui
             const auto extent = tiles.extentOf(start);
             for (auto row = y(start); row < y(start) + y(extent); ++row)
             {
-                for (auto column = x(start); column < x(start) + x(extent); ++column)
-                {
-                    const auto index = row * width + column;
-                    const auto color = color::agx(rendered[index] * exposureScale);
-                    progressImage->getData()[index] = color;
-                    mergedImage->getData()[index] = color;
-                }
+                const auto first = row * width + x(start);
+                auto* const shown = progressImage->getData() + first;
+                showPixels(
+                    rendered.getData() + first, shown, x(extent), settings, sensor, gain, shownTemperatures
+                );
+                std::copy_n(shown, x(extent), mergedImage->getData() + first);
             }
             lower = min(lower, start);
             upper = max(upper, start + extent);

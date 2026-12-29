@@ -6,8 +6,12 @@
 #include "save_image_file.h"
 
 #include <logging.h>
-#include <raytracing/shading/color/primaries.h>
-#include <raytracing/shading/color/view_transform.h>
+#include <raytracing/shading/color/automatic_gain.h>
+#include <raytracing/shading/color/automatic_span.h>
+#include <raytracing/shading/color/show_signal.h>
+#include <raytracing/shading/color/show_temperatures.h>
+#include <raytracing/shading/heat/TemperatureScale.h>
+#include <raytracing/shading/spectral/SensorResponse.h>
 
 #include <cmath>
 #include <string>
@@ -112,6 +116,77 @@ namespace raytracerui
         exposure = stops;
     }
 
+    void RaytracerUI::setSensor(std::shared_ptr<const spectral::SensorResponse> sensor) noexcept
+    {
+        parameters.sensor = std::move(sensor);
+        // (its images have another brightness)
+        shownGain.reset();
+        shownTemperatures.reset();
+    }
+
+    void RaytracerUI::setSensorDisplay(
+        const color::Palette paletteIn, const bool automaticGainIn,
+        const std::optional<color::TemperatureSpan>& temperatures
+    ) noexcept
+    {
+        palette = paletteIn;
+        automaticGain = automaticGainIn;
+        temperatureSpan = temperatures;
+        // (a running render's tiles take the image's own anew)
+        shownTemperatures.reset();
+    }
+
+    void RaytracerUI::showDisplaySettings()
+    {
+        showRenderedOutput();
+        outputChanged();
+    }
+
+    RaytracerUI::DisplaySettings RaytracerUI::displaySettings() const noexcept
+    {
+        return {displayMode.load(), exposure.load(), palette.load(), automaticGain.load(), temperatureSpan.load()};
+    }
+
+    std::optional<color::Palette> RaytracerUI::paletteFor(
+        const spectral::SensorResponse* const sensor, const color::Palette palette
+    ) noexcept
+    {
+        return sensor && sensor->getChannelCount() == One<ASizeT>() ? std::optional(palette) : std::nullopt;
+    }
+
+    void RaytracerUI::showPixels(
+        const Float4* const sceneLinear, Float4* const displayed, const ASizeT count, const DisplaySettings& settings,
+        const spectral::SensorResponse* const sensor, const Float gain,
+        const std::optional<color::TemperatureSpan>& temperatures
+    ) noexcept
+    {
+        if (temperatures && sensor && sensor->getTemperatures())
+        {
+            color::showTemperatures(
+                sceneLinear, displayed, count, *sensor->getTemperatures(), *temperatures, settings.palette
+            );
+            return;
+        }
+        color::showSignal(
+            sceneLinear, displayed, count, std::exp2(settings.exposure) * gain, paletteFor(sensor, settings.palette)
+        );
+    }
+
+    std::optional<Float> RaytracerUI::temperatureAt(const Size2& pixel) const noexcept
+    {
+        const auto* const temperatures = renderedSensor ? renderedSensor->getTemperatures() : nullptr;
+        if (!temperatures || !renderedImage)
+        {
+            return std::nullopt;
+        }
+        const auto resolution = renderedImage->getResolution();
+        if (x(pixel) >= x(resolution) || y(pixel) >= y(resolution))
+        {
+            return std::nullopt;
+        }
+        return temperatures->temperature(y(renderedImage->getData()[y(pixel) * x(resolution) + x(pixel)]));
+    }
+
     void RaytracerUI::setFullRenderSuperSamplingFactor(const ASizeT factor) noexcept
     {
         fullRenderSuperSamplingFactor = factor;
@@ -179,6 +254,7 @@ namespace raytracerui
         renderedTimingMap = configuration.timingMap;
         renderedDepthMap = configuration.depthMap;
         renderedSpectra = configuration.spectralImage;
+        renderedSensor = configuration.sensor;
         showRenderedOutput();
 
         ++frameCount;
@@ -206,14 +282,19 @@ namespace raytracerui
 
     void RaytracerUI::showRenderedOutput()
     {
-        const auto mode = displayMode.load();
-        const auto stops = exposure.load();
+        const auto settings = displaySettings();
         auto prepared = std::move(preparedOutput);
         preparedOutput.reset();
-        auto shown = prepared && prepared->mode == mode && prepared->exposure == stops
-                && prepared->image == renderedImage
+        auto shown = prepared && prepared->settings == settings && prepared->image == renderedImage
             ? std::move(*prepared)
-            : shownOutputOf(mode, stops, renderedImage, renderedTimingMap, renderedDepthMap, renderedSpectra);
+            : shownOutputOf(
+                settings, renderedSensor.get(), renderedImage, renderedTimingMap, renderedDepthMap, renderedSpectra
+            );
+        if (shown.sceneLinear)
+        {
+            shownGain = shown.gain;
+            shownTemperatures = shown.temperatures;
+        }
         outputSceneLinear = std::move(shown.sceneLinear);
         outputHDR = std::move(shown.displayed);
         output.reset();
@@ -229,12 +310,14 @@ namespace raytracerui
     }
 
     RaytracerUI::ShownOutput RaytracerUI::shownOutputOf(
-        const DisplayMode mode, const Float exposure, const std::shared_ptr<const HDRImage>& image,
-        const std::shared_ptr<const HDRImage>& timingMap, const std::shared_ptr<const HDRImage>& depthMap,
-        const std::shared_ptr<const SpectralImage>& spectra, std::shared_ptr<HDRImage> displayImage
+        const DisplaySettings& settings, const spectral::SensorResponse* const sensor,
+        const std::shared_ptr<const HDRImage>& image, const std::shared_ptr<const HDRImage>& timingMap,
+        const std::shared_ptr<const HDRImage>& depthMap, const std::shared_ptr<const SpectralImage>& spectra,
+        std::shared_ptr<HDRImage> displayImage
     )
     {
-        auto shown = ShownOutput{mode, exposure, image, nullptr, nullptr};
+        const auto mode = settings.mode;
+        auto shown = ShownOutput{settings, image, nullptr, nullptr};
         switch (mode)
         {
         case DisplayMode::Image: shown.sceneLinear = image; break;
@@ -269,7 +352,16 @@ namespace raytracerui
         else
         {
             const auto& sceneLinear = *shown.sceneLinear;
-            const auto exposureScale = Float4(std::exp2(exposure));
+            if (const auto* const temperatures = sensor ? sensor->getTemperatures() : nullptr)
+            {
+                shown.temperatures = settings.temperatures
+                    ? *settings.temperatures
+                    : color::automaticSpan(sceneLinear.getData(), static_cast<ASizeT>(count), *temperatures);
+            }
+            else if (settings.automaticGain)
+            {
+                shown.gain = color::automaticGain(sceneLinear.getData(), static_cast<ASizeT>(count));
+            }
             // AgX already encodes for the display: no sRGB encoding on top. In chunks to the next free thread: the
             // threads aren't alike (the efficiency cores)
             constexpr auto ChunkPixels = 1024;
@@ -279,9 +371,9 @@ namespace raytracerui
             {
                 const auto first = chunk * ChunkPixels;
                 const auto last = std::min(count, first + ChunkPixels);
-                color::agx(
+                showPixels(
                     sceneLinear.getData() + first, displayImage->getData() + first,
-                    static_cast<ASizeT>(last - first), exposureScale
+                    static_cast<ASizeT>(last - first), settings, sensor, shown.gain, shown.temperatures
                 );
             }
             shown.displayed = std::move(displayImage);
@@ -292,7 +384,6 @@ namespace raytracerui
 
     RaytracerUI::ShownOutput RaytracerUI::prepareOutput(const RaytraceConfiguration& configuration) const
     {
-        const auto mode = displayMode.load();
         // a display image of the renders before that nobody shows any more, or a new one in their place
         auto displayImage = std::shared_ptr<HDRImage>();
         if (configuration.image)
@@ -316,8 +407,8 @@ namespace raytracerui
             }
         }
         return shownOutputOf(
-            mode, exposure.load(), configuration.image, configuration.timingMap, configuration.depthMap,
-            configuration.spectralImage, std::move(displayImage)
+            displaySettings(), configuration.sensor.get(), configuration.image, configuration.timingMap,
+            configuration.depthMap, configuration.spectralImage, std::move(displayImage)
         );
     }
 
@@ -333,8 +424,7 @@ namespace raytracerui
     void RaytracerUI::setDisplayMode(const DisplayMode mode)
     {
         displayMode = mode;
-        showRenderedOutput();
-        outputChanged();
+        showDisplaySettings();
     }
 
     bool RaytracerUI::saveShownOutput(const std::string& filename, const EXRPixelType exrPixelType) const

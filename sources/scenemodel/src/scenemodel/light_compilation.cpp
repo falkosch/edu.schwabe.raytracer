@@ -3,6 +3,7 @@
 
 #include "scenemodel/color_conversion.h"
 #include "scenemodel/form_compilation.h"
+#include "scenemodel/lamp_heat.h"
 #include "scenemodel/orientation_of.h"
 #include "scenemodel/spectrum_compilation.h"
 
@@ -643,6 +644,57 @@ namespace scenemodel
         return brightness(multiplyAdd(transmission, Float4(patch.projectedSolidAngle), fromOpening)) / emitterArea;
     }
 
+    raytracer::LightInfo coloredLight(const Color& color, const Float luminance)
+    {
+        raytracer::LightInfo info;
+        switch (color.space)
+        {
+        case ColorSpace::Blackbody:
+            info = raytracer::LightInfo::blackbody(std::clamp(x(color.values), MinKelvin, MaxKelvin), luminance);
+            break;
+        case ColorSpace::D65:
+            info = raytracer::LightInfo::d65(luminance);
+            break;
+        case ColorSpace::IlluminantA:
+            info = raytracer::LightInfo::illuminantA(luminance);
+            break;
+        case ColorSpace::Lamp:
+            info = raytracer::LightInfo::banded(raytracer::spectral::lampSpectrum(color.lamp), luminance);
+            break;
+        case ColorSpace::NarrowBand:
+            info = raytracer::LightInfo::banded(
+                std::make_shared<const raytracer::spectral::CumulativeSpectrum>(
+                    raytracer::spectral::CumulativeSpectrum::narrowBand(
+                        x(color.values), std::max(y(color.values), Zero<Float>())
+                    )
+                ),
+                luminance
+            );
+            break;
+        case ColorSpace::Spectrum:
+            if (color.spectrum)
+            {
+                // D65 through the measured spectrum, as an RGB colour's light is D65 through its reflectance
+                info = raytracer::LightInfo::banded(unitLightThrough(*color.spectrum), luminance);
+                break;
+            }
+            info.emittance = raytracer::RGBS(convert<Float4>(unitLuminanceColor(color)) * Float4(luminance));
+            break;
+        case ColorSpace::Emission:
+            if (color.spectrum)
+            {
+                // the measured emission as it is
+                info = raytracer::LightInfo::banded(emissionSpectrum(*color.spectrum), luminance);
+                break;
+            }
+            [[fallthrough]];
+        default:
+            info.emittance = raytracer::RGBS(convert<Float4>(unitLuminanceColor(color)) * Float4(luminance));
+            break;
+        }
+        return info;
+    }
+
     raytracer::LightInfo compileLight(
         const LightModel& light, const raytracer::Mesh* const mesh, const MeshLookup& meshes,
         const std::shared_ptr<const raytracer::PhotometricProfile>& profile
@@ -669,51 +721,9 @@ namespace scenemodel
                              : opening                     ? openingLuminance(light, *opening)
                              : solid ? Pi<Float>() * std::max(light.brightness, Zero<Float>()) / solid->referenceArea
                                      : emittedLuminance(light);
-        switch (light.color.space)
-        {
-        case ColorSpace::Blackbody:
-            info = raytracer::LightInfo::blackbody(std::clamp(x(light.color.values), MinKelvin, MaxKelvin), emitted);
-            break;
-        case ColorSpace::D65:
-            info = raytracer::LightInfo::d65(emitted);
-            break;
-        case ColorSpace::IlluminantA:
-            info = raytracer::LightInfo::illuminantA(emitted);
-            break;
-        case ColorSpace::Lamp:
-            info = raytracer::LightInfo::banded(raytracer::spectral::lampSpectrum(light.color.lamp), emitted);
-            break;
-        case ColorSpace::NarrowBand:
-            info = raytracer::LightInfo::banded(
-                std::make_shared<const raytracer::spectral::CumulativeSpectrum>(
-                    raytracer::spectral::CumulativeSpectrum::narrowBand(
-                        x(light.color.values), std::max(y(light.color.values), Zero<Float>())
-                    )
-                ),
-                emitted
-            );
-            break;
-        case ColorSpace::Spectrum:
-            if (light.color.spectrum)
-            {
-                // D65 through the measured spectrum, as an RGB colour's light is D65 through its reflectance
-                info = raytracer::LightInfo::banded(unitLightThrough(*light.color.spectrum), emitted);
-                break;
-            }
-            info.emittance = raytracer::RGBS(convert<Float4>(unitLuminanceColor(light.color)) * Float4(emitted));
-            break;
-        case ColorSpace::Emission:
-            if (light.color.spectrum)
-            {
-                // the measured emission as it is
-                info = raytracer::LightInfo::banded(emissionSpectrum(*light.color.spectrum), emitted);
-                break;
-            }
-            [[fallthrough]];
-        default:
-            info.emittance = raytracer::RGBS(convert<Float4>(unitLuminanceColor(light.color)) * Float4(emitted));
-            break;
-        }
+        info = coloredLight(light.color, emitted);
+        info.infrared = light.type == LightType::Directional ? sunInfrared(light.color)
+                                                             : lampHeat(light.color, light.efficacy).infrared;
         info.gel = gelTransmission(light);
         if (light.gel && light.gel->space == ColorSpace::Spectrum && light.gel->spectrum)
         {

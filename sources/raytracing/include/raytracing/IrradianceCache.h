@@ -41,8 +41,8 @@ namespace raytracer
         using SpectrumList = std::vector<spectral::Spectrum, AlignedAllocator<spectral::Spectrum>>;
 
         // Records for the contextCount spectral contexts from contexts on, in sets of contextsPerSet (at most
-        // spectral::SPECTRAL_SAMPLES; hero wavelengths within a step of LAMBDA_MIN); with separateContexts, each record
-        // keeps the irradiance at every context of its set
+        // spectral::SPECTRAL_SAMPLES; hero wavelengths within a step of their range's start); with separateContexts,
+        // each record keeps the irradiance at every context of its set
         IrradianceCache(
             const SpectralContext* contexts, ASizeT contextCount, ASizeT contextsPerSet, Float accuracy,
             bool separateContexts = false

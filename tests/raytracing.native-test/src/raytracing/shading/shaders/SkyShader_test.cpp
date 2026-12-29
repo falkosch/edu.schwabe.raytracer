@@ -7,7 +7,9 @@
 #include <raytracing/shading/LightInfo.h>
 #include <raytracing/shading/SpectralContext.h>
 #include <raytracing/shading/shaders/SkyShader.h>
+#include <raytracing/shading/sky/daylight_beyond.h>
 #include <raytracing/shading/spectral/CumulativeSpectrum.h>
+#include <raytracing/shading/spectral/built_in_sensor.h>
 #include <raytracing/shading/spectral/conversion.h>
 #include <raytracing/shading/spectral/wavelengths.h>
 
@@ -277,6 +279,28 @@ namespace raytracer::test
                 Two<Float>() * once.sun().intensity, sun.intensity, sun.intensity * static_cast<Float>(1e-6),
                 L"brightened as the sky", LINE_INFO()
             );
+        }
+
+        // To a sensor the sun's light goes on beyond the model's bands: dimmed by the air's oxygen and water, and none
+        // of it far in the ultraviolet; the observer's stays as the bands have it
+        TEST_METHOD(sensorsSeeTheSunBeyondTheBands)
+        {
+            const SkyShader shader(
+                radians(50.0), Zero<Float>(), static_cast<Float>(2), grey(static_cast<Float>(0.2)), One<Float>()
+            );
+            const auto sun = shader.sun();
+            const auto wavelengths = Float8(
+                static_cast<Float>(300), static_cast<Float>(320), static_cast<Float>(560), static_cast<Float>(720),
+                static_cast<Float>(760), static_cast<Float>(850), static_cast<Float>(940), static_cast<Float>(1000)
+            );
+            const auto silicon = spectral::builtInSensor(spectral::Sensor::Silicon);
+            const auto seen = sampleEmitter(sun, wavelengths, spectral::DELTA_LAMBDA, silicon->getRange()).data;
+            const auto eye = sampleEmitter(sun, wavelengths).data;
+            const auto expected = eye * sky::sunBeyond(wavelengths);
+            assertSameLanes(expected, seen, static_cast<Float>(1e-3) * x4(eye), L"the bands' light times the air's");
+            Assert::AreEqual(x3(eye), x3(seen), x3(eye) * static_cast<Float>(1e-5), L"the same within", LINE_INFO());
+            Assert::IsTrue(x1(seen) < static_cast<Float>(0.01) * x1(eye), L"ozone at 300 nm", LINE_INFO());
+            Assert::IsTrue(x7(seen) < Half<Float>() * x6(seen), L"water at 940 nm", LINE_INFO());
         }
 
         TEST_METHOD(theSunsDiscShowsItsLightOverItsSolidAngle)

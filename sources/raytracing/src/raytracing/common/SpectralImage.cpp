@@ -3,6 +3,7 @@
 
 #include "raytracing/common/HDRImage.h"
 #include "raytracing/common/save_exr.h"
+#include "raytracing/shading/spectral/SensorResponse.h"
 #include "raytracing/shading/spectral/conversion.h"
 #include "raytracing/shading/spectral/wavelengths.h"
 
@@ -12,9 +13,22 @@ namespace raytracer
     {
     }
 
-    SpectralImage::SpectralImage(const Size2& resolutionIn)
-        : resolution(resolutionIn), data(x(resolutionIn) * y(resolutionIn), Zero<Float8>())
+    SpectralImage::SpectralImage(
+        const Size2& resolutionIn, std::shared_ptr<const spectral::SensorResponse> sensorIn
+    )
+        : resolution(resolutionIn), data(x(resolutionIn) * y(resolutionIn), Zero<Float8>()),
+          sensor(std::move(sensorIn))
     {
+    }
+
+    void SpectralImage::setSensor(std::shared_ptr<const spectral::SensorResponse> sensorIn) noexcept
+    {
+        sensor = std::move(sensorIn);
+    }
+
+    spectral::WavelengthRange SpectralImage::getRange() const noexcept
+    {
+        return sensor ? sensor->getRange() : spectral::WavelengthRange();
     }
 
     const Size2& SpectralImage::getResolution() const noexcept
@@ -42,22 +56,23 @@ namespace raytracer
         return data;
     }
 
-    Float SpectralImage::binCenter(const ASizeT bin) noexcept
+    Float SpectralImage::binCenter(const ASizeT bin) const noexcept
     {
-        return spectral::LAMBDA_MIN + (static_cast<Float>(bin) + Half<Float>()) * spectral::DELTA_LAMBDA;
+        const auto range = getRange();
+        return range.first + (static_cast<Float>(bin) + Half<Float>()) * range.step();
     }
 
     std::unique_ptr<HDRImage> SpectralImage::colours() const
     {
         auto image = std::make_unique<HDRImage>(resolution);
-        const auto context = spectral::makeBinnedXYZContext();
+        const auto signal = sensor ? sensor->binnedSignal()
+                                   : spectral::SignalContext::ofObserver(spectral::makeBinnedXYZContext());
         const auto count = static_cast<int>(data.size());
 #pragma omp parallel for
         for (int i = 0; i < count; ++i)
         {
             const auto index = static_cast<ASizeT>(i);
-            const auto xyz = spectral::spectrumToXYZ(spectral::Spectrum{data[index]}, context);
-            (*image)[index] = zeroW(spectral::xyzToDisplayRGB(xyz).value);
+            (*image)[index] = zeroW(signal.displayOf(spectral::Spectrum{data[index]}).value);
         }
         return image;
     }

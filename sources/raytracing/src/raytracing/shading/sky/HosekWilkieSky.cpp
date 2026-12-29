@@ -1,6 +1,7 @@
 #include "raytracing/shading/sky/HosekWilkieSky.h"
 #include "../../../stdafx.h"
 
+#include "raytracing/shading/sky/daylight_beyond.h"
 #include "raytracing/shading/spectral/cmf.h"
 #include "raytracing/shading/spectral/table_lookup.h"
 #include "raytracing/shading/spectral/wavelengths.h"
@@ -96,6 +97,34 @@ namespace raytracer::sky
                 weights[band] = sum / static_cast<Float>(LuminanceSteps);
             }
             return {Float8(weights.data()), Float8(weights.data() + 8)};
+        }
+
+        // The sun's spectrum from 300 nm to where its light beyond the bands is held (sunBeyond), every 10 nm
+        [[nodiscard]] std::shared_ptr<const spectral::TabulatedSpectrum>
+        sunToSensors(const spectral::TabulatedSpectrum& bands)
+        {
+            constexpr auto First = static_cast<Float>(300);
+            constexpr auto Step = static_cast<Float>(10);
+            constexpr ASizeT Blocks = 11;
+            const auto steps = Float8(
+                Zero<Float>(), One<Float>(), Two<Float>(), static_cast<Float>(3), static_cast<Float>(4),
+                static_cast<Float>(5), static_cast<Float>(6), static_cast<Float>(7)
+            );
+            std::vector<Float> values;
+            values.reserve(Blocks * Float8::SIZE);
+            for (auto block = Zero<ASizeT>(); block < Blocks; ++block)
+            {
+                const auto wavelengths =
+                    Float8(First) + (Float8(static_cast<Float>(block * Float8::SIZE)) + steps) * Float8(Step);
+                const auto light = bands.at(wavelengths) * sunBeyond(wavelengths);
+                for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane)
+                {
+                    values.push_back(light[lane]);
+                }
+            }
+            return std::make_shared<const spectral::TabulatedSpectrum>(
+                spectral::TabulatedSpectrum{First, Step, std::move(values)}
+            );
         }
     }
 
@@ -196,9 +225,11 @@ namespace raytracer::sky
                 sunValues[lane] = sunLanes[lane];
             }
         }
-        sunLight = std::make_shared<const spectral::TabulatedSpectrum>(spectral::TabulatedSpectrum{
+        auto sunTable = spectral::TabulatedSpectrum{
             static_cast<Float>(FirstBand), static_cast<Float>(BandStep), std::move(sunValues)
-        });
+        };
+        sunTable.toSensors = sunToSensors(sunTable);
+        sunLight = std::make_shared<const spectral::TabulatedSpectrum>(std::move(sunTable));
         const auto sine = Float8(std::sin(sunElevation));
         sunHorizontal = {Float8(sunLanes.data()) * sine, Float8(sunLanes.data() + 8) * sine};
 

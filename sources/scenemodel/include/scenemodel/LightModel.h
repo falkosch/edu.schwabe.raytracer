@@ -107,6 +107,14 @@ namespace scenemodel
         // 0 for an even glow
         Float falloff{};
 
+        // The lumens it gives per watt, above 0: what doesn't leave it as light warms it, or leaves it as infrared (a
+        // candle's 0.3, a light bulb's 15, an LED's 100). None: what its colour's lamp has (lampEfficacy)
+        std::optional<Float> efficacy;
+
+        // Its glowing object's temperature in degrees Celsius, all that a thermal camera sees of a light: the lamp's
+        // glass or the housing, not what glows inside. None: what its power makes of it in the air (lampPower)
+        std::optional<Float> temperature;
+
         static constexpr UInt_32 AllFaces = 0x3fu;
 
         // The bit of a box light's face: axis 0, 1, 2 (x, y, z), the positive or the negative side

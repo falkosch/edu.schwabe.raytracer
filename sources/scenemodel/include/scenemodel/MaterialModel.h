@@ -1,10 +1,13 @@
 #pragma once
 
+#include "BeyondVisibleModel.h"
 #include "ChannelModel.h"
 #include "MaterialChannel.h"
+#include "MaterialHeatModel.h"
 #include "MaterialType.h"
 #include "ScatteringMethod.h"
 
+#include <raytracing/shading/heat/HeatProperties.h>
 #include <raytracing/shading/spectral/Dispersion.h>
 #include <raytracing/shading/spectral/glass.h>
 #include <raytracing/shading/spectral/metal.h>
@@ -74,6 +77,13 @@ namespace scenemodel
         // Plastic: how much of the surface is a metal of its colour, 0 (plastic alone) to 1 (the colour as F0, nothing
         // diffuse): an image in the metalness channel tells bare metal from paint and rust
         Float metalness{Zero<Float>()};
+        // What a sensor sees of its colour beyond the visible: of the diffusion (also an overridden one's), of a
+        // metal's F0 (a measured metal has its own, which this replaces) or of the light that a dielectric leaves after
+        // its absorption distance (a filter that is black to the eye lets the near infrared through). Emissive ones
+        // ignore it
+        BeyondVisibleModel beyondVisible{};
+        // How a thermal camera sees it
+        MaterialHeatModel heat{};
 
         // The largest anisotropy either way
         static constexpr auto MaxAnisotropy = static_cast<Float>(1);
@@ -115,6 +125,16 @@ namespace scenemodel
         // Whether a part of it is a metal of its colour: a Plastic with a metalness above 0, or with the metalness
         // channel overridden
         [[nodiscard]] bool partlyMetal() const noexcept;
+
+        // The channel whose colour goes on as beyondVisible beyond the visible: none for an emissive material, one that
+        // doesn't tell anything there, and a dielectric whose absorption lengths are overridden
+        [[nodiscard]] std::optional<MaterialChannel> beyondVisibleChannel() const noexcept;
+
+        // How it emits and reflects heat: the emissivity given or its type's (a metal 0.05, all of the rest a mirror's
+        // or a glossy reflection; glass 0.9 and water 0.97, whose surface reflects the rest; what isn't smooth 0.95, a
+        // scattering one, skin, 0.97, the rest diffuse but for the specular reflectance), and whether heat passes it:
+        // by the index given, and through diamond by its own
+        [[nodiscard]] raytracer::HeatProperties heatProperties() const noexcept;
 
         // Whether the absorption colour takes light away: a linear sRGB channel below 1
         [[nodiscard]] bool absorbs() const noexcept;

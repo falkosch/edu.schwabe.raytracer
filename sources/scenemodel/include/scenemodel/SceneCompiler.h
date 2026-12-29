@@ -72,6 +72,16 @@ namespace scenemodel
         // Safe to call from any thread
         [[nodiscard]] Float environmentLight() const;
 
+        // An open sky's apparent temperature at the zenith (degrees Celsius): the given one, a clear sky's, 40 degrees
+        // below the air's, over a physical sky, or none
+        [[nodiscard]] static std::optional<Float>
+        skyTemperature(const HeatModel& heat, const BackgroundModel& background) noexcept;
+
+        // The lux under which a white surface shows as white: the given ones, those of a physical sky's exposure, or
+        // 500
+        [[nodiscard]] static Float
+        whiteIlluminance(const HeatModel& heat, const BackgroundModel& background) noexcept;
+
         // How bright the ambient light as applied last lights a white surface: its brightness, or what it takes of the
         // background's mean radiance where it follows that. Safe to call from any thread
         [[nodiscard]] Float ambientLight() const;
@@ -226,6 +236,18 @@ namespace scenemodel
         void setAmbientLight(const AmbientLightModel& ambient, const BackgroundModel& background);
         // The scene's fogs (SceneShader::setFog): their colours as reflectances, measured ones as colour spectra
         void setFogs(const std::vector<FogModel>& fogs);
+        // The air, the sky, the wind and the light's power (SceneShader::setHeatSurroundings), which the background has
+        // a say in
+        void setHeat(const HeatModel& heat, const BackgroundModel& background);
+
+        // A temperature with its pattern's shaders
+        [[nodiscard]] raytracer::ObjectTemperature
+        compileTemperature(const TemperatureModel& model, std::vector<std::unique_ptr<const MaterialShader>>& inner);
+
+        // The lumens that a lamp's glowing object doesn't send, as heat (lampPower): over its whole surface
+        [[nodiscard]] Float emitterPower(
+            const LightModel& light, const raytracer::LightInfo& info, const std::optional<GlowingForm>& glowing
+        ) const;
         // The glowing objects' light for the fog (SceneShader::setGlows): of all of them where there is a fog now and
         // was none before, else of those that changed (their indices)
         void updateGlows(std::span<const ASizeT> changed);
@@ -251,6 +273,10 @@ namespace scenemodel
         // The same for a colour's spectrum: a measured spectrum's table (as above), or as light a lamp's, a narrow
         // band's or a measured emission's spectrum at luminance 1 (emittedSpectrum's colours)
         [[nodiscard]] UInt_32 colorSpectrumIndex(const Color& source, bool light);
+
+        // Gives the material's channels their colours beyond the visible: a measured metal's own reflectance there, and
+        // the material's (MaterialModel::beyondVisible) in its place
+        void compileBeyondVisible(const MaterialModel& material, raytracer::ObjectShader::Material& compiled);
 
         // The object's materials (setMaterial), the ambient light or the background hold the indices of the spectra
         // they took, and let go of those they held before (holder): a spectrum that nothing holds any more frees its

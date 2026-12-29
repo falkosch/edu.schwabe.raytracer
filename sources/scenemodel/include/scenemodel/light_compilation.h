@@ -28,6 +28,9 @@ namespace scenemodel
     // The light's gel as a transmission per linear sRGB channel, within [0, 1] (w 0): (1, 1, 1) without one
     Float4 gelTransmission(const LightModel& light) noexcept;
 
+    // A light at the origin that sends the colour's spectrum at the luminance
+    [[nodiscard]] raytracer::LightInfo coloredLight(const Color& color, Float luminance);
+
     // The area of a box light's emitting faces (LightModel::faceBit) at the full size
     [[nodiscard]] Float emittingArea(const Float3& size, UInt_32 emittingFaces) noexcept;
 

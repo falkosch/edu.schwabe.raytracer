@@ -2,6 +2,7 @@
 #include "../../../stdafx.h"
 
 #include "raytracing/shading/SpectralContext.h"
+#include "raytracing/shading/sky/daylight_beyond.h"
 #include "raytracing/shading/spectral/conversion.h"
 #include "raytracing/shading/spectral/CumulativeSpectrum.h"
 #include "raytracing/shading/spectral/cmf.h"
@@ -165,10 +166,20 @@ namespace raytracer
 
     spectral::Spectrum SkyShader::sample(const SceneShader&, const BackgroundQuery& query) const noexcept
     {
-        const auto bands = model->radiance(toFrame(query.direction));
-        return spectral::Spectrum{
-            sky::HosekWilkieSky::spectrum(bands, query.spectralContext.wavelengths) * Float8(getBrightness())
-        };
+        const auto direction = toFrame(query.direction);
+        const auto& context = query.spectralContext;
+        const auto radiance = sky::HosekWilkieSky::spectrum(model->radiance(direction), context.wavelengths)
+            * Float8(getBrightness());
+        if (context.range.isVisible())
+        {
+            return spectral::Spectrum{radiance};
+        }
+        // to a sensor the light beyond the model's bands: the sky's, and below the horizon the ground's, most of which
+        // is the sun's
+        const auto beyond = y(direction) < Zero<Float>() && model->elevation() > Zero<Float>()
+                                ? sky::sunBeyond(context.wavelengths)
+                                : sky::skyBeyond(context.wavelengths);
+        return spectral::Spectrum{radiance * beyond};
     }
 
     Float4 SkyShader::meanRGB() const noexcept
@@ -237,6 +248,7 @@ namespace raytracer
         light.kind = EmitterKind::Tabulated;
         light.spectrum = model->sunSpectrum();
         light.intensity = up ? getBrightness() : Zero<Float>();
+        light.infrared = LightInfo::SunInfrared;
         return light;
     }
 

@@ -1,0 +1,1451 @@
+{
+  "$schema": "scene.schema.json",
+  "name": "Thermal Kitchen",
+  "description": "A kitchen through a thermal camera (the camera's sensor: change it to the observer to see it by eye). It sees the heat that all things emit, not the lamps' light: the pipes under the floor, a handprint on the wall, the tea in the cup. Polished metal hardly emits and mirrors the heat around it, so two sides of the hot cubes look cold and the steel panel shows the cook. The rabbit behind the glass is hidden, that behind the black film isn't: to the eye it is the other way round",
+  "camera": {
+    "position": [
+      -0.1,
+      1.75,
+      3.1
+    ],
+    "lookAt": [
+      -0.05,
+      0.95,
+      -0.6
+    ],
+    "fieldOfView": 50,
+    "sensor": "thermal",
+    "temperatureRange": [
+      16,
+      40
+    ]
+  },
+  "background": {
+    "color": {
+      "srgb": "#000000"
+    }
+  },
+  "heat": {
+    "air": 20.5,
+    "whiteIlluminance": 150
+  },
+  "lights": [
+    {
+      "name": "ceiling panel",
+      "type": "box",
+      "position": [
+        -0.5,
+        2.66,
+        0.3
+      ],
+      "size": [
+        1.4,
+        0.04,
+        0.5
+      ],
+      "faces": [
+        "-y"
+      ],
+      "color": {
+        "lamp": "LED-B3"
+      },
+      "brightness": 4.5
+    },
+    {
+      "name": "pendant",
+      "type": "sphere",
+      "description": "A halogen bulb: to a thermal camera its hot glass, not the filament behind it",
+      "position": [
+        1.25,
+        1.95,
+        -0.55
+      ],
+      "radius": 0.045,
+      "color": {
+        "blackbody": 2900
+      },
+      "brightness": 1.1
+    }
+  ],
+  "objects": [
+    {
+      "name": "floor",
+      "description": "The pipes of the heating lie under the tiles: only a thermal camera finds them",
+      "form": "box",
+      "placement": {
+        "scale": [
+          2.6,
+          0.05,
+          2.8
+        ],
+        "translation": [
+          0.0,
+          -0.05,
+          0.6
+        ]
+      },
+      "material": {
+        "type": "plastic",
+        "color": {
+          "linear-srgb": [
+            0.3,
+            0.26,
+            0.22
+          ]
+        },
+        "specular": 0.04,
+        "roughness": 0.25
+      },
+      "temperature": {
+        "value": 22,
+        "pattern": {
+          "texture": "floor_heating.png",
+          "linear": true
+        },
+        "span": 9
+      },
+      "textureTransform": {
+        "scale": [
+          2,
+          2
+        ]
+      }
+    },
+    {
+      "name": "back wall",
+      "form": "box",
+      "placement": {
+        "scale": [
+          2.6,
+          1.35,
+          0.05
+        ],
+        "translation": [
+          0.0,
+          1.35,
+          -2.25
+        ]
+      },
+      "material": {
+        "type": "matte",
+        "color": {
+          "linear-srgb": [
+            0.62,
+            0.6,
+            0.55
+          ]
+        }
+      },
+      "temperature": {
+        "value": 19.6,
+        "pattern": {
+          "noise": "perlin",
+          "octaves": 2
+        },
+        "span": 1.2
+      }
+    },
+    {
+      "name": "left wall",
+      "description": "An outer wall: colder",
+      "form": "box",
+      "placement": {
+        "scale": [
+          0.05,
+          1.35,
+          2.85
+        ],
+        "translation": [
+          -2.65,
+          1.35,
+          0.55
+        ]
+      },
+      "material": {
+        "type": "matte",
+        "color": {
+          "linear-srgb": [
+            0.62,
+            0.6,
+            0.55
+          ]
+        }
+      },
+      "temperature": 17
+    },
+    {
+      "name": "right wall",
+      "form": "box",
+      "placement": {
+        "scale": [
+          0.05,
+          1.35,
+          2.85
+        ],
+        "translation": [
+          2.65,
+          1.35,
+          0.55
+        ]
+      },
+      "material": {
+        "type": "matte",
+        "color": {
+          "linear-srgb": [
+            0.62,
+            0.6,
+            0.55
+          ]
+        }
+      }
+    },
+    {
+      "name": "front wall",
+      "form": "box",
+      "placement": {
+        "scale": [
+          2.7,
+          1.35,
+          0.05
+        ],
+        "translation": [
+          0.0,
+          1.35,
+          3.45
+        ]
+      },
+      "material": {
+        "type": "matte",
+        "color": {
+          "linear-srgb": [
+            0.62,
+            0.6,
+            0.55
+          ]
+        }
+      }
+    },
+    {
+      "name": "ceiling",
+      "form": "box",
+      "placement": {
+        "scale": [
+          2.6,
+          0.05,
+          2.85
+        ],
+        "translation": [
+          0.0,
+          2.75,
+          0.55
+        ]
+      },
+      "material": {
+        "type": "matte",
+        "color": {
+          "linear-srgb": [
+            0.75,
+            0.75,
+            0.73
+          ]
+        }
+      },
+      "temperature": 21.5
+    },
+    {
+      "name": "handprint",
+      "description": "Someone leaned on the wall a moment ago",
+      "form": "box",
+      "placement": {
+        "scale": [
+          0.11,
+          0.11,
+          0.0005
+        ],
+        "translation": [
+          -0.31,
+          1.49,
+          -2.1995
+        ]
+      },
+      "material": {
+        "type": "matte",
+        "color": {
+          "linear-srgb": [
+            0.62,
+            0.6,
+            0.55
+          ]
+        }
+      },
+      "temperature": {
+        "value": 20.2,
+        "pattern": {
+          "texture": "handprint.png",
+          "linear": true
+        },
+        "span": 9
+      }
+    },
+    {
+      "name": "steel panel",
+      "description": "Polished steel hardly emits: it shows the heat of what stands before it, the cook's back",
+      "form": "box",
+      "placement": {
+        "scale": [
+          0.85,
+          0.65,
+          0.005
+        ],
+        "translation": [
+          0.9,
+          1.6,
+          -2.185
+        ]
+      },
+      "material": {
+        "type": "metal",
+        "metal": "iron",
+        "roughness": 0.02
+      }
+    },
+    {
+      "name": "counter",
+      "form": "box",
+      "placement": {
+        "scale": [
+          1.75,
+          0.38,
+          0.335
+        ],
+        "translation": [
+          0.0,
+          0.44,
+          -0.615
+        ]
+      },
+      "material": {
+        "type": "matte",
+        "color": {
+          "linear-srgb": [
+            0.16,
+            0.22,
+            0.24
+          ]
+        }
+      }
+    },
+    {
+      "name": "counter's top",
+      "form": "box",
+      "placement": {
+        "scale": [
+          1.8,
+          0.02,
+          0.39
+        ],
+        "translation": [
+          0.0,
+          0.84,
+          -0.61
+        ]
+      },
+      "material": {
+        "type": "plastic",
+        "color": {
+          "linear-srgb": [
+            0.42,
+            0.27,
+            0.15
+          ]
+        },
+        "specular": 0.04,
+        "roughness": 0.45,
+        "channels": {
+          "diffusion": {
+            "product": [
+              {
+                "texture": "wood_planks"
+              },
+              {
+                "linear-srgb": [
+                  1.2,
+                  1.0,
+                  0.8
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "glass pane's post",
+      "form": "box",
+      "placement": {
+        "scale": [
+          0.012,
+          0.2,
+          0.012
+        ],
+        "translation": [
+          -1.59,
+          1.06,
+          -0.38
+        ]
+      },
+      "material": {
+        "type": "plastic",
+        "color": {
+          "linear-srgb": [
+            0.25,
+            0.16,
+            0.09
+          ]
+        },
+        "specular": 0.04,
+        "roughness": 0.5
+      }
+    },
+    {
+      "name": "glass pane's post",
+      "form": "box",
+      "placement": {
+        "scale": [
+          0.012,
+          0.2,
+          0.012
+        ],
+        "translation": [
+          -1.25,
+          1.06,
+          -0.38
+        ]
+      },
+      "material": {
+        "type": "plastic",
+        "color": {
+          "linear-srgb": [
+            0.25,
+            0.16,
+            0.09
+          ]
+        },
+        "specular": 0.04,
+        "roughness": 0.5
+      }
+    },
+    {
+      "name": "glass pane's rail",
+      "form": "box",
+      "placement": {
+        "scale": [
+          0.158,
+          0.012,
+          0.012
+        ],
+        "translation": [
+          -1.42,
+          0.872,
+          -0.38
+        ]
+      },
+      "material": {
+        "type": "plastic",
+        "color": {
+          "linear-srgb": [
+            0.25,
+            0.16,
+            0.09
+          ]
+        },
+        "specular": 0.04,
+        "roughness": 0.5
+      }
+    },
+    {
+      "name": "glass pane's rail",
+      "form": "box",
+      "placement": {
+        "scale": [
+          0.158,
+          0.012,
+          0.012
+        ],
+        "translation": [
+          -1.42,
+          1.248,
+          -0.38
+        ]
+      },
+      "material": {
+        "type": "plastic",
+        "color": {
+          "linear-srgb": [
+            0.25,
+            0.16,
+            0.09
+          ]
+        },
+        "specular": 0.04,
+        "roughness": 0.5
+      }
+    },
+    {
+      "name": "glass pane",
+      "description": "Clear to the eye, a wall to a thermal camera: glass takes the heat of 10 um",
+      "form": "box",
+      "placement": {
+        "scale": [
+          0.16,
+          0.18,
+          0.002
+        ],
+        "translation": [
+          -1.42,
+          1.06,
+          -0.38
+        ]
+      },
+      "material": {
+        "type": "dielectric",
+        "glass": "bk7",
+        "roughness": 0
+      }
+    },
+    {
+      "name": "rabbit behind the glass pane",
+      "form": {
+        "type": "mesh",
+        "name": "bunny_high",
+        "fit": 0.3
+      },
+      "placement": {
+        "scale": 1,
+        "rotation": [
+          0,
+          12,
+          0
+        ],
+        "translation": [
+          -1.42,
+          0.86,
+          -0.65
+        ],
+        "anchor": "bottom"
+      },
+      "material": {
+        "type": "matte",
+        "color": {
+          "linear-srgb": [
+            0.45,
+            0.33,
+            0.22
+          ]
+        }
+      },
+      "temperature": {
+        "value": 26,
+        "pattern": {
+          "noise": "simplex",
+          "octaves": 2
+        },
+        "span": 9
+      }
+    },
+    {
+      "name": "black film's post",
+      "form": "box",
+      "placement": {
+        "scale": [
+          0.012,
+          0.2,
+          0.012
+        ],
+        "translation": [
+          -1.15,
+          1.06,
+          -0.38
+        ]
+      },
+      "material": {
+        "type": "plastic",
+        "color": {
+          "linear-srgb": [
+            0.25,
+            0.16,
+            0.09
+          ]
+        },
+        "specular": 0.04,
+        "roughness": 0.5
+      }
+    },
+    {
+      "name": "black film's post",
+      "form": "box",
+      "placement": {
+        "scale": [
+          0.012,
+          0.2,
+          0.012
+        ],
+        "translation": [
+          -0.81,
+          1.06,
+          -0.38
+        ]
+      },
+      "material": {
+        "type": "plastic",
+        "color": {
+          "linear-srgb": [
+            0.25,
+            0.16,
+            0.09
+          ]
+        },
+        "specular": 0.04,
+        "roughness": 0.5
+      }
+    },
+    {
+      "name": "black film's rail",
+      "form": "box",
+      "placement": {
+        "scale": [
+          0.158,
+          0.012,
+          0.012
+        ],
+        "translation": [
+          -0.98,
+          0.872,
+          -0.38
+        ]
+      },
+      "material": {
+        "type": "plastic",
+        "color": {
+          "linear-srgb": [
+            0.25,
+            0.16,
+            0.09
+          ]
+        },
+        "specular": 0.04,
+        "roughness": 0.5
+      }
+    },
+    {
+      "name": "black film's rail",
+      "form": "box",
+      "placement": {
+        "scale": [
+          0.158,
+          0.012,
+          0.012
+        ],
+        "translation": [
+          -0.98,
+          1.248,
+          -0.38
+        ]
+      },
+      "material": {
+        "type": "plastic",
+        "color": {
+          "linear-srgb": [
+            0.25,
+            0.16,
+            0.09
+          ]
+        },
+        "specular": 0.04,
+        "roughness": 0.5
+      }
+    },
+    {
+      "name": "black film",
+      "description": "Black polyethylene: a wall to the eye, clear to a thermal camera",
+      "form": "box",
+      "placement": {
+        "scale": [
+          0.16,
+          0.18,
+          0.002
+        ],
+        "translation": [
+          -0.98,
+          1.06,
+          -0.38
+        ]
+      },
+      "material": {
+        "type": "plastic",
+        "color": {
+          "linear-srgb": [
+            0.008,
+            0.008,
+            0.008
+          ]
+        },
+        "roughness": 0.12,
+        "heat": {
+          "refractionIndex": 1
+        }
+      }
+    },
+    {
+      "name": "rabbit behind the black film",
+      "form": {
+        "type": "mesh",
+        "name": "bunny_high",
+        "fit": 0.3
+      },
+      "placement": {
+        "scale": 1,
+        "rotation": [
+          0,
+          12,
+          0
+        ],
+        "translation": [
+          -0.98,
+          0.86,
+          -0.65
+        ],
+        "anchor": "bottom"
+      },
+      "material": {
+        "type": "matte",
+        "color": {
+          "linear-srgb": [
+            0.45,
+            0.33,
+            0.22
+          ]
+        }
+      },
+      "temperature": {
+        "value": 26,
+        "pattern": {
+          "noise": "simplex",
+          "octaves": 2
+        },
+        "span": 9
+      }
+    },
+    {
+      "name": "first cube",
+      "description": "Leslie's cube, hot water inside: all its sides have the same temperature, but the metal ones emit little of it",
+      "form": "box",
+      "placement": {
+        "scale": 0.085,
+        "rotation": [
+          0,
+          -45,
+          0
+        ],
+        "translation": [
+          -0.46,
+          0.949,
+          -0.55
+        ]
+      },
+      "material": {
+        "type": "plastic",
+        "color": {
+          "linear-srgb": [
+            0.05,
+            0.05,
+            0.05
+          ]
+        },
+        "specular": 0.04,
+        "roughness": 0.5
+      },
+      "temperature": 60
+    },
+    {
+      "name": "first cube, polished",
+      "form": "box",
+      "placement": {
+        "scale": [
+          0.085,
+          0.085,
+          0.001
+        ],
+        "rotation": [
+          0,
+          -45,
+          0
+        ],
+        "translation": [
+          -0.5208,
+          0.949,
+          -0.4892
+        ]
+      },
+      "material": {
+        "type": "metal",
+        "metal": "aluminium",
+        "roughness": 0.02
+      },
+      "temperature": 60
+    },
+    {
+      "name": "first cube, black paint",
+      "form": "box",
+      "placement": {
+        "scale": [
+          0.085,
+          0.085,
+          0.001
+        ],
+        "rotation": [
+          0,
+          45,
+          0
+        ],
+        "translation": [
+          -0.3992,
+          0.949,
+          -0.4892
+        ]
+      },
+      "material": {
+        "type": "matte",
+        "color": {
+          "linear-srgb": [
+            0.02,
+            0.02,
+            0.02
+          ]
+        }
+      },
+      "temperature": 60
+    },
+    {
+      "name": "second cube",
+      "description": "Leslie's cube, hot water inside: all its sides have the same temperature, but the metal ones emit little of it",
+      "form": "box",
+      "placement": {
+        "scale": 0.085,
+        "rotation": [
+          0,
+          -45,
+          0
+        ],
+        "translation": [
+          -0.1,
+          0.949,
+          -0.55
+        ]
+      },
+      "material": {
+        "type": "plastic",
+        "color": {
+          "linear-srgb": [
+            0.05,
+            0.05,
+            0.05
+          ]
+        },
+        "specular": 0.04,
+        "roughness": 0.5
+      },
+      "temperature": 60
+    },
+    {
+      "name": "second cube, rough metal",
+      "form": "box",
+      "placement": {
+        "scale": [
+          0.085,
+          0.085,
+          0.001
+        ],
+        "rotation": [
+          0,
+          -45,
+          0
+        ],
+        "translation": [
+          -0.1608,
+          0.949,
+          -0.4892
+        ]
+      },
+      "material": {
+        "type": "metal",
+        "metal": "aluminium",
+        "roughness": 0.5,
+        "heat": {
+          "emissivity": 0.2
+        }
+      },
+      "temperature": 60
+    },
+    {
+      "name": "second cube, white paint",
+      "form": "box",
+      "placement": {
+        "scale": [
+          0.085,
+          0.085,
+          0.001
+        ],
+        "rotation": [
+          0,
+          45,
+          0
+        ],
+        "translation": [
+          -0.0392,
+          0.949,
+          -0.4892
+        ]
+      },
+      "material": {
+        "type": "matte",
+        "color": {
+          "linear-srgb": [
+            0.85,
+            0.85,
+            0.85
+          ]
+        }
+      },
+      "temperature": 60
+    },
+    {
+      "name": "teapot",
+      "form": {
+        "type": "mesh",
+        "name": "teapot",
+        "fit": 0.3
+      },
+      "placement": {
+        "scale": 1,
+        "rotation": [
+          0,
+          -20,
+          0
+        ],
+        "translation": [
+          0.98,
+          0.86,
+          -0.6
+        ],
+        "anchor": "bottom"
+      },
+      "material": {
+        "type": "plastic",
+        "color": {
+          "linear-srgb": [
+            0.75,
+            0.74,
+            0.7
+          ]
+        },
+        "specular": 0.04,
+        "roughness": 0.12
+      },
+      "temperature": 62
+    },
+    {
+      "name": "cup",
+      "form": {
+        "type": "lathe",
+        "profile": [
+          [
+            0,
+            0
+          ],
+          [
+            0.024,
+            0
+          ],
+          [
+            0.026,
+            0.006
+          ],
+          [
+            0.038,
+            0.03
+          ],
+          [
+            0.042,
+            0.085
+          ],
+          [
+            0.039,
+            0.085
+          ],
+          [
+            0.035,
+            0.032
+          ],
+          [
+            0,
+            0.012
+          ]
+        ]
+      },
+      "placement": {
+        "scale": 1,
+        "translation": [
+          1.32,
+          0.86,
+          -0.45
+        ]
+      },
+      "material": {
+        "type": "plastic",
+        "color": {
+          "linear-srgb": [
+            0.75,
+            0.74,
+            0.7
+          ]
+        },
+        "specular": 0.04,
+        "roughness": 0.12
+      },
+      "temperature": 52
+    },
+    {
+      "name": "tea",
+      "form": {
+        "type": "disc"
+      },
+      "placement": {
+        "scale": 0.0405,
+        "translation": [
+          1.32,
+          0.932,
+          -0.45
+        ]
+      },
+      "material": {
+        "type": "plastic",
+        "color": {
+          "linear-srgb": [
+            0.12,
+            0.03,
+            0.005
+          ]
+        },
+        "roughness": 0.01,
+        "heat": {
+          "emissivity": 0.97
+        }
+      },
+      "temperature": 71
+    },
+    {
+      "name": "glass of ice water",
+      "form": {
+        "type": "cylinder"
+      },
+      "placement": {
+        "scale": [
+          0.034,
+          0.065,
+          0.034
+        ],
+        "translation": [
+          1.6,
+          0.926,
+          -0.5
+        ]
+      },
+      "material": {
+        "type": "dielectric",
+        "glass": "water",
+        "roughness": 0
+      },
+      "temperature": 4
+    },
+    {
+      "name": "cook's side",
+      "form": {
+        "type": "capsule",
+        "radius": 0.3333
+      },
+      "placement": {
+        "scale": 0.3451,
+        "rotation": [
+          0.0,
+          0,
+          1.2454
+        ],
+        "translation": [
+          0.53,
+          1.08,
+          -1.4
+        ]
+      },
+      "material": {
+        "type": "matte",
+        "color": {
+          "linear-srgb": [
+            0.12,
+            0.2,
+            0.42
+          ]
+        }
+      },
+      "temperature": 28
+    },
+    {
+      "name": "cook's sleeve",
+      "form": {
+        "type": "capsule",
+        "radius": 0.2996
+      },
+      "placement": {
+        "scale": 0.1835,
+        "rotation": [
+          13.4957,
+          0,
+          163.7398
+        ],
+        "translation": [
+          0.385,
+          1.24,
+          -1.37
+        ]
+      },
+      "material": {
+        "type": "matte",
+        "color": {
+          "linear-srgb": [
+            0.12,
+            0.2,
+            0.42
+          ]
+        }
+      },
+      "temperature": 28.5
+    },
+    {
+      "name": "cook's forearm",
+      "form": {
+        "type": "capsule",
+        "radius": 0.1918
+      },
+      "placement": {
+        "scale": 0.1981,
+        "rotation": [
+          54.302,
+          0,
+          -164.4759
+        ],
+        "translation": [
+          0.375,
+          1.01,
+          -1.21
+        ]
+      },
+      "material": {
+        "type": "subsurface",
+        "color": {
+          "linear-srgb": [
+            0.6,
+            0.36,
+            0.26
+          ]
+        },
+        "specular": 0.028,
+        "roughness": 0.45,
+        "scattering": {
+          "color": {
+            "linear-srgb": [
+              1,
+              0.4,
+              0.25
+            ]
+          },
+          "distance": 0.004
+        }
+      },
+      "temperature": 32
+    },
+    {
+      "name": "cook's hand",
+      "form": {
+        "type": "capsule",
+        "radius": 0.3761
+      },
+      "placement": {
+        "scale": 0.0904,
+        "rotation": [
+          77.1957,
+          0,
+          -126.8699
+        ],
+        "translation": [
+          0.41,
+          0.8975,
+          -1.005
+        ]
+      },
+      "material": {
+        "type": "subsurface",
+        "color": {
+          "linear-srgb": [
+            0.6,
+            0.36,
+            0.26
+          ]
+        },
+        "specular": 0.028,
+        "roughness": 0.45,
+        "scattering": {
+          "color": {
+            "linear-srgb": [
+              1,
+              0.4,
+              0.25
+            ]
+          },
+          "distance": 0.004
+        }
+      },
+      "temperature": 30
+    },
+    {
+      "name": "cook's side",
+      "form": {
+        "type": "capsule",
+        "radius": 0.3333
+      },
+      "placement": {
+        "scale": 0.3451,
+        "rotation": [
+          0.0,
+          0,
+          -1.2454
+        ],
+        "translation": [
+          0.71,
+          1.08,
+          -1.4
+        ]
+      },
+      "material": {
+        "type": "matte",
+        "color": {
+          "linear-srgb": [
+            0.12,
+            0.2,
+            0.42
+          ]
+        }
+      },
+      "temperature": 28
+    },
+    {
+      "name": "cook's sleeve",
+      "form": {
+        "type": "capsule",
+        "radius": 0.2996
+      },
+      "placement": {
+        "scale": 0.1835,
+        "rotation": [
+          13.4957,
+          0,
+          -163.7398
+        ],
+        "translation": [
+          0.855,
+          1.24,
+          -1.37
+        ]
+      },
+      "material": {
+        "type": "matte",
+        "color": {
+          "linear-srgb": [
+            0.12,
+            0.2,
+            0.42
+          ]
+        }
+      },
+      "temperature": 28.5
+    },
+    {
+      "name": "cook's forearm",
+      "form": {
+        "type": "capsule",
+        "radius": 0.1918
+      },
+      "placement": {
+        "scale": 0.1981,
+        "rotation": [
+          54.302,
+          0,
+          164.4759
+        ],
+        "translation": [
+          0.865,
+          1.01,
+          -1.21
+        ]
+      },
+      "material": {
+        "type": "subsurface",
+        "color": {
+          "linear-srgb": [
+            0.6,
+            0.36,
+            0.26
+          ]
+        },
+        "specular": 0.028,
+        "roughness": 0.45,
+        "scattering": {
+          "color": {
+            "linear-srgb": [
+              1,
+              0.4,
+              0.25
+            ]
+          },
+          "distance": 0.004
+        }
+      },
+      "temperature": 32
+    },
+    {
+      "name": "cook's hand",
+      "form": {
+        "type": "capsule",
+        "radius": 0.3761
+      },
+      "placement": {
+        "scale": 0.0904,
+        "rotation": [
+          77.1957,
+          0,
+          126.8699
+        ],
+        "translation": [
+          0.83,
+          0.8975,
+          -1.005
+        ]
+      },
+      "material": {
+        "type": "subsurface",
+        "color": {
+          "linear-srgb": [
+            0.6,
+            0.36,
+            0.26
+          ]
+        },
+        "specular": 0.028,
+        "roughness": 0.45,
+        "scattering": {
+          "color": {
+            "linear-srgb": [
+              1,
+              0.4,
+              0.25
+            ]
+          },
+          "distance": 0.004
+        }
+      },
+      "temperature": 30
+    },
+    {
+      "name": "cook's shoulders",
+      "form": {
+        "type": "capsule",
+        "radius": 0.3182
+      },
+      "placement": {
+        "scale": 0.22,
+        "rotation": [
+          0.0,
+          0,
+          -90.0
+        ],
+        "translation": [
+          0.62,
+          1.37,
+          -1.4
+        ]
+      },
+      "material": {
+        "type": "matte",
+        "color": {
+          "linear-srgb": [
+            0.12,
+            0.2,
+            0.42
+          ]
+        }
+      },
+      "temperature": 29
+    },
+    {
+      "name": "cook's head",
+      "form": {
+        "type": "mesh",
+        "name": "mannequin",
+        "fit": 0.33
+      },
+      "placement": {
+        "scale": 1,
+        "rotation": [
+          -90,
+          10,
+          0
+        ],
+        "translation": [
+          0.62,
+          1.41,
+          -1.38
+        ],
+        "anchor": "bottom"
+      },
+      "material": {
+        "type": "subsurface",
+        "color": {
+          "linear-srgb": [
+            0.6,
+            0.36,
+            0.26
+          ]
+        },
+        "specular": 0.028,
+        "roughness": 0.45,
+        "scattering": {
+          "color": {
+            "linear-srgb": [
+              1,
+              0.4,
+              0.25
+            ]
+          },
+          "distance": 0.004
+        }
+      },
+      "temperature": {
+        "value": 32.5,
+        "pattern": {
+          "noise": "simplex",
+          "octaves": 1
+        },
+        "span": 3
+      }
+    }
+  ]
+}

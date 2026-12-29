@@ -12,6 +12,7 @@
 #include <csignal>
 #include <cstdlib>
 #include <memory>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -119,7 +120,8 @@ const Float VISIBILITY_CUTOFF = reciprocal(static_cast<Float>(512));
 constexpr ASizeT TILE_SIZE = 8;
 
 // Command-line options: --scene=<id> picks the start scene (ids in tests/SceneCatalog.cpp; or a scene file, a path
-// ending in .json), --exposure=<stops> scales the displayed image by 2^stops, --max-trace-depth=<n>,
+// ending in .json), --sensor=<name> sees it with another sensor than its own (scenemodel::SensorNames),
+// --exposure=<stops> scales the displayed image by 2^stops, --max-trace-depth=<n>,
 // --glossy-samples=<n>, --area-light-rays=<n>, --diffuse-samples=<n>, --subsurface-samples=<n>, --dispersion-rays=<n>,
 // --many-light-samples=<n>, --fog-samples=<n>, --caustic-photons=<n> and --super-sampling=<n> replace MAX_TRACE_DEPTH,
 // GLOSSY_SAMPLES, AREA_LIGHT_RAYS, DIFFUSE_SAMPLES, SUBSURFACE_SAMPLES, DISPERSION_RAYS, MANY_LIGHT_SAMPLES,
@@ -134,6 +136,7 @@ constexpr ASizeT TILE_SIZE = 8;
 // or .exr file (32-bit floats), --save-spectral=<file>.exr its spectra (8 bins of 50 nm, the spectral layout of Fichet
 // et al. 2021) beside its scene-referred R, G and B.
 constexpr std::string_view SCENE_OPTION = "--scene=";
+constexpr std::string_view SENSOR_OPTION = "--sensor=";
 constexpr std::string_view EXPOSURE_OPTION = "--exposure=";
 constexpr std::string_view MAX_TRACE_DEPTH_OPTION = "--max-trace-depth=";
 constexpr std::string_view GLOSSY_SAMPLES_OPTION = "--glossy-samples=";
@@ -229,7 +232,8 @@ namespace raytracerui
         }
 
         [[nodiscard]] LRESULT runRaytracerUI(
-            const ASizeT sceneIndex, const std::string& sceneFile, const Float exposure,
+            const ASizeT sceneIndex, const std::string& sceneFile,
+            const std::optional<scenemodel::Sensor> sensor, const Float exposure,
             const RaytraceBaseParameters& tracing, const ASizeT superSampling, const ASizeT tileSize,
             const bool fullRender,
             const bool fullRenderDenoise, const bool exitAfterRender, const std::string& hdrFile,
@@ -257,6 +261,11 @@ namespace raytracerui
             if (!opened)
             {
                 return LRESULT{2};
+            }
+
+            if (sensor)
+            {
+                session.edit().camera.sensor = *sensor;
             }
 
             // the view of the start scene's camera
@@ -348,6 +357,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
 
     auto sceneIndex = Zero<ASizeT>();
     std::string sceneFile;
+    std::optional<scenemodel::Sensor> sensor;
     auto exposure = Zero<Float>();
     // the options for the ray tracing, the rest of the parameters is set up in runRaytracerUI
     RaytraceBaseParameters tracing{};
@@ -396,6 +406,15 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
             else
             {
                 Log.error([id] { return "Unknown scene '" + id + "', starting the default scene"; });
+            }
+        }
+        else if (argument.starts_with(SENSOR_OPTION))
+        {
+            const auto name = argument.substr(SENSOR_OPTION.size());
+            sensor = scenemodel::sensorNamed(name);
+            if (!sensor)
+            {
+                Log.error([name] { return "Unknown sensor '" + name + "', seeing with the scene's"; });
             }
         }
         else if (argument.starts_with(EXPOSURE_OPTION))
@@ -571,7 +590,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
 
     const auto result = static_cast<int>(
         raytracerui::runRaytracerUI(
-            sceneIndex, sceneFile, exposure, tracing, superSampling, tileSize, fullRender, fullRenderDenoise,
+            sceneIndex, sceneFile, sensor, exposure, tracing, superSampling, tileSize, fullRender, fullRenderDenoise,
             exitAfterRender, hdrFile, spectralFile, cameraMoves, cameraKey, keepRecords
         )
     );

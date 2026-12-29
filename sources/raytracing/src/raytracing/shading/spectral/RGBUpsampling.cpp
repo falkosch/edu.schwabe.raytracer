@@ -52,8 +52,9 @@ namespace raytracer::spectral
     RGBUpsampling upsamplingAt(const Float8& wavelengths) noexcept
     {
         static const auto Scale = illuminantScale();
+        // beyond the visible range a colour's spectrum keeps the value at its end: nothing bounds the sigmoid there
         return RGBUpsampling{
-            (wavelengths - Float8(LAMBDA_MIN)) / Float8(LAMBDA_RANGE),
+            clamp((wavelengths - Float8(LAMBDA_MIN)) / Float8(LAMBDA_RANGE), Zero<Float8>(), One<Float8>()),
             illuminantAt(Illuminant::D65, wavelengths) * Float8(Scale)
         };
     }

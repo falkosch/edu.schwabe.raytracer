@@ -39,10 +39,11 @@ namespace raytracer
             auto hit = SceneIntersection();
             return !outOfReach(ray, scene.findAnyIntersection(ray, nullptr, hit));
         };
+        const auto wavelengthStep = contexts.front().range.step();
         auto photons = CausticPhotonTree::Photons();
         if (pairs.empty())
         {
-            return std::make_unique<CausticMap>(photons, eye, pixelAngle, probe);
+            return std::make_unique<CausticMap>(photons, eye, pixelAngle, probe, wavelengthStep);
         }
 
         // the photons from first to last, which go by the pairs' shares in turn: added in their order
@@ -101,6 +102,6 @@ namespace raytracer
         {
             photon.flux = photon.flux * (One<Float>() / pairs.expectedPicks(photon.pair));
         }
-        return std::make_unique<CausticMap>(photons, eye, pixelAngle, probe);
+        return std::make_unique<CausticMap>(photons, eye, pixelAngle, probe, wavelengthStep);
     }
 }

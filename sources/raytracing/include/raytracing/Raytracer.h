@@ -23,7 +23,9 @@ namespace raytracer
     using namespace vectorization;
 
     class CausticMap;
+    class ObjectShader;
     class RenderProgress;
+    struct SurfaceHeat;
 
     class Raytracer final
     {
@@ -72,6 +74,10 @@ namespace raytracer
         // records are, since they are the scene's light, not the view's
         std::unique_ptr<CausticMap> caustics;
         ASizeT causticPhotons{};
+
+        // What the records and the caustics were traced for (worker thread only; null: the observer): another sensor's
+        // are at other wavelengths
+        std::shared_ptr<const spectral::SensorResponse> keptSensor;
 
         // whether a request since the running render's records didn't say keepIrradianceRecords (under the mutex):
         // requests replace each other before they render, and one that changed the scene must not be forgotten
@@ -173,6 +179,28 @@ namespace raytracer
         // 1), for a ray that has one; left as it is by the others
         [[nodiscard]] static IlluminatedIntersection
         traceSurface(const Raytrace& raytrace, RaytracerCache& cache, SceneIntersection* partialHit);
+
+        // What a surface seen by a thermal camera glows by on top of its own temperature: the emittance that the light
+        // it absorbs adds, and the share of its surroundings' heat that it sends back because that warms it, as a
+        // diffusion
+        struct Warmth
+        {
+            spectral::Spectrum emittance{spectral::Spectrum::zero()};
+            spectral::Spectrum reemission{spectral::Spectrum::zero()};
+        };
+
+        // The warmth of the hit of a thermal camera's ray on an opaque surface; emitted: the share of a blackbody's
+        // heat that it emits towards the ray. Not inlined into what every hit runs
+        [[nodiscard]] static Warmth warmthOf(
+            const Raytrace& raytrace, const ObjectShader& objectShader, const SurfaceHeat& surfaceHeat,
+            const spectral::SpectralVector& emitted, RaytracerCache& cache, const BRDFParameters& brdf
+        );
+
+        // The watts per square metre of the scene's light that the hit's surface absorbs
+        [[nodiscard]] static Float absorbedLight(
+            const Raytrace& raytrace, const ObjectShader& objectShader, const SpectralContext& light,
+            RaytracerCache& cache, const BRDFParameters& brdf
+        );
 
         // microfacetEta: the refraction indices of a rough dielectric interface (incident side first), whose lobes
         // weigh each microfacet by its own Fresnel reflectance; nullptr for the smooth surface's

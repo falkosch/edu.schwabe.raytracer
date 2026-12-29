@@ -273,6 +273,40 @@ namespace scenemodel::test
             painted.type = MaterialType::Plastic;
             painted.metalness = static_cast<Float>(0.4);
             painted.channelOverride(MaterialChannel::Metalness) = noise;
+
+            // beyond the visible, and what a thermal camera sees
+            scene.camera.sensor = raytracer::spectral::Sensor::Thermal;
+            scene.camera.palette = raytracer::color::Palette::Rainbow;
+            scene.camera.automaticGain = true;
+            scene.camera.temperatureRange = Float2(static_cast<Float>(-10), static_cast<Float>(40));
+            scene.heat.air = static_cast<Float>(-5);
+            scene.heat.sky = static_cast<Float>(-60);
+            painted.beyondVisible.nearInfrared = static_cast<Float>(0.6);
+            painted.beyondVisible.ultraviolet = static_cast<Float>(0.05);
+            painted.heat.emissivity = static_cast<Float>(0.8);
+            scene.objects[3].material.beyondVisible.spectrum = std::make_shared<const SpectrumTable>(
+                SpectrumTable{{}, static_cast<Float>(700), static_cast<Float>(100), {Half<Float>(), One<Float>()}}
+            );
+            scene.objects[3].material.heat.refractionIndex = static_cast<Float>(4);
+            scene.objects[4].temperature.celsius = static_cast<Float>(36.6);
+            scene.objects[5].temperature.celsius = static_cast<Float>(30);
+            scene.objects[5].temperature.pattern = noise;
+            scene.objects[5].temperature.span = static_cast<Float>(-4);
+            scene.objects[6].temperature.pattern = noise;
+            scene.heat.wind = static_cast<Float>(3);
+            scene.heat.whiteIlluminance = static_cast<Float>(800);
+            scene.objects[4].temperature.conductance = static_cast<Float>(5);
+            painted.heat.temperature = TemperatureModel{static_cast<Float>(12), static_cast<Float>(2), noise};
+            scene.objects[1].material.heat.efficacy = static_cast<Float>(15);
+            for (auto& light : scene.lights)
+            {
+                light.temperature = static_cast<Float>(90);
+                light.efficacy = static_cast<Float>(70);
+            }
+            for (auto& fog : scene.fogs)
+            {
+                fog.dropletSize = static_cast<Float>(3);
+            }
             return scene;
         }
     }
@@ -399,6 +433,26 @@ namespace scenemodel::test
                     R"({"name": 3})",
                     R"({"camera": {"fieldOfView": 180}})",
                     R"({"camera": {"target": [0, 0, 0]}})",
+                    R"({"camera": {"sensor": "film"}})",
+                    R"({"camera": {"palette": "grey"}})",
+                    R"({"camera": {"temperatureRange": [20]}})",
+                    R"({"camera": {"temperatureRange": [-300, 20]}})",
+                    R"({"heat": {"air": -300}})",
+                    R"({"heat": {"ground": 10}})",
+                    R"({"lights": [{"type": "point", "temperature": 60}]})",
+                    R"({"lights": [{"type": "directional", "temperature": 60}]})",
+                    R"({"objects": [{"form": "sphere", "temperature": "hot"}]})",
+                    R"({"objects": [{"form": "sphere", "temperature": {"value": 30, "span": 5}}]})",
+                    R"({"objects": [{"form": "sphere", "temperature": {"conductance": 5}}]})",
+                    R"({"heat": {"wind": -1}})",
+                    R"({"heat": {"whiteIlluminance": -1}})",
+                    R"({"lights": [{"type": "sphere", "efficacy": 0}]})",
+                    R"({"lights": [{"type": "directional", "efficacy": 90}]})",
+                    R"({"fog": [{"dropletSize": 0}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"heat": {"emissivity": 1.1}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"heat": {"refractionIndex": 0}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"beyondVisible": {"nearInfrared": 2}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"beyondVisible": {"infrared": 1}}}]})",
                     R"({"background": {"color": {"srgb": "#ff8000"}, "environment": {"texture": "sky"}}})",
                     R"({"background": {"environment": {"projection": "mirror-ball"}}})",
                     R"({"background": {"color": {"srgb": "#ffffff"}, "portals": []}})",

@@ -215,30 +215,162 @@ namespace raytracer::spectral
                 5.4208 // 780
             })
         };
+
+        // Beyond the visible, where sensors look: the same measurements every 20 nm, from 300 to 380 nm
+        constexpr auto InvisibleStep = static_cast<Float>(20);
+        constexpr auto UltravioletFirst = static_cast<Float>(300);
+        constexpr ASizeT UltravioletSize = 5;
+        constexpr std::array<std::array<Float, UltravioletSize>, 10> UltravioletTables{
+            // copper: n
+            floatArray({
+                1.4021, 1.3800, 1.3555, 1.3658, 1.3333 // 300-380
+            }),
+            // copper: k
+            floatArray({
+                1.6741, 1.7808, 1.8542, 1.9410, 2.0373 // 300-380
+            }),
+            // gold: n
+            floatArray({
+                1.5258, 1.5396, 1.4800, 1.4915, 1.4622 // 300-380
+            }),
+            // gold: k
+            floatArray({
+                1.8878, 1.8978, 1.8737, 1.8783, 1.9288 // 300-380
+            }),
+            // aluminium: n
+            floatArray({
+                0.2642, 0.3014, 0.3448, 0.3886, 0.4374 // 300-380
+            }),
+            // aluminium: k
+            floatArray({
+                3.5787, 3.8363, 4.0878, 4.3375, 4.5866 // 300-380
+            }),
+            // iron: n
+            floatArray({
+                1.6678, 1.7400, 1.8360, 1.9686, 2.1123 // 300-380
+            }),
+            // iron: k
+            floatArray({
+                1.9933, 2.1200, 2.2540, 2.3843, 2.4946 // 300-380
+            }),
+            // silver: n
+            floatArray({
+                1.3453, 0.8232, 0.1468, 0.0873, 0.0522 // 300-380
+            }),
+            // silver: k
+            floatArray({
+                0.9849, 0.4012, 1.0709, 1.5198, 1.8412 // 300-380
+            })
+        };
+
+        // and from 780 to 1100 nm
+        constexpr auto InfraredFirst = static_cast<Float>(780);
+        constexpr ASizeT InfraredSize = 17;
+        constexpr std::array<std::array<Float, InfraredSize>, 10> InfraredTables{
+            // copper: n
+            floatArray({
+                0.2474, 0.2535, 0.2597, 0.2707, 0.2819, 0.2932, // 780-880
+                0.3017, 0.3061, 0.3104, 0.3148, 0.3191, 0.3262, // 900-1000
+                0.3338, 0.3415, 0.3492, 0.3569, 0.3712 // 1020-1100
+            }),
+            // copper: k
+            floatArray({
+                4.8549, 5.0131, 5.1713, 5.3367, 5.5026, 5.6685, // 780-880
+                5.8248, 5.9667, 6.1087, 6.2507, 6.3926, 6.5435, // 900-1000
+                6.6965, 6.8496, 7.0027, 7.1558, 7.3134 // 1020-1100
+            }),
+            // gold: n
+            floatArray({
+                0.1474, 0.1535, 0.1597, 0.1627, 0.1655, 0.1683, // 780-880
+                0.1743, 0.1852, 0.1961, 0.2070, 0.2178, 0.2277, // 900-1000
+                0.2373, 0.2469, 0.2565, 0.2662, 0.2775 // 1020-1100
+            }),
+            // gold: k
+            floatArray({
+                4.7414, 4.9077, 5.0739, 5.2376, 5.4012, 5.5648, // 780-880
+                5.7227, 5.8721, 6.0214, 6.1708, 6.3201, 6.4731, // 900-1000
+                6.6269, 6.7808, 6.9346, 7.0885, 7.2433 // 1020-1100
+            }),
+            // aluminium: n
+            floatArray({
+                2.6544, 2.7673, 2.7527, 2.6749, 2.5018, 2.3288, // 780-880
+                2.1110, 1.8847, 1.6737, 1.5431, 1.4682, 1.4358, // 900-1000
+                1.4141, 1.3946, 1.3793, 1.3641, 1.3488 // 1020-1100
+            }),
+            // aluminium: k
+            floatArray({
+                8.4646, 8.3543, 8.2437, 8.1843, 8.1532, 8.1221, // 780-880
+                8.2197, 8.3937, 8.6085, 8.9277, 9.2214, 9.4953, // 900-1000
+                9.7339, 9.9694, 10.1990, 10.4285, 10.6580 // 1020-1100
+            }),
+            // iron: n
+            floatArray({
+                2.8958, 2.9174, 2.9389, 2.9454, 2.9510, 2.9566, // 780-880
+                2.9565, 2.9478, 2.9391, 2.9304, 2.9217, 2.9277, // 900-1000
+                2.9373, 2.9469, 2.9565, 2.9662, 2.9756 // 1020-1100
+            }),
+            // iron: k
+            floatArray({
+                3.3206, 3.3545, 3.3883, 3.4355, 3.4834, 3.5313, // 780-880
+                3.5800, 3.6300, 3.6800, 3.7300, 3.7800, 3.8315, // 900-1000
+                3.8835, 3.9354, 3.9873, 4.0392, 4.0909 // 1020-1100
+            }),
+            // silver: n
+            floatArray({
+                0.0337, 0.0368, 0.0398, 0.0400, 0.0400, 0.0400, // 780-880
+                0.0400, 0.0400, 0.0400, 0.0400, 0.0400, 0.0400, // 900-1000
+                0.0400, 0.0400, 0.0400, 0.0400, 0.0447 // 1020-1100
+            }),
+            // silver: k
+            floatArray({
+                5.4208, 5.5698, 5.7188, 5.8829, 6.0480, 6.2130, // 780-880
+                6.3711, 6.5190, 6.6668, 6.8146, 6.9624, 7.1155, // 900-1000
+                7.2700, 7.4244, 7.5788, 7.7332, 7.8918 // 1020-1100
+            })
+        };
+
+        // A row of the tables at wavelengths of which some aren't visible
+        [[nodiscard]] Float8 lookupBeyond(const ASizeT row, const Float8& wavelengths, const Float8& visible) noexcept
+        {
+            const auto below = lookupTable(
+                UltravioletTables[row].data(),
+                tableCoordinates(wavelengths, UltravioletFirst, InvisibleStep, UltravioletSize)
+            );
+            const auto above = lookupTable(
+                InfraredTables[row].data(), tableCoordinates(wavelengths, InfraredFirst, InvisibleStep, InfraredSize)
+            );
+            const auto notBelow = select(wavelengths > Float8(InfraredFirst), above, visible);
+            return select(wavelengths < Float8(MetalTableFirst), below, notBelow);
+        }
     }
 
     ComplexIOR metalIOR(const Metal metal, const Float8& wavelengths) noexcept
     {
         const auto coordinates = tableCoordinates(wavelengths, MetalTableFirst, MetalTableStep, MetalTableSize);
         const auto row = Two<ASizeT>() * static_cast<ASizeT>(metal);
+        const auto n = lookupTable(Tables[row].data(), coordinates);
+        const auto k = lookupTable(Tables[row + One<ASizeT>()].data(), coordinates);
         return ComplexIOR{
-            lookupTable(Tables[row].data(), coordinates), lookupTable(Tables[row + One<ASizeT>()].data(), coordinates)
+            lookupBeyond(row, wavelengths, n), lookupBeyond(row + One<ASizeT>(), wavelengths, k)
         };
     }
 
-    std::vector<Float> metalReflectances(const Metal metal, const Float cosine)
+    // The metal's reflectances from vacuum at the cosine and at count wavelengths from first on, step apart, 8 at a
+    // time
+    static std::vector<Float> reflectancesAt(
+        const Metal metal, const Float cosine, const Float firstWavelength, const Float step, const ASizeT count
+    )
     {
-        // 8 wavelengths at a time (those beyond the last held at it), the first MetalTableSize kept
         std::vector<Float> reflectances;
-        reflectances.reserve(MetalTableSize + Float8::SIZE);
+        reflectances.reserve(count + Float8::SIZE);
         const auto lanes = Float8(
             Zero<Float>(), One<Float>(), Two<Float>(), static_cast<Float>(3), static_cast<Float>(4),
             static_cast<Float>(5), static_cast<Float>(6), static_cast<Float>(7)
         );
-        for (auto first = Zero<ASizeT>(); first < MetalTableSize; first += Float8::SIZE)
+        for (auto first = Zero<ASizeT>(); first < count; first += Float8::SIZE)
         {
             const auto wavelengths =
-                Float8(MetalTableFirst) + (Float8(static_cast<Float>(first)) + lanes) * Float8(MetalTableStep);
+                Float8(firstWavelength) + (Float8(static_cast<Float>(first)) + lanes) * Float8(step);
             const auto [n, k] = metalIOR(metal, wavelengths);
             const auto block = shading::conductorReflectance(Float8(cosine), n, k);
             for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane)
@@ -246,7 +378,17 @@ namespace raytracer::spectral
                 reflectances.push_back(block[lane]);
             }
         }
-        reflectances.resize(MetalTableSize);
+        reflectances.resize(count);
         return reflectances;
+    }
+
+    std::vector<Float> metalReflectances(const Metal metal, const Float cosine)
+    {
+        return reflectancesAt(metal, cosine, MetalTableFirst, MetalTableStep, MetalTableSize);
+    }
+
+    std::vector<Float> metalReflectancesBeyond(const Metal metal, const Float cosine)
+    {
+        return reflectancesAt(metal, cosine, MetalBeyondFirst, MetalBeyondStep, MetalBeyondSize);
     }
 }

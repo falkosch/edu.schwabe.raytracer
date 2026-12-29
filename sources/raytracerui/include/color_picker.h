@@ -2,6 +2,7 @@
 
 #include <scenemodel.h>
 
+#include <memory>
 #include <string>
 
 namespace raytracerui
@@ -12,6 +13,12 @@ namespace raytracerui
     // has no luminance of its own: the luminance values are hidden and the swatch shows the colour at full brightness.
     // Returns whether the colour changed.
     bool colorRows(const char* label, scenemodel::Color& color, bool chromaticityOnly, const std::string& help = {});
+
+    // A row with a combo of the files of data/spectra by their labels, for a measured spectrum that isn't a colour.
+    // Returns whether another one was picked
+    bool spectrumFileRow(
+        const char* label, std::shared_ptr<const scenemodel::SpectrumTable>& spectrum, const std::string& help = {}
+    );
 
     // The colour as the swatch shows it: display-encoded sRGB, at full brightness for a light's colour
     vectorization::Float3 swatchColor(const scenemodel::Color& color, bool chromaticityOnly) noexcept;

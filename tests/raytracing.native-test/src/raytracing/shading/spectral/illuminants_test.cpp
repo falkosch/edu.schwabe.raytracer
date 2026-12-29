@@ -84,6 +84,28 @@ namespace raytracer::test
             Assert::IsTrue(x2(spd) > Zero<Float>(), L"D65 at wrapped wavelength positive", LINE_INFO());
         }
 
+        // The CIE's table from 300 to 830 nm, Planck's law from there on, nothing below it
+        TEST_METHOD(d65GoesOnBeyondTheVisible)
+        {
+            const auto spd = illuminantAt(Illuminant::D65, Float8(
+                static_cast<Float>(299), static_cast<Float>(300), static_cast<Float>(340), static_cast<Float>(379.99),
+                static_cast<Float>(780.01), static_cast<Float>(800), static_cast<Float>(830), static_cast<Float>(1100)
+            ));
+            Assert::AreEqual(Zero<Float>(), x1(spd), L"299 nm", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.0341), x2(spd), static_cast<Float>(1e-4), L"300 nm", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(39.9488), x3(spd), static_cast<Float>(1e-3), L"340 nm", LINE_INFO());
+            const auto ends = illuminantAt(
+                Illuminant::D65, Float8(Float4(static_cast<Float>(380)), Float4(static_cast<Float>(780)))
+            );
+            Assert::AreEqual(x1(ends), x4(spd), static_cast<Float>(0.02), L"no step at 380 nm", LINE_INFO());
+            Assert::AreEqual(x5(ends), x5(spd), static_cast<Float>(0.02), L"no step at 780 nm", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(59.4519), x6(spd), static_cast<Float>(1e-3), L"800 nm", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(60.3125), x7(spd), static_cast<Float>(1e-3), L"830 nm", LINE_INFO());
+            Assert::IsTrue(
+                x8(spd) > static_cast<Float>(20) && x8(spd) < x7(spd), L"falling in the infrared", LINE_INFO()
+            );
+        }
+
         TEST_METHOD(d65BoundaryWavelengths)
         {
             const auto w = wavelengthsAt(static_cast<Float>(380));

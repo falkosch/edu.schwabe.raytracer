@@ -38,6 +38,9 @@ namespace raytracerui
             SceneEntry{"Photometric Lights", "luminaires", "Luminaires", "scenes/luminaires.json", nullptr},
             SceneEntry{"Sky & Air", "outdoors", "Outdoors", "scenes/outdoors.json", nullptr},
             SceneEntry{"Sky & Air", "fog-shapes", "Fog Shapes", "scenes/fog-shapes.json", nullptr},
+            SceneEntry{"Sensors", "night-yard", "Night Yard", "scenes/night-yard.json", nullptr},
+            SceneEntry{"Sensors", "infrared-garden", "Infrared Garden", "scenes/infrared-garden.json", nullptr},
+            SceneEntry{"Sensors", "thermal-kitchen", "Thermal Kitchen", "scenes/thermal-kitchen.json", nullptr},
         };
     }
 

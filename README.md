@@ -92,6 +92,16 @@ the pixels are noisy).
 * **OpenMP** over image tiles, each to the next free thread; rendering runs on a background thread, so the UI stays
   responsive, with fast previews while the camera moves; renders that take longer show their tiles while they run
 
+### Invisible light
+
+* **Sensors** in the eye's place, in false colours: silicon cameras behind infrared and ultraviolet filters, colour
+  infrared film, the image intensifiers of night vision; an infrared illuminator that the eye doesn't see lights their
+  images; foliage, fabrics and stone by measured spectra up to 1100 nm
+* **A thermal camera** (8 to 14 µm): objects glow by their temperature and emissivity, polished metal mirrors the heat
+  around it, glass is opaque; the sun and the lamps warm what absorbs their light, lamps warm themselves by their lumens
+  per watt, wind and a clear sky cool; temperature maps, palettes over a range of temperatures, and the temperature
+  under the cursor
+
 ### Geometry and shaders
 
 * Forms: sphere, box, plane, disc, cylinder, cone, capsule, round cone, round box, rounded cylinder, torus, capped
@@ -156,6 +166,7 @@ cd data
 | Option                                                                 | Effect                                                                                                                           |
 |------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------|
 | `--scene=<id>`                                                         | start with a scene: `cornell-box` (default), `interior`, `halloween`, `outdoors`, `forms`, `materials`, `light-colors`, ... (all of them in the scene dropdown), or a scene file `<path>.json` |
+| `--sensor=<name>`                                                      | see it with another sensor: `infrared`, `color-infrared`, `intensifier-3`, `ultraviolet`, `thermal`, ... or `observer`, the eye  |
 | `--full-render`                                                        | render the first image in full quality instead of as a fast preview                                                              |
 | `--exit-after-render`                                                  | render without a window, save `ray-traced.png` and exit                                                                          |
 | `--save-hdr=<file>`, `--save-spectral=<file>.exr`                      | save the first image also before the tone mapping (`.pfm`, `.hdr` or `.exr`), or its spectra                                     |
@@ -354,6 +365,11 @@ The measured spectra are data of the International Commission on Illumination (C
 ([DOI 10.25039/CIE.DS.etgmuqt5](https://doi.org/10.25039/CIE.DS.etgmuqt5)), D55
 ([DOI 10.25039/CIE.DS.qewfb3kp](https://doi.org/10.25039/CIE.DS.qewfb3kp)) and D75
 ([DOI 10.25039/CIE.DS.9fvcmrk4](https://doi.org/10.25039/CIE.DS.9fvcmrk4)), and the lamps of CIE 015:2018.
+
+The reflectances beyond the visible (`data/spectra/usgs-*.csv`) are from the
+[USGS Spectral Library Version 7](https://doi.org/10.3133/ds1035) (Kokaly et al. 2017, public domain). The sun, the sky
+and the moonlight beyond the visible follow the reference spectra of ASTM G173-03, the Moon's reflectance Kieffer and
+Stone (2005), the dark sky Patat (2003). `built_in_sensor.cpp` names the data sheets of the sensors' responses.
 
 The physical sky is Lukas Hosek and Alexander Wilkie's
 [sky model](https://cgg.mff.cuni.cz/projects/SkylightModelling/) with its coefficients (BSD license).

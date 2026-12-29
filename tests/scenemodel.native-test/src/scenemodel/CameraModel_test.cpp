@@ -67,6 +67,30 @@ namespace scenemodel::test
             }
         }
 
+        TEST_METHOD(differsBySensorPaletteAndGain)
+        {
+            auto sensor = given();
+            sensor.sensor = raytracer::spectral::Sensor::Silicon;
+            Assert::IsTrue(sensor != given(), L"sensor", LINE_INFO());
+            auto palette = given();
+            palette.palette = raytracer::color::Palette::Iron;
+            Assert::IsTrue(palette != given(), L"palette", LINE_INFO());
+            auto gain = given();
+            gain.automaticGain = true;
+            Assert::IsTrue(gain != given(), L"automatic gain", LINE_INFO());
+        }
+
+        TEST_METHOD(differsByTemperatureRange)
+        {
+            auto ranged = given();
+            ranged.temperatureRange = Float2(static_cast<Float>(18), static_cast<Float>(38));
+            Assert::IsTrue(ranged != given(), L"a range", LINE_INFO());
+            auto same = ranged;
+            Assert::IsTrue(ranged == same, L"the same range", LINE_INFO());
+            same.temperatureRange = Float2(static_cast<Float>(18), static_cast<Float>(39));
+            Assert::IsTrue(ranged != same, L"another end", LINE_INFO());
+        }
+
         TEST_METHOD(differsByFieldOfView)
         {
             {

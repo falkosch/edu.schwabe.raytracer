@@ -25,6 +25,10 @@ namespace scenemodel
         // The share of the light it takes that it scatters, as a surface's colour: white mist, dark smoke
         Color color{};
 
+        // How large its droplets are, in micrometres across: what a thermal camera sees through it goes by them
+        // (dropletHeatShare). Haze and smoke 1, thin fog 10, dense fog and steam 20 and more
+        Float dropletSize{static_cast<Float>(10)};
+
         // Where it scatters the light to (Henyey and Greenstein's mean cosine, above -1 and below 1): 0 evenly, above
         // it forwards (mist: bright halos around the lights, beams that shine towards the viewer), below it back
         Float anisotropy{};

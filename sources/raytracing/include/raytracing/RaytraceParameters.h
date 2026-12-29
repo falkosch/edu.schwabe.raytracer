@@ -6,8 +6,14 @@
 
 #include "RaytraceObserver.h"
 
+#include <memory>
+
 namespace raytracer {
   using namespace vectorization;
+
+  namespace spectral {
+    class SensorResponse;
+  }
 
   /*
    * Struct for the fixed raytrace parameters.
@@ -57,6 +63,11 @@ namespace raytracer {
     // [0, 1] per channel (HDRImage::normalizeEachChannel): whoever shows one scales it. Off by default (the UI sets
     // it: a frame's two maps take 0.3 ms to scale, and it rarely shows one)
     bool rawMaps;
+
+    // What sees the scene in the place of the human observer (spectral::builtInSensor): the render samples its
+    // wavelengths, and the image holds its signal in the display-linear colours it shows its channels in (one channel:
+    // a grey). None by default: the observer
+    std::shared_ptr<const spectral::SensorResponse> sensor;
 
     RaytraceObserver *observer;
 

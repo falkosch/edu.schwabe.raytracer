@@ -272,7 +272,7 @@ namespace raytracer
             if (i != own && (summed & (One<UInt_32>() << i)) != Zero<UInt_32>())
             {
                 const auto steps =
-                    (contexts[context].heroLambda - contexts[first + i].heroLambda) / spectral::DELTA_LAMBDA;
+                    (contexts[context].heroLambda - contexts[first + i].heroLambda) / contexts[context].range.step();
                 sum += spectral::shiftWavelengths(spectral::Spectrum{sums[i]}, steps).data;
             }
         }

@@ -2,6 +2,12 @@
 
 #include <RaytracerUI.h>
 
+#include <raytracing/shading/color/palette_color.h>
+#include <raytracing/shading/color/view_transform.h>
+#include <raytracing/shading/heat/TemperatureScale.h>
+#include <raytracing/shading/spectral/SensorResponse.h>
+#include <raytracing/shading/spectral/built_in_sensor.h>
+
 #include <filesystem>
 #include <limits>
 #include <memory>
@@ -34,6 +40,8 @@ namespace raytracerui::test
             {
                 return outputHDR.get();
             }
+
+            using RaytracerUI::temperatureAt;
 
             [[nodiscard]] bool hasBitmap() const
             {
@@ -154,6 +162,100 @@ namespace raytracerui::test
             ui.setDisplayMode(DisplayMode::Image);
             Assert::IsTrue(ui.sceneLinear() == configuration.image.get(), L"the image again", LINE_INFO());
             Assert::AreEqual(0, ui.renders, L"no render", LINE_INFO());
+        }
+
+        // What an infrared camera saw shows in the palette, the observer's image never does; another palette or the
+        // automatic gain shows the last render again without rendering
+        TEST_METHOD(aSensorsImageShowsInItsPalette)
+        {
+            using raytracer::color::Palette;
+            raytracer::Raytracer raytracer;
+            OutputsUI ui{raytracer, raytracer::RaytraceParameters{}, Size2{64, 64}};
+            ui.setCameraMoves(std::numeric_limits<ASizeT>::max() - One<ASizeT>());
+            const auto configuration = renderOutputs();
+            const auto dim = zeroW(Float4(static_cast<Float>(0.01)));
+            const auto bright = zeroW(Float4(static_cast<Float>(0.1)));
+            (*configuration.image)[0] = dim;
+            (*configuration.image)[1] = bright;
+            const auto assertShown = [&](const Float4& expected, const ASizeT pixel, const wchar_t* message)
+            {
+                Assert::IsTrue(
+                    max3(abs(expected - (*ui.displayed())[pixel])) < static_cast<Float>(1e-5), message, LINE_INFO()
+                );
+            };
+            const auto iron = [](const Float4& linear)
+            {
+                return raytracer::color::paletteColor(Palette::Iron, y(raytracer::color::agx(linear)));
+            };
+
+            ui.setSensorDisplay(Palette::Iron, false);
+            ui.notifyUpdate(configuration);
+            assertShown(raytracer::color::agx(bright), 1, L"the observer's own colours");
+
+            const auto infrared = raytracer::spectral::builtInSensor(raytracer::spectral::Sensor::Infrared);
+            ui.setSensor(infrared);
+            auto seen = configuration;
+            seen.sensor = infrared;
+            ui.notifyUpdate(seen);
+            assertShown(iron(dim), 0, L"iron, dim");
+            assertShown(iron(bright), 1, L"iron, bright");
+            Assert::IsTrue(ui.sceneLinear() == configuration.image.get(), L"the signal itself is kept", LINE_INFO());
+
+            // the brightest becomes white: 1 / 0.1
+            ui.setSensorDisplay(Palette::Iron, true);
+            ui.showDisplaySettings();
+            assertShown(iron(dim * Float4(static_cast<Float>(10))), 0, L"brightened");
+            ui.setSensorDisplay(Palette::WhiteHot, false);
+            ui.showDisplaySettings();
+            assertShown(oneW(yyyy(raytracer::color::agx(dim))), 0, L"greys");
+            Assert::AreEqual(0, ui.renders, L"no render", LINE_INFO());
+        }
+
+        // A thermal camera's image: the palette between two temperatures, its own coldest and warmest or those given,
+        // whatever the exposure; and the temperature at a pixel
+        TEST_METHOD(thermalImagesShowTemperatures)
+        {
+            using raytracer::color::Palette;
+            raytracer::Raytracer raytracer;
+            OutputsUI ui{raytracer, raytracer::RaytraceParameters{}, Size2{64, 64}};
+            ui.setCameraMoves(std::numeric_limits<ASizeT>::max() - One<ASizeT>());
+            const auto thermal = raytracer::spectral::builtInSensor(raytracer::spectral::Sensor::Thermal);
+            const auto& temperatures = *thermal->getTemperatures();
+            auto configuration = renderOutputs();
+            configuration.sensor = thermal;
+            const auto cold = static_cast<Float>(280);
+            const auto warm = static_cast<Float>(320);
+            auto& image = *configuration.image;
+            const auto resolution = image.getResolution();
+            const auto count = x(resolution) * y(resolution);
+            for (auto pixel = Zero<ASizeT>(); pixel < count; ++pixel)
+            {
+                image[pixel] = zeroW(Float4(temperatures.signal(pixel % 2 == Zero<ASizeT>() ? cold : warm)));
+            }
+            const auto assertShown = [&](const Float share, const ASizeT pixel, const wchar_t* message)
+            {
+                const auto expected = raytracer::color::paletteColor(Palette::Iron, share);
+                Assert::IsTrue(
+                    max3(abs(expected - (*ui.displayed())[pixel])) < static_cast<Float>(0.01), message, LINE_INFO()
+                );
+            };
+            ui.setSensor(thermal);
+            ui.setExposure(static_cast<Float>(3));
+            ui.setSensorDisplay(Palette::Iron, true);
+            ui.notifyUpdate(configuration);
+            assertShown(Zero<Float>(), 0, L"the coldest");
+            assertShown(One<Float>(), 1, L"the warmest");
+            Assert::AreEqual(warm, ui.temperatureAt(Size2{1, 0}).value(), static_cast<Float>(0.05), L"at a pixel",
+                             LINE_INFO());
+            Assert::IsFalse(ui.temperatureAt(resolution).has_value(), L"none beside the image", LINE_INFO());
+
+            ui.setSensorDisplay(
+                Palette::Iron, false,
+                raytracer::color::TemperatureSpan{static_cast<Float>(270), static_cast<Float>(370)}
+            );
+            ui.showDisplaySettings();
+            assertShown(static_cast<Float>(0.1), 0, L"cold in a range");
+            assertShown(Half<Float>(), 1, L"warm in a range");
         }
 
         // Save As saves what the display mode shows: the image or a map by the extension, the spectral image as a

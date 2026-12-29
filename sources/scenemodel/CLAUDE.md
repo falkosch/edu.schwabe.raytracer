@@ -6,7 +6,8 @@ raytracer's scene (the technical model). Depends on `raytracing` and Boost.JSON 
 Keep the two models apart: names, colors as picked, Euler angles, brightness units and notes live here, never in
 `LightInfo`, `SceneObject` or the shaders. The model is plain data with `operator==`, so the compiler can diff two
 models. Its vectors are `Float3` (positions, scales, angles, color values) and `Float2` (a pyramid's sides, a spot's
-outline sizes, barn doors and tilt, a texture's scale and translation), whose `==` yields a mask per component: the
+outline sizes, barn doors and tilt, a texture's scale and translation, a thermal camera's temperature range), whose `==`
+yields a mask per component: the
 structs that hold one (`BackgroundModel`, `CameraModel`, `Color`, `FogModel`, `FormModel`, `LightModel`,
 `PlacementModel`,
 `MaterialModel`, `PortalModel`, `SpotModel`, `SpotOutlineModel`, `SpotBarnDoorsModel`, `TextureTransformModel`)
@@ -53,7 +54,35 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
 - `CameraModel` -- position, look-at point (level with the horizon: no roll) and vertical field of view; the defaults
   are the start camera the scenes were composed for. `camera_compilation.h` turns it into the raytracer camera's view
   matrix (`compileCamera`) and a view back into a model (`cameraOfView`, at a look-at distance). The UI applies it,
-  the compiler doesn't
+  the compiler doesn't. What sees it: the `sensor` (`raytracer::spectral::Sensor`, the observer by default;
+  `sensor_names.h`), the `palette` of one with a single channel (none: its device's, `devicePalette`), `automaticGain`
+  and a thermal camera's `temperatureRange` (none: the image's own). The UI hands these over too
+- `BeyondVisibleModel` (`MaterialModel::beyondVisible`) -- what the sensors see of a material's colour where a picked
+  one tells nothing: a level in the near infrared (from 750 nm on) and one in the ultraviolet (below 380 nm), or a
+  measured spectrum on the sides that it reaches (the `usgs-*` files of `data/spectra` go on to 1100 nm). It belongs to
+  one channel (`beyondVisibleChannel()`): the diffusion, also an overridden one's (a leaf's image), a metal's F0 or a
+  dielectric's absorption colour (a filter black to the eye that lets infrared through). `compileBeyondVisible` (the
+  compiler) makes it a colour spectrum of the channel (`ChannelSpectrum::beyond`), a measured metal's own reflectance
+  there (`metalReflectanceBeyond`) without one. The observer's image doesn't change by it
+- Heat, for the thermal camera alone, in degrees Celsius (`celsius.h` converts to the raytracer's kelvins). The model
+  sets causes, the temperatures follow (the raytracer's `SurfaceBalance`): `HeatModel` (`SceneModel::heat`: the air, 20
+  by default; an open sky's apparent temperature at the zenith, none: 40 degrees below the air under a physical sky,
+  else a room, `SceneCompiler::skyTemperature`; the wind in m/s; `whiteIlluminance`, the lux under which a white surface
+  shows as white, none: what a physical sky's exposure says, else 500, `SceneCompiler::whiteIlluminance`: brightness is
+  relative, and this tells the light's power), `TemperatureModel` (`ObjectModel::temperature`, or
+  `MaterialHeatModel::temperature` for the parts that a mesh's material or a CSG operand's covers: degrees the object is
+  held at, none: what light and air make of it; a `conductance`, with which the degrees are those inside; a pattern, a
+  `ChannelModel` whose red value times `span` is added: an image of irregular heat) and `MaterialHeatModel`
+  (`MaterialModel::heat`: the emissivity, its type's by default, `heatProperties()`: a metal's 0.05, glass 0.9, water
+  and skin 0.97, the others 0.95; the refraction index of what heat passes; what glows its `efficacy`)
+- Lamps (`lamp_heat.h`): `LightModel::efficacy` in lumens per watt, none: that of a lamp of the light's colour
+  (`lampEfficacy`: a blackbody's by Planck's law, 2856 K about 15; gas discharges and LEDs by the share of their power
+  that leaves as light, a white LED about 100). What isn't light (`lampHeat`) warms the lamp's glowing object
+  (`lampPower`, over its whole surface or the spot's hull, `hullArea`), a filament's four fifths leave as infrared
+  (`LightInfo::infrared`), which warms what the light falls on: a candle of 0.3 lm/W lights little and heats much.
+  `LightModel::temperature` is the glowing object's where it is given; `CompiledObjectInfo::celsius` tells what it comes
+  to. A fog's `dropletSize` (micrometres, 10 by default) tells how much of the heat it takes (`dropletHeatShare`, van de
+  Hulst: haze hardly any, dense fog all). All of it changes in place
 - `Color` -- a color as picked: its `ColorSpace` (sRGB, linear sRGB, XYZ, xyY, HSV, blackbody, D65, A, a lamp, a narrow
   band, a measured spectrum, a measured emission) and its values there (a narrow band's peak and full width at half
   maximum in nm, 0 for a line), a lamp's `raytracer::spectral::Lamp` in `lamp`, a measured spectrum's or emission's
@@ -262,15 +291,22 @@ material's `"metal"` (metal: `"copper"`, `"gold"`, `"aluminium"`, `"iron"`, `"si
 `"film"` (dielectric: `{"ior": 1.33, "thickness": nm}`, written where the thickness is above 0),
 `"method"` (`"profile"`, `"randomWalk"`) and `"anisotropy"` (written where it scatters and they aren't the defaults).
 Its `"absorption"` is `{"color": ..., "distance": above 0}` (a dielectric's, left out for clear glass, also read as that
-without the key), its `"scattering"` `{"color": ..., "distance": 0 or more}` (the tint; written where it scatters). A
-colour background may have a `"brightness"` beside its `"color"` (written where it isn't 1; an image's and a sky's are
-inside theirs) and `"environmentLight": true` (an error with an image or a sky, which always are one). An
-environment light's background may have `"portals"` beside it, a list of
-`{"name", "position", "rotation", "size": [width, height]}` (the position and a size above 0 required, the rotation
-written where it isn't 0); with a `"color"` that isn't an environment light they are an error, and a model's portals
-aren't written for one. The `"ambient"` light has a `"color"` and a `"brightness"`, or a `"backgroundShare"` in their
-place. A directional light's `"showsDisc"` is written with an angular radius alone. The
-scene's `"fog"` is a list of `{"name", "distance", "color", "anisotropy", "shape": "everywhere" | "box" | "ellipsoid"
+without the key), its `"scattering"` `{"color": ..., "distance": 0 or more}` (the tint; written where it scatters). The
+camera's `"sensor"` (`"silicon"`, `"infrared"`, `"color-infrared"`, `"color-infrared-film"`, `"intensifier-2"`,
+`"intensifier-3"`, `"ultraviolet"`, `"thermal"`), `"palette"`, `"automaticGain"` and `"temperatureRange": [coldest,
+warmest]`; a material's `"beyondVisible"` (`{"nearInfrared": 0.5, "ultraviolet": 0.05}` or `{"spectrum":
+"usgs-lawn-grass"}`) and `"heat"` (`{"emissivity": 0.2, "refractionIndex": 4, "efficacy": 12, "temperature": ...}`); an
+object's `"temperature"` (a number or `{"value": 22, "conductance": 5, "pattern": <channel>, "span": 9}`, a conductance
+only with a value), a light's (a number; not a point's or a directional one's, which have no glowing object) and its
+`"efficacy"` (not a directional one's); a fog's `"dropletSize"`; the scene's `"heat"` (`{"air": 8, "sky": -35, "wind":
+2, "whiteIlluminance": 500}`). A colour background may have a `"brightness"` beside its `"color"` (written where it
+isn't 1; an image's and a sky's are inside theirs) and `"environmentLight": true` (an error with an image or a sky,
+which always are one). An environment light's background may have `"portals"` beside it, a list of `{"name", "position",
+"rotation", "size": [width, height]}` (the position and a size above 0 required, the rotation written where it isn't 0);
+with a `"color"` that isn't an environment light they are an error, and a model's portals aren't written for one. The
+`"ambient"` light has a `"color"` and a `"brightness"`, or a `"backgroundShare"` in their place. A directional light's
+`"showsDisc"` is written with an angular radius alone. The scene's `"fog"` is a list of `{"name", "distance", "color",
+"anisotropy", "shape": "everywhere" | "box" | "ellipsoid"
 | "form", "position", "rotation", "size", "softness", "form", "scale", "falloffHeight", "baseHeight", "wisps",
 "wispSize", "wispSeed"}`, all optional but a form shape's `"form"` (as an object's, not a disc); the size needs a box
 or an ellipsoid, the form and scale the shape `"form"`, the position, rotation and softness any of the three (an error

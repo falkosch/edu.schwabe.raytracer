@@ -8,7 +8,9 @@
 #include <raytracing/shading/PortalView.h>
 #include <raytracing/shading/fog/Fog.h>
 #include <raytracing/shading/shaders/IntersectionNormalShader.h>
+#include <raytracing/shading/spectral/built_in_sensor.h>
 #include <raytracing/shading/spectral/lamp_spectrum.h>
+#include <raytracing/shading/spectral/metal_ior.h>
 
 namespace scenemodel::test
 {
@@ -1373,7 +1375,8 @@ namespace scenemodel::test
             coloured.material.metal.reset();
             model.objects.push_back(coloured);
             compiler.apply(model);
-            Assert::AreEqual(ASizeT{2}, scene.getColorSpectra().size(), L"F0 and edge, shared", LINE_INFO());
+            // F0 and edge, and both again for the sensors
+            Assert::AreEqual(ASizeT{4}, scene.getColorSpectra().size(), L"F0 and edge, shared", LINE_INFO());
 
             constexpr auto Bandwidth = static_cast<Float>(6.25);
             const raytracer::SpectralContext context{
@@ -1397,15 +1400,222 @@ namespace scenemodel::test
             hit.object = objects[2].get();
             Assert::IsFalse(objects[2]->shade(hit, context).edged, L"by its colour", LINE_INFO());
 
-            // another metal: two more, freed again when it goes
+            // another metal: four more, freed again when it goes
             model.objects[0].material.metal = raytracer::spectral::Metal::Cu;
             compiler.apply(model);
-            Assert::AreEqual(ASizeT{4}, scene.getColorSpectra().size(), L"copper's too", LINE_INFO());
+            Assert::AreEqual(ASizeT{8}, scene.getColorSpectra().size(), L"copper's too", LINE_INFO());
             model.objects[0].material.metal = raytracer::spectral::Metal::Au;
             compiler.apply(model);
             model.objects[1].material.metal = raytracer::spectral::Metal::Ag;
             compiler.apply(model);
-            Assert::AreEqual(ASizeT{4}, scene.getColorSpectra().size(), L"silver's in copper's", LINE_INFO());
+            Assert::AreEqual(ASizeT{8}, scene.getColorSpectra().size(), L"silver's in copper's", LINE_INFO());
+        }
+
+        // A material's colour beyond the visible: the sensors' contexts see it there, the observer's nothing of it
+        TEST_METHOD(coloursBeyondTheVisibleShowToSensorsAlone)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            ObjectModel leaf;
+            leaf.form.kind = FormKind::Sphere;
+            leaf.material.color = Color::grey(static_cast<Float>(0.1));
+            model.objects.push_back(leaf);
+            leaf.material.beyondVisible.nearInfrared = static_cast<Float>(0.6);
+            model.objects.push_back(leaf);
+            ObjectModel gold;
+            gold.form.kind = FormKind::Sphere;
+            gold.material.type = MaterialType::Metal;
+            gold.material.metal = raytracer::spectral::Metal::Au;
+            model.objects.push_back(gold);
+            compiler.apply(model);
+
+            constexpr auto Bandwidth = static_cast<Float>(6.25);
+            const auto& objects = scene.getSceneObjects();
+            const auto hit = raytracer::FacetIntersection();
+            const raytracer::SpectralContext eye{
+                static_cast<Float>(437), raytracer::RGBS{}, scene.getLights(), Bandwidth, scene.getColorSpectra()
+            };
+            const auto silicon = raytracer::spectral::builtInSensor(raytracer::spectral::Sensor::Silicon);
+            const raytracer::SpectralContext sensor{
+                static_cast<Float>(360), raytracer::RGBS{}, scene.getLights(), Bandwidth, scene.getColorSpectra(),
+                {}, silicon.get()
+            };
+            const auto plain = objects[0]->diffusionAt(hit, eye).data;
+            const auto seen = objects[1]->diffusionAt(hit, eye).data;
+            const auto sensed = objects[1]->diffusionAt(hit, sensor).data;
+            const auto metal = raytracer::spectral::metalIOR(raytracer::spectral::Metal::Au, sensor.wavelengths);
+            const auto f0 = ::shading::conductorReflectance(One<Float8>(), metal.n, metal.k);
+            auto metalHit = raytracer::SceneIntersection();
+            metalHit.object = objects[2].get();
+            const auto reflected = objects[2]->shade(metalHit, sensor).specular.data;
+            for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane)
+            {
+                Assert::AreEqual(plain[lane], seen[lane], L"the eye's the same", LINE_INFO());
+                const auto wavelength = sensor.wavelengths[lane];
+                if (wavelength >= static_cast<Float>(750))
+                {
+                    Assert::AreEqual(
+                        static_cast<Float>(0.6), sensed[lane], static_cast<Float>(1e-4), L"near infrared", LINE_INFO()
+                    );
+                }
+                else if (wavelength <= static_cast<Float>(680))
+                {
+                    Assert::AreEqual(
+                        static_cast<Float>(0.1), sensed[lane], static_cast<Float>(1e-4), L"the colour's", LINE_INFO()
+                    );
+                }
+                Assert::AreEqual(f0[lane], reflected[lane], static_cast<Float>(0.02), L"gold", LINE_INFO());
+            }
+
+            // without it the table is free again
+            const auto count = scene.getColorSpectra().size();
+            model.objects[1].material.beyondVisible.nearInfrared = static_cast<Float>(0.4);
+            compiler.apply(model);
+            model.objects[1].material.beyondVisible.nearInfrared = static_cast<Float>(0.5);
+            compiler.apply(model);
+            Assert::AreEqual(count + One<ASizeT>(), scene.getColorSpectra().size(), L"reused", LINE_INFO());
+        }
+
+        // The temperatures in kelvins, edited in place
+        TEST_METHOD(temperaturesReachTheScene)
+        {
+            constexpr auto Tolerance = static_cast<Float>(1e-3);
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            model.heat.air = static_cast<Float>(10);
+            LightModel lamp;
+            lamp.type = LightType::Sphere;
+            lamp.temperature = static_cast<Float>(120);
+            model.lights.push_back(lamp);
+            ObjectModel object;
+            object.form.kind = FormKind::Sphere;
+            object.material.type = MaterialType::Metal;
+            model.objects.push_back(object);
+            object.temperature.celsius = static_cast<Float>(37);
+            model.objects.push_back(object);
+            compiler.apply(model);
+            const auto& objects = scene.getSceneObjects();
+            const auto kelvin = [&](const ASizeT index) { return objects[index]->getTemperature().kelvin; };
+            Assert::AreEqual(static_cast<Float>(283.15), scene.getHeatSurroundings().air, Tolerance, L"air",
+                             LINE_INFO());
+            Assert::IsFalse(scene.getHeatSurroundings().sky.has_value(), L"a room", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(393.15), kelvin(0).value(), Tolerance, L"the lamp's", LINE_INFO());
+            Assert::IsFalse(kelvin(1).has_value(), L"the air's", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(310.15), kelvin(2).value(), Tolerance, L"its own", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.05), objects[2]->getHeatProperties().emissivity, L"a metal's",
+                             LINE_INFO());
+
+            const auto* const before = objects[2].get();
+            model.heat.sky = static_cast<Float>(-30);
+            model.lights[0].temperature = static_cast<Float>(60);
+            model.objects[0].temperature.celsius = static_cast<Float>(15);
+            model.objects[1].temperature.pattern = ChannelModel::noiseOf(NoiseKind::Perlin, 2);
+            model.objects[1].temperature.span = static_cast<Float>(4);
+            model.objects[1].material.heat.emissivity = Half<Float>();
+            compiler.apply(model);
+            Assert::IsTrue(before == objects[2].get(), L"in place", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(243.15), scene.getHeatSurroundings().sky.value(), Tolerance, L"sky",
+                             LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(333.15), kelvin(0).value(), Tolerance, L"the lamp cooler",
+                             LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(288.15), kelvin(1).value(), Tolerance, L"given", LINE_INFO());
+            Assert::IsTrue(objects[2]->getTemperature().pattern != nullptr, L"a pattern", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(4), objects[2]->getTemperature().span, L"its span", LINE_INFO());
+            Assert::AreEqual(Half<Float>(), objects[2]->getHeatProperties().emissivity, L"emissivity", LINE_INFO());
+
+            model.objects[0].temperature = {};
+            compiler.apply(model);
+            Assert::IsFalse(kelvin(1).has_value(), L"the air's again", LINE_INFO());
+        }
+
+        // The wind, the light's power, lamps by their efficacy, conductances, materials' own temperatures and the
+        // fog's droplets, edited in place
+        TEST_METHOD(whatWarmsTheSceneReachesIt)
+        {
+            constexpr auto Tolerance = static_cast<Float>(1e-3);
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            LightModel lamp;
+            lamp.type = LightType::Sphere;
+            model.lights.push_back(lamp);
+            ObjectModel object;
+            object.form.kind = FormKind::Sphere;
+            object.temperature.celsius = static_cast<Float>(60);
+            object.temperature.conductance = static_cast<Float>(20);
+            model.objects.push_back(object);
+            ObjectModel glowing;
+            glowing.form.kind = FormKind::Sphere;
+            glowing.material.type = MaterialType::Emissive;
+            model.objects.push_back(glowing);
+            model.fogs.emplace_back();
+            compiler.apply(model);
+
+            const auto& objects = scene.getSceneObjects();
+            Assert::AreEqual(static_cast<Float>(2.8), scene.getHeatSurroundings().convection, Tolerance, L"still air",
+                             LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(500), scene.getHeatSurroundings().illuminance, L"an office's",
+                             LINE_INFO());
+            Assert::IsFalse(objects[0]->getTemperature().kelvin.has_value(), L"the lamp settles", LINE_INFO());
+            const auto power = objects[0]->getTemperature().power;
+            Assert::IsTrue(power > Zero<Float>(), L"warmed by its power", LINE_INFO());
+            const auto told = compiler.lightInfos()[0].celsius;
+            Assert::IsTrue(told && *told > model.heat.air + One<Float>(), L"which the explorer shows", LINE_INFO());
+            Assert::IsTrue(objects[1]->getTemperature().conductance == static_cast<Float>(20), L"passes", LINE_INFO());
+            const auto watts = objects[2]->getHeatProperties().wattsPerLumen;
+            Assert::IsTrue(watts > Zero<Float>(), L"what glows is warm", LINE_INFO());
+            const auto* const dense = scene.getHeatFog();
+            Assert::IsTrue(dense != nullptr, L"the fog takes heat", LINE_INFO());
+
+            const auto* const before = objects[0].get();
+            model.heat.wind = Two<Float>();
+            model.heat.whiteIlluminance = static_cast<Float>(50);
+            model.lights[0].efficacy = One<Float>();
+            model.objects[1].material.heat.efficacy = One<Float>();
+            model.objects[0].material.heat.temperature = TemperatureModel{static_cast<Float>(5)};
+            compiler.apply(model);
+            Assert::IsTrue(before == objects[0].get(), L"in place", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(8.8), scene.getHeatSurroundings().convection, Tolerance, L"wind",
+                             LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(50), scene.getHeatSurroundings().illuminance, L"dimmer", LINE_INFO());
+            Assert::IsTrue(objects[0]->getTemperature().power > static_cast<Float>(10) * power, L"a poor lamp",
+                           LINE_INFO());
+            Assert::IsTrue(objects[2]->getHeatProperties().wattsPerLumen > static_cast<Float>(10) * watts,
+                           L"a poor glow", LINE_INFO());
+
+            model.lights[0].temperature = static_cast<Float>(70);
+            compiler.apply(model);
+            Assert::IsTrue(compiler.lightInfos()[0].celsius.has_value(), L"told", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(70), *compiler.lightInfos()[0].celsius, Tolerance, L"as given",
+                             LINE_INFO());
+        }
+
+        // A physical sky brings its own clear sky and the light its exposure stands for; what is given goes first
+        TEST_METHOD(aSkyTellsItsTemperatureAndItsLight)
+        {
+            HeatModel heat;
+            BackgroundModel background;
+            Assert::IsFalse(SceneCompiler::skyTemperature(heat, background).has_value(), L"a room", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(500), SceneCompiler::whiteIlluminance(heat, background), L"an office's",
+                             LINE_INFO());
+            background.kind = BackgroundKind::Sky;
+            background.brightness = Two<Float>();
+            Assert::IsTrue(
+                SceneCompiler::skyTemperature(heat, background) == heat.air - static_cast<Float>(40), L"a clear sky",
+                LINE_INFO()
+            );
+            Assert::AreEqual(static_cast<Float>(50000), SceneCompiler::whiteIlluminance(heat, background), One<Float>(),
+                             L"its exposure", LINE_INFO());
+            heat.sky = Zero<Float>();
+            heat.whiteIlluminance = Zero<Float>();
+            Assert::IsTrue(SceneCompiler::skyTemperature(heat, background) == Zero<Float>(), L"given", LINE_INFO());
+            const auto none = SceneCompiler::whiteIlluminance(heat, background);
+            Assert::AreEqual(Zero<Float>(), none, L"no power", LINE_INFO());
         }
 
         TEST_METHOD(dispersiveDielectricsShadeWithAnIndexPerWavelength)

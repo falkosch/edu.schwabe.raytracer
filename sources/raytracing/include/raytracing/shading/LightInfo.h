@@ -104,6 +104,13 @@ namespace raytracer
         // shadow rays' samples carry and its emitter object shows. Null for none
         std::shared_ptr<const LightSurface> surface;
 
+        // How much it radiates in all, per what it does from 350 to 1100 nm, the range of the spectra: a filament sends
+        // most of its power beyond, the sun a fifth. For the warmth that its light brings (radiometer)
+        Float infrared{One<Float>()};
+
+        // The sun's behind the air (ASTM G173's direct light)
+        static constexpr auto SunInfrared = static_cast<Float>(1.25);
+
         // Its place among the scene's lights (SceneShader::getLights), set by who puts it there, so that a hit on its
         // glowing object finds its spectrum without a search (SceneShader::lightIndexOf, which checks it and searches
         // where it isn't set or stale); NoIndex by default

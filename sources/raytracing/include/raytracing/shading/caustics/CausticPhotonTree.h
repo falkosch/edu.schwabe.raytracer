@@ -37,10 +37,11 @@ namespace raytracer
         // carries a part of the wavelengths counting as that part, and up to mostGrowth times as many where they lie
         // evenly. The least radius is the distance to the eye times leastAngle: what is smaller than a pixel would
         // show as specks. probe: finds the part of each disc that lies on the surface, which takes all of its light:
-        // beside an edge or in a corner the rest would be lost. Builds on all threads: not in a parallel region
+        // beside an edge or in a corner the rest would be lost. wavelengthStep: that of the contexts' range (nm).
+        // Builds on all threads: not in a parallel region
         CausticPhotonTree(
             const Photons& photons, ASizeT step, Float neighbours, Float mostGrowth, const Float4& eye,
-            Float leastAngle, const Probe& probe
+            Float leastAngle, const Probe& probe, Float wavelengthStep = spectral::DELTA_LAMBDA
         );
 
         // The light on the point of a surface with the unit normal at the context's wavelengths
@@ -111,10 +112,10 @@ namespace raytracer
 
         // One disc in place of up to eight of a light that lie close together for their size: their light stays, and a
         // point asks fewer of them
-        static void merge(Discs& discs);
+        static void merge(Discs& discs, Float wavelengthStep);
 
         // Up to eight discs side by side, as one, or their halves if they aren't close enough
-        static void addMerged(std::span<const Disc> discs, Discs& merged);
+        static void addMerged(std::span<const Disc> discs, Float wavelengthStep, Discs& merged);
 
         // The levels' boxes, from the photons' positions or, with their discs, from these
         void bound(bool discs);

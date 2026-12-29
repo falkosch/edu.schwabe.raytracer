@@ -2,6 +2,7 @@
 
 #include <raytracing/common/float_array.h>
 #include <raytracing/shading/spectral/CumulativeSpectrum.h>
+#include <raytracing/shading/spectral/WavelengthRange.h>
 #include <raytracing/shading/spectral/conversion.h>
 #include <raytracing/shading/spectral/spectrum.h>
 #include <raytracing/shading/spectral/wavelengths.h>
@@ -192,6 +193,92 @@ namespace raytracer::test
                 x1(line.meanAt(at, static_cast<Float>(6))), x1(laser.meanAt(at, static_cast<Float>(6))),
                 static_cast<Float>(1e-4) * x1(line.meanAt(at, static_cast<Float>(6))), L"a line", LINE_INFO()
             );
+        }
+
+        // A band that isn't visible, an infrared illuminator's: nothing of it within the visible range, not even of its
+        // flank, and the power of a flat spectrum of 1 over that range, at any width. Its half width is as a visible
+        // one's
+        TEST_METHOD(aBandBeyondTheVisibleIsInvisible)
+        {
+            const WavelengthRange infrared{static_cast<Float>(700), static_cast<Float>(400)};
+            for (const auto width : {Zero<Float>(), static_cast<Float>(40), static_cast<Float>(200)})
+            {
+                const auto band = CumulativeSpectrum::narrowBand(static_cast<Float>(850), width);
+                Assert::IsTrue(allTrue(band.xyz() == Zero<Float4>()), L"no colour", LINE_INFO());
+                for (const auto hero : {static_cast<Float>(383), static_cast<Float>(429.5)})
+                {
+                    const auto seen = band.meanAt(wavelengthsAt(hero), static_cast<Float>(12.5));
+                    Assert::IsTrue(allTrue(seen == Zero<Float8>()), L"nothing visible", LINE_INFO());
+                }
+                Assert::AreEqual(Zero<Float>(), visiblePower(band), L"no visible power", LINE_INFO());
+                Assert::AreEqual(
+                    LAMBDA_RANGE, band.integral.back() - band.integral.front(), static_cast<Float>(0.05), L"its power",
+                    LINE_INFO()
+                );
+            }
+            const auto band = CumulativeSpectrum::narrowBand(static_cast<Float>(850), static_cast<Float>(40));
+            const auto at = [&](const int wavelength)
+            {
+                return x1(band.meanAt(Float8(static_cast<Float>(wavelength)), One<Float>(), infrared));
+            };
+            Assert::AreEqual(Half<Float>(), at(830) / at(850), static_cast<Float>(5e-3), L"below", LINE_INFO());
+            Assert::AreEqual(Half<Float>(), at(870) / at(850), static_cast<Float>(5e-3), L"above", LINE_INFO());
+        }
+
+        // The tents of a sensor's contexts cover its range as those of the observer's do the visible: a line within it
+        // has its whole power, one beyond it none, and an even table is even up to the ends
+        TEST_METHOD(aSensorsTentsCoverItsRange)
+        {
+            constexpr ASizeT Strata = 8;
+            const WavelengthRange range{static_cast<Float>(700), static_cast<Float>(400)};
+            const auto spacing = range.step() / static_cast<Float>(Strata);
+            const auto covered = [&](const CumulativeSpectrum& spectrum)
+            {
+                auto sum = Zero<Float8>();
+                for (auto stratum = Zero<ASizeT>(); stratum < Strata; ++stratum)
+                {
+                    const auto hero = range.first + (static_cast<Float>(stratum) + Half<Float>()) * spacing;
+                    sum += spectrum.meanAt(wavelengthsAt(hero, range), Two<Float>() * spacing, range);
+                }
+                return horizontalSum(sum) * spacing;
+            };
+            for (const auto wavelength : {701, 850, 1099})
+            {
+                const auto line = CumulativeSpectrum::narrowBand(static_cast<Float>(wavelength), Zero<Float>());
+                const auto power = line.integral.back() - line.integral.front();
+                Assert::AreEqual(power, covered(line), static_cast<Float>(2e-3) * power, L"all of it", LINE_INFO());
+            }
+            const auto beyond = CumulativeSpectrum::narrowBand(static_cast<Float>(690), Zero<Float>());
+            Assert::AreEqual(Zero<Float>(), covered(beyond), static_cast<Float>(1e-3), L"none of it", LINE_INFO());
+
+            const auto even =
+                CumulativeSpectrum::measured(static_cast<Float>(500), Zero<Float>(), floatArray({0.7}));
+            for (const auto hero : {static_cast<Float>(700.5), static_cast<Float>(725), static_cast<Float>(749.5)})
+            {
+                const auto means = even.meanAt(wavelengthsAt(hero, range), static_cast<Float>(12.5), range);
+                for (auto lane = Zero<ASizeT>(); lane < 8; ++lane)
+                {
+                    Assert::AreEqual(
+                        static_cast<Float>(0.7), means[lane], static_cast<Float>(1e-4), L"even", LINE_INFO()
+                    );
+                }
+            }
+        }
+
+        // The visible range's means by the general way are those of the observer's within rounding
+        TEST_METHOD(bothWaysToTheMeansAgree)
+        {
+            const auto band = CumulativeSpectrum::narrowBand(static_cast<Float>(530), static_cast<Float>(20));
+            // (a range that isn't the visible one but by its width's last digits)
+            const WavelengthRange nearlyVisible{LAMBDA_MIN, LAMBDA_RANGE + static_cast<Float>(1e-3)};
+            for (const auto hero : {static_cast<Float>(381), static_cast<Float>(405), static_cast<Float>(429)})
+            {
+                const auto visible = band.meanAt(wavelengthsAt(hero), static_cast<Float>(12.5));
+                const auto general = band.meanAt(wavelengthsAt(hero), static_cast<Float>(12.5), nearlyVisible);
+                Assert::IsTrue(
+                    allTrue(abs(visible - general) < Float8(static_cast<Float>(2e-3))), L"the same", LINE_INFO()
+                );
+            }
         }
 
         // A measured table keeps its values: linear between them, held beyond them, not scaled to a luminance; a

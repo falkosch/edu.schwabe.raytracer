@@ -1,14 +1,11 @@
 #include "raytracing/shading/spectral/wavelengths.h"
 
+#include "raytracing/shading/spectral/WavelengthRange.h"
+
 #include <vectorization.h>
 
 namespace raytracer::spectral
 {
-    static const Float8 LANE_OFFSETS{
-        Zero<Float>(), DELTA_LAMBDA, DELTA_LAMBDA * 2, DELTA_LAMBDA * 3,
-        DELTA_LAMBDA * 4, DELTA_LAMBDA * 5, DELTA_LAMBDA * 6, DELTA_LAMBDA * 7
-    };
-
     // modulo() rounds: a wavelength just below LAMBDA_MIN can come out at LAMBDA_MAX, and one next to a multiple of the
     // range just outside of it. Fold such results back into [LAMBDA_MIN, LAMBDA_MAX).
     Float wrapToVisible(const Float lambda) noexcept
@@ -23,12 +20,6 @@ namespace raytracer::spectral
 
     Float8 wavelengthsAt(const Float heroLambda) noexcept
     {
-        const auto lambdaMin = Float8(LAMBDA_MIN);
-        const auto lambdaMax = Float8(LAMBDA_MAX);
-        const auto range = Float8(LAMBDA_RANGE);
-        const auto raw = Float8(heroLambda) + LANE_OFFSETS - lambdaMin;
-        const auto wrapped = modulo(raw, range) + lambdaMin;
-        const auto belowMax = select(wrapped >= lambdaMax, wrapped - range, wrapped);
-        return select(belowMax < lambdaMin, belowMax + range, belowMax);
+        return wavelengthsAt(heroLambda, WavelengthRange());
     }
 }

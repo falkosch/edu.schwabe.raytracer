@@ -6,7 +6,9 @@
 #include <raytracing/shading/shaders/ConstShader.h>
 #include <raytracing/shading/shaders/IntersectionNormalShader.h>
 #include <raytracing/shading/spectral/CumulativeSpectrum.h>
+#include <raytracing/shading/spectral/built_in_sensor.h>
 
+#include <cmath>
 #include <initializer_list>
 #include <limits>
 #include <memory>
@@ -125,6 +127,141 @@ namespace raytracer::test {
       const auto albedo = object.sampleDiffusion(hit);
       Assert::AreEqual(static_cast<Float>(0.4), x(albedo), static_cast<Float>(1e-6), L"the albedo's red", LINE_INFO());
       Assert::AreEqual(static_cast<Float>(0.2), z(albedo), static_cast<Float>(1e-6), L"its blue", LINE_INFO());
+    }
+
+    // What glass lets pass beyond the visible, after the distance in the transmittance's w: a sensor's lengths by the
+    // spectrum that takes the colour's place there, the observer's by the colour alone
+    TEST_METHOD(absorptionGoesOnBeyondTheVisible) {
+      const auto spectrumOf = [](const double value) {
+        return std::make_shared<const spectral::CumulativeSpectrum>(spectral::CumulativeSpectrum::measured(
+            static_cast<Float>(300), static_cast<Float>(800), floatArray({value, value})));
+      };
+      constexpr auto Bandwidth = static_cast<Float>(6.25);
+      const std::vector<std::shared_ptr<const spectral::CumulativeSpectrum>> spectra{spectrumOf(0.2), spectrumOf(0.8)};
+      const std::vector<std::unique_ptr<LightInfo>> lights;
+      const SpectralContext eye{static_cast<Float>(437), RGBS{}, lights, Bandwidth, spectra};
+      const auto silicon = spectral::builtInSensor(spectral::Sensor::Silicon);
+      const SpectralContext sensor{
+          static_cast<Float>(360), RGBS{}, lights, Bandwidth, spectra, {}, silicon.get()};
+      constexpr auto Distance = static_cast<Float>(2);
+
+      auto material = materialOf<ConstMaterialShader>(std::vector<Float4>(7, Zero<Float4>()));
+      material.transmittance = std::make_unique<ConstMaterialShader>(
+          Float4(One<Float>(), One<Float>(), One<Float>(), Distance));
+      material.transmittanceSpectrum = {.index = 0, .alone = true};
+      auto coloured = material.transmittanceSpectrum;
+      coloured.beyond = 1;
+      coloured.nearInfrared = true;
+      SceneObject object{"test"};
+      material.transmittanceSpectrum = coloured;
+      object.setMaterial(std::move(material));
+
+      const auto hit = FacetIntersection();
+      const auto lengthOf = [&](const double left) { return -Distance / std::log(static_cast<Float>(left)); };
+      const auto seen = object.absorptionLengthsAt(hit, eye).data;
+      const auto sensed = object.absorptionLengthsAt(hit, sensor).data;
+      for (auto lane = Zero<ASizeT>(); lane < 8; ++lane) {
+        const auto dark = lengthOf(0.2);
+        const auto clear = lengthOf(0.8);
+        Assert::AreEqual(dark, seen[lane], static_cast<Float>(1e-3) * dark, L"the eye's", LINE_INFO());
+        if (sensor.wavelengths[lane] >= static_cast<Float>(750)) {
+          Assert::AreEqual(clear, sensed[lane], static_cast<Float>(1e-3) * clear, L"near infrared", LINE_INFO());
+        } else if (sensor.wavelengths[lane] <= static_cast<Float>(680)) {
+          Assert::AreEqual(dark, sensed[lane], static_cast<Float>(1e-3) * dark, L"the colour's", LINE_INFO());
+        }
+      }
+    }
+
+    // To a thermal camera a surface's colour counts nothing: what it emits and what it reflects along its normal are
+    // one together, whatever share of the reflection is the specular lobe's, and it emits by its temperature (what is
+    // above the air's)
+    TEST_METHOD(surfacesEmitHeatByTheirEmissivity) {
+      const std::vector<std::unique_ptr<LightInfo>> lights;
+      const auto thermal = spectral::builtInSensor(spectral::Sensor::Thermal);
+      SpectralContext context{static_cast<Float>(8300), RGBS{}, lights, static_cast<Float>(100), {}, {}, thermal.get()};
+      constexpr auto Air = static_cast<Float>(290);
+      context.heat.emplace(context.wavelengths, HeatSurroundings{Air, {}});
+
+      SceneObject object{"test"};
+      auto hit = SceneIntersection();
+      hit.object = &object;
+      const auto shadeWith = [&](const HeatProperties &heat) {
+        auto material = materialOf<ConstMaterialShader>(std::vector<Float4>(7, Half<Float4>()));
+        material.heat = heat;
+        object.setMaterial(std::move(material));
+        return object.shade(hit, context);
+      };
+      constexpr auto Tolerance = static_cast<Float>(1e-5);
+      for (const auto emissivity : {0.0, 0.05, 0.5, 0.95, 1.0}) {
+        for (const auto specular : {0.0, 0.04, 1.0}) {
+          HeatProperties heat;
+          heat.emissivity = static_cast<Float>(emissivity);
+          heat.specular = static_cast<Float>(specular);
+          const auto surface = shadeWith(heat);
+          const auto f0 = x1(surface.specular.data);
+          const auto reflected = f0 + x1(surface.diffusion.data) * (One<Float>() - f0);
+          Assert::AreEqual(One<Float>() - heat.emissivity, reflected, Tolerance, L"the rest is reflected", LINE_INFO());
+          Assert::IsTrue(f0 <= heat.specular + Tolerance, L"at most the lobe's", LINE_INFO());
+        }
+      }
+
+      // the air's temperature, its own, and a pattern's on top
+      HeatProperties black;
+      black.emissivity = One<Float>();
+      const auto emits = [&](const Float kelvin, const wchar_t *message) {
+        assertSpectraNear(context.heat->excess(kelvin).data, shadeWith(black).emittance.data, message);
+      };
+      emits(Air, L"the air's");
+      ObjectTemperature warm;
+      warm.kelvin = static_cast<Float>(310);
+      object.setTemperature(std::move(warm));
+      emits(static_cast<Float>(310), L"its own");
+      ObjectTemperature patterned;
+      patterned.kelvin = static_cast<Float>(310);
+      patterned.pattern = std::make_unique<ConstMaterialShader>(Half<Float4>());
+      patterned.span = static_cast<Float>(20);
+      object.setTemperature(std::move(patterned));
+      emits(static_cast<Float>(320), L"a pattern");
+
+      // what heat passes emits nothing, and lets all of it through
+      HeatProperties window;
+      window.refractionIndex = static_cast<Float>(4);
+      const auto passed = shadeWith(window);
+      Assert::AreEqual(Zero<Float>(), x1(passed.emittance.data), L"no heat of its own", LINE_INFO());
+      Assert::IsTrue(std::isinf(x1(passed.transmittance.data)), L"clear", LINE_INFO());
+    }
+
+    // What a hit's temperature comes from: the object's, or that of the hit's own material
+    TEST_METHOD(aMaterialMayHaveATemperatureOfItsOwn) {
+      constexpr auto Air = static_cast<Float>(290);
+      const auto surroundings = HeatSurroundings{Air, {}};
+      SceneObject object{"test"};
+      auto hit = SceneIntersection();
+      hit.object = &object;
+      auto material = materialOf<ConstMaterialShader>(std::vector<Float4>(7, Half<Float4>()));
+      object.setMaterial(std::move(material));
+      const auto free = object.surfaceHeatAt(hit, surroundings);
+      Assert::IsFalse(free.held, L"settles", LINE_INFO());
+      Assert::AreEqual(Air, free.temperature(Zero<Float>()), L"at the air's", LINE_INFO());
+
+      ObjectTemperature inside;
+      inside.kelvin = static_cast<Float>(350);
+      inside.conductance = static_cast<Float>(5);
+      object.setTemperature(std::move(inside));
+      const auto passing = object.surfaceHeatAt(hit, surroundings);
+      Assert::IsFalse(passing.held, L"heat passes to the surface", LINE_INFO());
+      Assert::IsTrue(passing.temperature(Zero<Float>()) > Air && passing.temperature(Zero<Float>()) <
+                         static_cast<Float>(350), L"between inside and air", LINE_INFO());
+
+      auto own = materialOf<ConstMaterialShader>(std::vector<Float4>(7, Half<Float4>()));
+      own.temperature.emplace();
+      own.temperature->kelvin = static_cast<Float>(310);
+      object.setMaterial(std::move(own));
+      const auto held = object.surfaceHeatAt(hit, surroundings);
+      Assert::IsTrue(held.held, L"held", LINE_INFO());
+      Assert::AreEqual(
+          static_cast<Float>(310), held.temperature(static_cast<Float>(500)), L"the material's", LINE_INFO()
+      );
     }
 
     // The metal's share of the diffusion's colour becomes the F0 (glTF's metallic-roughness model); what isn't a share

@@ -11,6 +11,7 @@ set(SOURCES
         src/scenemodel/FormOperandModel_test.cpp
         src/scenemodel/LightModel_test.cpp
         src/scenemodel/MaterialModel_test.cpp
+        src/scenemodel/ObjectModel_test.cpp
         src/scenemodel/PhotometricOpeningModel_test.cpp
         src/scenemodel/PortalModel_test.cpp
         src/scenemodel/PlacementModel_test.cpp
@@ -22,8 +23,11 @@ set(SOURCES
         src/scenemodel/SpotOutlineModel_test.cpp
         src/scenemodel/TextureTransformModel_test.cpp
         src/scenemodel/camera_compilation_test.cpp
+        src/scenemodel/celsius_test.cpp
         src/scenemodel/color_conversion_test.cpp
+        src/scenemodel/droplet_heat_share_test.cpp
         src/scenemodel/form_compilation_test.cpp
+        src/scenemodel/lamp_heat_test.cpp
         src/scenemodel/light_compilation_test.cpp
         src/scenemodel/mesh_materials_test.cpp
         src/scenemodel/scene_file_test.cpp

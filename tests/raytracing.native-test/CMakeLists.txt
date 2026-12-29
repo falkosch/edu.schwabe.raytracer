@@ -125,24 +125,41 @@ set(SOURCES
         src/raytracing/shading/shaders/HDRImageChannelShader_test.cpp
         src/raytracing/shading/shaders/SkyShader_test.cpp
         src/raytracing/shading/sky/HosekWilkieSky_test.cpp
+        src/raytracing/shading/sky/daylight_beyond_test.cpp
         src/raytracing/shading/shaders/TopCapShader_test.cpp
         src/raytracing/shading/shaders/environment_coordinates_test.cpp
         src/raytracing/shading/shaders/NoiseGeneratorMap_test.cpp
+        src/raytracing/shading/color/automatic_gain_test.cpp
+        src/raytracing/shading/color/automatic_span_test.cpp
         src/raytracing/shading/color/color_matrix_test.cpp
+        src/raytracing/shading/color/palette_color_test.cpp
         src/raytracing/shading/color/primaries_test.cpp
+        src/raytracing/shading/color/show_signal_test.cpp
+        src/raytracing/shading/color/show_temperatures_test.cpp
+        src/raytracing/shading/heat/HeatContext_test.cpp
+        src/raytracing/shading/heat/SurfaceBalance_test.cpp
+        src/raytracing/shading/heat/SurfaceHeat_test.cpp
+        src/raytracing/shading/heat/TemperatureScale_test.cpp
+        src/raytracing/shading/heat/heat_roughness_test.cpp
+        src/raytracing/shading/heat/radiometer_test.cpp
         src/raytracing/shading/color/view_transform_test.cpp
+        src/raytracing/shading/spectral/blackbody_share_test.cpp
         src/raytracing/shading/spectral/blackbody_test.cpp
+        src/raytracing/shading/spectral/built_in_sensor_test.cpp
         src/raytracing/shading/spectral/cmf_test.cpp
         src/raytracing/shading/spectral/conversion_test.cpp
         src/raytracing/shading/spectral/CumulativeSpectrum_test.cpp
         src/raytracing/shading/spectral/Dispersion_test.cpp
         src/raytracing/shading/spectral/illuminants_test.cpp
+        src/raytracing/shading/spectral/invisible_share_test.cpp
         src/raytracing/shading/spectral/lamp_spectrum_test.cpp
         src/raytracing/shading/spectral/metal_ior_test.cpp
         src/raytracing/shading/spectral/RGBUpsampling_test.cpp
+        src/raytracing/shading/spectral/SensorResponse_test.cpp
         src/raytracing/shading/spectral/SigmoidTable_test.cpp
         src/raytracing/shading/spectral/spectrum_test.cpp
         src/raytracing/shading/spectral/table_lookup_test.cpp
+        src/raytracing/shading/spectral/WavelengthRange_test.cpp
         src/raytracing/shading/spectral/wavelengths_test.cpp
         src/test_module.cpp
 )

@@ -5,12 +5,15 @@
 #include "PointLightLanes.h"
 #include "PointLightTree.h"
 #include "fog/FogContext.h"
-#include "spectral/conversion.h"
+#include "heat/HeatContext.h"
 #include "spectral/RGBUpsampling.h"
+#include "spectral/SignalContext.h"
 #include "spectral/spectrum.h"
+#include "spectral/WavelengthRange.h"
 #include "spectral/wavelengths.h"
 
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace raytracer
@@ -24,6 +27,7 @@ namespace raytracer
     namespace spectral
     {
         struct CumulativeSpectrum;
+        class SensorResponse;
     }
 
     // Spectral data that depends only on a hero wavelength and the scene's lights. Every ray of a path keeps the hero
@@ -34,14 +38,18 @@ namespace raytracer
     {
         using SpectrumList = std::vector<spectral::Spectrum, AlignedAllocator<spectral::Spectrum>>;
 
+        // The wavelengths the frame samples: the observer's or its sensor's
+        spectral::WavelengthRange range;
+
         // The 8 hero-sampled wavelengths
         Float8 wavelengths;
 
         // The wavelengths and D65 for RGB-to-spectrum upsampling (Jakob and Hanika's sigmoid spectra)
         spectral::RGBUpsampling upsampling;
 
-        // Colour-matching functions at the wavelengths, for projecting path radiance to XYZ
-        spectral::XYZContext xyz;
+        // What takes path radiance to the image: the colour matching functions at the wavelengths, or the responses of
+        // the frame's sensor
+        spectral::SignalContext signal;
 
         // Upsampled ambient light; zero for a context without scene lighting
         spectral::Spectrum ambient;
@@ -49,7 +57,7 @@ namespace raytracer
         Float heroLambda;
 
         // The half-width of the tent each wavelength stands for (nm): two of the frame's strata (its sub-samples' and
-        // pixel contexts'), at most DELTA_LAMBDA (a full render's 50 / 4.5, a preview's 12.5, 50 for a single
+        // pixel contexts'), at most a step of the range (a full render's 50 / 4.5, a preview's 12.5, 50 for a single
         // stratum). Lights of banded spectra (lamps' lines, narrow bands) give their mean weighted by it
         // (CumulativeSpectrum::meanAt), so that a line lights the strata whose wavelengths lie within the half-width of
         // it by their distance (about four of a full render's nine sub-samples, of a preview's eight pixel contexts),
@@ -64,17 +72,19 @@ namespace raytracer
         // 3 times as much light from a line's niche as from a white one in previews, up to 3.5 times in full renders,
         // and now about as much (a white's rays may peak in a line's lane a little higher too). 1 at every wavelength
         // without banded lights. The colour spectra that are light (SceneShader::addColorSpectrum: an emissive
-        // material's lamp, the ambient light's, a background's) count as they do
+        // material's lamp, the ambient light's, a background's) count as they do. To a sensor, by what it sees of the
+        // light in place of the luminance (SensorResponse::brightnessOf)
         spectral::Spectrum clampWeights;
 
-        // How much higher a banded light's peak is here than over DELTA_LAMBDA, 1 at least: the narrow tents of a full
-        // render or a preview carry a line's light in a few of its strata (adaptive sampling's paired errors, the
-        // irradiance records' contexts kept apart, the denoiser's contexts compared apart). The colour spectra that
+        // How much higher a banded light's peak is here than over a step of the range, 1 at least: the narrow tents of
+        // a full render or a preview carry a line's light in a few of its strata (adaptive sampling's paired errors,
+        // the irradiance records' contexts kept apart, the denoiser's contexts compared apart). The colour spectra that
         // are light count too
         Float lineConcentration;
 
         // Per wavelength, at most 1: how visible it is (spectral::visibilityAt, the largest of the colour matching
-        // functions there, each per its own peak), per the most visible of the context's wavelengths
+        // functions there, each per its own peak; SensorResponse::visibilityAt), per the most visible of the context's
+        // wavelengths
         spectral::SpectralVector visibility;
 
         // A spectrum's largest value weighed by the visibility of its wavelengths: a flat spectrum's value, less where
@@ -87,6 +97,11 @@ namespace raytracer
         // noisier) or by luminance (y-bar alone: the Cornell box's red wall 11.5 % noisier), colours lost rays they
         // show
         [[nodiscard]] Float visibleMax(const spectral::SpectralVector& spectrum) const noexcept;
+
+        // Per wavelength, how far a surface's colour beyond the visible takes the place of its visible one
+        // (spectral::nearInfraredShare, ultravioletShare); 0 to the observer
+        spectral::SpectralVector nearInfraredShare;
+        spectral::SpectralVector ultravioletShare;
 
         // Emitted spectrum of each light, in SceneShader::getLights() order; empty for a context without scene lighting
         SpectrumList lightEmittance;
@@ -110,6 +125,14 @@ namespace raytracer
         };
         std::vector<Disc, AlignedAllocator<Disc>> discs;
 
+        // Whether the lights' spectra are what they radiate in all, with the infrared beyond the range
+        // (LightInfo::infrared): a radiometer's context, which tells how much their light warms (HeatContext::getLight)
+        bool radiometric{};
+
+        // What a thermal camera's context has in the place of all light (SceneShader::createSpectralContext): objects
+        // glow by their temperatures. None for the observer and the sensors of light
+        std::optional<HeatContext> heat;
+
         // The light that the scene's glass and mirrors throw on its surfaces, which a render with caustic photons
         // (RaytraceBaseParameters::causticPhotons) traced before its passes; nullptr without. Where it is set, glass
         // that bends the light blocks the lights' shadow rays, and the rays leave that light to it
@@ -120,14 +143,17 @@ namespace raytracer
         // the scene's order; empty for a context without the scene
         SpectrumList colorSpectra;
 
-        // Wavelength-dependent data only, without scene lighting.
-        explicit SpectralContext(Float heroLambda, Float bandwidth = spectral::DELTA_LAMBDA) noexcept;
+        // Wavelength-dependent data only, without scene lighting. sensor: what sees the scene in the observer's place
+        // (nullptr: the observer), whose range the hero wavelength lies in
+        explicit SpectralContext(
+            Float heroLambda, Float bandwidth = spectral::DELTA_LAMBDA, const spectral::SensorResponse* sensor = nullptr
+        ) noexcept;
 
         SpectralContext(
             Float heroLambda, const RGBS& ambientLight, const std::vector<std::unique_ptr<LightInfo>>& lights,
             Float bandwidth = spectral::DELTA_LAMBDA,
             const std::vector<std::shared_ptr<const spectral::CumulativeSpectrum>>& colorSpectraIn = {},
-            const std::vector<Float>& colorLightLuminances = {}
+            const std::vector<Float>& colorLightLuminances = {}, const spectral::SensorResponse* sensor = nullptr
         );
 
         // The light's emitted spectrum at the context's wavelengths (sampleEmitter, over the bandwidth), through its

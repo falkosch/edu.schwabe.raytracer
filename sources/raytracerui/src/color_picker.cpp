@@ -377,6 +377,46 @@ namespace raytracerui
         return index < LampLabels.size() ? LampLabels[index] : "";
     }
 
+    bool spectrumFileRow(
+        const char* label, std::shared_ptr<const SpectrumTable>& spectrum, const std::string& help
+    )
+    {
+        const auto& names = spectrumNames(false);
+        const auto& labels = spectrumLabels(false);
+        const auto shown = !spectrum               ? std::string{"(none)"}
+                           : spectrum->file.empty() ? std::string{"(in the scene)"}
+                                                    : spectrumLabelOf(spectrum->file, false);
+        propertyRow(label, help);
+        ImGui::PushID(label);
+        ImGui::SetNextItemWidth(
+            std::max(std::min(comboWidth(labels), ImGui::GetContentRegionAvail().x), ImGui::GetFrameHeight())
+        );
+        auto changed = false;
+        if (ImGui::BeginCombo("##value", shown.c_str()))
+        {
+            for (auto index = Zero<ASizeT>(); index < names.size(); ++index)
+            {
+                const auto selected = spectrum && spectrum->file == names[index];
+                if (!ImGui::Selectable((labels[index] + "###" + names[index]).c_str(), selected) || selected)
+                {
+                    continue;
+                }
+                if (auto loaded = loadSpectrumFile(names[index], SpectraDirectory))
+                {
+                    spectrum = std::move(*loaded);
+                    changed = true;
+                }
+                else
+                {
+                    logging::scope("UI").error([message = loaded.error()] { return message; });
+                }
+            }
+            ImGui::EndCombo();
+        }
+        ImGui::PopID();
+        return changed;
+    }
+
     bool colorRows(const char* label, Color& color, const bool chromaticityOnly, const std::string& help)
     {
         ImGui::PushID(label);

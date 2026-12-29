@@ -8,6 +8,7 @@
 #include <vectorization.h>
 
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace scenemodel
@@ -34,5 +35,7 @@ namespace scenemodel
         std::vector<MeshMapsInfo> meshMaps{};
         std::shared_ptr<const raytracer::SpotGobo> gobo{};
         std::shared_ptr<const raytracer::PhotometricProfile> profile{};
+        // a light's glowing object: its temperature in degrees Celsius, given or what its own power makes of it
+        std::optional<Float> celsius{};
     };
 }

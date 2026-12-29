@@ -23,5 +23,9 @@ namespace raytracer::spectral
 
     Float4 spectrumToXYZ(const Spectrum& s, const XYZContext& ctx) noexcept;
 
+    // The spectrum's sums weighed by three functions at its wavelengths, in the lanes x, y and z
+    [[nodiscard]] Float4
+    weighedSums(const Spectrum& s, const Float8& first, const Float8& second, const Float8& third) noexcept;
+
     RGBS xyzToDisplayRGB(const Float4& xyz) noexcept;
 }

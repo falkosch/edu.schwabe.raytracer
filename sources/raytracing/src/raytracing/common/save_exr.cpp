@@ -141,7 +141,7 @@ namespace raytracer
         for (auto bin = Zero<ASizeT>(); bin < Bins; ++bin)
         {
             // whole nm: the layout's decimal comma isn't needed
-            names.push_back("S0." + std::to_string(std::lround(SpectralImage::binCenter(bin))) + "nm");
+            names.push_back("S0." + std::to_string(std::lround(image.binCenter(bin))) + "nm");
             planes[3 + bin].resize(width * height);
         }
 

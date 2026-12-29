@@ -166,6 +166,11 @@ normals, depths and albedos, fog (volumes of air that scatter the lights' light 
 of every light type and of glowing objects, its light on surfaces too, even or with a height falloff, soft edges and
 wisps, everywhere, in a box, an ellipsoid or any solid form, CSG forms and closed meshes among them).
 View transform: spectrum -> XYZ -> sRGB-linear -> AgX (display-encoded, no extra sRGB encoding).
+Sensors in the observer's place (`Sensor`: silicon, infrared and ultraviolet cameras, colour infrared, image
+intensifiers, a thermal camera), 300 to 1100 nm or 8 to 14 micrometres, shown in false colours: surfaces with a colour
+beyond the visible, infrared and ultraviolet lights, and for the thermal camera temperatures and emissivities in place
+of light, the temperatures given or what light, the lamps' power, wind and sky make of them
+(`sources/raytracing/CLAUDE.md`, Rendering pipeline, 14).
 - **Scene**: Scene, SceneObject, Camera, Resources (OFF, OBJ and glTF mesh loading, HDR/PPM/PNG/JPEG textures)
 - **Forms**: Sphere, Box, Plane, Disc, CappedCone (cylinder, cone), RoundCone (capsule), RoundBox, RoundedCylinder,
   Torus, CappedTorus, Link, TruncatedPyramid, HexagonalPrism, TriangularPrism, Wedge, Octahedron, QuarticSphere, Goursat
@@ -213,7 +218,9 @@ color: Light Colors, Color Rendering (lamps over measured colour patches: metame
 Light Textures (images and honeycombs on lights), Form Lights, Mesh Lights (fine meshes and a tube along a path as
 lights), Neon; spots: Spots, Spot Optics, Spot Projections, Spot Reflectors; photometric lights: Photometric,
 Luminaires (with a size); sky and air: Outdoors (a terrace with a sundial under a physical sky with its sun), Fog Shapes
-(fogs in the shape of CSG forms and a mesh). All but Procedural and Meshes (built in code) are scene files in
+(fogs in the shape of CSG forms and a mesh); sensors: Night Yard (an image intensifier, an infrared illuminator),
+Infrared Garden (colour infrared), Thermal Kitchen (heat). All but Procedural and Meshes (built in code) are scene files
+in
 `data/scenes`; none has an ambient light. Measurements name scenes as they were called then: Lighting is Light Colors
 now, Shading is Textures, Showcase is Studio, Lamps is Color Rendering, Clear Sky is part of Outdoors, and Procedural
 was a grid of 8000 spheres and boxes with 343 point lights. Opening a scene moves the view to its camera, R resets it
@@ -221,6 +228,7 @@ there.
 `--exit-after-render` renders without showing a window and exits once the image is saved as `ray-traced.png`;
 `--save-hdr=<file>` saves that image also scene-referred (PFM, Radiance HDR or OpenEXR, by the extension),
 `--save-spectral=<file>.exr` its spectra (8 bins of 50 nm, the spectral OpenEXR layout of Fichet et al. 2021);
+`--sensor=<name>` (the camera's sensor, also in the explorer),
 `--full-render`, `--exposure=<stops>` and `--max-trace-depth=<n>` are listed in `sources/raytracerui/CLAUDE.md`.
 Runtime-configurable: KD-tree balancer, trace depth, super-sampling, tile size, FOV, interaction mode
 (Camera/Object/Light), display mode (image/timing/depth/spectral: each render keeps all four, a switch repaints
@@ -469,7 +477,12 @@ measured spectra (`data/spectra/*.csv`: the CIE's 14 test colour samples of CIE 
 10.25039/CIE.DS.wuiuu9cz under CC BY-SA 4.0, named in each file's header) and the measured emissions
 (`data/emissions/*.csv`: the CIE's daylight illuminants D50 of ISO/CIE 11664-2:2022, DOI 10.25039/CIE.DS.etgmuqt5, and
 D55 and D75 of CIE 015:2018, DOIs 10.25039/CIE.DS.qewfb3kp and 10.25039/CIE.DS.9fvcmrk4, all under CC BY-SA 4.0, named
-in each file's header) are in the repository too. A model is an OBJ file with its MTL file beside it in `meshes/`
+in each file's header) are in the repository too. For the sensors, which look beyond the visible: 14 reflectances of the
+USGS Spectral Library 7 to 1100 nm (`data/spectra/usgs-*.csv`, DOI 10.3133/ds1035, public domain) and the Moon's and the
+dark sky's light (`data/emissions/moonlight.csv`, `night-sky.csv`), all by `tools/make_measured_spectra.py` from files
+it names; `tools/make_sensor_scenes.py` (needs Pillow) writes the Sensors scenes, their tufts of grass
+(`grass_patch.obj`) and heat patterns (`floor_heating.png`, `handprint.png`). A model is an OBJ file with its MTL file
+beside it in `meshes/`
 and its materials' images in `textures/` (colour, roughness, metalness, normal map, opacity), or a glTF file in
 `meshes/` with its images inside or beside it (`tools/make_interior_models.py` writes the Interior scene's from Poly
 Haven's CC0 assets, in Blender; the README credits them; `tools/make_dispersion_models.py` the Dispersion

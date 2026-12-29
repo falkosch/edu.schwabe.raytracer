@@ -2,7 +2,11 @@
 #include "../../stdafx.h"
 
 #include "raytracing/shading/SpectralContext.h"
+#include "raytracing/common/RefractionIndices.h"
+#include "raytracing/shading/beer_lambert_transmittance.h"
 #include "raytracing/shading/brdf/SpecularFresnel.h"
+#include "raytracing/shading/color/rgb_luminance.h"
+#include "raytracing/shading/heat/heat_roughness.h"
 #include "raytracing/shading/shaders/ConstShader.h"
 #include "raytracing/shading/spectral/wavelengths.h"
 
@@ -454,12 +458,13 @@ namespace raytracer
 
     bool ObjectShader::samplesImagesAt(const FacetIntersection& intersection) const noexcept
     {
-        return materialAt(intersection).prepared.samplesImages;
+        return materialAt(intersection).prepared.samplesImages
+            || (temperature.pattern && temperature.pattern->samplesImage());
     }
 
     bool ObjectShader::samplesImages() const noexcept
     {
-        return material.prepared.samplesImages
+        return material.prepared.samplesImages || (temperature.pattern && temperature.pattern->samplesImage())
             || std::ranges::any_of(operandMaterials, [](const auto& named) { return named.prepared.samplesImages; });
     }
 
@@ -522,6 +527,24 @@ namespace raytracer
         return brdf::ThinFilm::of(at.filmIndex, thickness, spectralContext.wavelengths);
     }
 
+    // The channel's spectrum with its colour beyond the visible, where the context sees that (a branch: the observer
+    // doesn't, and few materials have one)
+    static spectral::Spectrum withInvisible(
+        const spectral::Spectrum& visible, const ObjectShader::ChannelSpectrum& spectrum,
+        const SpectralContext& spectralContext
+    ) noexcept
+    {
+        if (spectrum.beyond == ObjectShader::ChannelSpectrum::None || spectralContext.range.isVisible())
+        {
+            return visible;
+        }
+        const auto share = (spectrum.nearInfrared ? spectralContext.nearInfraredShare : Zero<Float8>())
+            + (spectrum.ultraviolet ? spectralContext.ultravioletShare : Zero<Float8>());
+        return spectral::Spectrum{
+            visible.data * (One<Float8>() - share) + spectralContext.colorSpectrum(spectrum.beyond).data * share
+        };
+    }
+
     spectral::Spectrum ObjectShader::channelReflectance(
         const MaterialShader& shader, const ChannelSpectrum& spectrum, const std::optional<Float4>& prepared,
         const FacetIntersection& intersection, const SpectralContext& spectralContext
@@ -530,11 +553,14 @@ namespace raytracer
         // a branch: most channels have no spectrum, and a measured one alone samples no shader
         if (spectrum.alone)
         {
-            return spectralContext.colorSpectrum(spectrum.index);
+            return withInvisible(spectralContext.colorSpectrum(spectrum.index), spectrum, spectralContext);
         }
         const auto rgb = prepared ? spectralContext.fromColour(*prepared)
                                   : spectralContext.reflectanceFromRGB(shader.sample(*this, intersection));
-        return spectrum.index == ChannelSpectrum::None ? rgb : rgb * spectralContext.colorSpectrum(spectrum.index);
+        return withInvisible(
+            spectrum.index == ChannelSpectrum::None ? rgb : rgb * spectralContext.colorSpectrum(spectrum.index),
+            spectrum, spectralContext
+        );
     }
 
     spectral::Spectrum ObjectShader::channelEmittance(
@@ -553,30 +579,63 @@ namespace raytracer
         return spectrum.index == ChannelSpectrum::None ? rgb : rgb * spectralContext.colorSpectrum(spectrum.index);
     }
 
+    // The distance after which white light has the absorption colour: a transmittance sample's w (above 0, else 1, as
+    // for RGB lengths)
+    static Float referenceDistance(const Float4& sample) noexcept
+    {
+        const auto given = w(sample);
+        return given > Zero<Float>() && given < std::numeric_limits<Float>::infinity() ? given : One<Float>();
+    }
+
     spectral::Spectrum ObjectShader::channelAbsorption(
         const MaterialShader& shader, const ChannelSpectrum& spectrum,
         const std::optional<SpectralContext::AbsorptionColour>& prepared, const FacetIntersection& intersection,
         const SpectralContext& spectralContext
     ) const noexcept
     {
+        // a branch: a colour beyond the visible is a sensor's alone, and few materials have one
+        if (spectrum.beyond != ChannelSpectrum::None && !spectralContext.range.isVisible())
+        {
+            return invisibleAbsorption(shader, spectrum, intersection, spectralContext);
+        }
         // a branch: most channels have no spectrum
         if (spectrum.index == ChannelSpectrum::None)
         {
             return prepared ? spectralContext.absorptionLengthsOfColour(*prepared)
                             : spectralContext.absorptionLengthsFromRGB(shader.sample(*this, intersection));
         }
-        const auto lengths = shader.sample(*this, intersection);
-        // the colour white light has after the distance (above 0, else 1, as for RGB lengths)
-        const auto given = w(lengths);
-        const auto reference =
-            given > Zero<Float>() && given < std::numeric_limits<Float>::infinity() ? given : One<Float>();
-        return spectralContext.absorptionLengthsOf(spectralContext.colorSpectrum(spectrum.index), reference);
+        return spectralContext.absorptionLengthsOf(
+            spectralContext.colorSpectrum(spectrum.index), referenceDistance(shader.sample(*this, intersection))
+        );
+    }
+
+    spectral::Spectrum ObjectShader::invisibleAbsorption(
+        const MaterialShader& shader, const ChannelSpectrum& spectrum, const FacetIntersection& intersection,
+        const SpectralContext& spectralContext
+    ) const noexcept
+    {
+        // the share of the light left after the distance, at each wavelength the visible colour's or the other's
+        const auto sample = shader.sample(*this, intersection);
+        const auto reference = referenceDistance(sample);
+        const auto visible = spectrum.index == ChannelSpectrum::None
+                                 ? spectral::Spectrum{beerLambertTransmittance(
+                                       Float8(reference), spectralContext.absorptionLengthsFromRGB(sample).data
+                                   )}
+                                 : spectralContext.colorSpectrum(spectrum.index);
+        return spectralContext.absorptionLengthsOf(withInvisible(visible, spectrum, spectralContext), reference);
     }
 
     SurfaceShading ObjectShader::shade(
         const SceneIntersection& intersection, const SpectralContext& spectralContext
     ) const noexcept
     {
+        if (spectralContext.heat)
+        {
+            return shadeHeat(
+                intersection, spectralContext,
+                surfaceHeatAt(intersection, spectralContext.heat->getHeatSurroundings())
+            );
+        }
         const auto& at = materialAt(intersection);
         auto surface = SurfaceShading{
             channelReflectance(
@@ -629,7 +688,12 @@ namespace raytracer
         }
         if (at.edgeSpectrum != ChannelSpectrum::None)
         {
-            surface.specularEdge = spectralContext.colorSpectrum(at.edgeSpectrum);
+            const auto beyond = ChannelSpectrum{
+                .index = at.edgeSpectrum, .alone = true, .beyond = at.edgeBeyond, .nearInfrared = true,
+                .ultraviolet = true
+            };
+            surface.specularEdge =
+                withInvisible(spectralContext.colorSpectrum(at.edgeSpectrum), beyond, spectralContext);
             surface.edged = true;
         }
         // a branch: most materials don't disperse. Nor does an index outside the law's domain (an index of 0 or less
@@ -639,8 +703,100 @@ namespace raytracer
         {
             surface.refractionIndices =
                 at.dispersion.indicesAt(y(surface.refractionEta), spectralContext.wavelengths);
-            surface.dispersive = true;
+            // (the law's domain is that of the visible wavelengths: a sensor's others by their indices)
+            surface.dispersive =
+                spectralContext.range.isVisible() || allTrue(surface.refractionIndices > Zero<Float8>());
         }
         return surface;
+    }
+
+    SurfaceHeat ObjectShader::surfaceHeatAt(
+        const SceneIntersection& intersection, const HeatSurroundings& surroundings
+    ) const noexcept
+    {
+        const auto& at = materialAt(intersection);
+        const auto& given = at.temperature ? *at.temperature : temperature;
+        const auto pattern =
+            given.pattern ? x(given.pattern->sample(*this, intersection)) * given.span : Zero<Float>();
+        SurfaceHeat heat;
+        heat.held = given.kelvin && !given.conductance;
+        heat.offset = given.kelvin ? Zero<Float>() : pattern;
+        heat.balance.air = surroundings.air;
+        heat.balance.inside = given.kelvin.value_or(surroundings.air) + (given.kelvin ? pattern : Zero<Float>());
+        if (heat.held)
+        {
+            return heat;
+        }
+        const auto metalness = metalnessAt(at, intersection);
+        heat.balance.convection = surroundings.convection;
+        heat.balance.conductance = given.kelvin ? given.conductance.value_or(Zero<Float>()) : Zero<Float>();
+        heat.balance.emissivity = clamp(
+            at.heat.emissivity * (One<Float>() - metalness) + at.heat.metalEmissivity * metalness, Zero<Float>(),
+            One<Float>()
+        );
+        heat.power = given.power * surroundings.illuminance;
+        // a branch: few materials glow
+        if (at.heat.wattsPerLumen > Zero<Float>() && surroundings.illuminance > Zero<Float>())
+        {
+            heat.power += at.heat.wattsPerLumen * surroundings.illuminance
+                * max(color::rgbLuminance(at.emittance->sample(*this, intersection)), Zero<Float>());
+        }
+        return heat;
+    }
+
+    SurfaceShading ObjectShader::shadeHeat(
+        const SceneIntersection& intersection, const SpectralContext& spectralContext, const SurfaceHeat& surface
+    ) const noexcept
+    {
+        const auto& at = materialAt(intersection);
+        const auto& heat = *spectralContext.heat;
+        const auto roughness = heatRoughness(x(at.roughness->sample(*this, intersection)));
+        const auto nothing = spectral::Spectrum::zero();
+        const auto all = spectral::Spectrum{One<spectral::SpectralVector>()};
+        if (at.heat.refractionIndex)
+        {
+            const auto clear =
+                spectral::Spectrum{spectral::SpectralVector(std::numeric_limits<Float>::infinity())};
+            return {
+                nothing, all, nothing, Float4(roughness), clear,
+                RefractionIndices::refractionEta(One<Float>(), *at.heat.refractionIndex), nothing
+            };
+        }
+
+        // Along the normal it reflects what it doesn't emit: the specular lobe its F0, the diffuse base the rest, under
+        // the lobe (F0 + diffusion (1 - F0)). Of a part that is a metal all is the lobe's
+        const auto metalness = metalnessAt(at, intersection);
+        const auto emissivity = clamp(at.heat.emissivity, Zero<Float>(), One<Float>());
+        const auto metalEmissivity = clamp(at.heat.metalEmissivity, Zero<Float>(), One<Float>());
+        const auto f0 = min(One<Float>() - emissivity, at.heat.specular);
+        const auto passed = One<Float>() - f0;
+        const auto diffusion = passed > emissivity ? One<Float>() - emissivity / passed : Zero<Float>();
+        const auto specular = f0 * (One<Float>() - metalness) + (One<Float>() - metalEmissivity) * metalness;
+
+        return {
+            spectral::Spectrum{spectral::SpectralVector(diffusion * (One<Float>() - metalness))}, all,
+            spectral::Spectrum{spectral::SpectralVector(specular)}, Float4(roughness), nothing,
+            at.refractionEta->sample(*this, intersection), heat.excess(surface.temperature(Zero<Float>()))
+        };
+    }
+
+    const HeatProperties& ObjectShader::getHeatProperties() const noexcept
+    {
+        return material.heat;
+    }
+
+    void ObjectShader::setHeatProperties(const HeatProperties& value) noexcept
+    {
+        material.heat = value;
+    }
+
+    const ObjectTemperature& ObjectShader::getTemperature() const noexcept
+    {
+        return temperature;
+    }
+
+    void ObjectShader::setTemperature(ObjectTemperature value) noexcept
+    {
+        temperature = std::move(value);
     }
 }

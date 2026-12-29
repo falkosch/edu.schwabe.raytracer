@@ -14,7 +14,7 @@ namespace raytracer
           fog(configurationIn.sceneShader->getFog()
                   ? shadowCache.size() + configurationIn.sceneShader->getGlows().size()
                   : Zero<ASizeT>()),
-          irradianceCache(), recording(), recordingContexts(),
+          irradianceCache(), recording(), recordingContexts(), albedoContext(),
           dispersionThreshold(
               Two<Float>() * std::tan(configurationIn.perspectiveFOV * Pi<Float>() / static_cast<Float>(360))
               / static_cast<Float>(max(y(configurationIn.resolution), One<ASizeT>()))

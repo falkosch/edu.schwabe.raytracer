@@ -4,6 +4,7 @@
 #include "MaterialModel.h"
 #include "MeshMaterialModel.h"
 #include "PlacementModel.h"
+#include "TemperatureModel.h"
 #include "TextureTransformModel.h"
 
 #include <string>
@@ -24,6 +25,7 @@ namespace scenemodel
         MaterialModel material{};
         std::vector<MeshMaterialModel> meshMaterials;
         TextureTransformModel textureTransform{};
+        TemperatureModel temperature{};
 
         [[nodiscard]] bool operator==(const ObjectModel&) const = default;
     };

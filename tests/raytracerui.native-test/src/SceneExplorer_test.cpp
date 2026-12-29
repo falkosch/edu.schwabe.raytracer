@@ -161,6 +161,8 @@ namespace raytracerui::test
                 const auto drawn = explorer->draw(*session, open, view);
                 changes.scene |= drawn.scene;
                 changes.camera |= drawn.camera;
+                changes.sensor |= drawn.sensor;
+                changes.display |= drawn.display;
             }
         };
 
@@ -319,6 +321,169 @@ namespace raytracerui::test
             frames.draw(explorer, session);
             Assert::IsFalse(session.isDirty(), L"the edits discarded", LINE_INFO());
             Assert::IsTrue(session.model() == original, L"the Cornell box as it was", LINE_INFO());
+        }
+
+        // What sees the scene: another sensor compiles nothing, and its palette shows only for a device of one signal
+        TEST_METHOD(choosesTheCamerasSensor)
+        {
+            enterDataDirectory();
+            ImGuiFrames frames;
+            SceneExplorer explorer{nullptr};
+            CountedSession counted;
+            auto& session = counted.session;
+            session.open(sceneCatalog()[0], 0, true);
+            PanelDriver driver{explorer, session};
+            using raytracer::color::Palette;
+            using raytracer::spectral::Sensor;
+
+            const auto failure = driver.run("sensor", [&](ImGuiTestContext* ctx)
+            {
+                ctx->SetRef("Scene (F5)");
+                const auto& camera = session.model().camera;
+                IM_CHECK(camera.sensor == Sensor::Observer);
+                const auto node = ctx->ItemInfo("**/Camera").ID;
+                IM_CHECK(node != 0);
+                const auto palette = ctx->GetID("Palette/##value", node);
+                IM_CHECK(!ctx->ItemExists(palette));
+                ctx->ItemClick(ctx->GetID("Sensor/##value", node));
+                ctx->ItemClick("//$FOCUSED/Infrared filter, 720 nm");
+                IM_CHECK(camera.sensor == Sensor::Infrared);
+                IM_CHECK(driver.changes.sensor && !driver.changes.display);
+                ctx->ItemClick(palette);
+                ctx->ItemClick("//$FOCUSED/Iron");
+                IM_CHECK(camera.palette == Palette::Iron);
+                IM_CHECK(driver.changes.display);
+                ctx->ItemClick(ctx->GetID("Automatic gain/##value", node));
+                IM_CHECK(camera.automaticGain);
+                ctx->ItemClick(ctx->GetID("Sensor/##value", node));
+                ctx->ItemClick("//$FOCUSED/Colour infrared camera");
+                IM_CHECK(camera.sensor == Sensor::ColorInfrared);
+                IM_CHECK(!ctx->ItemExists(palette));
+            });
+            Assert::IsTrue(failure.empty(), failure.c_str(), LINE_INFO());
+            Assert::IsTrue(session.isDirty(), L"edited", LINE_INFO());
+            Assert::AreEqual(ASizeT{0}, counted.handOvers, L"nothing to compile", LINE_INFO());
+        }
+
+        // What the eye doesn't see of a material shows its rows where the sensor sees it: the colour on the sensor's
+        // side of the visible, for a thermal camera the emissivity and the temperatures instead
+        TEST_METHOD(editsWhatTheSensorSeesBeyondTheVisible)
+        {
+            enterDataDirectory();
+            ImGuiFrames frames;
+            SceneExplorer explorer{nullptr};
+            CountedSession counted;
+            auto& session = counted.session;
+            session.open(sceneCatalog()[0], 0, true);
+            session.selection = {SelectionKind::Object, 0};
+            session.edit().objects[0].material.type = MaterialType::Matte;
+            PanelDriver driver{explorer, session};
+            using raytracer::spectral::Sensor;
+
+            const auto failure = driver.run("beyond the visible", [&](ImGuiTestContext* ctx)
+            {
+                ctx->SetRef("Scene (F5)");
+                const auto& model = session.model();
+                const auto& object = model.objects[0];
+                const auto row = [&](const char* label) { return ctx->ItemInfo(label, ImGuiTestOpFlags_NoError).ID; };
+                IM_CHECK(row("**/Near infrared/##given") == 0);
+                IM_CHECK(row("**/Emissivity/##given") == 0);
+
+                session.edit().camera.sensor = Sensor::Infrared;
+                (ctx->Yield)(2); // (in parentheses: Yield is a macro of the Windows headers)
+                IM_CHECK(row("**/Near infrared/##given") != 0);
+                IM_CHECK(row("**/Ultraviolet/##given") == 0);
+                ctx->ItemClick(row("**/Near infrared/##given"));
+                IM_CHECK(object.material.beyondVisible.nearInfrared.has_value());
+
+                session.edit().camera.sensor = Sensor::Thermal;
+                (ctx->Yield)(2);
+                IM_CHECK(row("**/Near infrared/##given") == 0);
+                IM_CHECK(row("**/Automatic gain/##value") == 0);
+                ctx->ItemClick(row("**/Emissivity/##given"));
+                IM_CHECK(object.material.heat.emissivity.has_value());
+                ctx->ItemClick(row("**/Heat passes/##value"));
+                IM_CHECK(object.material.heat.refractionIndex.has_value());
+                (ctx->Yield)(2);
+                IM_CHECK(row("**/Emissivity/##given") == 0);
+                ctx->ItemClick(row("**/Heat passes/##value"));
+                IM_CHECK(!object.material.heat.refractionIndex.has_value());
+
+                IM_CHECK(row("**/Conductance/##given") == 0);
+                ctx->ItemClick(row("**/Temperature/##given"));
+                IM_CHECK(object.temperature.celsius.has_value());
+                (ctx->Yield)(2);
+                ctx->ItemClick(row("**/Conductance/##given"));
+                IM_CHECK(object.temperature.conductance.has_value());
+                ctx->ItemClick(row("**/Temperature map/##value"));
+                IM_CHECK(object.temperature.pattern.has_value());
+                IM_CHECK(row("**/Own temperature/##value") == 0);
+
+                ctx->ItemClick(row("**/Open sky/##given"));
+                IM_CHECK(model.heat.sky.has_value());
+                ctx->ItemInputValue(row("**/Wind/##value"), 3.f);
+                IM_CHECK(model.heat.wind == static_cast<Float>(3));
+                ctx->ItemClick(row("**/White at/##given"));
+                IM_CHECK(model.heat.whiteIlluminance == static_cast<Float>(500));
+                ctx->ItemInputValue(row("**/Air/##value"), 5.f);
+                IM_CHECK(model.heat.air == static_cast<Float>(5));
+
+                driver.changes = {};
+                ctx->ItemClick(row("**/Temperatures/Automatic##value"));
+                // (what the image shows: here none, a range around the air)
+                IM_CHECK(model.camera.temperatureRange.has_value());
+                IM_CHECK(driver.changes.display && !driver.changes.scene);
+                ctx->ItemInputValue(row("**/Warmest/##value"), 100.f);
+                IM_CHECK(y(*model.camera.temperatureRange) == static_cast<Float>(100));
+            });
+            Assert::IsTrue(failure.empty(), failure.c_str(), LINE_INFO());
+        }
+
+        // With a thermal camera: a lamp's efficacy and temperature, what they are where they aren't given as readouts,
+        // a glowing material's efficacy and the fog's droplets
+        TEST_METHOD(editsWhatWarmsTheScene)
+        {
+            enterDataDirectory();
+            ImGuiFrames frames;
+            SceneExplorer explorer{nullptr};
+            CountedSession counted;
+            auto& session = counted.session;
+            session.open(sceneCatalog()[0], 0, true);
+            session.selection = {SelectionKind::Light, 0};
+            session.edit().fogs.emplace_back();
+            PanelDriver driver{explorer, session};
+            using raytracer::spectral::Sensor;
+
+            const auto failure = driver.run("what warms the scene", [&](ImGuiTestContext* ctx)
+            {
+                ctx->SetRef("Scene (F5)");
+                const auto& model = session.model();
+                const auto& light = model.lights[0];
+                const auto row = [&](const char* label) { return ctx->ItemInfo(label, ImGuiTestOpFlags_NoError).ID; };
+                ctx->ItemOpen("**/###fog");
+                IM_CHECK(row("**/Efficacy/##given") == 0);
+                IM_CHECK(row("**/Droplets/##value") == 0);
+
+                session.edit().camera.sensor = Sensor::Thermal;
+                (ctx->Yield)(2);
+                ctx->ItemInputValue(row("**/Droplets/##value"), 2.f);
+                IM_CHECK(model.fogs[0].dropletSize == static_cast<Float>(2));
+                ctx->ItemClick(row("**/Efficacy/##given"));
+                // (it starts at what the lamp has: nothing changes by the tick)
+                IM_CHECK(light.efficacy == scenemodel::lampEfficacy(light.color));
+                ctx->ItemInputValue(row("**/Efficacy/##value"), 20.f);
+                IM_CHECK(light.efficacy == static_cast<Float>(20));
+                ctx->ItemClick(row("**/Temperature/##given"));
+                IM_CHECK(light.temperature.has_value());
+                ctx->ItemInputValue(row("**/Temperature/##value"), 80.f);
+                IM_CHECK(light.temperature == static_cast<Float>(80));
+
+                // a directional light has no lamp in the scene
+                session.edit().lights[0].type = LightType::Directional;
+                (ctx->Yield)(2);
+                IM_CHECK(row("**/Efficacy/##given") == 0);
+            });
+            Assert::IsTrue(failure.empty(), failure.c_str(), LINE_INFO());
         }
 
         // The buttons: Add light and Add object with their menus, Duplicate, Delete

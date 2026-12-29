@@ -1,10 +1,12 @@
 #include "raytracing/shading/spectral/CumulativeSpectrum.h"
 #include "../../../stdafx.h"
 
+#include "raytracing/common/in_precision.h"
 #include "raytracing/shading/spectral/cmf.h"
 #include "raytracing/shading/spectral/table_lookup.h"
 #include "raytracing/shading/spectral/wavelengths.h"
 
+#include <algorithm>
 #include <cmath>
 #include <numbers>
 
@@ -26,6 +28,10 @@ namespace raytracer::spectral
                 && CumulativeSpectrum::First + static_cast<Float>(MaxIndex) * CumulativeSpectrum::Step == LAMBDA_MAX,
             "the visible range's ends lie on the grid"
         );
+
+        // Where a table's running sum starts, in both directions: at 330 nm
+        constexpr auto StartIndex =
+            static_cast<ASizeT>((static_cast<Float>(330) - CumulativeSpectrum::First) / CumulativeSpectrum::Step);
 
         // The grid points of a block of 8
         [[nodiscard]] Float8 gridPoints(const ASizeT block) noexcept
@@ -59,6 +65,58 @@ namespace raytracer::spectral
             tableAt(wavelengths + h) - Two<Float8>() * tableAt(wavelengths) + tableAt(wavelengths - h);
         // rounding may leave a little below 0 where the spectrum has nothing
         return max(Zero<Float8>(), secondDifference / (h * h) + Float8(meanLevel));
+    }
+
+    Float8 CumulativeSpectrum::meanAt(
+        const Float8& wavelengths, const Float halfWidth, const WavelengthRange& range
+    ) const noexcept
+    {
+        if (range.isVisible())
+        {
+            return meanAt(wavelengths, halfWidth);
+        }
+        const auto minimum = Float8_64(static_cast<Float_64>(range.first));
+        const auto maximum = Float8_64(static_cast<Float_64>(range.last()));
+        const auto atMinimum = integralsAt(minimum);
+        const auto slope = atMinimum.once - Float8_64(static_cast<Float_64>(integral.front()));
+        const auto whole = integralsAt(maximum).once - atMinimum.once;
+        // the double integral, from the range's start on, of the spectrum mirrored at the range's ends: the
+        // spectrum's own at the mirrored wavelength, and beyond the end what the whole range's integral, twice, adds
+        const auto mirroredAt = [&](const Float8_64& lambda)
+        {
+            const auto beyond = lambda > maximum;
+            const auto mirrored = select(
+                lambda < minimum, minimum + minimum - lambda, select(beyond, maximum + maximum - lambda, lambda)
+            );
+            const auto inside = integralsAt(mirrored).twice - atMinimum.twice - (mirrored - minimum) * slope;
+            return select(beyond, inside + Two<Float8_64>() * whole * (lambda - maximum), inside);
+        };
+        const auto center = inPrecision<Float8_64>(wavelengths);
+        const auto h = Float8_64(static_cast<Float_64>(halfWidth));
+        const auto secondDifference =
+            mirroredAt(center + h) - Two<Float8_64>() * mirroredAt(center) + mirroredAt(center - h);
+        return max(Zero<Float8>(), inPrecision<Float8>(secondDifference / (h * h)));
+    }
+
+    CumulativeSpectrum::Integrals CumulativeSpectrum::integralsAt(const Float8_64& wavelengths) const noexcept
+    {
+        const auto step = Float8_64(static_cast<Float_64>(Step));
+        const auto position = clamp(
+            (wavelengths - Float8_64(static_cast<Float_64>(First))) / step, Zero<Float8_64>(),
+            Float8_64(static_cast<Float_64>(Size - 1))
+        );
+        // the last point is the end of the last interval
+        const auto index = min(floor(position), Float8_64(static_cast<Float_64>(Size - 2)));
+        const auto part = position - index;
+        const auto lanes = convert<Int8>(inPrecision<Float8>(index));
+        const auto from = inPrecision<Float8_64>(gather(integral.data(), lanes));
+        const auto rise = inPrecision<Float8_64>(gather(integral.data() + 1, lanes)) - from;
+        const auto base = Float8_64(static_cast<Float_64>(integral.front()));
+        return Integrals{
+            from + part * rise,
+            gather(fullDoubleIntegral.data(), convert<Int8_64>(index))
+                + step * part * (from - base + Half<Float8_64>() * part * rise)
+        };
     }
 
     Float8 CumulativeSpectrum::boxMeanAt(const Float8& wavelengths, const Float width) const noexcept
@@ -147,10 +205,15 @@ namespace raytracer::spectral
             );
             store((after + before) * Float8(Half<Float>() * Step), areas.data() + 8 * block);
         }
-        // a running sum: each point's integral is the one before it and the interval between them
-        for (auto index = One<ASizeT>(); index < Size; ++index)
+        // a running sum: each point's integral is the one before it and the interval between them, and before the start
+        // the one after it less that interval
+        for (auto index = StartIndex + One<ASizeT>(); index < Size; ++index)
         {
             spectrum.integral[index] = spectrum.integral[index - 1] + areas[index - 1];
+        }
+        for (auto index = StartIndex; index > Zero<ASizeT>(); --index)
+        {
+            spectrum.integral[index - 1] = spectrum.integral[index] - areas[index - 1];
         }
         return spectrum;
     }
@@ -179,9 +242,10 @@ namespace raytracer::spectral
 
     CumulativeSpectrum CumulativeSpectrum::narrowBand(const Float peak, const Float width) noexcept
     {
+        const auto visible = peak >= LAMBDA_MIN && peak <= LAMBDA_MAX;
         if (!(width > Zero<Float>()))
         {
-            const auto line = SpectralLine{peak, One<Float>()};
+            const auto line = SpectralLine{peak, visible ? One<Float>() : LAMBDA_RANGE};
             return ofLines(std::span(&line, 1));
         }
         auto spectrum = CumulativeSpectrum();
@@ -193,7 +257,25 @@ namespace raytracer::spectral
             const auto wavelength = First + static_cast<Float>(index) * Step;
             spectrum.integral[index] = Half<Float>() * (One<Float>() + std::erf(scale * (wavelength - peak)));
         }
-        spectrum.normalize();
+        if (visible)
+        {
+            spectrum.normalize();
+            return spectrum;
+        }
+        // the band's tail ends at the visible range: the integral stays what it is at the nearer end
+        const auto nearer = peak < LAMBDA_MIN ? MinIndex : MaxIndex;
+        const auto level = spectrum.integral[nearer];
+        if (peak < LAMBDA_MIN)
+        {
+            std::fill(spectrum.integral.begin() + nearer, spectrum.integral.end(), level);
+        }
+        else
+        {
+            std::fill(spectrum.integral.begin(), spectrum.integral.begin() + nearer, level);
+        }
+        const auto power = spectrum.integral.back() - spectrum.integral.front();
+        spectrum.scaleIntegral(power > Zero<Float>() ? LAMBDA_RANGE / power : Zero<Float>());
+        spectrum.integrateAgain();
         return spectrum;
     }
 
@@ -201,13 +283,17 @@ namespace raytracer::spectral
     {
         if (const auto luminance = y(xyz()); luminance > Zero<Float>())
         {
-            const auto scale = Float8(One<Float>() / luminance);
-            for (auto block = Zero<ASizeT>(); block < Blocks; ++block)
-            {
-                store(Float8(integral.data() + 8 * block) * scale, integral.data() + 8 * block);
-            }
+            scaleIntegral(One<Float>() / luminance);
         }
         integrateAgain();
+    }
+
+    void CumulativeSpectrum::scaleIntegral(const Float factor) noexcept
+    {
+        for (auto block = Zero<ASizeT>(); block < Blocks; ++block)
+        {
+            store(Float8(integral.data() + 8 * block) * Float8(factor), integral.data() + 8 * block);
+        }
     }
 
     void CumulativeSpectrum::integrateAgain() noexcept
@@ -227,6 +313,14 @@ namespace raytracer::spectral
             sum += Half<Float_64>() * step * (from + to);
             const auto distance = step * static_cast<Float_64>(index - MinIndex);
             doubleIntegral[index] = static_cast<Float>(sum - Half<Float_64>() * level * distance * distance);
+        }
+        const auto first = static_cast<Float_64>(integral.front());
+        fullDoubleIntegral.front() = Zero<Float_64>();
+        for (auto index = One<ASizeT>(); index < Size; ++index)
+        {
+            const auto from = static_cast<Float_64>(integral[index - 1]) - first;
+            const auto to = static_cast<Float_64>(integral[index]) - first;
+            fullDoubleIntegral[index] = fullDoubleIntegral[index - 1] + Half<Float_64>() * step * (from + to);
         }
     }
 }

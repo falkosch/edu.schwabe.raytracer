@@ -18,12 +18,13 @@ namespace scenemodel
             // the bindings name every member: a new one doesn't compile until it is compared here
             const auto& [color, type, specular, roughness, ior, absorptionColor, absorptionDistance,
                          scatteringDistance, scatteringTint, translucency, subsurfaceMethod, anisotropy, cloudiness,
-                         brightness, metal, glass, abbeNumber, filmThickness, filmIor, metalness, channels] = a;
+                         brightness, metal, glass, abbeNumber, filmThickness, filmIor, metalness,
+                         beyondVisible, heat, channels] = a;
             const auto& [otherColor, otherType, otherSpecular, otherRoughness, otherIor, otherAbsorptionColor,
                          otherAbsorptionDistance, otherScatteringDistance, otherScatteringTint, otherTranslucency,
                          otherSubsurfaceMethod, otherAnisotropy, otherCloudiness, otherBrightness, otherMetal,
                          otherGlass, otherAbbeNumber, otherFilmThickness, otherFilmIor, otherMetalness,
-                         otherChannels] = b;
+                         otherBeyondVisible, otherHeat, otherChannels] = b;
             return type == otherType && color == otherColor && specular == otherSpecular
                 && roughness == otherRoughness && ior == otherIor && absorptionColor == otherAbsorptionColor
                 && absorptionDistance == otherAbsorptionDistance && scatteringDistance == otherScatteringDistance
@@ -31,7 +32,8 @@ namespace scenemodel
                 && subsurfaceMethod == otherSubsurfaceMethod && anisotropy == otherAnisotropy
                 && cloudiness == otherCloudiness && brightness == otherBrightness && metal == otherMetal
                 && glass == otherGlass && abbeNumber == otherAbbeNumber && filmThickness == otherFilmThickness
-                && filmIor == otherFilmIor && metalness == otherMetalness && channels == otherChannels;
+                && filmIor == otherFilmIor && metalness == otherMetalness
+                && beyondVisible == otherBeyondVisible && heat == otherHeat && channels == otherChannels;
         }
     }
 
@@ -162,6 +164,65 @@ namespace scenemodel
             toLinearSRGB(absorptionColor), Float3(MinTransmission), Float3(One<Float>() - MinTransmission)
         );
         return Float3(absorptionDistance) / -log(transmitted);
+    }
+
+    raytracer::HeatProperties MaterialModel::heatProperties() const noexcept
+    {
+        auto properties = raytracer::HeatProperties();
+        properties.metalEmissivity = static_cast<Float>(0.05);
+        switch (type)
+        {
+        case MaterialType::Metal:
+            properties.emissivity = properties.metalEmissivity;
+            properties.specular = One<Float>();
+            break;
+        case MaterialType::Dielectric:
+            properties.emissivity = static_cast<Float>(glass == raytracer::spectral::Glass::Water ? 0.97 : 0.9);
+            properties.specular = One<Float>();
+            if (glass == raytracer::spectral::Glass::Diamond)
+            {
+                properties.refractionIndex = effectiveIor();
+            }
+            break;
+        case MaterialType::Plastic:
+            properties.emissivity = static_cast<Float>(0.95);
+            properties.specular = specular;
+            break;
+        case MaterialType::Subsurface:
+            properties.emissivity = static_cast<Float>(0.97);
+            properties.specular = specular;
+            break;
+        default:
+            properties.emissivity = static_cast<Float>(0.95);
+            break;
+        }
+        // (one given makes diamond opaque: a coated one)
+        if (heat.emissivity)
+        {
+            properties.emissivity = *heat.emissivity;
+            properties.refractionIndex.reset();
+        }
+        if (heat.refractionIndex)
+        {
+            properties.refractionIndex = heat.refractionIndex;
+        }
+        return properties;
+    }
+
+    std::optional<MaterialChannel> MaterialModel::beyondVisibleChannel() const noexcept
+    {
+        if (type == MaterialType::Emissive || beyondVisible.empty())
+        {
+            return std::nullopt;
+        }
+        switch (type)
+        {
+        case MaterialType::Metal: return MaterialChannel::Specular;
+        case MaterialType::Dielectric:
+            return channelOverride(MaterialChannel::Transmittance) ? std::nullopt
+                                                                   : std::optional{MaterialChannel::Transmittance};
+        default: return MaterialChannel::Diffusion;
+        }
     }
 
     bool MaterialModel::absorbs() const noexcept

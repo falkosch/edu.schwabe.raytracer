@@ -210,7 +210,7 @@ namespace raytracer
 
     CausticPhotonTree::CausticPhotonTree(
         const Photons& photons, const ASizeT step, const Float neighbours, const Float mostGrowth, const Float4& eye,
-        const Float leastAngle, const Probe& probe
+        const Float leastAngle, const Probe& probe, const Float wavelengthStep
     )
     {
         auto discs = Discs();
@@ -233,7 +233,7 @@ namespace raytracer
         bound(false);
         findDiscs(discs, neighbours, mostGrowth, eye, leastAngle, probe);
         // then the discs, those that lie close together for their size as one
-        merge(discs);
+        merge(discs, wavelengthStep);
         setBlocks(discs);
         bound(true);
     }
@@ -332,7 +332,7 @@ namespace raytracer
         }
     }
 
-    void CausticPhotonTree::merge(Discs& discs)
+    void CausticPhotonTree::merge(Discs& discs, const Float wavelengthStep)
     {
         // each light's photons by themselves, eight that lie close together at a time
         std::ranges::stable_sort(discs, {}, lightOf);
@@ -347,12 +347,14 @@ namespace raytracer
                 last = first + static_cast<ASizeT>(next - rest.begin());
                 sortBySpace(rest.first(last - first));
             }
-            addMerged(std::span<const Disc>(discs).subspan(first, min(Lanes, last - first)), merged);
+            addMerged(std::span<const Disc>(discs).subspan(first, min(Lanes, last - first)), wavelengthStep, merged);
         }
         discs = std::move(merged);
     }
 
-    void CausticPhotonTree::addMerged(const std::span<const Disc> discs, Discs& merged)
+    void CausticPhotonTree::addMerged(
+        const std::span<const Disc> discs, const Float wavelengthStep, Discs& merged
+    )
     {
         if (discs.size() == One<ASizeT>())
         {
@@ -387,8 +389,8 @@ namespace raytracer
         if (!(brightness > Zero<Float>()) || !std::ranges::all_of(discs, isOfOne))
         {
             const auto half = std::bit_ceil(discs.size()) / 2;
-            addMerged(discs.first(half), merged);
-            addMerged(discs.subspan(half), merged);
+            addMerged(discs.first(half), wavelengthStep, merged);
+            addMerged(discs.subspan(half), wavelengthStep, merged);
             return;
         }
         auto disc = discs.front();
@@ -399,7 +401,7 @@ namespace raytracer
         {
             // at the first one's wavelengths
             disc.photon.flux += spectral::shiftWavelengths(
-                photon.flux, (disc.photon.heroLambda - photon.heroLambda) / spectral::DELTA_LAMBDA
+                photon.flux, (disc.photon.heroLambda - photon.heroLambda) / wavelengthStep
             );
         }
         merged.push_back(disc);
@@ -677,10 +679,11 @@ namespace raytracer
                     return;
                 }
                 // The photon's flux is that of the wavelengths of its context, the point's light that of its own, up to
-                // 50 nm away: linear between the two photon wavelengths around each (spectral::shiftWavelengths). A
-                // dispersed photon's flux is that of its wavelengths alone: it counts by the context's tent around
-                // them, as a lamp's lines do (SpectralContext::bandwidth), as much more often as the tent is narrower
-                const auto step = Float8(spectral::DELTA_LAMBDA);
+                // a step of the range away (50 nm): linear between the two photon wavelengths around each
+                // (spectral::shiftWavelengths). A dispersed photon's flux is that of its wavelengths alone: it counts
+                // by the context's tent around them, as a lamp's lines do (SpectralContext::bandwidth), as much more
+                // often as the tent is narrower
+                const auto step = Float8(context.range.step());
                 const auto shifts = Float8(context.heroLambda) - block.heroLambdas;
                 const auto bandwidths =
                     select(block.dispersed > Zero<Float8>(), Float8(context.bandwidth), step);

@@ -26,6 +26,10 @@ namespace raytracer {
     ASizeT glossySamples;
     ASizeT areaLightRays;
 
+    // The most shadow rays to an area light at a thermal camera's hits, whose temperature takes the warmth of the light
+    // they absorb: areaLightRays, which the raytracer moves here for such a render (heat itself has no lights)
+    ASizeT warmingLightRays;
+
     // The shadow rays to an area light after which a hit takes no more where they agree: all reached the light
     // (wholly seen) or none did (wholly hidden). For sphere, box, disc, tube and form lights and spots without gobo,
     // honeycomb and mirrored hull (whose points light by their irradiance alone), not for the environment, and only

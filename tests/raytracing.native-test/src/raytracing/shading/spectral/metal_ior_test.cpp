@@ -83,9 +83,50 @@ namespace raytracer::test
                 static_cast<Float>(1e-5), L"linear", LINE_INFO()
             );
             Assert::AreEqual(
-                x1(metalIOR(Metal::Au, Float8(static_cast<Float>(780))).k),
-                x1(metalIOR(Metal::Au, Float8(static_cast<Float>(900))).k), L"held", LINE_INFO()
+                x1(metalIOR(Metal::Au, Float8(static_cast<Float>(1100))).k),
+                x1(metalIOR(Metal::Au, Float8(static_cast<Float>(1200))).k), L"held", LINE_INFO()
             );
+        }
+
+        TEST_METHOD(goesOnBeyondTheVisible)
+        {
+            // Johnson and Christy's and Rakic's measurements there (nm, n, k), linear between the tables' 20 nm steps
+            struct Measured
+            {
+                Metal metal;
+                Float wavelength;
+                Float n;
+                Float k;
+            };
+            const Measured measurements[] = {
+                {Metal::Cu, static_cast<Float>(1088), static_cast<Float>(0.36), static_cast<Float>(7.217)},
+                {Metal::Au, static_cast<Float>(892), static_cast<Float>(0.17), static_cast<Float>(5.663)},
+                {Metal::Ag, static_cast<Float>(821.1), static_cast<Float>(0.04), static_cast<Float>(5.727)},
+                {Metal::Ag, static_cast<Float>(342.5), static_cast<Float>(0.14), static_cast<Float>(1.142)},
+            };
+            for (const auto& [metal, wavelength, n, k] : measurements)
+            {
+                const auto ior = metalIOR(metal, Float8(wavelength));
+                Assert::AreEqual(n, x1(ior.n), static_cast<Float>(0.05), L"n", LINE_INFO());
+                Assert::AreEqual(k, x1(ior.k), static_cast<Float>(0.05), L"k", LINE_INFO());
+            }
+            // without a jump where the tables meet
+            for (const auto metal : Metals)
+            {
+                for (const auto edge : {380.0, 780.0})
+                {
+                    const auto below = metalIOR(metal, Float8(static_cast<Float>(edge - 0.01)));
+                    const auto above = metalIOR(metal, Float8(static_cast<Float>(edge + 0.01)));
+                    Assert::AreEqual(x1(below.n), x1(above.n), static_cast<Float>(0.001), L"n's edge", LINE_INFO());
+                    Assert::AreEqual(x1(below.k), x1(above.k), static_cast<Float>(0.001), L"k's edge", LINE_INFO());
+                }
+            }
+            // in the infrared gold and copper are as bright as silver, silver dark in the ultraviolet
+            const auto gold = metalReflectancesBeyond(Metal::Au, One<Float>());
+            const auto silver = metalReflectancesBeyond(Metal::Ag, One<Float>());
+            Assert::AreEqual(MetalBeyondSize, gold.size(), L"every 10 nm", LINE_INFO());
+            Assert::IsTrue(gold.back() > static_cast<Float>(0.96), L"gold at 1100 nm", LINE_INFO());
+            Assert::IsTrue(silver[2] < static_cast<Float>(0.15), L"silver at 320 nm", LINE_INFO());
         }
 
         TEST_METHOD(copperDipsInTheYellow)

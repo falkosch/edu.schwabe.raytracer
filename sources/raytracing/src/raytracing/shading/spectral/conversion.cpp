@@ -31,16 +31,21 @@ namespace raytracer::spectral
 
     Float4 spectrumToXYZ(const Spectrum& s, const XYZContext& ctx) noexcept
     {
+        return weighedSums(s, ctx.cmf.xBar, ctx.cmf.yBar, ctx.cmf.zBar) * Float4(ctx.rcpYBarSum);
+    }
+
+    Float4 weighedSums(const Spectrum& s, const Float8& first, const Float8& second, const Float8& third) noexcept
+    {
         // the three sums in the lanes of one vector, in horizontalSum's order (the halves first, then (x + w) +
         // (y + z) within the four lanes): the images keep their bytes
-        const auto xs = s.data * ctx.cmf.xBar;
-        const auto ys = s.data * ctx.cmf.yBar;
-        const auto zs = s.data * ctx.cmf.zBar;
+        const auto xs = s.data * first;
+        const auto ys = s.data * second;
+        const auto zs = s.data * third;
         const auto terms = transpose(Float4x4(
             lowerHalf(xs) + upperHalf(xs), lowerHalf(ys) + upperHalf(ys), lowerHalf(zs) + upperHalf(zs),
             Zero<Float4>()
         ));
-        return ((terms.soaX + terms.soaW) + (terms.soaY + terms.soaZ)) * Float4(ctx.rcpYBarSum);
+        return (terms.soaX + terms.soaW) + (terms.soaY + terms.soaZ);
     }
 
     RGBS xyzToDisplayRGB(const Float4& xyz) noexcept

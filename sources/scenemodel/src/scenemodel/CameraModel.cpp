@@ -8,10 +8,14 @@ namespace scenemodel
         [[nodiscard]] bool sameMembers(const CameraModel& a, const CameraModel& b) noexcept
         {
             // the bindings name every member: a new one doesn't compile until it is compared here
-            const auto& [position, lookAt, fieldOfView] = a;
-            const auto& [otherPosition, otherLookAt, otherFieldOfView] = b;
+            const auto& [position, lookAt, fieldOfView, sensor, palette, automaticGain, temperatureRange] = a;
+            const auto& [otherPosition, otherLookAt, otherFieldOfView, otherSensor, otherPalette, otherAutomaticGain,
+                         otherTemperatureRange] = b;
+            const auto sameRange = temperatureRange.has_value() == otherTemperatureRange.has_value()
+                && (!temperatureRange || allTrue(*temperatureRange == *otherTemperatureRange));
             return allTrue(position == otherPosition) && allTrue(lookAt == otherLookAt)
-                && fieldOfView == otherFieldOfView;
+                && fieldOfView == otherFieldOfView && sensor == otherSensor && palette == otherPalette
+                && automaticGain == otherAutomaticGain && sameRange;
         }
     }
 

@@ -28,6 +28,30 @@ namespace raytracer::test
             Assert::IsTrue(x1(cmf.zBar) < static_cast<Float>(0.01), L"zBar near zero at 380nm", LINE_INFO());
         }
 
+        // The CIE's functions go on beyond the raytracer's range: the ends of its tables, 0 beyond those
+        TEST_METHOD(functionsEndWithTheirTables)
+        {
+            const auto cmf = cmfAt(Float8(
+                static_cast<Float>(340), static_cast<Float>(359), static_cast<Float>(360), static_cast<Float>(370),
+                static_cast<Float>(800), static_cast<Float>(830), static_cast<Float>(831), static_cast<Float>(1000)
+            ));
+            for (const auto outside : {0, 1, 6, 7})
+            {
+                Assert::AreEqual(Zero<Float>(), cmf.yBar[outside], L"none", LINE_INFO());
+                Assert::AreEqual(Zero<Float>(), cmf.xBar[outside], L"none", LINE_INFO());
+            }
+            for (const auto within : {2, 3, 4, 5})
+            {
+                Assert::IsTrue(cmf.yBar[within] > Zero<Float>(), L"some", LINE_INFO());
+            }
+            Assert::AreEqual(
+                static_cast<Float>(0.00001239), x4(cmf.yBar), static_cast<Float>(1e-7), L"370 nm", LINE_INFO()
+            );
+            Assert::AreEqual(
+                static_cast<Float>(0.0000037029), x5(cmf.yBar), static_cast<Float>(1e-9), L"800 nm", LINE_INFO()
+            );
+        }
+
         TEST_METHOD(xBarHasTwoPeaks)
         {
             const auto w1 = wavelengthsAt(static_cast<Float>(440));

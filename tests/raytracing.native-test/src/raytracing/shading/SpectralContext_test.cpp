@@ -3,10 +3,13 @@
 #include <raytracing/common/float_array.h>
 #include <raytracing/shading/EmitterSPD.h>
 #include <raytracing/shading/LightInfo.h>
+#include <raytracing/shading/SceneShader.h>
 #include <raytracing/shading/SpectralContext.h>
 #include <raytracing/shading/SpotLightGeometry.h>
 #include <raytracing/shading/spectral/CumulativeSpectrum.h>
 #include <raytracing/shading/spectral/RGBUpsampling.h>
+#include <raytracing/shading/spectral/SensorResponse.h>
+#include <raytracing/shading/spectral/built_in_sensor.h>
 #include <raytracing/shading/spectral/conversion.h>
 #include <raytracing/shading/spectral/lamp_spectrum.h>
 #include <raytracing/shading/spectral/spectrum.h>
@@ -48,8 +51,33 @@ namespace raytracer::test
 
             Assert::AreEqual(static_cast<Float>(437), context.heroLambda, L"hero wavelength", LINE_INFO());
             assertSpectraEqual(spectral::wavelengthsAt(static_cast<Float>(437)), context.wavelengths, L"wavelengths");
-            assertSpectraEqual(expectedXYZ.cmf.yBar, context.xyz.cmf.yBar, L"CMF at the wavelengths");
-            Assert::AreEqual(expectedXYZ.rcpYBarSum, context.xyz.rcpYBarSum, L"Y normalization", LINE_INFO());
+            assertSpectraEqual(expectedXYZ.cmf.yBar, context.signal.weights[1], L"CMF at the wavelengths");
+            Assert::AreEqual(expectedXYZ.rcpYBarSum, y(context.signal.normalization), L"Y normalization", LINE_INFO());
+            Assert::IsTrue(context.range.isVisible(), L"the observer's range", LINE_INFO());
+        }
+
+        // A sensor's context takes the wavelengths of its range, and its lights' spectra there: an 850 nm band is no
+        // light to the observer
+        TEST_METHOD(aSensorsContextTakesItsRange)
+        {
+            const auto sensor = spectral::builtInSensor(spectral::Sensor::Infrared);
+            const auto& range = sensor->getRange();
+            SceneShader::LightsCollection lights;
+            lights.push_back(std::make_unique<LightInfo>(LightInfo::banded(
+                std::make_shared<const spectral::CumulativeSpectrum>(
+                    spectral::CumulativeSpectrum::narrowBand(static_cast<Float>(850), static_cast<Float>(40))
+                ),
+                One<Float>()
+            )));
+            const auto hero = range.first + static_cast<Float>(3);
+            const SpectralContext infrared{hero, Zero<RGBS>(), lights, range.step(), {}, {}, sensor.get()};
+            assertSpectraEqual(spectral::wavelengthsAt(hero, range), infrared.wavelengths, L"wavelengths");
+            Assert::IsTrue(
+                infrared.signal.brightnessOf(infrared.lightEmittance.front()) > static_cast<Float>(0.1), L"it lights",
+                LINE_INFO()
+            );
+            const SpectralContext visible{static_cast<Float>(400), Zero<RGBS>(), lights};
+            assertSpectraEqual(Zero<Float8>(), visible.lightEmittance.front().data, L"dark to the eye");
         }
 
         TEST_METHOD(withoutSceneLightingHasNoAmbientAndNoLights)

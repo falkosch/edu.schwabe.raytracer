@@ -1,7 +1,10 @@
 #include "scenemodel/scene_json.h"
 #include "../stdafx.h"
 
+#include "scenemodel/Named.h"
+#include "scenemodel/celsius.h"
 #include "scenemodel/form_compilation.h"
+#include "scenemodel/sensor_names.h"
 #include "scenemodel/spectrum_file.h"
 
 #include <raytracing/geometry/forms/Lathe.h>
@@ -41,13 +44,6 @@ namespace scenemodel
         }
 
         // ---- names of the enumerations in scene files
-
-        template <typename Enum>
-        struct Named
-        {
-            Enum value;
-            std::string_view name;
-        };
 
         constexpr std::array LightTypes{
             Named{LightType::Point, "point"}, Named{LightType::Sphere, "sphere"}, Named{LightType::Box, "box"},
@@ -160,6 +156,15 @@ namespace scenemodel
             Named{raytracer::FogShape::Ellipsoid, "ellipsoid"},
             Named{raytracer::FogShape::Form, "form"},
         };
+
+        // The palettes in their order (raytracer::color::Palette)
+        using raytracer::color::Palette;
+        constexpr std::array Palettes{
+            Named{Palette::WhiteHot, "white-hot"}, Named{Palette::BlackHot, "black-hot"},
+            Named{Palette::GreenPhosphor, "green-phosphor"}, Named{Palette::WhitePhosphor, "white-phosphor"},
+            Named{Palette::Iron, "iron"}, Named{Palette::Rainbow, "rainbow"},
+        };
+        static_assert(Palettes.size() == raytracer::color::Palettes);
 
         constexpr std::array Illuminants{Named{ColorSpace::D65, "D65"}, Named{ColorSpace::IlluminantA, "A"}};
 
@@ -384,6 +389,17 @@ namespace scenemodel
                 if (!(found >= minimum && found <= maximum))
                 {
                     fail(std::format("expected a number from {:g} to {:g}", minimum, maximum));
+                }
+                return found;
+            }
+
+            // Degrees Celsius
+            [[nodiscard]] Float temperature(const json::value& value)
+            {
+                const auto found = number(value);
+                if (!(found > AbsoluteZero))
+                {
+                    fail("expected a temperature above -273.15 degrees Celsius");
                 }
                 return found;
             }
@@ -848,6 +864,91 @@ namespace scenemodel
                 material.scatteringTint = Color{ColorSpace::LinearSRGB, lengths / Float3(longest)};
             }
 
+            // A material's colour beyond the visible: a level per side, or a measured spectrum
+            [[nodiscard]] BeyondVisibleModel beyondVisible(const json::value& value)
+            {
+                BeyondVisibleModel beyond;
+                const auto* found = object(value);
+                if (!found)
+                {
+                    return beyond;
+                }
+                keys(*found, {"nearInfrared", "ultraviolet", "spectrum"});
+                if (found->contains("spectrum") && found->size() > 1)
+                {
+                    fail("a spectrum takes the place of the levels: either of them");
+                    return beyond;
+                }
+                field(*found, "nearInfrared", [&](const auto& v)
+                {
+                    beyond.nearInfrared = within(v, Zero<Float>(), One<Float>());
+                });
+                field(*found, "ultraviolet", [&](const auto& v)
+                {
+                    beyond.ultraviolet = within(v, Zero<Float>(), One<Float>());
+                });
+                field(*found, "spectrum", [&](const auto& v) { beyond.spectrum = spectrum(v).spectrum; });
+                return beyond;
+            }
+
+            // How a thermal camera sees a material
+            [[nodiscard]] MaterialHeatModel materialHeat(const json::value& value)
+            {
+                MaterialHeatModel heat;
+                if (const auto* found = object(value))
+                {
+                    keys(*found, {"emissivity", "refractionIndex", "efficacy", "temperature"});
+                    field(*found, "efficacy", [&](const auto& v) { heat.efficacy = positive(v); });
+                    field(*found, "temperature", [&](const auto& v) { heat.temperature = objectTemperature(v); });
+                    field(*found, "emissivity", [&](const auto& v)
+                    {
+                        heat.emissivity = within(v, Zero<Float>(), One<Float>());
+                    });
+                    field(*found, "refractionIndex", [&](const auto& v) { heat.refractionIndex = positive(v); });
+                }
+                return heat;
+            }
+
+            // An object's temperature: a number, or with a pattern an object
+            [[nodiscard]] TemperatureModel objectTemperature(const json::value& value)
+            {
+                TemperatureModel model;
+                if (!value.is_object())
+                {
+                    model.celsius = temperature(value);
+                    return model;
+                }
+                const auto& found = value.get_object();
+                keys(found, {"value", "conductance", "pattern", "span"});
+                if (found.contains("span") && !found.contains("pattern"))
+                {
+                    fail("a 'span' needs a 'pattern'");
+                }
+                if (found.contains("conductance") && !found.contains("value"))
+                {
+                    fail("a 'conductance' needs a 'value'");
+                }
+                field(found, "value", [&](const auto& v) { model.celsius = temperature(v); });
+                field(found, "conductance", [&](const auto& v) { model.conductance = nonNegative(v); });
+                field(found, "pattern", [&](const auto& v) { model.pattern = channel(v); });
+                field(found, "span", [&](const auto& v) { model.span = number(v); });
+                return model;
+            }
+
+            [[nodiscard]] HeatModel sceneHeat(const json::value& value)
+            {
+                HeatModel heat;
+                if (const auto* found = object(value))
+                {
+                    keys(*found, {"air", "sky", "wind", "whiteIlluminance"});
+                    field(*found, "wind", [&](const auto& v) { heat.wind = nonNegative(v); });
+                    field(*found, "whiteIlluminance", [&](const auto& v) { heat.whiteIlluminance = nonNegative(v); });
+                    field(*found, "air", [&](const auto& v) { heat.air = temperature(v); });
+                    field(*found, "sky", [&](const auto& v) { heat.sky = temperature(v); });
+                }
+                return heat;
+            }
+
             [[nodiscard]] MaterialModel material(const json::value& value)
             {
                 MaterialModel material;
@@ -859,7 +960,7 @@ namespace scenemodel
                 keys(
                     *found, {"type", "color", "metal", "specular", "roughness", "metalness", "ior", "glass",
                              "abbeNumber", "film", "absorption", "scattering", "translucency", "method", "anisotropy",
-                             "cloudiness", "brightness", "channels"}
+                             "cloudiness", "brightness", "beyondVisible", "heat", "channels"}
                 );
                 field(*found, "type", [&](const auto& v) { material.type = enumeration(v, MaterialTypes); });
                 if (material.type == MaterialType::Dielectric)
@@ -947,6 +1048,8 @@ namespace scenemodel
                     material.cloudiness = within(v, Zero<Float>(), One<Float>());
                 });
                 field(*found, "brightness", [&](const auto& v) { material.brightness = nonNegative(v); });
+                field(*found, "beyondVisible", [&](const auto& v) { material.beyondVisible = beyondVisible(v); });
+                field(*found, "heat", [&](const auto& v) { material.heat = materialHeat(v); });
                 field(*found, "channels", [&](const auto& v)
                 {
                     const auto* channels = object(v);
@@ -1341,7 +1444,8 @@ namespace scenemodel
                     return model;
                 }
                 keys(
-                    *found, {"name", "description", "form", "placement", "material", "materials", "textureTransform"}
+                    *found, {"name", "description", "form", "placement", "material", "materials", "textureTransform",
+                             "temperature"}
                 );
                 if (!found->contains("form"))
                 {
@@ -1364,6 +1468,7 @@ namespace scenemodel
                     }
                 });
                 field(*found, "textureTransform", [&](const auto& v) { model.textureTransform = textureTransform(v); });
+                field(*found, "temperature", [&](const auto& v) { model.temperature = objectTemperature(v); });
                 return model;
             }
 
@@ -1612,16 +1717,18 @@ namespace scenemodel
                 switch (light.type)
                 {
                 case LightType::Point:
-                    keys(*found, {"name", "description", "type", "position", "color", "brightness", "gel"});
+                    keys(*found, {"name", "description", "type", "position", "color", "brightness", "gel",
+                          "efficacy"});
                     break;
                 case LightType::Sphere:
-                    keys(*found, {"name", "description", "type", "position", "color", "brightness", "gel", "radius"});
+                    keys(*found, {"name", "description", "type", "position", "color", "brightness", "gel", "radius",
+                          "efficacy", "temperature"});
                     break;
                 case LightType::Box:
                     keys(
                         *found,
                         {"name", "description", "type", "position", "color", "brightness", "gel", "size", "rotation",
-                         "faces", "texture", "honeycomb", "falloff"}
+                         "faces", "texture", "honeycomb", "falloff", "efficacy", "temperature"}
                     );
                     break;
                 case LightType::Directional:
@@ -1635,21 +1742,21 @@ namespace scenemodel
                     keys(
                         *found,
                         {"name", "description", "type", "position", "rotation", "radius", "twoSided", "color",
-                         "brightness", "gel", "texture", "honeycomb", "falloff"}
+                         "brightness", "gel", "texture", "honeycomb", "falloff", "efficacy", "temperature"}
                     );
                     break;
                 case LightType::Tube:
                     keys(
                         *found,
                         {"name", "description", "type", "position", "rotation", "radius", "length", "color",
-                         "brightness", "gel", "texture", "honeycomb", "falloff"}
+                         "brightness", "gel", "texture", "honeycomb", "falloff", "efficacy", "temperature"}
                     );
                     break;
                 case LightType::Form:
                     keys(
                         *found,
                         {"name", "description", "type", "position", "form", "scale", "rotation", "color", "brightness",
-                         "gel", "texture", "falloff"}
+                         "gel", "texture", "falloff", "efficacy", "temperature"}
                     );
                     if (!found->contains("form"))
                     {
@@ -1660,7 +1767,7 @@ namespace scenemodel
                     keys(
                         *found,
                         {"name", "description", "type", "position", "target", "roll", "profile", "opening", "color",
-                         "brightness", "gel"}
+                         "brightness", "gel", "efficacy", "temperature"}
                     );
                     break;
                 case LightType::Spot:
@@ -1668,7 +1775,7 @@ namespace scenemodel
                         *found,
                         {"name", "description", "type", "position", "target", "roll", "emitter", "shutter", "length",
                          "focus", "barnDoors", "tilt", "filter", "gobo", "reflector", "housing", "color",
-                         "brightness", "gel"}
+                         "brightness", "gel", "efficacy", "temperature"}
                     );
                     break;
                 }
@@ -1699,6 +1806,8 @@ namespace scenemodel
                     }
                 });
                 field(*found, "falloff", [&](const auto& v) { light.falloff = nonNegative(v); });
+                field(*found, "efficacy", [&](const auto& v) { light.efficacy = positive(v); });
+                field(*found, "temperature", [&](const auto& v) { light.temperature = temperature(v); });
                 field(*found, "target", [&](const auto& v) { light.target = vector3(v, false); });
                 field(*found, "roll", [&](const auto& v) { light.roll = number(v); });
                 field(*found, "emitter", [&](const auto& v) { light.spot.emitter = spotOutline(v, light.spot.emitter); });
@@ -1885,7 +1994,8 @@ namespace scenemodel
                 CameraModel camera;
                 if (const auto* found = object(value))
                 {
-                    keys(*found, {"position", "lookAt", "fieldOfView"});
+                    keys(*found, {"position", "lookAt", "fieldOfView", "sensor", "palette", "automaticGain",
+                                  "temperatureRange"});
                     field(*found, "position", [&](const auto& v) { camera.position = vector3(v, false); });
                     field(*found, "lookAt", [&](const auto& v) { camera.lookAt = vector3(v, false); });
                     field(*found, "fieldOfView", [&](const auto& v)
@@ -1895,6 +2005,18 @@ namespace scenemodel
                         {
                             fail("expected an angle above 0 and below 180 degrees");
                         }
+                    });
+                    field(*found, "sensor", [&](const auto& v) { camera.sensor = enumeration(v, SensorNames); });
+                    field(*found, "palette", [&](const auto& v) { camera.palette = enumeration(v, Palettes); });
+                    field(*found, "automaticGain", [&](const auto& v) { camera.automaticGain = boolean(v); });
+                    field(*found, "temperatureRange", [&](const auto& v)
+                    {
+                        const auto range = vector2(v, false);
+                        if (!(x(range) > AbsoluteZero && y(range) > x(range)))
+                        {
+                            fail("expected two temperatures in degrees Celsius, the higher one second");
+                        }
+                        camera.temperatureRange = range;
                     });
                 }
                 return camera;
@@ -1926,9 +2048,10 @@ namespace scenemodel
                 {
                     return fog;
                 }
-                keys(*found, {"name", "distance", "color", "anisotropy", "shape", "position", "rotation", "size",
-                              "softness", "form", "scale", "falloffHeight", "baseHeight", "wisps", "wispSize",
+                keys(*found, {"name", "distance", "color", "dropletSize", "anisotropy", "shape", "position", "rotation",
+                              "size", "softness", "form", "scale", "falloffHeight", "baseHeight", "wisps", "wispSize",
                               "wispSeed"});
+                field(*found, "dropletSize", [&](const auto& v) { fog.dropletSize = positive(v); });
                 field(*found, "name", [&](const auto& v) { fog.name = string(v); });
                 field(*found, "distance", [&](const auto& v) { fog.distance = positive(v); });
                 field(*found, "color", [&](const auto& v) { fog.color = color(v); });
@@ -2009,8 +2132,8 @@ namespace scenemodel
                 {
                     return scene;
                 }
-                keys(*found, {"$schema", "name", "description", "camera", "background", "ambient", "fog", "lights",
-                              "objects"});
+                keys(*found, {"$schema", "name", "description", "camera", "background", "ambient", "fog", "heat",
+                              "lights", "objects"});
                 field(*found, "name", [&](const auto& v) { scene.name = string(v); });
                 field(*found, "description", [&](const auto& v) { scene.description = string(v); });
                 field(*found, "camera", [&](const auto& v) { scene.camera = camera(v); });
@@ -2023,6 +2146,7 @@ namespace scenemodel
                         elements(*fogs, [&](const auto& f) { scene.fogs.push_back(fog(f)); });
                     }
                 });
+                field(*found, "heat", [&](const auto& v) { scene.heat = sceneHeat(v); });
                 field(*found, "lights", [&](const auto& v)
                 {
                     if (const auto* lights = array(v))
@@ -2319,6 +2443,52 @@ namespace scenemodel
             return Zero<double>();
         }
 
+        [[nodiscard]] json::value beyondVisible(const BeyondVisibleModel& beyond)
+        {
+            // a spectrum is written as a colour's: {"spectrum": ...}
+            if (beyond.spectrum)
+            {
+                return color(Color::ofSpectrum(beyond.spectrum));
+            }
+            json::object object;
+            if (beyond.nearInfrared)
+            {
+                object["nearInfrared"] = number(*beyond.nearInfrared);
+            }
+            if (beyond.ultraviolet)
+            {
+                object["ultraviolet"] = number(*beyond.ultraviolet);
+            }
+            return object;
+        }
+
+        // A number, or with an inside or a pattern an object
+        [[nodiscard]] json::value temperature(const TemperatureModel& model)
+        {
+            if (model.celsius && !model.conductance && !model.pattern)
+            {
+                return number(*model.celsius);
+            }
+            json::object object;
+            if (model.celsius)
+            {
+                object["value"] = number(*model.celsius);
+                if (model.conductance)
+                {
+                    object["conductance"] = number(*model.conductance);
+                }
+            }
+            if (model.pattern)
+            {
+                object["pattern"] = channel(*model.pattern);
+                if (model.span != TemperatureModel{}.span)
+                {
+                    object["span"] = number(model.span);
+                }
+            }
+            return object;
+        }
+
         [[nodiscard]] json::value material(const MaterialModel& material)
         {
             json::object object;
@@ -2406,6 +2576,31 @@ namespace scenemodel
             if (material.type == MaterialType::Emissive && material.brightness != One<Float>())
             {
                 object["brightness"] = number(material.brightness);
+            }
+            if (material.beyondVisibleChannel())
+            {
+                object["beyondVisible"] = beyondVisible(material.beyondVisible);
+            }
+            if (material.heat != MaterialHeatModel{})
+            {
+                json::object heat;
+                if (material.heat.emissivity)
+                {
+                    heat["emissivity"] = number(*material.heat.emissivity);
+                }
+                if (material.heat.refractionIndex)
+                {
+                    heat["refractionIndex"] = number(*material.heat.refractionIndex);
+                }
+                if (material.heat.efficacy)
+                {
+                    heat["efficacy"] = number(*material.heat.efficacy);
+                }
+                if (material.heat.temperature)
+                {
+                    heat["temperature"] = temperature(*material.heat.temperature);
+                }
+                object["heat"] = std::move(heat);
             }
             json::object channels;
             for (const auto& [kind, name] : MaterialChannels)
@@ -2659,6 +2854,10 @@ namespace scenemodel
             if (auto transform = textureTransform(model.textureTransform); !transform.as_object().empty())
             {
                 object["textureTransform"] = std::move(transform);
+            }
+            if (model.temperature.pattern || model.temperature.celsius)
+            {
+                object["temperature"] = temperature(model.temperature);
             }
             return object;
         }
@@ -2930,6 +3129,16 @@ namespace scenemodel
             {
                 object["gel"] = color(*light.gel);
             }
+            // (a sun's is what it is)
+            if (light.efficacy && light.type != LightType::Directional)
+            {
+                object["efficacy"] = number(*light.efficacy);
+            }
+            // (a point and a directional light have no object to see)
+            if (light.temperature && light.type != LightType::Point && light.type != LightType::Directional)
+            {
+                object["temperature"] = number(*light.temperature);
+            }
             return object;
         }
 
@@ -2941,6 +3150,22 @@ namespace scenemodel
             if (camera.fieldOfView != CameraModel{}.fieldOfView)
             {
                 object["fieldOfView"] = number(camera.fieldOfView);
+            }
+            if (camera.sensor != CameraModel{}.sensor)
+            {
+                object["sensor"] = nameOf(SensorNames, camera.sensor);
+            }
+            if (camera.palette)
+            {
+                object["palette"] = nameOf(Palettes, *camera.palette);
+            }
+            if (camera.automaticGain)
+            {
+                object["automaticGain"] = camera.automaticGain;
+            }
+            if (camera.temperatureRange)
+            {
+                object["temperatureRange"] = numbers(*camera.temperatureRange);
             }
             return object;
         }
@@ -3060,6 +3285,10 @@ namespace scenemodel
             if (fog.color != defaults.color)
             {
                 object["color"] = color(fog.color);
+            }
+            if (fog.dropletSize != defaults.dropletSize)
+            {
+                object["dropletSize"] = number(fog.dropletSize);
             }
             if (fog.anisotropy != defaults.anisotropy)
             {
@@ -3263,6 +3492,24 @@ namespace scenemodel
                 fogs.push_back(fog(fogModel));
             }
             object["fog"] = std::move(fogs);
+        }
+        if (model.heat != HeatModel{})
+        {
+            json::object heat;
+            heat["air"] = number(model.heat.air);
+            if (model.heat.sky)
+            {
+                heat["sky"] = number(*model.heat.sky);
+            }
+            if (model.heat.wind != HeatModel{}.wind)
+            {
+                heat["wind"] = number(model.heat.wind);
+            }
+            if (model.heat.whiteIlluminance)
+            {
+                heat["whiteIlluminance"] = number(*model.heat.whiteIlluminance);
+            }
+            object["heat"] = std::move(heat);
         }
         json::array lights;
         for (const auto& lightModel : model.lights)

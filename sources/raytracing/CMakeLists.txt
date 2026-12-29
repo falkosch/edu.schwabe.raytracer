@@ -217,14 +217,26 @@ set(SOURCES
         src/raytracing/shading/caustics/CausticPhotonTree.cpp
         src/raytracing/shading/caustics/bends_light.cpp
         src/raytracing/shading/caustics/trace_caustics.cpp
+        src/raytracing/shading/color/automatic_gain.cpp
         src/raytracing/shading/color/color_matrix.cpp
+        src/raytracing/shading/color/palette_color.cpp
         src/raytracing/shading/color/rgb_luminance.cpp
         src/raytracing/shading/color/primaries.cpp
+        src/raytracing/shading/color/show_signal.cpp
+        src/raytracing/shading/color/automatic_span.cpp
+        src/raytracing/shading/color/show_temperatures.cpp
+        src/raytracing/shading/heat/HeatContext.cpp
+        src/raytracing/shading/heat/SurfaceBalance.cpp
+        src/raytracing/shading/heat/SurfaceHeat.cpp
+        src/raytracing/shading/heat/TemperatureScale.cpp
+        src/raytracing/shading/heat/heat_roughness.cpp
+        src/raytracing/shading/heat/radiometer.cpp
         src/raytracing/shading/color/view_transform.cpp
         src/raytracing/shading/shaders/EnvironmentShader.cpp
         src/raytracing/shading/shaders/EnvironmentLight.cpp
         src/raytracing/shading/shaders/SkyShader.cpp
         src/raytracing/shading/sky/HosekWilkieSky.cpp
+        src/raytracing/shading/sky/daylight_beyond.cpp
         src/raytracing/shading/sky/hosek_wilkie_data.cpp
         src/raytracing/shading/shaders/environment_coordinates.cpp
         src/raytracing/shading/shaders/HDRImageChannelShader.cpp
@@ -235,11 +247,17 @@ set(SOURCES
         src/raytracing/shading/shaders/RGBBackgroundShader.cpp
         src/raytracing/shading/spectral/CumulativeSpectrum.cpp
         src/raytracing/shading/spectral/Dispersion.cpp
+        src/raytracing/shading/spectral/SensorResponse.cpp
+        src/raytracing/shading/spectral/SignalContext.cpp
         src/raytracing/shading/spectral/TabulatedSpectrum.cpp
+        src/raytracing/shading/spectral/WavelengthRange.cpp
         src/raytracing/shading/spectral/blackbody.cpp
+        src/raytracing/shading/spectral/blackbody_share.cpp
+        src/raytracing/shading/spectral/built_in_sensor.cpp
         src/raytracing/shading/spectral/cmf.cpp
         src/raytracing/shading/spectral/conversion.cpp
         src/raytracing/shading/spectral/illuminants.cpp
+        src/raytracing/shading/spectral/invisible_share.cpp
         src/raytracing/shading/spectral/lamp_spectrum.cpp
         src/raytracing/shading/spectral/metal_ior.cpp
         src/raytracing/shading/spectral/RGBUpsampling.cpp
@@ -274,6 +292,7 @@ set(HEADERS
         include/raytracing/common/Bitmap.h
         include/raytracing/common/EXRPixelType.h
         include/raytracing/common/float_array.h
+        include/raytracing/common/in_precision.h
         include/raytracing/common/interval_of.h
         include/raytracing/common/spread_direction.h
         include/raytracing/shading/weigh_facets_by_image.h
@@ -483,21 +502,44 @@ set(HEADERS
         include/raytracing/shading/caustics/CausticPhotonTree.h
         include/raytracing/shading/caustics/bends_light.h
         include/raytracing/shading/caustics/trace_caustics.h
+        include/raytracing/shading/color/Palette.h
+        include/raytracing/shading/color/automatic_gain.h
         include/raytracing/shading/color/color_matrix.h
+        include/raytracing/shading/color/palette_color.h
         include/raytracing/shading/color/rgb_luminance.h
         include/raytracing/shading/color/primaries.h
+        include/raytracing/shading/color/show_signal.h
+        include/raytracing/shading/color/TemperatureSpan.h
+        include/raytracing/shading/color/automatic_span.h
+        include/raytracing/shading/color/show_temperatures.h
+        include/raytracing/shading/heat/HeatContext.h
+        include/raytracing/shading/heat/HeatProperties.h
+        include/raytracing/shading/heat/HeatSurroundings.h
+        include/raytracing/shading/heat/ObjectTemperature.h
+        include/raytracing/shading/heat/SurfaceBalance.h
+        include/raytracing/shading/heat/SurfaceHeat.h
+        include/raytracing/shading/heat/TemperatureScale.h
+        include/raytracing/shading/heat/heat_roughness.h
+        include/raytracing/shading/heat/radiometer.h
         include/raytracing/shading/color/view_transform.h
         include/raytracing/shading/spectral/CumulativeSpectrum.h
         include/raytracing/shading/spectral/Dispersion.h
         include/raytracing/shading/spectral/Lamp.h
+        include/raytracing/shading/spectral/Sensor.h
+        include/raytracing/shading/spectral/SensorResponse.h
+        include/raytracing/shading/spectral/SignalContext.h
         include/raytracing/shading/spectral/SpectralLine.h
         include/raytracing/shading/spectral/TabulatedSpectrum.h
+        include/raytracing/shading/spectral/WavelengthRange.h
         include/raytracing/shading/spectral/blackbody.h
+        include/raytracing/shading/spectral/blackbody_share.h
+        include/raytracing/shading/spectral/built_in_sensor.h
         include/raytracing/shading/spectral/cmf.h
         include/raytracing/shading/spectral/complex_ior.h
         include/raytracing/shading/spectral/glass.h
         include/raytracing/shading/spectral/conversion.h
         include/raytracing/shading/spectral/illuminants.h
+        include/raytracing/shading/spectral/invisible_share.h
         include/raytracing/shading/spectral/lamp_spectrum.h
         include/raytracing/shading/spectral/metal.h
         include/raytracing/shading/spectral/metal_ior.h
@@ -514,6 +556,7 @@ set(HEADERS
         include/raytracing/shading/shaders/EnvironmentLight.h
         include/raytracing/shading/shaders/SkyShader.h
         include/raytracing/shading/sky/HosekWilkieSky.h
+        include/raytracing/shading/sky/daylight_beyond.h
         include/raytracing/shading/sky/hosek_wilkie_data.h
         include/raytracing/shading/shaders/environment_coordinates.h
         include/raytracing/shading/shaders/HDRImageChannelShader.h

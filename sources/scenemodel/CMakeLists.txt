@@ -9,6 +9,8 @@ set(SOURCES
         src/scenemodel/FormModel.cpp
         src/scenemodel/FormOperandModel.cpp
         src/scenemodel/LightModel.cpp
+        src/scenemodel/BeyondVisibleModel.cpp
+        src/scenemodel/celsius.cpp
         src/scenemodel/MaterialModel.cpp
         src/scenemodel/PlacementModel.cpp
         src/scenemodel/PortalModel.cpp
@@ -22,12 +24,16 @@ set(SOURCES
         src/scenemodel/TextureTransformModel.cpp
         src/scenemodel/camera_compilation.cpp
         src/scenemodel/color_conversion.cpp
+        src/scenemodel/device_palette.cpp
+        src/scenemodel/droplet_heat_share.cpp
         src/scenemodel/form_compilation.cpp
+        src/scenemodel/lamp_heat.cpp
         src/scenemodel/light_compilation.cpp
         src/scenemodel/orientation_of.cpp
         src/scenemodel/pass_index.cpp
         src/scenemodel/scene_file.cpp
         src/scenemodel/scene_json.cpp
+        src/scenemodel/sensor_names.cpp
         src/scenemodel/mesh_materials.cpp
         src/scenemodel/metal_spectra.cpp
         src/scenemodel/spectrum_compilation.cpp
@@ -62,11 +68,20 @@ set(HEADERS
         include/scenemodel/LightTextureMode.h
         include/scenemodel/LightTextureModel.h
         include/scenemodel/MaterialChannel.h
+        include/scenemodel/BeyondVisibleModel.h
+        include/scenemodel/HeatModel.h
+        include/scenemodel/LampHeat.h
+        include/scenemodel/MaterialHeatModel.h
+        include/scenemodel/TemperatureModel.h
+        include/scenemodel/celsius.h
+        include/scenemodel/droplet_heat_share.h
+        include/scenemodel/lamp_heat.h
         include/scenemodel/MaterialModel.h
         include/scenemodel/MaterialType.h
         include/scenemodel/MeshMapsInfo.h
         include/scenemodel/MeshMaterialModel.h
         include/scenemodel/mesh_materials.h
+        include/scenemodel/Named.h
         include/scenemodel/NoiseKind.h
         include/scenemodel/ObjectModel.h
         include/scenemodel/PlacementModel.h
@@ -84,12 +99,14 @@ set(HEADERS
         include/scenemodel/TextureTransformModel.h
         include/scenemodel/camera_compilation.h
         include/scenemodel/color_conversion.h
+        include/scenemodel/device_palette.h
         include/scenemodel/form_compilation.h
         include/scenemodel/light_compilation.h
         include/scenemodel/orientation_of.h
         include/scenemodel/pass_index.h
         include/scenemodel/scene_file.h
         include/scenemodel/scene_json.h
+        include/scenemodel/sensor_names.h
         include/scenemodel/metal_spectra.h
         include/scenemodel/spectrum_compilation.h
         include/scenemodel/spectrum_file.h

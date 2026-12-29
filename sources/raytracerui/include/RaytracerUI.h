@@ -4,6 +4,8 @@
 #include "RenderDurations.h"
 
 #include <raytracing.h>
+#include <raytracing/shading/color/Palette.h>
+#include <raytracing/shading/color/TemperatureSpan.h>
 
 #include <atomic>
 #include <memory>
@@ -25,12 +27,31 @@ namespace raytracerui
 
         Size2 fastPreviewSize;
 
-        // A render's output as a display mode shows it at an exposure
-        struct ShownOutput
+        // How a render's output shows
+        struct DisplaySettings
         {
             DisplayMode mode{DisplayMode::Image};
 
+            // in stops: the image is scaled by 2^exposure before the view transform
             Float exposure{};
+
+            // the colours of an image that a sensor of one channel saw
+            color::Palette palette{color::Palette::WhiteHot};
+
+            // whether the image is scaled to the display's brightness first (color::automaticGain)
+            bool automaticGain{};
+
+            // the temperatures that a thermal camera's image shows between the palette's ends; none: the image's own
+            // (color::automaticSpan)
+            std::optional<color::TemperatureSpan> temperatures;
+
+            [[nodiscard]] bool operator==(const DisplaySettings& other) const noexcept = default;
+        };
+
+        // A render's output as the settings show it
+        struct ShownOutput
+        {
+            DisplaySettings settings;
 
             // the render's image: the render it is of (kept, so that no later render's image is the same one)
             std::shared_ptr<const HDRImage> image;
@@ -39,6 +60,12 @@ namespace raytracerui
             std::shared_ptr<const HDRImage> sceneLinear;
 
             std::shared_ptr<const HDRImage> displayed;
+
+            // the automatic gain that the image was scaled by besides the exposure, 1 without
+            Float gain{One<Float>()};
+
+            // the temperatures that a thermal camera's image shows, none for the others
+            std::optional<color::TemperatureSpan> temperatures{};
         };
 
         // what the window shows of the renders and Save As saves (the worker reads it for prepareOutput)
@@ -51,6 +78,13 @@ namespace raytracerui
         // exposure of the displayed image in stops: the HDR image is scaled by 2^exposure before the view transform
         // (the worker reads it for prepareOutput)
         std::atomic<Float> exposure{};
+
+        // the scene's display settings (DisplaySettings, the worker reads them for prepareOutput)
+        std::atomic<color::Palette> palette{color::Palette::WhiteHot};
+
+        std::atomic<bool> automaticGain{};
+
+        std::atomic<std::optional<color::TemperatureSpan>> temperatureSpan{};
 
         // the least super-sampling factor of a full render (Enter), against the aliasing of one sample per pixel
         ASizeT fullRenderSuperSamplingFactor{};
@@ -84,6 +118,15 @@ namespace raytracerui
         std::shared_ptr<const HDRImage> renderedDepthMap;
 
         std::shared_ptr<const SpectralImage> renderedSpectra;
+
+        // what saw it (null: the observer)
+        std::shared_ptr<const spectral::SensorResponse> renderedSensor;
+
+        // the gain of the image shown last, which a running render's tiles take (its own is known when it is done)
+        std::optional<Float> shownGain;
+
+        // the temperatures that it shows, a thermal camera's
+        std::optional<color::TemperatureSpan> shownTemperatures;
 
         // the shown output as displayed (the image and the spectra's colours exposed and view-transformed, the maps as
         // they are), what the window's texture holds
@@ -130,13 +173,31 @@ namespace raytracerui
         // The shown output as displayed in 8 bits; null without an output
         [[nodiscard]] const Bitmap* shownBitmap() const;
 
-        // What the display mode shows of a render's outputs at an exposure: the image and the spectra's colours
-        // exposed and view-transformed (into displayImage, where it is given and of their resolution), the maps as
-        // they are
+        [[nodiscard]] DisplaySettings displaySettings() const noexcept;
+
+        // The palette for an image that the sensor saw (null: the observer): none for more than one channel
+        [[nodiscard]] static std::optional<color::Palette>
+        paletteFor(const spectral::SensorResponse* sensor, color::Palette palette) noexcept;
+
+        // A row of an image that the sensor saw as displayed: a thermal camera's by the temperatures, else exposed,
+        // scaled by the gain and view-transformed, in the palette where the sensor has one channel
+        static void showPixels(
+            const Float4* sceneLinear, Float4* displayed, ASizeT count, const DisplaySettings& settings,
+            const spectral::SensorResponse* sensor, Float gain,
+            const std::optional<color::TemperatureSpan>& temperatures
+        ) noexcept;
+
+        // The apparent temperature (kelvins) at a pixel of the last render: none but for a thermal camera's
+        [[nodiscard]] std::optional<Float> temperatureAt(const Size2& pixel) const noexcept;
+
+        // What the display mode shows of a render's outputs: the image and the spectra's colours exposed and
+        // view-transformed, in the palette where the sensor has one channel (into displayImage, where it is given and
+        // of their resolution), the maps as they are
         [[nodiscard]] static ShownOutput shownOutputOf(
-            DisplayMode mode, Float exposure, const std::shared_ptr<const HDRImage>& image,
-            const std::shared_ptr<const HDRImage>& timingMap, const std::shared_ptr<const HDRImage>& depthMap,
-            const std::shared_ptr<const SpectralImage>& spectra, std::shared_ptr<HDRImage> displayImage = nullptr
+            const DisplaySettings& settings, const spectral::SensorResponse* sensor,
+            const std::shared_ptr<const HDRImage>& image, const std::shared_ptr<const HDRImage>& timingMap,
+            const std::shared_ptr<const HDRImage>& depthMap, const std::shared_ptr<const SpectralImage>& spectra,
+            std::shared_ptr<HDRImage> displayImage = nullptr
         );
 
         // A finished render's output as the window shows it now, for the worker thread to compute before it hands
@@ -167,6 +228,19 @@ namespace raytracerui
         void setCameraMoves(ASizeT count) noexcept;
 
         void setExposure(Float stops) noexcept;
+
+        // What sees the scene in the next renders (null: the observer)
+        void setSensor(std::shared_ptr<const spectral::SensorResponse> sensor) noexcept;
+
+        // How the image shows: the colours of a sensor of one channel, and whether it is scaled to the display's
+        // brightness (color::automaticGain, before the exposure), or for a thermal camera the temperatures between the
+        // palette's ends (none: the image's own). The next render's image, and with showDisplaySettings the last one's
+        void setSensorDisplay(
+            color::Palette palette, bool automaticGain, const std::optional<color::TemperatureSpan>& temperatures = {}
+        ) noexcept;
+
+        // Shows the last render by the display settings of now, without rendering again
+        void showDisplaySettings();
 
         void setFullRenderSuperSamplingFactor(ASizeT factor) noexcept;
 

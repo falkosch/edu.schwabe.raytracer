@@ -52,61 +52,63 @@ MessageLoopBasedUI (abstract, Windows message loop)
   or selected one with a line from its middle to the side it faces, the room's (`portalNormal`); nothing in Camera mode
 - `SceneExplorer` -- the F5 panel: one tree in a table of two columns (the labels in a resizable column fitted to the
   longest label at a material's depth, the values filling the rest). The scene's notes, environment (camera: position,
-  look-at point, field of view, *Use current view*, *Back to it*; ambient light (its colour and brightness, or *From
-  background*: the background's mean radiance times a share, with its brightness as a readout); background color and
-  brightness (and *Environment light*: whether it lights as an image and a sky do),
-  environment image (its rotation and brightness) or sky (the latitude, the day of the year, the solar time, the axial
-  tilt and north, the sun's elevation and azimuth they give, the turbidity, the ground's colour, the brightness), with
-  the light it gives a white surface facing up (and a sky's illuminance in lux), and an environment light's portals
-  (*Portals*: each with its name, position, rotation and size and *Remove*; *Add portal* puts one at the camera's
-  look-at point; a click on a portal's label selects it, *Duplicate* and *Delete* take it, and a portal picked in
-  the window opens its node)), the fogs (*Fog*: each with its name, distance, colour, anisotropy, shape, falloff height
-  and wisps, and what these bring: a box's or an ellipsoid's position, rotation, size and softness, a form's position,
-  rotation, scale, softness (hidden for a form without bounds) and the form itself (an operand's rows, without
-  materials), the base height, the wisps' size and
-  seed; *Remove* and *Add fog*; a click on a fog's label selects it, *Duplicate* and *Delete* take it, and a fog picked
-  in the window opens its node), then the lights and objects,
-  each a
-  node whose children are its properties: a light's name, notes, type, position or direction (and a directional light's
-  anchor and, with an angular radius, whether it shows its disc), a spot's target, emitter, shutter, roll, length, beam
-  and field angles (editable where both outlines have one shape, also with a lens: they set the sizes at the length;
-  where the shapes differ, the shutter tilts or barn doors cut the beam, notes tell where it goes to each side,
-  `scenemodel::spotAngles`), lens and focus, barn doors (opening, distance), tilt, filter, gobo (an image of
-  `data/gobos`, its plane and rotation), reflector and its reflectance, housing and its on-axis brightness (with the
-  bounces and the gobo), a photometric light's target, roll, profile (the files of `data/ies`) and opening (none, the
-  profile's with the scene's units per metre and a note of what the file gives, or a rectangle's or an ellipse's size),
-  color, brightness, gel and its color (any light's), radius, length, two-sided, size,
-  rotation, glowing faces; an object's name, notes, form (the mesh files of `data/meshes`, OFF files by their names
-  and OBJ and glTF files with their extension, whose materials "File's materials" lists by their names: each as the file
-  describes it, its values shown but not editable, or ticked "Replaced" with a material of the scene's, with a note
-  of the cutouts and the normal map the mesh took from it (they stay with a replacement); a lathe's profile (its points
-  dragged, added and removed) and smoothing, a CSG form's operation and its operands' forms (closed meshes among them,
-  the bunny to start with), placements and own materials (ticked, one starts from the material around it), a CSG layer's
-  positives and cutouts, each with its form, placement, material and grid (count and spacing per axis), added and
-  removed, faces and bounds from `SceneCompiler::objectInfos`), placement, material (type, parameters: an emissive one's
-  brightness, a translucent one's translucency, a dielectric's dispersion (none, by its Abbe number or a named glass:
-  the glass's index and Abbe number as readouts in place of the index's and the Abbe number's drags; with an Abbe
-  number, each of the two drags bounded by the other where Cauchy's law keeps every visible index above 0, typed
-  values clamped too), its film's thickness in nanometres and, with one, the film's index and channel, its absorption
-  colour (`colorRows`) and distance, its
-  cloudiness with its colour above 0, the scattering distance and tint (`colorRows`), the scattering method where it
-  scatters and the anisotropy with a random walk; sliders span a parameter's whole valid range, and a row that can't
-  have an effect is hidden: the roughness without a specular lobe, the anisotropy with the profile, the absorption
-  distance of a white absorption colour, the scattering tint without a scattering distance; channel overrides down to
-  the factors of products, with the images of `data/textures`) and texture transform. A form light's form is any of them
-  but the plane, a CSG form's operands without materials there, a tube path's points dragged, added and removed
-  with its radius; a box, disc, tube or form light's images (the files of `data/textures` or none: a box's per glowing
-  face, with the mode, distribute or filter, and the image rotation) and a box, disc or tube light's honeycomb with
-  its cut-off angle; the falloff of the glow of these four towards the edge; a photometric opening's height (an ellipsoid's size along the axis) and glow. A click on a
-  node's label selects and opens it,
-  its arrow opens and closes it; a selection made by *Add light*, *Add object* (in the middle of the view, at the
-  camera's look-at
-  distance), *Duplicate* or *Delete* opens its node and scrolls there. The closed nodes of a list draw through
-  `ImGuiListClipper` (the Procedural scene's 629 lights and 10000 objects stay fast), the open ones in full. Open,
-  Reload (discards edits), Save, Save As. Each object keeps its own open tree nodes; the channels open where the material
-  overrides one. Notes are word-wrapped boxes as high as their text (up to eight lines); typing marks the scene edited
-  without rendering it. Drawing alone never edits the model (the tests check it; Dear ImGui Test Engine drives its
-  buttons, combos, drags, sliders, checkboxes and text fields there)
+  look-at point, field of view, *Use current view*, *Back to it*, the sensor with the wavelengths it sees and, for one
+  of a single channel, its palette, *Automatic gain*, or a thermal camera's temperatures (*Automatic* or the coldest and
+  the warmest); *Heat*, with a thermal camera alone: the air's and an open sky's temperature, the wind, and *White at*,
+  the illuminance that stands for white; ambient light (its colour and brightness, or *From background*: the
+  background's mean radiance times a share, with its brightness as a readout); background color and brightness (and
+  *Environment light*: whether it lights as an image and a sky do), environment image (its rotation and brightness) or
+  sky (the latitude, the day of the year, the solar time, the axial tilt and north, the sun's elevation and azimuth they
+  give, the turbidity, the ground's colour, the brightness), with the light it gives a white surface facing up (and a
+  sky's illuminance in lux), and an environment light's portals (*Portals*: each with its name, position, rotation and
+  size and *Remove*; *Add portal* puts one at the camera's look-at point; a click on a portal's label selects it,
+  *Duplicate* and *Delete* take it, and a portal picked in the window opens its node)), the fogs (*Fog*: each with its
+  name, distance, colour, anisotropy, shape, falloff height and wisps, and what these bring: a box's or an ellipsoid's
+  position, rotation, size and softness, a form's position, rotation, scale, softness (hidden for a form without bounds)
+  and the form itself (an operand's rows, without materials), the base height, the wisps' size and seed; *Remove* and
+  *Add fog*; a click on a fog's label selects it, *Duplicate* and *Delete* take it, and a fog picked in the window opens
+  its node), then the lights and objects, each a node whose children are its properties: a light's name, notes, type,
+  position or direction (and a directional light's anchor and, with an angular radius, whether it shows its disc), a
+  spot's target, emitter, shutter, roll, length, beam and field angles (editable where both outlines have one shape,
+  also with a lens: they set the sizes at the length; where the shapes differ, the shutter tilts or barn doors cut the
+  beam, notes tell where it goes to each side, `scenemodel::spotAngles`), lens and focus, barn doors (opening,
+  distance), tilt, filter, gobo (an image of `data/gobos`, its plane and rotation), reflector and its reflectance,
+  housing and its on-axis brightness (with the bounces and the gobo), a photometric light's target, roll, profile (the
+  files of `data/ies`) and opening (none, the profile's with the scene's units per metre and a note of what the file
+  gives, or a rectangle's or an ellipse's size), color, brightness, gel and its color (any light's), radius, length,
+  two-sided, size, rotation, glowing faces; an object's name, notes, form (the mesh files of `data/meshes`, OFF files by
+  their names and OBJ and glTF files with their extension, whose materials "File's materials" lists by their names: each
+  as the file describes it, its values shown but not editable, or ticked "Replaced" with a material of the scene's, with
+  a note of the cutouts and the normal map the mesh took from it (they stay with a replacement); a lathe's profile (its
+  points dragged, added and removed) and smoothing, a CSG form's operation and its operands' forms (closed meshes among
+  them, the bunny to start with), placements and own materials (ticked, one starts from the material around it), a CSG
+  layer's positives and cutouts, each with its form, placement, material and grid (count and spacing per axis), added
+  and removed, faces and bounds from `SceneCompiler::objectInfos`), placement, material (type, parameters: an emissive
+  one's brightness, a translucent one's translucency, a dielectric's dispersion (none, by its Abbe number or a named
+  glass: the glass's index and Abbe number as readouts in place of the index's and the Abbe number's drags; with an Abbe
+  number, each of the two drags bounded by the other where Cauchy's law keeps every visible index above 0, typed values
+  clamped too), its film's thickness in nanometres and, with one, the film's index and channel, its absorption colour
+  (`colorRows`) and distance, its cloudiness with its colour above 0, the scattering distance and tint (`colorRows`),
+  the scattering method where it scatters and the anisotropy with a random walk; sliders span a parameter's whole valid
+  range, and a row that can't have an effect is hidden: the roughness without a specular lobe, the anisotropy with the
+  profile, the absorption distance of a white absorption colour, the scattering tint without a scattering distance;
+  channel overrides down to the factors of products, with the images of `data/textures`; *Beyond the visible*, its level
+  in the near infrared and the ultraviolet or a measured spectrum, and with a thermal camera its emissivity, whether
+  heat passes it, what glows its efficacy, and a mesh's or an operand's material a temperature of its own), its
+  temperature with its conductance and a map (a thermal camera's; a light has an efficacy and a temperature there, a fog
+  its droplets' size; what isn't given is a readout of what it comes to) and texture transform. A form light's form is
+  any of them but the plane, a CSG form's operands without materials there, a tube path's points dragged, added and
+  removed with its radius; a box, disc, tube or form light's images (the files of `data/textures` or none: a box's per
+  glowing face, with the mode, distribute or filter, and the image rotation) and a box, disc or tube light's honeycomb
+  with its cut-off angle; the falloff of the glow of these four towards the edge; a photometric opening's height (an
+  ellipsoid's size along the axis) and glow. A click on a node's label selects and opens it, its arrow opens and closes
+  it; a selection made by *Add light*, *Add object* (in the middle of the view, at the camera's look-at distance),
+  *Duplicate* or *Delete* opens its node and scrolls there. The closed nodes of a list draw through `ImGuiListClipper`
+  (the Procedural scene's 629 lights and 10000 objects stay fast), the open ones in full. Open, Reload (discards edits),
+  Save, Save As. Each object keeps its own open tree nodes; the channels open where the material overrides one. Notes
+  are word-wrapped boxes as high as their text (up to eight lines); typing marks the scene edited without rendering it.
+  Drawing alone never edits the model (the tests check it; Dear ImGui Test Engine drives its buttons, combos, drags,
+  sliders, checkboxes and text fields there)
 - `property_row.h` -- the table's rows (`propertyRow`: the label, then the value's column), combos as wide as their
   longest entry (`comboWidth`), buttons and checkboxes that wrap where the column ends (`sameLineIfFits`)
 - `colorRows` (`color_picker.h`) -- a color in the space it was picked in, as rows: the space's combo with the swatch
@@ -380,6 +382,25 @@ and glass under an image of a sky became today's Outdoors; Procedural was a grid
   layer) with a lamp at its centre; in the middle smoke in a hollow glass ball, in which the beam from above shows; a
   thin haze everywhere
 
+### Sensors
+
+Scenes that a device sees (`CameraModel::sensor`); the explorer's camera, or `--sensor=<name>`, switches it, back to the
+eye too. Written by `tools/make_sensor_scenes.py`, their surfaces the measured `usgs-*` spectra. With `--sensor=thermal`
+the first two show heat as well: the sun warms the garden's stones, cushions and dry grass, leaves cool themselves, and
+at night the clear sky cools the yard below the air while the house loses its warmth
+
+- `night-yard` (`scenes/night-yard.json`) -- a yard by night through an image intensifier of generation 3: the Moon and
+  the night sky, dim, and above the door an illuminator of 850 nm, a spot that only the sensors see (to the eye the yard
+  is nearly black). Grass, a cedar fence and leaves are bright, a rubber bin is black, and in the fence's shadow someone
+  crouches in black fleece, whose dye lets the near infrared through. 682 objects
+- `infrared-garden` (`scenes/infrared-garden.json`) -- a garden in the sun in colour infrared: what lives is red (leaves
+  reflect the near infrared), a fern of plastic isn't, dry grass is pale, the pond black, green paint blue. 490 objects
+- `thermal-kitchen` (`scenes/thermal-kitchen.json`) -- a kitchen through a thermal camera, 16 to 40 degrees: the pipes
+  under the floor and a hand's print on the wall (patterns, `floor_heating.png`, `handprint.png`), a rabbit that a glass
+  pane hides and another that a black film of polyethylene doesn't (to the eye the other way round), two of Leslie's
+  cubes at 60 degrees whose metal sides look cold, a panel of polished steel that shows the cook's back, hot tea, ice
+  water. Half the time that it takes to the eye
+
 ### All scenes
 
 Opening a scene (the dropdown, `--scene`, the explorer's Open and Reload) moves the view to its camera
@@ -400,6 +421,9 @@ Halloween 11 %, the dark spot and showroom scenes up to 20 %, the others 0 to 9 
 
 - `--scene=<id>` -- start with that scene instead of the Cornell box; `--scene=<path>.json` opens a scene file (the
   app exits with code 2 when the start scene doesn't read, the log says why)
+- `--sensor=<name>` -- see the start scene with another sensor than its own (`scenemodel::SensorNames`: `observer`,
+  `silicon`, `infrared`, `color-infrared`, `color-infrared-film`, `intensifier-2`, `intensifier-3`, `ultraviolet`,
+  `thermal`)
 - `--exit-after-render` -- render without showing the window (it stays hidden) and exit once the first image is
   saved as `ray-traced.png`, e.g. `raytracerui.exe --scene=halloween --exit-after-render` from `data/` to render a
   scene without interaction. Failed asserts then print to stderr instead of opening a dialog
@@ -518,13 +542,22 @@ Display modes (`DisplayMode`, E or the Config panel's combo): the tone-mapped im
 map (the renders' maps are as measured, `RaytraceParameters::rawMaps`: a map mode shows and saves a copy scaled to
 [0, 1] per channel, `shownOutputOf`, so the frames that show the image don't pay for it) and the spectral image (its
 bins' colours, `SpectralImage::colours`: each bin constant over its 50 nm, as a spectral
-OpenEXR reader shows the file; exposed and tone-mapped as the image). Every render keeps all four outputs
-(`RaytracerUI::renderedImage`, `renderedTimingMap`, `renderedDepthMap`, `renderedSpectra`; the UI's parameters ask for
-the spectra, `RaytraceParameters::spectralOutput`: the denoising pass takes 8 to 13 % longer, about 5 ms of a 512 x
-512 preview, the trace no longer within 0.3 %): a change of the mode shows the last render's other output without
-rendering again (`setDisplayMode`, `showRenderedOutput`, `outputChanged`: the window repaints, the OpenGL window uploads
-the texture).
-A running render shows its tiles in the image view only.
+OpenEXR reader shows the file; exposed and tone-mapped as the image). The image of a sensor (`setSensorDisplay`,
+`DisplaySettings`: the camera's, applied by `applySceneSensor` as a scene opens and as the camera is edited) shows
+another way: one of a single channel in its palette after AgX's curve (`color::showSignal`), with automatic gain scaled
+first so that its brightest hundredth is white; a thermal camera's as temperatures (`color::showTemperatures`), its
+palette over the camera's range or the image's own (`color::automaticSpan`), without exposure (its slider is hidden).
+Unticking the explorer's *Automatic* keeps the range shown. The Metrics panel's *Temperatures* shows that palette with
+its ends' degrees, and beside the cursor stands the apparent temperature of what it points at (`temperatureAt`: a
+blackbody's that looks alike, so polished metal reads as what it mirrors). While tiles show, gain and range go by the
+finished ones (`finishedPixels`). A change of palette, gain or range repaints without rendering, one of the sensor
+renders. `--save-hdr` saves the sensor's signal as linear RGB, before gain and palette, a thermal camera's per a
+blackbody of 300 K. Every render keeps all four outputs (`RaytracerUI::renderedImage`, `renderedTimingMap`,
+`renderedDepthMap`, `renderedSpectra`; the UI's parameters ask for the spectra, `RaytraceParameters::spectralOutput`:
+the denoising pass takes 8 to 13 % longer, about 5 ms of a 512 x 512 preview, the trace no longer within 0.3 %): a
+change of the mode shows the last render's other output without rendering again (`setDisplayMode`, `showRenderedOutput`,
+`outputChanged`: the window repaints, the OpenGL window uploads the texture). A running render shows its tiles in the
+image view only.
 
 The Config panel's Save As saves what the display mode shows (`RaytracerUI::saveShownOutput`) at the render's own
 resolution, whatever the window's size: a fast preview's (the window's aspect ratio within `FAST_PREVIEW_SIZE`), a full

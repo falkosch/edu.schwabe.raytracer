@@ -10,7 +10,7 @@ namespace raytracer::spectral
     // over the visible range for Jakob and Hanika's sigmoid spectra (SigmoidTable), and D65 for lights
     struct RGBUpsampling
     {
-        // (wavelength - LAMBDA_MIN) / LAMBDA_RANGE
+        // (wavelength - LAMBDA_MIN) / LAMBDA_RANGE, 0 and 1 beyond the visible range
         Float8 normalized;
 
         // What rgbToIlluminant multiplies a colour's spectrum by: D65, the white of sRGB, scaled so that the light of

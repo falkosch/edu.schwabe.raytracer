@@ -30,6 +30,19 @@ namespace scenemodel
             }
             return tables;
         }
+
+        [[nodiscard]] MetalTables tablesBeyondAt(const Float cosine)
+        {
+            MetalTables tables;
+            for (auto metal = Zero<ASizeT>(); metal < MetalCount; ++metal)
+            {
+                tables[metal] = std::make_shared<const SpectrumTable>(SpectrumTable{
+                    {}, raytracer::spectral::MetalBeyondFirst, raytracer::spectral::MetalBeyondStep,
+                    raytracer::spectral::metalReflectancesBeyond(static_cast<Metal>(metal), cosine)
+                });
+            }
+            return tables;
+        }
     }
 
     std::shared_ptr<const SpectrumTable> metalReflectance(const Metal metal)
@@ -41,6 +54,18 @@ namespace scenemodel
     std::shared_ptr<const SpectrumTable> metalEdgeReflectance(const Metal metal)
     {
         static const auto tables = tablesAt(raytracer::brdf::SpecularFresnel::EdgeCosine);
+        return tables[static_cast<ASizeT>(metal)];
+    }
+
+    std::shared_ptr<const SpectrumTable> metalReflectanceBeyond(const Metal metal)
+    {
+        static const auto tables = tablesBeyondAt(One<Float>());
+        return tables[static_cast<ASizeT>(metal)];
+    }
+
+    std::shared_ptr<const SpectrumTable> metalEdgeReflectanceBeyond(const Metal metal)
+    {
+        static const auto tables = tablesBeyondAt(raytracer::brdf::SpecularFresnel::EdgeCosine);
         return tables[static_cast<ASizeT>(metal)];
     }
 }
