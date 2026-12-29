@@ -46,6 +46,8 @@
 
 #include <immintrin.h>
 
+#include <limits>
+
 /* yes I know, the top of this file is quite ugly */
 #ifdef _MSC_VER
 #define ALIGN32_BEG __declspec(align(32))
@@ -182,13 +184,18 @@ AVX2_INTOP_USING_SSE2(add_epi32)
 #endif /* __AVX2__ */
 
 /* natural logarithm computed for 8 simultaneous float
-   return NaN for x <= 0
+   NaN for x < 0 and for NaN, negative infinity for 0 and infinity for infinity, as std::log (not in the original)
 */
 static v8sf log256_ps(v8sf x) {
   const v8sf one = *reinterpret_cast<const v8sf *>(_ps256_1);
 
-  // v8sf invalid_mask = _mm256_cmple_ps(x, _mm256_setzero_ps());
-  const v8sf invalid_mask = _mm256_cmp_ps(x, _mm256_setzero_ps(), _CMP_LE_OS);
+  const v8sf infinity = _mm256_set1_ps(std::numeric_limits<float>::infinity());
+  const v8sf invalid_mask = _mm256_cmp_ps(x, _mm256_setzero_ps(), _CMP_NGE_UQ);
+  // what the logarithm of 0 and of infinity gets on top of the finite value that the steps below give them
+  const v8sf limits = _mm256_or_ps(
+      _mm256_and_ps(_mm256_cmp_ps(x, _mm256_setzero_ps(), _CMP_EQ_OQ), _mm256_sub_ps(_mm256_setzero_ps(), infinity)),
+      _mm256_and_ps(_mm256_cmp_ps(x, infinity, _CMP_EQ_OQ), infinity)
+  );
 
   x = _mm256_max_ps(x, *reinterpret_cast<const v8sf *>(_ps256_min_norm_pos)); /* cut off denormalized stuff */
 
@@ -250,11 +257,13 @@ static v8sf log256_ps(v8sf x) {
   tmp = _mm256_mul_ps(e, *reinterpret_cast<const v8sf *>(_ps256_cephes_log_q2));
   x = _mm256_add_ps(x, y);
   x = _mm256_add_ps(x, tmp);
+  x = _mm256_add_ps(x, limits);
   x = _mm256_or_ps(x, invalid_mask); // negative arg will be NAN
   return x;
 }
 
-PS256_CONST(exp_hi, 88.3762626647949f);
+// (the original's 88.3762626647949 gave 2.4e38 from there on, infinity too)
+PS256_CONST(exp_hi, 88.7228393554688f);
 PS256_CONST(exp_lo, -88.3762626647949f);
 
 PS256_CONST(cephes_LOG2EF, 1.44269504088896341f);
@@ -268,11 +277,15 @@ PS256_CONST(cephes_exp_p3, 4.1665795894E-2f);
 PS256_CONST(cephes_exp_p4, 1.6666665459E-1f);
 PS256_CONST(cephes_exp_p5, 5.0000001201E-1f);
 
+/* exponential of 8 simultaneous float: infinite above 88.376, where 2^n overflows (0.35 below where e^x does), 0 below
+   -87.68 (no denormalized results), NaN for NaN
+*/
 static v8sf exp256_ps(v8sf x) {
   const v8sf one = *reinterpret_cast<const v8sf *>(_ps256_1);
 
-  x = _mm256_min_ps(x, *reinterpret_cast<const v8sf *>(_ps256_exp_hi));
-  x = _mm256_max_ps(x, *reinterpret_cast<const v8sf *>(_ps256_exp_lo));
+  // x second: the instructions return their second operand where one is NaN
+  x = _mm256_min_ps(*reinterpret_cast<const v8sf *>(_ps256_exp_hi), x);
+  x = _mm256_max_ps(*reinterpret_cast<const v8sf *>(_ps256_exp_lo), x);
 
   /* express exp(x) as exp(g + n*log(2)) */
   v8sf fx = _mm256_mul_ps(x, *reinterpret_cast<const v8sf *>(_ps256_cephes_LOG2EF));

@@ -7,7 +7,7 @@
 
 #include "vectorization/constants/masks/mask_all.h"
 #include "vectorization/functions/highest_lane.h"
-#include "vectorization/functions/modulo.h"
+#include "vectorization/functions/divide.h"
 
 namespace vectorization
 {
@@ -206,11 +206,14 @@ namespace vectorization
 
     v_i32_8 modulo(const v_i32_8& a, const v_i32_8& b) noexcept
     {
-        // No SIMD integer division
-        return v_i32_8(
-            modulo(x1(a), x1(b)), modulo(x2(a), x2(b)), modulo(x3(a), x3(b)), modulo(x4(a), x4(b)),
-            modulo(x5(a), x5(b)), modulo(x6(a), x6(b)), modulo(x7(a), x7(b)), modulo(x8(a), x8(b))
-        );
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+        const v_i32_8 quotients = divideSigned32(a.components, b.components);
+#else
+        const v_i32_8 quotients{{
+            divideSigned32(a.components.lo, b.components.lo), divideSigned32(a.components.hi, b.components.hi)
+        }};
+#endif
+        return a - quotients * b;
     }
 
     v_i32_8 clamp(const v_i32_8& v, const v_i32_8& lower, const v_i32_8& upper) noexcept

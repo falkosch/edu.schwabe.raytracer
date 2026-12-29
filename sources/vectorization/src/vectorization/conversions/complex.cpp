@@ -67,7 +67,8 @@ namespace vectorization {
 
   template <>
   v_ui64_2 convert<v_ui64_2>(const v_i32_4 &v) noexcept {
-    return _mm_cvtepu32_epi64(v.components);
+    // a negative value wraps around, as the scalar conversion's
+    return _mm_cvtepi32_epi64(v.components);
   }
 
   template <>
@@ -82,13 +83,8 @@ namespace vectorization {
 
   template <>
   v_ui64_2 convert<v_ui64_2>(const v_f32_4 &v) noexcept {
-#ifdef ARCH_X64
-    const auto x = _mm_cvtss_si64(v.components);
-    const auto y = _mm_cvtss_si64(yyww(v).components);
-    return v_ui64_2(convert<UInt_64>(x), convert<UInt_64>(y));
-#else
+    // no instruction below AVX-512 converts to unsigned 64-bit integers: the signed one ends at 2^63
     return v_ui64_2(convert<UInt_64>(x(v)), convert<UInt_64>(y(v)));
-#endif
   }
 
   template <>
@@ -626,18 +622,7 @@ namespace vectorization {
 
   template <>
   v_ui64_2 convert<v_ui64_2>(const v_f64_4 &v) noexcept {
-#ifdef ARCH_X64
-#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
-    const auto lower = _mm256_castpd256_pd128(v.components);
-#else
-    const auto lower = v.components.lo;
-#endif
-    const auto x = _mm_cvtsd_si64(lower);
-    const auto y = _mm_cvtsd_si64(_mm_unpackhi_pd(lower, lower));
-    return v_ui64_2(convert<UInt_64>(x), convert<UInt_64>(y));
-#else
     return v_ui64_2(convert<UInt_64>(x(v)), convert<UInt_64>(y(v)));
-#endif
   }
 
   template <>

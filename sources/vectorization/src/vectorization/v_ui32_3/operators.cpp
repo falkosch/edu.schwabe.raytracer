@@ -27,11 +27,11 @@ namespace vectorization {
   }
 
   v_ui32_3 operator/(const v_ui32_3 &a, const v_ui32_3 &b) noexcept {
-    return v_ui32_3(x(a) / x(b), y(a) / y(b), z(a) / z(b));
+    return (v_ui32_4(a.components) / v_ui32_4(b.components)).components;
   }
 
   v_ui32_3 operator%(const v_ui32_3 &a, const v_ui32_3 &b) noexcept {
-    return v_ui32_3(x(a) % x(b), y(a) % y(b), z(a) % z(b));
+    return (v_ui32_4(a.components) % v_ui32_4(b.components)).components;
   }
 
   v_ui32_3 operator&(const v_ui32_3 &a, const v_ui32_3 &b) noexcept {

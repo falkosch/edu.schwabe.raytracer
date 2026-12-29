@@ -117,6 +117,18 @@ namespace vectorization::test {
     }
 
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+    TEST_METHOD(convertsPackedUInt_32ToFloat32WithOneRounding) {
+      forEachSample<v_ui32_4>([](const v_ui32_4 &v) {
+        const v_f32_4 actual(vectorization::_mm_cvtepu32_ps(v.components));
+        for (auto lane = Zero<ASizeT>(); lane < v_ui32_4::SIZE; ++lane) {
+          Assert::AreEqual(static_cast<Float_32>(v[lane]), actual[lane], L"sample", LINE_INFO());
+        }
+      });
+      // just above the middle of two floats: rounded to 31 bits first, it falls onto the middle and then to the lower
+      const v_f32_4 actual(vectorization::_mm_cvtepu32_ps(v_ui32_4(UInt_32{0x81000081}).components));
+      Assert::AreEqual(static_cast<Float_32>(UInt_32{0x81000081}), x(actual), L"0x81000081", LINE_INFO());
+    }
+
     TEST_METHOD(convertsPacked8UInt_32ToFloat32LikeTheHalves) {
       // the high bit set (0x80000000 and above) as well as small and 24-bit values, in lane order
       alignas(YMM_ALIGNMENT) constexpr std::array<UInt_32, VectorSizes::X8> given{

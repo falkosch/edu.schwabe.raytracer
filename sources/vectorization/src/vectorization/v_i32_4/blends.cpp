@@ -1,5 +1,7 @@
 #include "vectorization/v_i32_4.h"
 
+#include "vectorization/blends/blend_masked_128i.h"
+
 namespace vectorization {
   template <>
   v_i32_4 blend<false, false, false, false>(const v_i32_4 &a, const v_i32_4 &) noexcept {
@@ -12,6 +14,6 @@ namespace vectorization {
   }
 
   v_i32_4 blendMasked(const v_i32_4 &a, const v_i32_4 &b, const v_i32_4 &mask) noexcept {
-    return _mm_blendv_epi8(a.components, b.components, mask.components);
+    return blendMasked32(a.components, b.components, mask.components);
   }
 }

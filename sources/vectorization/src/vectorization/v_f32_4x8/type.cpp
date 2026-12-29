@@ -3,6 +3,7 @@
 #include "vectorization/v_f32_4/swizzles.h"
 #include "vectorization/v_f32_4/type.h"
 #include "vectorization/v_f32_4x4/type.h"
+#include "vectorization/v_f32_8/accessors.h"
 
 namespace vectorization {
   namespace {
@@ -45,19 +46,11 @@ namespace vectorization {
 
   void store(const v_f32_4x8 &src, v_f32_4x8::AOSVectorType *const dst) noexcept {
     // each half's components as the soa vectors of a v_f32_4x4, whose store transposes them into the vectors
-    alignas(YMM_ALIGNMENT) v_f32_4x8::ValueType lanesX[v_f32_4x8::SIZE_SOA];
-    alignas(YMM_ALIGNMENT) v_f32_4x8::ValueType lanesY[v_f32_4x8::SIZE_SOA];
-    alignas(YMM_ALIGNMENT) v_f32_4x8::ValueType lanesZ[v_f32_4x8::SIZE_SOA];
-    alignas(YMM_ALIGNMENT) v_f32_4x8::ValueType lanesW[v_f32_4x8::SIZE_SOA];
-    store(src.soaX, lanesX);
-    store(src.soaY, lanesY);
-    store(src.soaZ, lanesZ);
-    store(src.soaW, lanesW);
-    for (ASizeT half = 0; half < v_f32_4x8::SIZE_SOA; half += HALF) {
-      store(
-          v_f32_4x4(v_f32_4(lanesX + half), v_f32_4(lanesY + half), v_f32_4(lanesZ + half), v_f32_4(lanesW + half)),
-          dst + half
-      );
-    }
+    store(
+        v_f32_4x4(lowerHalf(src.soaX), lowerHalf(src.soaY), lowerHalf(src.soaZ), lowerHalf(src.soaW)), dst
+    );
+    store(
+        v_f32_4x4(upperHalf(src.soaX), upperHalf(src.soaY), upperHalf(src.soaZ), upperHalf(src.soaW)), dst + HALF
+    );
   }
 }

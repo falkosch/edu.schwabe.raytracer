@@ -46,6 +46,15 @@ namespace vectorization::test {
       Assert::AreEqual(y(given), y(actual), L"Store Y mismatch", LINE_INFO());
     }
 
+    TEST_METHOD(readsAndWritesTwoDoublesOfAnyAlignment) {
+      alignas(XMM_ALIGNMENT) std::array<v_f64_2::ValueType, 4> values{0.0, 3.0, 4.0, 5.0};
+      const v_f64_2 given(opaque(values.data() + 1));
+      Assert::AreEqual(3.0, x(given), L"x", LINE_INFO());
+      Assert::AreEqual(4.0, y(given), L"y", LINE_INFO());
+      store(v_f64_2(6.0, 7.0), opaque(values.data() + 1));
+      Assert::IsTrue(std::array<v_f64_2::ValueType, 4>{0.0, 6.0, 7.0, 5.0} == values, L"stored", LINE_INFO());
+    }
+
     TEST_METHOD(storesToValueTypeArray) {
       const v_f64_2 given{3.0, 4.0};
       alignas(XMM_ALIGNMENT) std::array<v_f64_2::ValueType, v_f64_2::SIZE> actual{};

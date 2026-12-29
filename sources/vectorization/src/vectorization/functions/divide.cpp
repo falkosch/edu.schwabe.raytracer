@@ -7,6 +7,7 @@
 #include "vectorization/functions/negative_multiply_add.h"
 
 #include <cassert>
+#include <limits>
 
 namespace vectorization {
   Int_8 divide(const Int_8 a, const Int_8 b) noexcept {
@@ -199,6 +200,87 @@ namespace vectorization {
     return joinHalves(
         divideUnsigned8(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b)),
         divideUnsigned8(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1))
+    );
+  }
+#endif
+
+  // -- 32-bit lanes --
+  // As doubles, by the same argument: two quotients lie at least 1 / 2^32 of their value apart, 2^20 times a double's
+  // rounding error.
+
+  namespace {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+    [[nodiscard]] PackedInts_128 truncatedQuotients(const PackedFloat4_256 &a, const PackedFloat4_256 &b) noexcept {
+      return _mm256_cvttpd_epi32(_mm256_div_pd(a, b));
+    }
+
+    // for quotients below 2^32: the instruction's integers are signed, so 2^31 below them and back
+    [[nodiscard]] PackedInts_128 truncatedUnsignedQuotients(const PackedInts_128 &a, const PackedInts_128 &b) noexcept {
+      const auto highBit = _mm_set1_epi32(std::numeric_limits<Int_32>::min());
+      const auto half = _mm256_set1_pd(2147483648.0);
+      const auto wideA = _mm256_add_pd(_mm256_cvtepi32_pd(_mm_xor_si128(a, highBit)), half);
+      const auto wideB = _mm256_add_pd(_mm256_cvtepi32_pd(_mm_xor_si128(b, highBit)), half);
+      const auto quotients = _mm256_floor_pd(_mm256_div_pd(wideA, wideB));
+      return _mm_xor_si128(_mm256_cvttpd_epi32(_mm256_sub_pd(quotients, half)), highBit);
+    }
+#else
+    // of the lower two lanes, in the lower half
+    [[nodiscard]] PackedInts_128 truncatedQuotients(const PackedInts_128 &a, const PackedInts_128 &b) noexcept {
+      return _mm_cvttpd_epi32(_mm_div_pd(_mm_cvtepi32_pd(a), _mm_cvtepi32_pd(b)));
+    }
+
+    [[nodiscard]] PackedInts_128 truncatedUnsignedHalf(const PackedInts_128 &a, const PackedInts_128 &b) noexcept {
+      const auto highBit = _mm_set1_epi32(std::numeric_limits<Int_32>::min());
+      const auto half = _mm_set1_pd(2147483648.0);
+      const auto wideA = _mm_add_pd(_mm_cvtepi32_pd(_mm_xor_si128(a, highBit)), half);
+      const auto wideB = _mm_add_pd(_mm_cvtepi32_pd(_mm_xor_si128(b, highBit)), half);
+      const auto quotients = _mm_floor_pd(_mm_div_pd(wideA, wideB));
+      return _mm_xor_si128(_mm_cvttpd_epi32(_mm_sub_pd(quotients, half)), highBit);
+    }
+
+    [[nodiscard]] PackedInts_128 truncatedUnsignedQuotients(const PackedInts_128 &a, const PackedInts_128 &b) noexcept {
+      return _mm_unpacklo_epi64(
+          truncatedUnsignedHalf(a, b), truncatedUnsignedHalf(_mm_unpackhi_epi64(a, a), _mm_unpackhi_epi64(b, b))
+      );
+    }
+#endif
+
+    // 0 where the divisor is
+    [[nodiscard]] PackedInts_128 zeroWhereZero(const PackedInts_128 &quotients, const PackedInts_128 &b) noexcept {
+      return _mm_andnot_si128(_mm_cmpeq_epi32(b, _mm_setzero_si128()), quotients);
+    }
+  }
+
+  PackedInts_128 divideSigned32(const PackedInts_128 &a, const PackedInts_128 &b) noexcept {
+    // (the lowest value by -1 gives 2^31, which the conversion turns into the lowest value again)
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+    return zeroWhereZero(truncatedQuotients(_mm256_cvtepi32_pd(a), _mm256_cvtepi32_pd(b)), b);
+#else
+    return zeroWhereZero(
+        _mm_unpacklo_epi64(
+            truncatedQuotients(a, b), truncatedQuotients(_mm_unpackhi_epi64(a, a), _mm_unpackhi_epi64(b, b))
+        ),
+        b
+    );
+#endif
+  }
+
+  PackedInts_128 divideUnsigned32(const PackedInts_128 &a, const PackedInts_128 &b) noexcept {
+    return zeroWhereZero(truncatedUnsignedQuotients(a, b), b);
+  }
+
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+  PackedInts_256 divideSigned32(const PackedInts_256 &a, const PackedInts_256 &b) noexcept {
+    return joinHalves(
+        divideSigned32(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b)),
+        divideSigned32(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1))
+    );
+  }
+
+  PackedInts_256 divideUnsigned32(const PackedInts_256 &a, const PackedInts_256 &b) noexcept {
+    return joinHalves(
+        divideUnsigned32(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b)),
+        divideUnsigned32(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1))
     );
   }
 #endif

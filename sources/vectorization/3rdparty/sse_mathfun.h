@@ -38,6 +38,8 @@
 
 #include <xmmintrin.h>
 
+#include <limits>
+
 /* yes I know, the top of this file is quite ugly */
 
 #ifdef _MSC_VER /* visual c++ */
@@ -117,7 +119,7 @@ typedef union xmm_mm_union {
 #endif // USE_SSE2
 
 /* natural logarithm computed for 4 simultaneous float
-   return NaN for x <= 0
+   NaN for x < 0 and for NaN, negative infinity for 0 and infinity for infinity, as std::log (not in the original)
 */
 static v4sf log_ps(v4sf x) {
 #ifdef USE_SSE2
@@ -127,7 +129,13 @@ static v4sf log_ps(v4sf x) {
 #endif
   v4sf one = *reinterpret_cast<const v4sf *>(_ps_1);
 
-  v4sf invalid_mask = _mm_cmple_ps(x, _mm_setzero_ps());
+  const v4sf infinity = _mm_set1_ps(std::numeric_limits<float>::infinity());
+  const v4sf invalid_mask = _mm_cmpnge_ps(x, _mm_setzero_ps());
+  // what the logarithm of 0 and of infinity gets on top of the finite value that the steps below give them
+  const v4sf limits = _mm_or_ps(
+      _mm_and_ps(_mm_cmpeq_ps(x, _mm_setzero_ps()), _mm_sub_ps(_mm_setzero_ps(), infinity)),
+      _mm_and_ps(_mm_cmpeq_ps(x, infinity), infinity)
+  );
 
   x = _mm_max_ps(x, *reinterpret_cast<const v4sf *>(_ps_min_norm_pos)); /* cut off denormalized stuff */
 
@@ -200,11 +208,13 @@ static v4sf log_ps(v4sf x) {
   tmp = _mm_mul_ps(e, *reinterpret_cast<const v4sf *>(_ps_cephes_log_q2));
   x = _mm_add_ps(x, y);
   x = _mm_add_ps(x, tmp);
+  x = _mm_add_ps(x, limits);
   x = _mm_or_ps(x, invalid_mask); // negative arg will be NAN
   return x;
 }
 
-PS_CONST(exp_hi, 88.3762626647949f);
+// (the original's 88.3762626647949 gave 2.4e38 from there on, infinity too)
+PS_CONST(exp_hi, 88.7228393554688f);
 PS_CONST(exp_lo, -88.3762626647949f);
 
 PS_CONST(cephes_LOG2EF, 1.44269504088896341f);
@@ -218,6 +228,9 @@ PS_CONST(cephes_exp_p3, 4.1665795894E-2f);
 PS_CONST(cephes_exp_p4, 1.6666665459E-1f);
 PS_CONST(cephes_exp_p5, 5.0000001201E-1f);
 
+/* exponential of 4 simultaneous float: infinite above 88.376, where 2^n overflows (0.35 below where e^x does), 0 below
+   -87.68 (no denormalized results), NaN for NaN
+*/
 static v4sf exp_ps(v4sf x) {
   v4sf tmp = _mm_setzero_ps(), fx;
 #ifdef USE_SSE2
@@ -227,8 +240,9 @@ static v4sf exp_ps(v4sf x) {
 #endif
   v4sf one = *reinterpret_cast<const v4sf *>(_ps_1);
 
-  x = _mm_min_ps(x, *reinterpret_cast<const v4sf *>(_ps_exp_hi));
-  x = _mm_max_ps(x, *reinterpret_cast<const v4sf *>(_ps_exp_lo));
+  // x second: the instructions return their second operand where one is NaN
+  x = _mm_min_ps(*reinterpret_cast<const v4sf *>(_ps_exp_hi), x);
+  x = _mm_max_ps(*reinterpret_cast<const v4sf *>(_ps_exp_lo), x);
 
   /* express exp(x) as exp(g + n*log(2)) */
   fx = _mm_mul_ps(x, *reinterpret_cast<const v4sf *>(_ps_cephes_LOG2EF));

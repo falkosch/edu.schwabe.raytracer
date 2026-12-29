@@ -1,5 +1,7 @@
 #include "vectorization/blends/blend_masked_256i.h"
 
+#include "vectorization/functions/shift.h"
+
 namespace vectorization {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedInts_256
@@ -16,6 +18,31 @@ namespace vectorization {
     );
     return joinHalves(lower, upper);
 #endif
+  }
+
+  PackedInts_256
+  blendMasked16(
+      const PackedInts_256 &onBitNotSet, const PackedInts_256 &onBitSet, const PackedInts_256 &mask
+  ) noexcept {
+    return blendMasked(onBitNotSet, onBitSet, shiftRightArithmetic16(mask, Int_32{15}));
+  }
+
+  PackedInts_256
+  blendMasked32(
+      const PackedInts_256 &onBitNotSet, const PackedInts_256 &onBitSet, const PackedInts_256 &mask
+  ) noexcept {
+    return _mm256_castps_si256(
+        _mm256_blendv_ps(_mm256_castsi256_ps(onBitNotSet), _mm256_castsi256_ps(onBitSet), _mm256_castsi256_ps(mask))
+    );
+  }
+
+  PackedInts_256
+  blendMasked64(
+      const PackedInts_256 &onBitNotSet, const PackedInts_256 &onBitSet, const PackedInts_256 &mask
+  ) noexcept {
+    return _mm256_castpd_si256(
+        _mm256_blendv_pd(_mm256_castsi256_pd(onBitNotSet), _mm256_castsi256_pd(onBitSet), _mm256_castsi256_pd(mask))
+    );
   }
 #endif
 }

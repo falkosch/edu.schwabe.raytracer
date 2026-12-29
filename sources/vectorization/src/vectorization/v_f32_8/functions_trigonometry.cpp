@@ -53,12 +53,12 @@ namespace vectorization {
   }
 
   v_f32_8 pow(const v_f32_8 &v, const v_f32_8 &exponent) noexcept {
-    // exp(exponent * log(v)), lane-wise. The logarithm has no value at 0: there the power is 0 for a positive
-    // exponent, 1 for the exponent 0 and infinite for a negative one. A negative base gives NaN, whatever the exponent.
+    // exp(exponent * log(v)), lane-wise: the logarithms of 0 and infinity are infinite, their powers 0 or infinite by
+    // the exponent's sign. The exponent 0 gives 1, also of those (0 times such a logarithm is no number). A negative
+    // base gives NaN, whatever the exponent.
     const auto zero = Zero<v_f32_8>();
-    const auto atZero =
-        select(exponent > zero, zero, select(exponent < zero, Infinity<v_f32_8>(), One<v_f32_8>()));
-    return select(v > zero, exp(exponent * log(v)), select(v == zero, atZero, NotANumber<v_f32_8>()));
+    const auto product = select(exponent == zero, zero, exponent * log(v));
+    return select(v >= zero, exp(product), NotANumber<v_f32_8>());
   }
 
   v_f32_8 pow(const v_f32_8 &v, const v_f32_8::ValueType exponent) noexcept {

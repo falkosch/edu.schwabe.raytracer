@@ -22,7 +22,7 @@ namespace vectorization {
     explicit v_f64_2(const PackedType *vector) noexcept;
     explicit v_f64_2(const VectorType *vector) noexcept;
 
-    /// @brief Constructs from a 16-byte aligned double array.
+    /// @brief Constructs from an array of two doubles, which needs no alignment.
     explicit v_f64_2(const ValueType *values) noexcept;
 
     VectorType &operator=(const PackedType &vector) noexcept;
@@ -37,5 +37,6 @@ namespace vectorization {
 
   void store(const v_f64_2 &src, v_f64_2::PackedType *dst) noexcept;
 
+  // dst needs no alignment.
   void store(const v_f64_2 &src, v_f64_2::ValueType *dst) noexcept;
 }

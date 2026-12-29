@@ -27,8 +27,7 @@ namespace vectorization {
     std::memcpy(&this->components, &vector->components, sizeof(PackedType));
   }
 
-  v_f64_2::v_f64_2(const ValueType *const values) noexcept : components(_mm_load_pd(values)) {
-    assert(reinterpret_cast<std::uintptr_t>(values) % XMM_ALIGNMENT == 0);
+  v_f64_2::v_f64_2(const ValueType *const values) noexcept : components(_mm_loadu_pd(values)) {
   }
 
   v_f64_2 &v_f64_2::operator=(const PackedType &vector) noexcept {
@@ -65,7 +64,6 @@ namespace vectorization {
   }
 
   void store(const v_f64_2 &src, v_f64_2::ValueType *const dst) noexcept {
-    assert(reinterpret_cast<std::uintptr_t>(dst) % XMM_ALIGNMENT == 0);
-    _mm_store_pd(dst, src.components);
+    _mm_storeu_pd(dst, src.components);
   }
 }

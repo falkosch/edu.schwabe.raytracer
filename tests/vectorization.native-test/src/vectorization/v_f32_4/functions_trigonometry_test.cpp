@@ -52,16 +52,18 @@ namespace vectorization::test {
     }
 
     TEST_METHOD(computesLogEdgeCases) {
-      // sse_mathfun log_ps deviates from std::log for these edge cases:
-      // log(0) returns -nan instead of -inf, log(inf) returns a large finite value instead of inf.
-      auto logZero = vectorization::log(v_f32_4(Zero<v_f32_4::ValueType>()));
-      Assert::IsTrue(allTrue(vectorization::isNaN(logZero)), L"log(0) should be NaN in sse_mathfun", LINE_INFO());
+      const auto limits = vectorization::log(
+          opaque(v_f32_4(0.0f, -0.0f, Infinity<Float_32>(), std::numeric_limits<Float_32>::max()))
+      );
+      Assert::AreEqual(NegativeInfinity<Float_32>(), x(limits), L"log(0)", LINE_INFO());
+      Assert::AreEqual(NegativeInfinity<Float_32>(), y(limits), L"log(-0)", LINE_INFO());
+      Assert::AreEqual(Infinity<Float_32>(), z(limits), L"log(inf)", LINE_INFO());
+      Assert::AreEqual(88.722839f, w(limits), 1e-4f, L"log(max)", LINE_INFO());
 
-      auto logInf = vectorization::log(v_f32_4(Infinity<v_f32_4::ValueType>()));
-      Assert::IsTrue(x(logInf) > Zero<v_f32_4::ValueType>(), L"log(inf) should be positive", LINE_INFO());
-
-      // sse_mathfun log_ps does not propagate NaN — it treats NaN as an invalid input
-      // similar to negative numbers and produces an implementation-defined result.
+      const auto invalid = vectorization::log(
+          opaque(v_f32_4(NotANumber<Float_32>(), -NotANumber<Float_32>(), -1.0f, NegativeInfinity<Float_32>()))
+      );
+      Assert::AreEqual(0b1111, isNegative(isNaN(invalid)), L"log(NaN), log(-NaN), log(-1), log(-inf)", LINE_INFO());
     }
 
     TEST_METHOD(computesExp) {
@@ -112,10 +114,15 @@ namespace vectorization::test {
     }
 
     TEST_METHOD(computesExpEdgeCases) {
-      // sse_mathfun exp_ps deviates from std::exp for these edge cases:
-      // exp(inf) returns a large finite value instead of inf, exp(NaN) does not return NaN.
-      auto expInf = vectorization::exp(v_f32_4(Infinity<v_f32_4::ValueType>()));
-      Assert::IsTrue(x(expInf) > Zero<v_f32_4::ValueType>(), L"exp(inf) should be positive", LINE_INFO());
+      const auto upper = vectorization::exp(opaque(v_f32_4(Infinity<Float_32>(), 100.0f, 88.0f, 88.72f)));
+      Assert::AreEqual(Infinity<Float_32>(), x(upper), L"exp(inf)", LINE_INFO());
+      Assert::AreEqual(Infinity<Float_32>(), y(upper), L"exp(100)", LINE_INFO());
+      Assert::AreEqual(1.0f, z(upper) / std::exp(88.0f), 1e-5f, L"exp(88)", LINE_INFO());
+      Assert::AreEqual(Infinity<Float_32>(), w(upper), L"exp(88.72), 2^n beyond the range", LINE_INFO());
+
+      const auto invalid =
+          vectorization::exp(opaque(v_f32_4(NotANumber<Float_32>(), 0.0f, -NotANumber<Float_32>(), 0.0f)));
+      Assert::AreEqual(0b0101, isNegative(isNaN(invalid)), L"exp(NaN), exp(-NaN)", LINE_INFO());
 
       auto expNegInf = vectorization::exp(v_f32_4(NegativeInfinity<v_f32_4::ValueType>()));
       Assert::IsTrue(
@@ -212,6 +219,21 @@ namespace vectorization::test {
       Assert::AreEqual(1.0f, y(result), L"0^0", LINE_INFO());
       Assert::AreEqual(Infinity<Float_32>(), z(result), L"0^-1", LINE_INFO());
       Assert::AreEqual(0.0f, w(result), L"0^0.5", LINE_INFO());
+    }
+
+    TEST_METHOD(powOfInfinityFollowsTheExponentsSign) {
+      const auto result = pow(opaque(v_f32_4(Infinity<Float_32>())), v_f32_4(2.0f, 0.0f, -1.0f, 0.5f));
+      Assert::AreEqual(Infinity<Float_32>(), x(result), L"inf^2", LINE_INFO());
+      Assert::AreEqual(1.0f, y(result), L"inf^0", LINE_INFO());
+      Assert::AreEqual(0.0f, z(result), L"inf^-1", LINE_INFO());
+      Assert::AreEqual(Infinity<Float_32>(), w(result), L"inf^0.5", LINE_INFO());
+    }
+
+    TEST_METHOD(powPassesNotANumberOn) {
+      const auto nan = NotANumber<Float_32>();
+      const auto result = pow(opaque(v_f32_4(nan, 2.0f, 2.0f, -2.0f)), opaque(v_f32_4(2.0f, nan, 3.0f, 0.0f)));
+      Assert::AreEqual(0b1011, isNegative(isNaN(result)), L"NaN^2, 2^NaN, (-2)^0", LINE_INFO());
+      Assert::AreEqual(8.0f, z(result), 1e-5f, L"2^3 next to them", LINE_INFO());
     }
 
     TEST_METHOD(powOfANegativeBaseIsNotANumber) {

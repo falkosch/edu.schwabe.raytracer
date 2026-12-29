@@ -99,7 +99,7 @@ converts to and from `v_f64_4` and `v_f32_3`, and `m_f64_4x4`'s `translate`, `sc
 The integer 3-component types `v_i32_3`, `v_ui32_3` (`Int3_32`, `UInt3_32`; the 8- and 16-bit `Int3`/`UInt3` aliases
 stand in for them) and `v_i64_3`, `v_ui64_3` (`Int3_64`, `UInt3_64`) are `v_i32_4`'s and `v_i64_4`'s over three lanes
 in the same register(s): the "All types" functions and the signed ones' `isNegative` and `abs`, shifts by a count or by
-either signedness, `/` and `%` one lane at a time (the fourth lane is never divided), `{x, y, z}` on a stream.
+either signedness, `/` and `%` (of 64 bits one lane at a time, never the fourth), `{x, y, z}` on a stream.
 `convert<>` takes them from and to their four-lane types (dropping w, or with w = 0 or the given w), between the
 signedness (the bits) and between `v_f32_3` and `v_i32_3` (to the nearest, ties to even) or `v_ui32_3`, `v_f64_3` and
 `v_i64_3`.
@@ -249,6 +249,10 @@ and the AVX level's width): one `transpose` converts all their lanes; those with
 - `3rdparty/avx_mathfun.h` — AVX float32 transcendentals (8-lane variants)
 - On top of them in the mid-tier (`functions_trigonometry.h` of `v_f32_3`, `v_f32_4`, `v_f32_8`; written with the
   types' own operations, so they have no code per intrinsics level):
+    - `log` gives negative infinity for 0, infinity for infinity and NaN below 0 (denormalized numbers count as the
+      smallest normal one); `exp` is infinite from 88.38 on, a little before the scalar one, and 0 below -87.68 (no
+      denormalized results). NaN stays NaN in both. The original library gave NaN for `log(0)` and 2.4e38 for the
+      largest exponents.
     - `pow(v, exponent)` is `exp(exponent * log(v))` lane-wise: 0 to a positive power is 0, to the power 0 it is 1,
       to a negative one infinite; a negative base gives NaN whatever the exponent (unlike `std::pow`). For a single
       value the scalar `pow` is twice as fast: the vector one pays with three or more lanes in use.
@@ -376,12 +380,18 @@ Shared semantics:
 - Alternating operations subtract in even and add in odd lanes (`addSubtract`, `multiplyAddSub`); `multiplySubAdd`
   is the reverse.
 - Integer `modulo` truncates like `%` (result has the sign of `a`); float `modulo` floors (sign of `b`).
+- Integer `/` truncates towards zero. 8-, 16- and 32-bit lanes divide as floats or doubles: a lane divided by 0 is 0
+  and its remainder the dividend, nothing traps. 64-bit lanes are divided one at a time and trap at a divisor of 0, as
+  the scalar operator does.
+- `convert` of a float to an integer type rounds to the nearest, ties to even, scalar and vector, signed and unsigned.
 - `argmin`/`argmax` return the highest index among equal extrema.
 - `isNegative` returns one bit per lane (three or two bits for a 3- or 2-component type).
 - `anyTrue` and friends are bitwise on integer types (`allTrue` needs every bit set) and test the sign bit on float
   types.
 - `select` by a vector mask, integer or float, takes a lane that is 0 (or -0) as false and any other as true;
-  `blendMasked` goes by the lanes' highest bit. Comparison masks mean the same to both.
+  `blendMasked` goes by the lanes' highest bit, also of integers (the basic tier's `blendMasked16`, `blendMasked32` and
+  `blendMasked64`; its `blendMasked` goes byte by byte). Comparison masks mean the same to both.
+- `sign` of a NaN is 1 with its sign, at any width.
 - `refract` takes the ratio for entering in the first and for leaving in the second component of `eta`.
 - Integer types call intrinsics in the mid-tier: `__m128i`/`__m256i` carry no element type for basic-tier overloads.
   No AVX-512 intrinsics (`_mm_min_epi64`, `_mm_abs_epi64`, `_mm_mullo_epi64`); emulate them.

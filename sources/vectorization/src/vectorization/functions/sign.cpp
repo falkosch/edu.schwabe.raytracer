@@ -58,18 +58,18 @@ namespace vectorization {
   }
 
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
-  // _CMP_EQ_UQ: NaN input produces sign(NaN)=0, matching the 128-bit _mm_cmpeq_ps unordered behavior
+  // _CMP_EQ_OQ: NaN isn't 0 and gives 1 with its sign, as in 128 bits, whose _mm_cmpeq_ps is ordered
   PackedFloat8_256 sign(const PackedFloat8_256 &values) noexcept {
     return blendMasked(
         copySign(values), Zero<PackedFloat8_256>(),
-        _mm256_cmp_ps(Zero<PackedFloat8_256>(), _mm256_andnot_ps(NegativeZero<PackedFloat8_256>(), values), _CMP_EQ_UQ)
+        _mm256_cmp_ps(Zero<PackedFloat8_256>(), _mm256_andnot_ps(NegativeZero<PackedFloat8_256>(), values), _CMP_EQ_OQ)
     );
   }
 
   PackedFloat4_256 sign(const PackedFloat4_256 &values) noexcept {
     return blendMasked(
         copySign(values), Zero<PackedFloat4_256>(),
-        _mm256_cmp_pd(Zero<PackedFloat4_256>(), _mm256_andnot_pd(NegativeZero<PackedFloat4_256>(), values), _CMP_EQ_UQ)
+        _mm256_cmp_pd(Zero<PackedFloat4_256>(), _mm256_andnot_pd(NegativeZero<PackedFloat4_256>(), values), _CMP_EQ_OQ)
     );
   }
 #endif

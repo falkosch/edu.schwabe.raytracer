@@ -70,6 +70,7 @@ set(SOURCES
         src/vectorization/constants/values/sin45_test.cpp
         src/vectorization/constants/values/two_test.cpp
         src/vectorization/constants/values/zero_test.cpp
+        src/vectorization/conversions/complex_test.cpp
         src/vectorization/conversions/native_test.cpp
         src/vectorization/functions/add_subtract_test.cpp
         src/vectorization/functions/add_test.cpp
@@ -83,6 +84,7 @@ set(SOURCES
         src/vectorization/functions/horizontal_subtract_test.cpp
         src/vectorization/functions/movemask_test.cpp
         src/vectorization/functions/multiply8_test.cpp
+        src/vectorization/functions/multiply64_test.cpp
         src/vectorization/functions/multiply_add_sub_test.cpp
         src/vectorization/functions/multiply_add_test.cpp
         src/vectorization/functions/multiply_sub_add_test.cpp
@@ -93,6 +95,7 @@ set(SOURCES
         src/vectorization/functions/negative_multiply_add_test.cpp
         src/vectorization/functions/negative_multiply_sub_test.cpp
         src/vectorization/functions/shift_test.cpp
+        src/vectorization/functions/sign_test.cpp
         src/vectorization/functions/subtract_test.cpp
         src/vectorization/m_f32_4x4/accessors_test.cpp
         src/vectorization/m_f32_4x4/constants_test.cpp

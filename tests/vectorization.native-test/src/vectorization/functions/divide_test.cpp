@@ -95,6 +95,34 @@ namespace vectorization::test {
           L"256 bits", LINE_INFO()
       );
     }
+
+    TEST_METHOD(divides32BitLanesTruncating) {
+      // (as 64-bit integers: the lowest value by -1 wraps around in the lane)
+      const auto quotient = [](const Int_64 a, const Int_64 b) {
+        return b == 0 ? 0 : a / b;
+      };
+      const auto remainder = [](const Int_64 a, const Int_64 b) {
+        return b == 0 ? a : a % b;
+      };
+      assertForSamplePairs<v_i32_4>(quotient, [](const v_i32_4 &a, const v_i32_4 &b) {
+        return a / b;
+      }, L"v_i32_4 quotient", LINE_INFO());
+      assertForSamplePairs<v_i32_4>(remainder, [](const v_i32_4 &a, const v_i32_4 &b) {
+        return a % b;
+      }, L"v_i32_4 remainder", LINE_INFO());
+      assertForSamplePairs<v_i32_8>(remainder, [](const v_i32_8 &a, const v_i32_8 &b) {
+        return modulo(a, b);
+      }, L"v_i32_8 remainder", LINE_INFO());
+      assertForSamplePairs<v_ui32_4>(quotient, [](const v_ui32_4 &a, const v_ui32_4 &b) {
+        return a / b;
+      }, L"v_ui32_4 quotient", LINE_INFO());
+      assertForSamplePairs<v_ui32_4>(remainder, [](const v_ui32_4 &a, const v_ui32_4 &b) {
+        return a % b;
+      }, L"v_ui32_4 remainder", LINE_INFO());
+      assertForSamplePairs<v_ui32_8>(remainder, [](const v_ui32_8 &a, const v_ui32_8 &b) {
+        return modulo(a, b);
+      }, L"v_ui32_8 remainder", LINE_INFO());
+    }
   };
 #endif
 }

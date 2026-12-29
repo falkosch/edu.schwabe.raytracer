@@ -4,6 +4,6 @@
 
 namespace vectorization {
   v_ui16_8 blendMasked(const v_ui16_8 &a, const v_ui16_8 &b, const v_ui16_8 &mask) noexcept {
-    return blendMasked(a.components, b.components, mask.components);
+    return blendMasked16(a.components, b.components, mask.components);
   }
 }

@@ -168,7 +168,8 @@ namespace vectorization {
 
   template <>
   UInt_32 convert<UInt_32>(const Float_32 v) noexcept {
-    return static_cast<UInt_32>(v);
+    // rounded as the signed conversions round; every 32-bit value is one of the wider type's
+    return static_cast<UInt_32>(convert<Int_64>(v));
   }
 
   template <>
@@ -183,7 +184,12 @@ namespace vectorization {
 
   template <>
   UInt_64 convert<UInt_64>(const Float_32 v) noexcept {
-    return static_cast<UInt_64>(v);
+    // rounded as the signed conversion rounds, whose range ends at 2^63: from there on by what lies above that
+    constexpr auto Limit = 9223372036854775808.0f;
+    if (v >= Limit) {
+      return static_cast<UInt_64>(convert<Int_64>(v - Limit)) | (UInt_64{1} << 63);
+    }
+    return static_cast<UInt_64>(convert<Int_64>(v));
   }
 
   template <>
@@ -198,7 +204,7 @@ namespace vectorization {
 
   template <>
   UInt_32 convert<UInt_32>(const Float_64 v) noexcept {
-    return static_cast<UInt_32>(v);
+    return static_cast<UInt_32>(convert<Int_64>(v));
   }
 
   template <>
@@ -213,7 +219,12 @@ namespace vectorization {
 
   template <>
   UInt_64 convert<UInt_64>(const Float_64 v) noexcept {
-    return static_cast<UInt_64>(v);
+    // as from Float_32
+    constexpr auto Limit = 9223372036854775808.0;
+    if (v >= Limit) {
+      return static_cast<UInt_64>(convert<Int_64>(v - Limit)) | (UInt_64{1} << 63);
+    }
+    return static_cast<UInt_64>(convert<Int_64>(v));
   }
 
   template <>

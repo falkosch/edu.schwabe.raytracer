@@ -19,10 +19,10 @@ namespace vectorization {
 
   v_ui32_8 blendMasked(const v_ui32_8 &a, const v_ui32_8 &b, const v_ui32_8 &mask) noexcept {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
-    return blendMasked(a.components, b.components, mask.components);
+    return blendMasked32(a.components, b.components, mask.components);
 #else
-    return {{blendMasked(a.components.lo, b.components.lo, mask.components.lo),
-             blendMasked(a.components.hi, b.components.hi, mask.components.hi)}};
+    return {{blendMasked32(a.components.lo, b.components.lo, mask.components.lo),
+             blendMasked32(a.components.hi, b.components.hi, mask.components.hi)}};
 #endif
   }
 }

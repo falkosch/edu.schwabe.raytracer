@@ -1,6 +1,7 @@
 #include "vectorization/v_ui32_4.h"
 
 #include "vectorization/functions/bitwise.h"
+#include "vectorization/functions/divide.h"
 #include "vectorization/functions/shift.h"
 #include "vectorization/v_i32_4/type.h"
 
@@ -31,11 +32,11 @@ namespace vectorization {
   }
 
   v_ui32_4 operator/(const v_ui32_4 &a, const v_ui32_4 &b) noexcept {
-    return v_ui32_4(x(a) / x(b), y(a) / y(b), z(a) / z(b), w(a) / w(b));
+    return divideUnsigned32(a.components, b.components);
   }
 
   v_ui32_4 operator%(const v_ui32_4 &a, const v_ui32_4 &b) noexcept {
-    return v_ui32_4(x(a) % x(b), y(a) % y(b), z(a) % z(b), w(a) % w(b));
+    return a - a / b * b;
   }
 
   v_ui32_4 operator&(const v_ui32_4 &a, const v_ui32_4 &b) noexcept {

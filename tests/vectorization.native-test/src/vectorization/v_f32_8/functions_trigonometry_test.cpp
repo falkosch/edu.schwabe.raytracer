@@ -84,6 +84,45 @@ namespace vectorization::test {
       }
     }
 
+    TEST_METHOD(logFollowsStdLogAtItsLimits) {
+      constexpr auto Max = std::numeric_limits<Float_32>::max();
+      const auto nan = NotANumber<Float_32>();
+      const auto infinite = Infinity<Float_32>();
+      const auto r = log(opaque(v_f32_8(0.0f, -0.0f, infinite, Max, nan, -nan, -1.0f, -infinite)));
+      Assert::AreEqual(-infinite, x1(r), L"log(0)", LINE_INFO());
+      Assert::AreEqual(-infinite, x2(r), L"log(-0)", LINE_INFO());
+      Assert::AreEqual(infinite, x3(r), L"log(inf)", LINE_INFO());
+      Assert::AreEqual(88.722839f, x4(r), 1e-4f, L"log(max)", LINE_INFO());
+      Assert::AreEqual(0b11110000, isNegative(isNaN(r)), L"log of NaN and below 0", LINE_INFO());
+    }
+
+    TEST_METHOD(expFollowsStdExpAtItsLimits) {
+      const auto nan = NotANumber<Float_32>();
+      const auto infinite = Infinity<Float_32>();
+      const auto r = exp(opaque(v_f32_8(infinite, 100.0f, 88.0f, 88.72f, -infinite, -100.0f, nan, -nan)));
+      Assert::AreEqual(infinite, x1(r), L"exp(inf)", LINE_INFO());
+      Assert::AreEqual(infinite, x2(r), L"exp(100)", LINE_INFO());
+      Assert::AreEqual(1.0f, x3(r) / std::exp(88.0f), 1e-5f, L"exp(88)", LINE_INFO());
+      Assert::AreEqual(infinite, x4(r), L"exp(88.72), 2^n beyond the range", LINE_INFO());
+      Assert::AreEqual(0.0f, x5(r), L"exp(-inf)", LINE_INFO());
+      Assert::AreEqual(0.0f, x6(r), L"exp(-100)", LINE_INFO());
+      Assert::AreEqual(0b11000000, isNegative(isNaN(r)), L"exp(NaN)", LINE_INFO());
+    }
+
+    TEST_METHOD(powFollowsItsLimits) {
+      const auto nan = NotANumber<Float_32>();
+      const auto infinite = Infinity<Float_32>();
+      const auto r = pow(
+          opaque(v_f32_8(infinite, infinite, infinite, nan, 2.0f, 2.0f, -2.0f, -2.0f)),
+          opaque(v_f32_8(2.0f, 0.0f, -1.0f, 2.0f, nan, 3.0f, 0.0f, 2.0f))
+      );
+      Assert::AreEqual(infinite, x1(r), L"inf^2", LINE_INFO());
+      Assert::AreEqual(1.0f, x2(r), L"inf^0", LINE_INFO());
+      Assert::AreEqual(0.0f, x3(r), L"inf^-1", LINE_INFO());
+      Assert::AreEqual(8.0f, x6(r), 1e-5f, L"2^3", LINE_INFO());
+      Assert::AreEqual(0b11011000, isNegative(isNaN(r)), L"NaN^2, 2^NaN, (-2)^0, (-2)^2", LINE_INFO());
+    }
+
     TEST_METHOD(powOfZeroFollowsTheExponentsSign) {
       const auto r = pow(Zero<v_f32_8>(), v_f32_8(2.0f, 0.0f, -1.0f, 0.5f, 1.0f, -0.5f, 0.0f, 3.0f));
       Assert::AreEqual(0.0f, x1(r), L"0^2", LINE_INFO());

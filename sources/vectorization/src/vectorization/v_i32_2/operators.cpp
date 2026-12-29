@@ -31,11 +31,11 @@ namespace vectorization {
   }
 
   v_i32_2 operator/(const v_i32_2 &a, const v_i32_2 &b) noexcept {
-    return v_i32_2(x(a) / x(b), y(a) / y(b));
+    return (v_i32_4(a.components) / v_i32_4(b.components)).components;
   }
 
   v_i32_2 operator%(const v_i32_2 &a, const v_i32_2 &b) noexcept {
-    return v_i32_2(x(a) % x(b), y(a) % y(b));
+    return (v_i32_4(a.components) % v_i32_4(b.components)).components;
   }
 
   v_i32_2 operator&(const v_i32_2 &a, const v_i32_2 &b) noexcept {

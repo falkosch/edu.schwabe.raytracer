@@ -52,4 +52,27 @@ namespace vectorization {
 #endif
   }
 #endif
+
+  // No instruction below AVX-512 multiplies 64-bit lanes: by their 32-bit halves, the product of the upper two lies
+  // beyond the 64 bits
+  PackedInts_128 multiply64(const PackedInts_128 &a, const PackedInts_128 &b) noexcept {
+    const auto crossed =
+        _mm_add_epi64(_mm_mul_epu32(_mm_srli_epi64(a, 32), b), _mm_mul_epu32(a, _mm_srli_epi64(b, 32)));
+    return _mm_add_epi64(_mm_mul_epu32(a, b), _mm_slli_epi64(crossed, 32));
+  }
+
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+  PackedInts_256 multiply64(const PackedInts_256 &a, const PackedInts_256 &b) noexcept {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
+    const auto crossed =
+        _mm256_add_epi64(_mm256_mul_epu32(_mm256_srli_epi64(a, 32), b), _mm256_mul_epu32(a, _mm256_srli_epi64(b, 32)));
+    return _mm256_add_epi64(_mm256_mul_epu32(a, b), _mm256_slli_epi64(crossed, 32));
+#else
+    return joinHalves(
+        multiply64(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b)),
+        multiply64(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1))
+    );
+#endif
+  }
+#endif
 }

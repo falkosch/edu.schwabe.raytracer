@@ -14,29 +14,23 @@ namespace vectorization {
   }
 
   PackedFloat4_128 _mm_cvtepu32_ps(const PackedInts_128 &values) noexcept {
-    // Generate sign bit mask (0x80000000) without literals: all-ones shifted left by 31.
-    const auto allOnes = _mm_cmpeq_epi32(_mm_setzero_si128(), _mm_setzero_si128());
-    const auto highBit = _mm_slli_epi32(allOnes, 31);
-    // Clear the high bit so the lower 31 bits fit in signed int32 range for exact conversion.
-    const auto low31 = _mm_andnot_si128(highBit, values);
-    // Derive 2^31 as float: convert signed 0x80000000 (-2147483648) then strip sign bit.
-    const auto highBitFloat = _mm_andnot_ps(_mm_castsi128_ps(highBit), _mm_cvtepi32_ps(highBit));
-    // Build a mask for elements that had the high bit set.
-    const auto hadHighBit = _mm_castsi128_ps(_mm_cmpeq_epi32(_mm_and_si128(values, highBit), highBit));
-    // Convert lower 31 bits and conditionally add 2^31 for elements that had it set.
-    return _mm_add_ps(_mm_cvtepi32_ps(low31), _mm_and_ps(hadHighBit, highBitFloat));
+    // The value's 16-bit halves as the lowest digits of the floats 2^23 + lower and 2^39 + upper 2^16, whose bits
+    // are the halves below a fixed upper half. Both are exact, and so is the upper one without the two constants: the
+    // sum is the only rounding, as the instruction's.
+    const auto lower = _mm_blend_epi16(values, _mm_set1_epi32(0x4b000000), 0b10101010);
+    const auto upper = _mm_blend_epi16(_mm_srli_epi32(values, 16), _mm_set1_epi32(0x53000000), 0b10101010);
+    const auto shiftedUpper = _mm_sub_ps(_mm_castsi128_ps(upper), _mm_set1_ps(549764202496.0f)); // 2^39 + 2^23
+    return _mm_add_ps(shiftedUpper, _mm_castsi128_ps(lower));
   }
 
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedFloat8_256 _mm256_cvtepu32_ps(const PackedInts_256 &values) noexcept {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     // the steps of _mm_cvtepu32_ps in 256 bits, so that every lane rounds the same
-    const auto allOnes = _mm256_cmpeq_epi32(_mm256_setzero_si256(), _mm256_setzero_si256());
-    const auto highBit = _mm256_slli_epi32(allOnes, 31);
-    const auto low31 = _mm256_andnot_si256(highBit, values);
-    const auto highBitFloat = _mm256_andnot_ps(_mm256_castsi256_ps(highBit), _mm256_cvtepi32_ps(highBit));
-    const auto hadHighBit = _mm256_castsi256_ps(_mm256_cmpeq_epi32(_mm256_and_si256(values, highBit), highBit));
-    return _mm256_add_ps(_mm256_cvtepi32_ps(low31), _mm256_and_ps(hadHighBit, highBitFloat));
+    const auto lower = _mm256_blend_epi16(values, _mm256_set1_epi32(0x4b000000), 0b10101010);
+    const auto upper = _mm256_blend_epi16(_mm256_srli_epi32(values, 16), _mm256_set1_epi32(0x53000000), 0b10101010);
+    const auto shiftedUpper = _mm256_sub_ps(_mm256_castsi256_ps(upper), _mm256_set1_ps(549764202496.0f));
+    return _mm256_add_ps(shiftedUpper, _mm256_castsi256_ps(lower));
 #else
     // AVX has no 256-bit integer operations: by halves
     const auto lo = vectorization::_mm_cvtepu32_ps(_mm256_castsi256_si128(values));

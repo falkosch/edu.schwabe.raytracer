@@ -1,5 +1,7 @@
 #include "vectorization/v_ui64_2.h"
 
+#include "vectorization/blends/blend_masked_128i.h"
+
 namespace vectorization {
   template <>
   v_ui64_2 blend<false, false>(const v_ui64_2 &a, const v_ui64_2 & /*unused*/) noexcept {
@@ -22,6 +24,6 @@ namespace vectorization {
   }
 
   v_ui64_2 blendMasked(const v_ui64_2 &a, const v_ui64_2 &b, const v_ui64_2 &mask) noexcept {
-    return _mm_blendv_epi8(a.components, b.components, mask.components);
+    return blendMasked64(a.components, b.components, mask.components);
   }
 }

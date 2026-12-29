@@ -3,6 +3,7 @@
 #include "vectorization/v_i64_4/accessors.h"
 #include "vectorization/v_i64_4/constants.h"
 #include "vectorization/functions/bitwise.h"
+#include "vectorization/functions/multiply.h"
 #include "vectorization/functions/shift.h"
 #include "vectorization/v_ui64_4/type.h"
 
@@ -68,11 +69,11 @@ namespace vectorization {
   }
 
   v_i64_4 operator*(const v_i64_4 &a, const v_i64_4 &b) noexcept {
-    // No packed 64-bit multiplication below AVX-512; multiplying unsigned makes overflow wrap around
-    const auto product = [](const Int_64 p, const Int_64 q) noexcept {
-      return static_cast<Int_64>(static_cast<UInt_64>(p) * static_cast<UInt_64>(q));
-    };
-    return v_i64_4(product(x(a), x(b)), product(y(a), y(b)), product(z(a), z(b)), product(w(a), w(b)));
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+    return multiply64(a.components, b.components);
+#else
+    return {{multiply64(a.components.lo, b.components.lo), multiply64(a.components.hi, b.components.hi)}};
+#endif
   }
 
   v_i64_4 operator&(const v_i64_4 &a, const v_i64_4 &b) noexcept {
