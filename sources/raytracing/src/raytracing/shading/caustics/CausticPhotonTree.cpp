@@ -226,8 +226,8 @@ namespace raytracer
         discs.reserve(photons.size() / step + One<ASizeT>());
         for (auto first = Zero<ASizeT>(); first < photons.size(); first += step)
         {
-            // any one of them: the photons take the contexts' wavelengths in turn, of which every step-th might have
-            // the same
+            // any one of them: the first of every eight in a row of the photons' sequence has its first coordinate in
+            // the same eighth
             const auto among = min(step, photons.size() - first);
             const auto& photon = photons[first + deriveSeed(StepSeed, static_cast<UInt_32>(first)) % among];
             discs.push_back({photon, One<Float>(), Zero<Float>()});

@@ -97,12 +97,15 @@ namespace raytracer
         const auto& sent = pairs[pair];
         const auto& caster = pairs.casterOf(sent);
         const auto& light = *scene.getLights()[sent.light];
-        const auto& context = contexts[index % contexts.size()];
-
-        // The photon's place on the caster's box (two dimensions), and what the light sends there from one of its
-        // points (two for them, one for the pick): all five of one sequence, since the places and the points of two
-        // would go with each other
+        // The photon's place on the caster's box (two dimensions), what the light sends there from one of its points
+        // (two for them, one for the pick), and the context whose wavelengths it carries: all six of one sequence,
+        // since the places and the points of two would go with each other. (By the index in turn, each of eight
+        // contexts had an eighth of the caster of its own: the sequence's first coordinate goes by the index's last
+        // bits, and dispersed photons, which only the pixels of like wavelengths read, lay in bands of one hue each)
         const auto xi = scrambledSobolPoint(deriveSeed(PlaceSeed, cache.configuration.seedOffset), index);
+        const auto& context = contexts[min(
+            static_cast<ASizeT>(xi[5] * static_cast<Float>(contexts.size())), contexts.size() - One<ASizeT>()
+        )];
         const auto place = caster.pointTowards(light, xi[0], xi[1]);
         if (!(place.density > Zero<Float>()))
         {

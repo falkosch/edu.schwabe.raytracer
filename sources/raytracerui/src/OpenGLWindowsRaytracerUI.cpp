@@ -560,15 +560,19 @@ namespace raytracerui
                 }
 
                 // caustics: the photons the lights send at glass and mirrors, 0 for none (none are sent where no ray
-                // goes on from a surface)
+                // goes on from a surface). In thousands: a logarithmic slider has a thousand right beside 0 then, and
+                // not in its middle, below which no number of photons shows a caustic
                 if (parameters.maxTraceDepth > Zero<ASizeT>())
                 {
-                    auto causticPhotons = static_cast<int>(parameters.causticPhotons);
-                    if (ImGui::SliderInt(
-                            "Caustic Photons", &causticPhotons, 0, 1 << 22, "%d", ImGuiSliderFlags_Logarithmic
+                    constexpr auto Thousand = 1000.0f;
+                    constexpr auto MostThousands = 4194.0f;
+                    auto causticPhotons = static_cast<float>(parameters.causticPhotons) / Thousand;
+                    if (ImGui::SliderFloat(
+                            "Caustic Photons", &causticPhotons, 0.0f, MostThousands, "%.0f thousand",
+                            ImGuiSliderFlags_Logarithmic
                         ))
                     {
-                        parameters.causticPhotons = static_cast<ASizeT>(max(causticPhotons, 0));
+                        parameters.causticPhotons = static_cast<ASizeT>(max(causticPhotons, 0.0f) * Thousand + 0.5f);
                         changed = true;
                     }
                 }

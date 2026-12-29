@@ -481,7 +481,10 @@ option's value, 3 after an abort.
   Points*, only in scenes with fog)
 - `--caustic-photons=<n>` -- replace `CAUSTIC_PHOTONS`, how many photons the lights send at glass and mirrors for the
   light that these throw on diffuse surfaces (a lens's focus, a mirror's patch, a prism's rainbow; 0 for none: glass
-  shadows as if it didn't bend the light; a Config slider, *Caustic Photons*). A full render takes 4 times as many
+  shadows as if it didn't bend the light; a Config slider, *Caustic Photons*, in thousands, up to 4 million: with
+  single photons, half of the logarithmic slider's way lay below 2000, too few for any caustic). More of them make
+  finer caustics (four times as many, half the blur) and a longer pass before the image. A full render takes 4 times as
+  many
 - `--irradiance-caching=<0|1>` -- replace `IRRADIANCE_CACHING`: diffuse hits interpolate records of the irradiance
   instead of tracing diffuse rays (faster where diffuse rays dominate and smoother; a Config checkbox)
 - `--texture-filtering=<0|1>` -- replace `TEXTURE_FILTERING`: textures and the environment are filtered over what each

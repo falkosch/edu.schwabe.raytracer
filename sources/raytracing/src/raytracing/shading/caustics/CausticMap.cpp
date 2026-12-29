@@ -18,13 +18,18 @@ namespace raytracer
 
         // How many neighbours a photon's disc holds of a number of photons: with n of them in the disc the light's
         // noise goes as n^(-1/2) and its blur as the disc's area, n per all photons, so that both shrink together where
-        // n grows as their number to the power 2/3
+        // n grows as their number to the power 2/3. Only up to a number, from 46000 photons on: more of them then make
+        // the caustics sharper alone, by the root of their number (four times as many, half the blur), as the noise is
+        // little by then and even light takes more neighbours (MostGrowth). Without the bound the blur shrank by the
+        // sixth root: 32 times the photons, barely another image for twice the time (the net of light under rippled
+        // water, still a blur with 4 million photons)
         [[nodiscard]] Float neighboursOf(const ASizeT photons) noexcept
         {
             constexpr auto Share = static_cast<Float>(0.1);
             constexpr auto Least = static_cast<Float>(24);
+            constexpr auto Most = static_cast<Float>(128);
             const auto root = std::cbrt(static_cast<Float>(photons));
-            return max(Share * root * root, Least);
+            return clamp(Share * root * root, Least, Most);
         }
     }
 

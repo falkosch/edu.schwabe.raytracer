@@ -641,7 +641,9 @@ Sky, five objects under an image of a sky and under a physical one, became one s
       `shading::scrambledSobolPoint` (an additive sequence in five dimensions left a pattern common to all seeds), and
       turns at the caster it was sent for: glass in front of it that doesn't bend it only takes its share. A photon
       carries the 8 wavelengths of one of the first round's contexts, per the light's emittance: whoever reads it
-      multiplies by the light's spectrum at its own wavelengths, so a lamp's lines stay lines
+      multiplies by the light's spectrum at its own wavelengths, so a lamp's lines stay lines. The context is the
+      sequence's sixth coordinate: by the photon's index in turn it went with the place, so that each context had an
+      eighth of the caster of its own, and the photons that dispersion splits lay in bands of one hue
     - Following (`CausticPhotonTracer`): reflection or refraction by chance as their shares are, rough glass by its
       microfacets, dispersion by splitting the wavelengths into groups where they spread by more than a quarter of a
       degree (up to `dispersionRays`; they never join again, as the rays' groups), Beer-Lambert's absorption on every
@@ -649,8 +651,12 @@ Sky, five objects under an image of a sky and under a physical one, became one s
       the photon's flux
     - Reading (`CausticPhotonTree`, `lightAt`): each photon spreads its flux over a disc (the kernel 1 - r^2), so a
       point's light is a sum over the discs that hold it. A disc holds K = 0.1 N^(2/3) of the N photons that landed, at
-      least 24, and grows to four times as many as long as they lie evenly: a focus stays sharp, even light gets smooth
-      (with the Sobol points the noise under a ball lens between two seeds went from 12.6 to 6.9 %). Eight probe rays
+      least 24 and at most 128, and grows to four times as many as long as they lie evenly: a focus stays sharp, even
+      light gets smooth (with the Sobol points the noise under a ball lens between two seeds went from 12.6 to 6.9 %).
+      Up to 46000 photons more of them lower the noise and the blur alike; beyond, where the bound holds, they sharpen
+      the light alone, by the root of their number (without the bound 64 times the photons left a third of the blur at
+      the edge of a lit part, now an eighth; a pass of 4 million photons under rippled water takes 3.1 s for 6.3 and
+      shows the water's net of light, which was a blur). Eight probe rays
       per block of eight photons measure how much of a disc lies on the surface, which takes all of its light (beside an
       edge or on a small object the rest was lost: 0.93 of the light on the Cornell box's ceiling, 0.71 on its box's
       top; 0.99 and 0.97 now). Photons of one light close together for their discs become one, the light summed per

@@ -161,6 +161,40 @@ namespace raytracer::test
             Assert::AreEqual(0.24, apart[2] - apart[5], 0.05, L"blue-green and red", LINE_INFO());
         }
 
+        TEST_METHOD(theContextsPhotonsComeFromAllOfTheGlass)
+        {
+            // Each context's light falls on the screen as the others' does, but for its wavelengths: with the contexts
+            // by the photons' numbers in turn, each had an eighth of the prism of its own, and its dispersed light a
+            // band of the screen
+            auto flint = prismScene(spectral::Dispersion::abbe(static_cast<Float>(8)));
+            const auto caustics = trace(*flint, 65536);
+            constexpr auto Steps = 100;
+            for (const auto& context : caustics.contexts)
+            {
+                auto sum = 0.0;
+                auto across = 0.0;
+                auto squares = 0.0;
+                for (auto row = 0; row < Steps; ++row)
+                {
+                    const auto y = 1.2 * (2.0 * (row + 0.5) / Steps - 1.0);
+                    for (auto column = 0; column < Steps; ++column)
+                    {
+                        const auto x = 2.0 * (column + 0.5) / Steps - 1.0;
+                        const auto point = Float4(static_cast<Float>(x), static_cast<Float>(y), ScreenZ, One<Float>());
+                        const auto light = static_cast<double>(horizontalSum(
+                            caustics.map->lightAt(context, point, -OneZ<Float4>(), false).irradiance.data
+                        ));
+                        sum += light;
+                        across += light * y;
+                        squares += light * y * y;
+                    }
+                }
+                // (the prism reaches from -1 to 1 along y)
+                Assert::AreEqual(0.0, across / sum, 0.03, L"from both halves", LINE_INFO());
+                Assert::AreEqual(1.0 / 3.0, squares / sum, 0.03, L"evenly", LINE_INFO());
+            }
+        }
+
         TEST_METHOD(aSceneWithoutGlassAndMirrorsHasNone)
         {
             auto scene = Scene();
