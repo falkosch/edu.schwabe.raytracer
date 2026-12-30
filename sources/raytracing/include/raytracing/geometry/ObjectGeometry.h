@@ -55,6 +55,16 @@ namespace raytracer
         const RayCast& rayCast, const FacetIntersection* originIntersection, const FacetIntersection& hit
     ) const noexcept;
 
+    // The same around a hit whose ray isn't at hand: by one straight onto the surface there (the forms put together
+    // from others look for what it meets)
+    [[nodiscard]] SurfaceDifferentials differentialsAround(const FacetIntersection& hit) const noexcept;
+
+    // The gradient of a value over the object's space as one over the scene's, per length there (w 0)
+    [[nodiscard]] Float4 toSceneGradient(const Float4& gradient) const noexcept;
+
+    // An offset in the scene (w 0) as one in the object's space
+    [[nodiscard]] Float4 toObjectSpace(const Float4& offset) const noexcept;
+
     // Whether its form has images of its own (Form::hasImageMaps); false unless an override knows better
     [[nodiscard]] virtual bool hasImageMaps() const noexcept;
 

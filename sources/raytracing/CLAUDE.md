@@ -74,7 +74,8 @@ Sky, five objects under an image of a sky and under a physical one, became one s
    nothing is dithered (the Night Yard's figure in the light of an 850 nm illuminator: a small ball's pixels up to 30 %
    off their neighbours, now 1.5 %)
 4. KD-tree traversal finds nearest geometry intersection
-5. `ObjectShader::shade()` evaluates 10 material channels (the eleventh, a film's thickness, is `filmAt`'s), upsamples
+5. `ObjectShader::shade()` evaluates 10 material channels (a film's thickness is `filmAt`'s, the normal
+   `bendNormal`'s), upsamples
    RGB to `Spectrum` by Jakob and Hanika's sigmoid spectra (2019: S(c0 t^2 + c1 t + c2), t the wavelength over the
    visible range; `spectral::SigmoidTable`, three tables of 64^3 nodes by the largest channel, fitted to the renderer's
    own CMFs and D65 in 0.07 s on their first use, as the scene's materials are set or at the first render;
@@ -506,6 +507,14 @@ Sky, five objects under an image of a sky and under a physical one, became one s
     without the maps), cutouts 11.7 to 6.8 and 2.3 to 2.1 (2.2 and 1.5); the whole images 10.8 to 10.7 and 14.2 to
     11.9, the rest are the edges of the geometry. Paired runs: these scenes and the Interior scene take 1 to 3 % more
     time in previews and full renders, scenes without such maps are byte-identical and the same within their noise
+    Noise has no mip levels: a material that takes it (`Shader::takesWidth`, `ObjectShader::takesWidthAt`: a
+    `SolidNoiseShader`, the patches of a `LayeredShader`, a `BumpShader`'s samples; `Scene::samplesImages` asks for the
+    cones, as for images) gets the diameter of the
+    ray's ellipse on the surface (`FacetIntersection::width`, the mean of its two diameters: by the longer one the
+    horizon lost what the shorter one still tells apart), and each octave fades to its mean as its features get as small
+    as that. The slopes that fade aren't counted as roughness, as with normal maps: against 15 x 15 sub-samples (a far
+    lake, stones, lacquer) that took the error from 13.0 to 15.7 in previews and from 7.2 to 12.2 in full renders, and
+    the lake's horizon was too dark
 12. Fog (`SceneShader::setFog`, `shading/fog/`; none by default, and then the images are byte-identical): up to
     `Fog::MaxVolumes` = 8 `FogVolume`s, everywhere, in a box, in an ellipsoid or in a form (`FogShape`), whose
     densities add up where they overlap. No fog is inside objects: everywhere is all the space they leave free. Each
@@ -1098,7 +1107,8 @@ Sky, five objects under an image of a sky and under a physical one, became one s
   farthest out along its normal, the edges merged by their normals' angles; caps as flat fans), kept in its coordinates:
   a spot's housing between a disc and a rectangle, or with a tilted top or barn doors' slabs
 - `FacetIntersection` -- model-space intersection data (position, geometric normal, tex coords, the leaf form and the
-  material a CSG operand names)
+  material a CSG operand names, the ray's footprint in the texture and its width on the surface where the material takes
+  them)
 - `SceneIntersection` -- world-space data (smoothed normal, reflection direction, parent object ref)
 
 ### KD-Tree (`geometry/partitioning/`)
@@ -1459,11 +1469,12 @@ Traversers (template on intersection type):
   `LightInfo`s light the scene by light sampling: the emittance of any other object (meshes, emissive textures, boxes
   without a box light) makes it glow where it is seen, and it lights other surfaces only through their diffuse rays
   (`diffuseSamples`) and reflections
-- `ObjectShader` -- per-object: 11 `MaterialShader` slots (diffusion, reflectance, specular, roughness,
+- `ObjectShader` -- per-object: 12 `MaterialShader` slots (diffusion, reflectance, specular, roughness,
   transmittance, refractionEta, emittance, subsurface, the mean free paths of subsurface scattering, and
-  translucency, a thin surface's share of diffuse light to its other side, a film's thickness in nanometres, and
-  metalness, the share of the surface that is a metal of the diffusion's colour; the last four may be null: none;
-  `ObjectShader::Material`, with the subsurface method, the walk's anisotropy and the dispersion) + texture transform,
+  translucency, a thin surface's share of diffuse light to its other side, a film's thickness in nanometres,
+  metalness, the share of the surface that is a metal of the diffusion's colour, and the normal; the last five may be
+  null: none; `ObjectShader::Material`, with the subsurface method, the walk's anisotropy and the dispersion) + texture
+  transform,
   its scattering group, and the materials that operands of its CSG form name (`setOperandMaterials`): every channel is
   sampled from the hit's material
   (`FacetIntersection::material`). `mayTransmit()`: whether any of its materials' transmittance may let light through
@@ -1504,7 +1515,42 @@ Traversers (template on intersection type):
   `ColorEnvironmentShader` (a colour's shader, or stars', as an environment light), `SpaceShader` (a sky without air),
   `MultiplyByConstShader`, `ConcatenatingShader`, `NoiseGeneratorMap<Octaves>`, `BoxFacesShader` (one value on a box's
   faces of a mask, another elsewhere), `TopCapShader` (one value where the model-space normal
-  points along +y, a form's top cap, another elsewhere)
+  points along +y, a form's top cap, another elsewhere), `LayeredShader`, `SolidNoiseShader`,
+  `BumpShader`
+- `LayeredShader` (`shading/shaders/`) -- a channel in layers: a ground and above it channels that each cover it where
+  their `LayerPlace` says: between two heights (the scene's y), between two slopes (the hit's smoothed normal with its
+  bumps: snow lies on the ledges of a wall), and there a share of the surface in patches of an `OctaveNoise` (5 octaves)
+  or, without a size, evenly mixed. Every limit blends over a range, inside of which the patches get smaller. The
+  patches cover exactly their share: the noise's values spread as a bell curve, whose integral (Bowling et al. 2009)
+  turns the share into the value where they end. Evaluated from the top layer down, until one covers all. The limits
+  take 9 ns per hit, patches another 90
+- The normal channel (`ObjectShader::Material::normal`, null: the surface's own): any `MaterialShader` whose sample is
+  the unit normal in the scene that light meets at a hit in place of the smoothed one. `ObjectShader::bendNormal` is the
+  one place that samples it, `SceneIntersection::bend` the one that takes it: it turns the reflection along, and a
+  normal that would mirror the ray below the smooth surface mirrors it along the surface. A hit is bent once, where it
+  becomes a surface that is shaded or sends light on, before its other channels (a layer goes by the bent slope) and
+  never in an intersection test, whose candidates would all pay and don't know the ray's width: `traceSurface` (on top
+  of a mesh's normal map, which stays the mesh's: `Mesh::bendNormal`), the caustics' photons, shadow rays through
+  transmissive objects where they enter and leave (as the photons, or their light counts twice), and the points where
+  light enters a scattering medium
+- `BumpShader` (`shading/shaders/`) -- a normal channel by the height that another channel gives (Blinn 1978): any
+  `MaterialShader`, its red times a scale in lengths of the scene; the normal tilts by its slope along the surface. The
+  outline stays smooth and the surface doesn't shade itself. A `GradientShader` knows its slope (`gradient`, per length
+  of the scene): `SolidNoiseShader` by the noise's derivative, the image shaders by the texels to both sides or as far
+  as the footprint reaches (`imageGradient`, with the texture coordinates' gradients of
+  `ObjectGeometry::differentialsAround`). Of the others (noise over texture coordinates, products, layers) it takes four
+  samples around the hit, half the ray's width away. The cast that tells them apart runs once, in its constructor
+- `SolidNoiseShader` (`shading/shaders/`) -- an `OctaveNoise` of the object's space times its scale as a grey: lengths
+  of the scene, no texture coordinates, no seam, turned with the object. In any channel; cut off at 0 and 1 as a value (two
+  deviations), not as a slope
+- `OctaveNoise` -- up to 8 octaves in the lanes of one `gradientNoise` (`common/noise/`: Perlin's gradient noise at 8
+  points with its analytic gradient, slopes from integer hashes, no table), each turned and shifted another way, smooth
+  or ridged (`NoiseShape`: 1 - |noise|), scaled so that two deviations reach from -1/2 to 1/2. 1 to 8 octaves take the
+  same 70 ns at random points (a 64^3 table of gradients, 4 MB: 32 ns for one octave, 50 for 4, 77 for 8, 17 to 52 at
+  points beside each other; it repeats, and shows its cells from close up), 1.4 ns where the width leaves none. In a
+  scene where every surface is bumpy (sand, bark, gold, glass, wax, water) the noise and the bumps are 7 % of a full
+  render; the bumps' own light costs more: the irradiance cache takes 1.5 times the records there (8084 for 5430 in a
+  preview), and the render 1.5 times the CPU time
 - `EnvironmentLight` -- the base of the backgrounds that light the scene as a light (`SceneShader::environment()`):
   the radiance towards a direction, an orientation that turns the background's frame into the world's, a brightness
   and an `EnvironmentSampler` in the background's frame (shared by shaders that differ in these two alone); an image

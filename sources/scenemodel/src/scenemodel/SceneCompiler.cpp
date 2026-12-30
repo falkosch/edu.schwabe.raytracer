@@ -27,12 +27,15 @@
 #include <raytracing/shading/heat/SkyCourse.h>
 #include <raytracing/shading/heat/water_vapour.h>
 #include <raytracing/common/noise/SimplexNoiseGenerator.h>
+#include <raytracing/shading/shaders/BumpShader.h>
 #include <raytracing/shading/shaders/ColorEnvironmentShader.h>
 #include <raytracing/shading/shaders/ColorSpectrumBackgroundShader.h>
 #include <raytracing/shading/shaders/ConcatenatingShader.h>
 #include <raytracing/shading/shaders/IntersectionNormalShader.h>
+#include <raytracing/shading/shaders/LayeredShader.h>
 #include <raytracing/shading/shaders/NoiseGeneratorMap.h>
 #include <raytracing/shading/shaders/SkyShader.h>
+#include <raytracing/shading/shaders/SolidNoiseShader.h>
 #include <raytracing/shading/shaders/SpaceShader.h>
 #include <raytracing/shading/sky/Heavens.h>
 #include <raytracing/shading/sky/sunlight.h>
@@ -43,6 +46,8 @@
 #include <logging.h>
 
 #include <algorithm>
+#include <limits>
+#include <ranges>
 #include <array>
 #include <cassert>
 #include <functional>
@@ -1149,6 +1154,42 @@ namespace scenemodel
         spectrum.ultraviolet = ultraviolet;
     }
 
+    namespace
+    {
+        // A solid noise as the raytracer has it (values that a model from code may have kept in their range)
+        [[nodiscard]] std::unique_ptr<const SolidNoiseShader> compileSolidNoise(const SolidNoiseModel& noise)
+        {
+            constexpr auto LeastSize = static_cast<Float>(1e-6);
+            return std::make_unique<const SolidNoiseShader>(
+                max(noise.size, Float3(LeastSize)),
+                OctaveNoise(
+                    static_cast<UInt_32>(noise.seed),
+                    static_cast<ASizeT>(std::clamp(noise.octaves, 1, SolidNoiseModel::MaxOctaves)),
+                    std::clamp(noise.detail, Zero<Float>(), One<Float>()), noise.shape
+                )
+            );
+        }
+
+        // Where a layer lies, as the raytracer has it
+        [[nodiscard]] LayerPlace compileLayerPlace(const LayerPlaceModel& model) noexcept
+        {
+            constexpr auto Unlimited = std::numeric_limits<Float>::infinity();
+            const auto radians = [](const Float degrees)
+            {
+                return degrees * Pi<Float>() / static_cast<Float>(180);
+            };
+            auto place = LayerPlace();
+            place.setHeights(model.lowest.value_or(-Unlimited), model.highest.value_or(Unlimited), model.heightBlend);
+            place.setSlopes(
+                radians(model.flattest),
+                model.steepest < static_cast<Float>(180) ? radians(model.steepest) : Pi<Float>(),
+                radians(model.slopeBlend)
+            );
+            place.setPatches(model.cover, model.patchSize, model.patchSoftness, static_cast<UInt_32>(model.seed));
+            return place;
+        }
+    }
+
     ObjectShader::Material SceneCompiler::compileMaterial(
         const MaterialModel& material, std::vector<std::unique_ptr<const MaterialShader>>& inner
     )
@@ -1247,6 +1288,13 @@ namespace scenemodel
                 material.filmThickness, compileChannel(material.effectiveChannel(MaterialChannel::Film), inner), inner
             );
             compiled.filmIndex = material.filmIor;
+        }
+        // the bumps' normals from the height that the bump channel gives, whatever shader it is
+        if (material.bumpy())
+        {
+            compiled.normal = std::make_unique<BumpShader>(
+                compileChannel(material.effectiveChannel(MaterialChannel::Bump), inner), material.bumpHeight
+            );
         }
         // most plastics are plastic alone: no channel to sample
         if (material.partlyMetal())
@@ -2382,6 +2430,8 @@ namespace scenemodel
                 }
             }
 
+        case ChannelKind::SolidNoise: return compileSolidNoise(channel.solidNoise);
+
         case ChannelKind::Normals: return std::make_unique<IntersectionNormalShader>();
 
         case ChannelKind::Product:
@@ -2446,6 +2496,22 @@ namespace scenemodel
                 }
                 inner.push_back(std::move(product));
                 return std::make_unique<Resources::MultiplyByConstMaterialShader>(constant, *inner.back());
+            }
+
+        case ChannelKind::Layers:
+            {
+                // measured colours take their RGB here: the layers mix as colours
+                if (channel.layers.empty())
+                {
+                    break;
+                }
+                auto ground = compileChannel(channel.layers.front(), inner);
+                std::vector<LayeredShader::Layer> layers;
+                for (const auto& layer : channel.layers | std::views::drop(1))
+                {
+                    layers.push_back({compileChannel(layer, inner), compileLayerPlace(layer.place)});
+                }
+                return std::make_unique<LayeredShader>(std::move(ground), std::move(layers));
             }
         }
         return std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>());

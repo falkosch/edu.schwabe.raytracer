@@ -68,6 +68,8 @@ namespace raytracer
             std::optional<SpectralContext::AbsorptionColour> transmittance;
             // whether any of the channels samples an image (Shader::samplesImage)
             bool samplesImages{};
+            // whether any of them takes the ray's width at a hit (Shader::takesWidth)
+            bool takesWidth{};
             // about how much of a lamp's light the surface bends or mirrors as a whole (causticStrength): 1 where it
             // may let light through, a smooth surface's F0 where its roughness is constant, else 0
             Float causticStrength{};
@@ -122,6 +124,9 @@ namespace raytracer
             // that share of the diffusion becomes the specular channel's F0 in place of diffuse light. May be null:
             // none
             std::unique_ptr<const MaterialShader> metalness;
+            // The normal that light meets at a hit in place of the smoothed one (a unit vector in the scene, w 0;
+            // bendNormal): bumps from the height that another channel gives (BumpShader). May be null: the surface's
+            std::unique_ptr<const MaterialShader> normal;
             // How it emits and reflects heat, for a thermal camera, and the temperature of the surface it covers, where
             // that isn't the object's (ObjectShader::setTemperature)
             HeatProperties heat;
@@ -299,6 +304,18 @@ namespace raytracer
 
         // Whether any of its materials does
         [[nodiscard]] bool samplesImages() const noexcept;
+
+        // Whether the material at the intersection takes the ray's width there (FacetIntersection::width)
+        [[nodiscard]] bool takesWidthAt(const FacetIntersection& intersection) const noexcept;
+
+        // Whether any of its materials does
+        [[nodiscard]] bool takesWidth() const noexcept override;
+
+        // Gives the hit of a ray of the direction the normal of its material's normal channel, where it has one
+        // (SceneIntersection::bend): the one place that samples it. Before the other channels, which may take the
+        // normal (snow on what is level), once per hit that is shaded or sends light on, not part of the intersection
+        // tests
+        void bendNormal(SceneIntersection& hit, const Float4& direction) const noexcept;
 
         // The diffusion's RGB at the intersection (a measured spectrum's colour under D65; what the metalness leaves of
         // it), before shade() takes it to

@@ -438,6 +438,30 @@ namespace scenemodel::test
             }
         }
 
+        // Bumps from noise and channels in layers
+        TEST_METHOD(acceptsBumpsSolidNoiseAndLayers)
+        {
+            const auto schema = sceneSchema();
+            for (
+                const std::string_view text : {
+                    R"({"objects": [{"form": "sphere", "material": {"bumpHeight": -0.1}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"bumpHeight": 1, "channels": {"bump": {"texture": "marble"}}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"channels": {"roughness": {"solidNoise": {}}}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"channels": {"bump": {"solidNoise": {"size": [1, 2, 3], "shape": "ridged", "octaves": 8, "detail": 1, "seed": 0}}}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"channels": {"diffusion": {"layers": [{"channel": 0.5}]}}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"channels": {"diffusion": {"layers": [{"channel": 0.5}, {"channel": {"srgb": "#ffffff"}, "height": [null, 3], "heightBlend": 1, "slope": [10, 90], "slopeBlend": 5, "cover": 0.5, "patchSize": 2, "patchSoftness": 0, "seed": 3}]}}}}]})",
+                })
+            {
+                const auto scene = readSceneJson(text);
+                Assert::IsTrue(scene.has_value(), wide(std::string{text}).c_str(), LINE_INFO());
+                const auto found = violations(schema, jsoncons::json::parse(text));
+                Assert::IsTrue(found.empty(), wide(std::string{text} + "\n" + found).c_str(), LINE_INFO());
+                const auto written = writeSceneJson(*scene);
+                const auto foundWritten = violations(schema, jsoncons::json::parse(written));
+                Assert::IsTrue(foundWritten.empty(), wide(written + "\n" + foundWritten).c_str(), LINE_INFO());
+            }
+        }
+
         // What the reader rejects (of valid JSON), the schema rejects too
         TEST_METHOD(rejectsWhatTheReaderRejects)
         {
@@ -477,6 +501,16 @@ namespace scenemodel::test
                     R"({"fog": [{"dropletSize": 0}]})",
                     R"({"objects": [{"form": "sphere", "material": {"heat": {"emissivity": 1.1}}}]})",
                     R"({"objects": [{"form": "sphere", "material": {"heat": {"refractionIndex": 0}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"channels": {"bump": {"solidNoise": {"size": 0}}}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"channels": {"bump": {"solidNoise": {"octaves": 9}}}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"channels": {"bump": {"solidNoise": {"detail": 2}}}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"channels": {"bump": {"solidNoise": {"height": 2}}}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"bumpHeight": "high"}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"channels": {"diffusion": {"layers": []}}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"channels": {"diffusion": {"layers": [{"channel": 1, "cover": 1}]}}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"channels": {"diffusion": {"layers": [{"channel": 1}, {"cover": 1}]}}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"channels": {"diffusion": {"layers": [{"channel": 1}, {"channel": 1, "slope": [0, 181]}]}}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"channels": {"diffusion": {"layers": [{"channel": 1}, {"channel": 1, "height": [1]}]}}}}]})",
                     R"({"objects": [{"form": "sphere", "material": {"beyondVisible": {"nearInfrared": 2}}}]})",
                     R"({"objects": [{"form": "sphere", "material": {"beyondVisible": {"infrared": 1}}}]})",
                     R"({"background": {"color": {"srgb": "#ff8000"}, "environment": {"texture": "sky"}}})",

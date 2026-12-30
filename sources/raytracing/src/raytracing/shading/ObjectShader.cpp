@@ -90,14 +90,17 @@ namespace raytracer
             prepared.transmittance = transmittance
                                          ? std::optional{SpectralContext::absorptionColourOf(*transmittance)}
                                          : std::nullopt;
+            const auto channels = std::array{
+                material.diffusion.get(), material.reflectance.get(), material.specular.get(),
+                material.roughness.get(), material.transmittance.get(), material.refractionEta.get(),
+                material.emittance.get(), material.subsurface.get(), material.translucency.get(),
+                material.filmThickness.get(), material.metalness.get(), material.normal.get()
+            };
             prepared.samplesImages = std::ranges::any_of(
-                std::array{
-                    material.diffusion.get(), material.reflectance.get(), material.specular.get(),
-                    material.roughness.get(), material.transmittance.get(), material.refractionEta.get(),
-                    material.emittance.get(), material.subsurface.get(), material.translucency.get(),
-                    material.filmThickness.get(), material.metalness.get()
-                },
-                [](const auto* const shader) { return shader && shader->samplesImage(); }
+                channels, [](const auto* const shader) { return shader && shader->samplesImage(); }
+            );
+            prepared.takesWidth = std::ranges::any_of(
+                channels, [](const auto* const shader) { return shader && shader->takesWidth(); }
             );
             prepared.causticStrength = causticStrengthOf(material);
         }
@@ -468,6 +471,27 @@ namespace raytracer
     {
         return material.prepared.samplesImages || (temperature.pattern && temperature.pattern->samplesImage())
             || std::ranges::any_of(operandMaterials, [](const auto& named) { return named.prepared.samplesImages; });
+    }
+
+    bool ObjectShader::takesWidthAt(const FacetIntersection& intersection) const noexcept
+    {
+        return materialAt(intersection).prepared.takesWidth
+            || (temperature.pattern && temperature.pattern->takesWidth());
+    }
+
+    bool ObjectShader::takesWidth() const noexcept
+    {
+        return material.prepared.takesWidth || (temperature.pattern && temperature.pattern->takesWidth())
+            || std::ranges::any_of(operandMaterials, [](const auto& named) { return named.prepared.takesWidth; });
+    }
+
+    void ObjectShader::bendNormal(SceneIntersection& hit, const Float4& direction) const noexcept
+    {
+        // a branch: few materials have one
+        if (const auto* const normal = materialAt(hit).normal.get())
+        {
+            hit.bend(normal->sample(*this, hit), direction);
+        }
     }
 
     Float4 ObjectShader::sampleDiffusion(const FacetIntersection& intersection) const noexcept

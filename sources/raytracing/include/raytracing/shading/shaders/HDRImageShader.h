@@ -1,12 +1,12 @@
 #pragma once
 
 #include "../../common/HDRImage.h"
-#include "../ObjectShader.h"
+#include "GradientShader.h"
 
 namespace raytracer {
   using namespace vectorization;
 
-  class HDRImageShader : public Shader<ObjectShader, FacetIntersection, Float4> {
+  class HDRImageShader : public GradientShader {
     const HDRImage *image;
     TextureWrap wrap;
 
@@ -17,6 +17,9 @@ namespace raytracer {
 
     [[nodiscard]] Float4
     sample(const ObjectShader &objectShader, const FacetIntersection &intersection) const noexcept override;
+
+    [[nodiscard]] Float4
+    gradient(const ObjectShader &object, const FacetIntersection &intersection) const noexcept override;
 
     [[nodiscard]] bool samplesImage() const noexcept override;
   };

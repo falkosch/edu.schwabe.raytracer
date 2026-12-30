@@ -28,6 +28,11 @@ namespace raytracer
             return left->samplesImage() || right->samplesImage();
         }
 
+        [[nodiscard]] bool takesWidth() const noexcept override
+        {
+            return left->takesWidth() || right->takesWidth();
+        }
+
         [[nodiscard]] const ConcatenationFunctor& getConcat() const noexcept
         {
             return concat;

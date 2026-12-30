@@ -1507,6 +1507,124 @@ namespace scenemodel::test
             Assert::IsTrue(readOk(writeSceneJson(edited)) == edited, L"read back", LINE_INFO());
         }
 
+        TEST_METHOD(bumpsAndSolidNoiseAreReadAndWritten)
+        {
+            const auto scene = readOk(
+                R"({"objects": [{"form": "sphere", "material": {"type": "matte", "bumpHeight": 0.02}},
+                {"form": "sphere", "material": {"type": "dielectric", "bumpHeight": -0.4, "channels": {
+                "bump": {"solidNoise": {"size": [1, 6, 1.5], "shape": "ridged", "octaves": 7, "detail": 0.6,
+                "seed": 5}}}}},
+                {"form": "sphere", "material": {"type": "metal", "bumpHeight": 0.1, "channels": {
+                "bump": {"texture": "marble"}, "roughness": {"solidNoise": {"size": 0.25}}}}},
+                {"form": "sphere"}]})"
+            );
+            const auto& noisy = scene.objects[0].material;
+            Assert::AreEqual(static_cast<Float>(0.02), noisy.bumpHeight, L"a height", LINE_INFO());
+            Assert::IsFalse(noisy.channelOverride(MaterialChannel::Bump).has_value(), L"the type's", LINE_INFO());
+            Assert::IsTrue(
+                noisy.bumpy()
+                && noisy.effectiveChannel(MaterialChannel::Bump) == ChannelModel::solidNoiseOf(SolidNoiseModel{}),
+                L"a noise by default", LINE_INFO()
+            );
+            const auto& glass = scene.objects[1].material;
+            Assert::AreEqual(static_cast<Float>(-0.4), glass.bumpHeight, L"hollows", LINE_INFO());
+            const auto& channel = glass.channelOverride(MaterialChannel::Bump);
+            Assert::IsTrue(channel && channel->kind == ChannelKind::SolidNoise, L"a solid noise", LINE_INFO());
+            const auto& noise = channel->solidNoise;
+            Assert::IsTrue(
+                allTrue(noise.size == Float3(One<Float>(), static_cast<Float>(6), OneHalf<Float>())), L"its sizes",
+                LINE_INFO()
+            );
+            Assert::IsTrue(noise.shape == raytracer::NoiseShape::Ridged, L"ridges", LINE_INFO());
+            Assert::AreEqual(7, noise.octaves, L"octaves", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.6), noise.detail, L"detail", LINE_INFO());
+            Assert::AreEqual(5, noise.seed, L"seed", LINE_INFO());
+            const auto& metal = scene.objects[2].material;
+            Assert::IsTrue(
+                metal.channelOverride(MaterialChannel::Bump) == ChannelModel::image("marble"), L"an image as bumps",
+                LINE_INFO()
+            );
+            Assert::IsTrue(
+                allTrue(metal.channelOverride(MaterialChannel::Roughness)->solidNoise.size
+                        == Float3(static_cast<Float>(0.25))),
+                L"one size for all, in another channel", LINE_INFO()
+            );
+            Assert::IsFalse(scene.objects[3].material.bumpy(), L"none", LINE_INFO());
+
+            const auto text = writeSceneJson(scene);
+            Assert::IsTrue(text.find(R"("size": 0.25)") != std::string::npos, L"one number", LINE_INFO());
+            Assert::IsTrue(readOk(text) == scene, L"read back", LINE_INFO());
+            Assert::AreEqual(text, writeSceneJson(readOk(text)), L"written the same again", LINE_INFO());
+
+            const auto wrong = [](const std::string& noise, const std::string& error)
+            {
+                assertError(
+                    R"({"objects": [{"form": "sphere", "material": {"channels": {"bump": {"solidNoise": )" + noise
+                    + "}}}}]}", ("objects[0].material.channels.bump.solidNoise" + error).c_str()
+                );
+            };
+            wrong(R"({"size": 0})", ".size: expected sizes above 0");
+            wrong(R"({"size": [1, -1, 1]})", ".size: expected sizes above 0");
+            wrong(R"({"octaves": 9})", ".octaves: expected a whole number from 1 to 8");
+            wrong(R"({"detail": 1.5})", ".detail: expected a number from 0 to 1");
+            wrong(R"({"shape": "rough"})", ".shape: unknown value 'rough'");
+            wrong(R"({"height": 1})", ": unknown key 'height'");
+        }
+
+        TEST_METHOD(layersKeepTheirPlaces)
+        {
+            const auto scene = readOk(
+                R"({"objects": [{"form": "sphere", "material": {"channels": {"diffusion": {"layers": [
+                {"channel": {"srgb": "#806040"}},
+                {"channel": {"noise": "perlin", "octaves": 3}, "slope": [0, 35], "slopeBlend": 10, "cover": 0.6,
+                "patchSize": 2.5, "patchSoftness": 0.4, "seed": 9},
+                {"channel": 0.9, "height": [12, null], "heightBlend": 3},
+                {"channel": {"layers": [{"channel": 0.1}, {"channel": 0.2, "height": [null, 0]}]}, "height": [-3, -1]}
+                ]}}}}]})"
+            );
+            const auto& channel = scene.objects[0].material.channelOverride(MaterialChannel::Diffusion);
+            Assert::IsTrue(channel.has_value() && channel->kind == ChannelKind::Layers, L"layers", LINE_INFO());
+            Assert::AreEqual(ASizeT{4}, channel->layers.size(), L"four", LINE_INFO());
+            Assert::IsTrue(channel->layers[0].place == LayerPlaceModel{}, L"the lowest everywhere", LINE_INFO());
+            const auto& patches = channel->layers[1];
+            Assert::IsTrue(patches.kind == ChannelKind::Noise && patches.octaves == 3, L"a channel", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(35), patches.place.steepest, L"up to a slope", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(10), patches.place.slopeBlend, L"its blend", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.6), patches.place.cover, L"its cover", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(2.5), patches.place.patchSize, L"patches", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.4), patches.place.patchSoftness, L"their softness", LINE_INFO());
+            Assert::AreEqual(9, patches.place.seed, L"their seed", LINE_INFO());
+            const auto& snow = channel->layers[2].place;
+            Assert::IsTrue(snow.lowest == static_cast<Float>(12) && !snow.highest, L"from a height", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(3), snow.heightBlend, L"its blend", LINE_INFO());
+            Assert::IsTrue(channel->layers[3].kind == ChannelKind::Layers, L"layers within a layer", LINE_INFO());
+            Assert::IsTrue(channel->layers[3].place.highest == NegativeOne<Float>(), L"with a place", LINE_INFO());
+
+            const auto text = writeSceneJson(scene);
+            Assert::IsTrue(text.find(R"("height": [12, null])") != std::string::npos, L"no limit", LINE_INFO());
+            Assert::IsTrue(readOk(text) == scene, L"read back", LINE_INFO());
+            Assert::AreEqual(text, writeSceneJson(readOk(text)), L"written the same again", LINE_INFO());
+        }
+
+        TEST_METHOD(rejectsLayersThatDontFit)
+        {
+            const auto wrong = [](const std::string& layers, const char* const error)
+            {
+                assertError(
+                    R"({"objects": [{"form": "sphere", "material": {"channels": {"diffusion": {"layers": )" + layers
+                    + "}}}}]}", error
+                );
+            };
+            wrong("[]", "objects[0].material.channels.diffusion.layers: expected a layer at least");
+            wrong(R"([{"channel": 1, "cover": 0.5}])", "layers[0]: unknown key 'cover' (expected 'channel')");
+            wrong(R"([{"channel": 1}, {"cover": 0.5}])", "layers[1]: expected the layer's 'channel'");
+            wrong(R"([{"channel": 1}, {"channel": 0, "height": [1]}])", "layers[1].height: expected the lowest and");
+            wrong(R"([{"channel": 1}, {"channel": 0, "height": [1, "x"]}])", "layers[1].height: expected a number");
+            wrong(R"([{"channel": 1}, {"channel": 0, "slope": [0, 190]}])", "layers[1].slope: expected the flattest");
+            wrong(R"([{"channel": 1}, {"channel": 0, "cover": 2}])", "layers[1].cover: expected a number from 0 to 1");
+            wrong(R"([{"channel": 1}, {"channel": 0, "patchSize": -1}])", "patchSize: expected a number of at least 0");
+        }
+
         TEST_METHOD(rejectsImageChannelsItDoesntKnow)
         {
             assertError(

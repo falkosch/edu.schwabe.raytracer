@@ -27,6 +27,14 @@ namespace scenemodel
         return channel;
     }
 
+    ChannelModel ChannelModel::solidNoiseOf(const SolidNoiseModel& noise)
+    {
+        ChannelModel channel;
+        channel.kind = ChannelKind::SolidNoise;
+        channel.solidNoise = noise;
+        return channel;
+    }
+
     ChannelModel ChannelModel::normals()
     {
         ChannelModel channel;
@@ -39,6 +47,14 @@ namespace scenemodel
         ChannelModel channel;
         channel.kind = ChannelKind::Product;
         channel.factors = std::move(factors);
+        return channel;
+    }
+
+    ChannelModel ChannelModel::layered(std::vector<ChannelModel> layers)
+    {
+        ChannelModel channel;
+        channel.kind = ChannelKind::Layers;
+        channel.layers = std::move(layers);
         return channel;
     }
 }

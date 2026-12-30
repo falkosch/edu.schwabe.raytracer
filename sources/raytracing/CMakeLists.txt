@@ -41,6 +41,8 @@ set(SOURCES
         src/raytracing/common/load_radiance_hdr.cpp
         src/raytracing/common/noise/PerlinNoiseGenerator.cpp
         src/raytracing/common/noise/SimplexNoiseGenerator.cpp
+        src/raytracing/common/noise/OctaveNoise.cpp
+        src/raytracing/common/noise/gradient_noise.cpp
         src/raytracing/common/save_exr.cpp
         src/raytracing/common/save_png.cpp
         src/raytracing/common/save_radiance_hdr.cpp
@@ -264,6 +266,11 @@ set(SOURCES
         src/raytracing/shading/shaders/HDRImageChannelShader.cpp
         src/raytracing/shading/shaders/HDRImageShader.cpp
         src/raytracing/shading/shaders/IntersectionNormalShader.cpp
+        src/raytracing/shading/shaders/LayerPlace.cpp
+        src/raytracing/shading/shaders/LayeredShader.cpp
+        src/raytracing/shading/shaders/BumpShader.cpp
+        src/raytracing/shading/shaders/SolidNoiseShader.cpp
+        src/raytracing/shading/shaders/image_gradient.cpp
         src/raytracing/shading/shaders/ColorEnvironmentShader.cpp
         src/raytracing/shading/shaders/ColorSpectrumBackgroundShader.cpp
         src/raytracing/shading/shaders/RGBBackgroundShader.cpp
@@ -339,8 +346,12 @@ set(HEADERS
         include/raytracing/common/save_exr.h
         include/raytracing/common/save_radiance_hdr.h
         include/raytracing/common/noise/NoiseGenerator.h
+        include/raytracing/common/noise/NoiseLanes.h
         include/raytracing/common/noise/PerlinNoiseGenerator.h
         include/raytracing/common/noise/SimplexNoiseGenerator.h
+        include/raytracing/common/noise/NoiseShape.h
+        include/raytracing/common/noise/OctaveNoise.h
+        include/raytracing/common/noise/gradient_noise.h
         include/raytracing/geometry/FacetIntersection.h
         include/raytracing/geometry/Intersectable.h
         include/raytracing/geometry/ObjectGeometry.h
@@ -615,6 +626,12 @@ set(HEADERS
         include/raytracing/shading/shaders/HDRImageChannelShader.h
         include/raytracing/shading/shaders/HDRImageShader.h
         include/raytracing/shading/shaders/IntersectionNormalShader.h
+        include/raytracing/shading/shaders/LayerPlace.h
+        include/raytracing/shading/shaders/LayeredShader.h
+        include/raytracing/shading/shaders/BumpShader.h
+        include/raytracing/shading/shaders/GradientShader.h
+        include/raytracing/shading/shaders/SolidNoiseShader.h
+        include/raytracing/shading/shaders/image_gradient.h
         include/raytracing/shading/shaders/MultiplyByConstShader.h
         include/raytracing/shading/shaders/ColorEnvironmentShader.h
         include/raytracing/shading/shaders/ColorSpectrumBackgroundShader.h

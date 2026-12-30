@@ -23,7 +23,9 @@ namespace scenemodel
         Film,
         // how much of a plastic's surface is a metal of its colour, 0 to 1
         Metalness,
+        // the height of the bumps as a share of MaterialModel::bumpHeight, 0 to 1: any channel's values, by their red
+        Bump,
     };
 
-    inline constexpr ASizeT MaterialChannelCount = 10;
+    inline constexpr ASizeT MaterialChannelCount = 11;
 }

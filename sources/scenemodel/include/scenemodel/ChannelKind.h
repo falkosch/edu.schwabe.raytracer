@@ -9,11 +9,15 @@ namespace scenemodel
         Constant,
         // An image of data/textures
         Texture,
-        // Perlin or Simplex noise
+        // Perlin or Simplex noise over the texture coordinates
         Noise,
+        // Noise that fills the object's space, in lengths of the scene
+        SolidNoise,
         // The surface normal as a colour
         Normals,
         // The product of other channels
         Product,
+        // Channels over each other, each where its place says: rock, grass where it is flat, snow above a height
+        Layers,
     };
 }

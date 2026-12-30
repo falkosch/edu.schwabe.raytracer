@@ -271,7 +271,7 @@ namespace scenemodel::test
                 Zero<Float>(), value(material.effectiveChannel(MaterialChannel::Translucency)), L"no translucency",
                 LINE_INFO()
             );
-            Assert::AreEqual(ASizeT{10}, MaterialChannelCount, L"the channels", LINE_INFO());
+            Assert::AreEqual(ASizeT{11}, MaterialChannelCount, L"the channels", LINE_INFO());
         }
 
         static MaterialModel given()
@@ -428,6 +428,13 @@ namespace scenemodel::test
             changed.metalness += Half<Float>();
             Assert::IsFalse(changed == given(), L"another metalness", LINE_INFO());
             Assert::IsTrue(changed != given(), L"another metalness", LINE_INFO());
+        }
+
+        TEST_METHOD(differsByBumpHeight)
+        {
+            auto changed = given();
+            changed.bumpHeight = static_cast<Float>(-0.1);
+            Assert::IsTrue(changed != given(), L"changed.bumpHeight = -0.1;", LINE_INFO());
         }
 
         TEST_METHOD(differsByTheColourBeyondTheVisible)
@@ -613,6 +620,31 @@ namespace scenemodel::test
             Assert::IsTrue(material.partlyMetal(), L"by its channel", LINE_INFO());
             material.type = MaterialType::Matte;
             Assert::IsFalse(material.partlyMetal(), L"not a matte one", LINE_INFO());
+        }
+
+        TEST_METHOD(aHeightMakesItBumpy)
+        {
+            // any type, by a solid noise unless the channel is overridden; not by one value everywhere
+            for (const auto type : {MaterialType::Matte, MaterialType::Dielectric, MaterialType::Emissive})
+            {
+                MaterialModel material;
+                material.type = type;
+                Assert::IsFalse(material.bumpy(), L"none by default", LINE_INFO());
+                material.bumpHeight = static_cast<Float>(-0.1);
+                Assert::IsTrue(material.bumpy(), L"with a height", LINE_INFO());
+                Assert::IsTrue(
+                    material.effectiveChannel(MaterialChannel::Bump).kind == ChannelKind::SolidNoise, L"by a noise",
+                    LINE_INFO()
+                );
+                material.channelOverride(MaterialChannel::Bump) = ChannelModel::image("marble");
+                Assert::IsTrue(material.bumpy(), L"by an image", LINE_INFO());
+                material.channelOverride(MaterialChannel::Bump) =
+                    ChannelModel::constant(Color::grey(One<Float>()));
+                Assert::IsFalse(material.bumpy(), L"flat", LINE_INFO());
+                material.channelOverride(MaterialChannel::Bump) = ChannelModel::image("marble");
+                material.bumpHeight = Zero<Float>();
+                Assert::IsFalse(material.bumpy(), L"no height", LINE_INFO());
+            }
         }
 
         TEST_METHOD(onlyADielectricHasAFilm)

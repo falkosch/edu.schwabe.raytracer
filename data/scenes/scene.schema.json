@@ -1435,6 +1435,10 @@
             "temperature": {"$ref": "#/$defs/objectTemperature"}
           }
         },
+        "bumpHeight": {
+          "description": "How high the bump channel's 1 lies above its 0, in scene units: the light falls as if the surface rose and fell by it, its outline stays smooth. Of a noise a tenth of its size is gentle, a third rough. Below 0 the hills are hollows, ridges cracks; 0: no bumps",
+          "type": "number", "default": 0
+        },
         "beyondVisible": {
           "description": "What the camera's sensors see of the colour beyond the visible, where the picked colour tells nothing (without it, it goes on as it ends): of the diffuse colour, of a metal's F0, or of the light a dielectric leaves after its absorption distance. The observer's image doesn't change by it",
           "type": "object",
@@ -1518,13 +1522,14 @@
             "subsurface": {"$ref": "#/$defs/channel"},
             "translucency": {"$ref": "#/$defs/channel"},
             "film": {"$ref": "#/$defs/channel"},
-            "metalness": {"$ref": "#/$defs/channel"}
+            "metalness": {"$ref": "#/$defs/channel"},
+            "bump": {"$ref": "#/$defs/channel", "description": "The height of the bumps as a share of bumpHeight, by its red: a noise, an image, layers. A solid noise by default"}
           }
         }
       }
     },
     "channel": {
-      "description": "A material channel's values: a number (a grey), a colour, the surface normals, a texture, noise or a product",
+      "description": "A material channel's values: a number (a grey), a colour, the surface normals, a texture, noise, a solid noise, a product or layers by height, slope and patches",
       "oneOf": [
         {"type": "number"},
         {"const": "normals"},
@@ -1553,10 +1558,88 @@
         {
           "type": "object",
           "additionalProperties": false,
+          "required": ["solidNoise"],
+          "properties": {
+            "solidNoise": {
+              "description": "A grey noise that fills the object's space: no texture coordinates, no seam, lengths of the scene",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "size": {
+                  "description": "How large its largest features are, in scene units: one number, or one along each of the object's axes (a longer one makes grooves along it)",
+                  "default": 0.2,
+                  "oneOf": [
+                    {"type": "number", "exclusiveMinimum": 0},
+                    {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number", "exclusiveMinimum": 0}}
+                  ]
+                },
+                "shape": {"enum": ["smooth", "ridged"], "default": "smooth", "description": "Rounded hills and hollows, or sharp ridges between hollows"},
+                "octaves": {"type": "integer", "minimum": 1, "maximum": 8, "default": 4, "description": "How many sizes of features lie on each other, each half as large as the one before"},
+                "detail": {"type": "number", "minimum": 0, "maximum": 1, "default": 0.5, "description": "How strong each size of features is as a share of the larger one before"},
+                "seed": {"type": "integer", "minimum": 0, "maximum": 1073741824, "default": 1, "description": "Another pattern"}
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
           "required": ["product"],
           "properties": {"product": {"type": "array", "items": {"$ref": "#/$defs/channel"}}}
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["layers"],
+          "properties": {
+            "layers": {
+              "description": "Channels over each other, from the bottom up, each with the place where it covers those below it: rock, grass where it is flat, snow above a height. Measured colours mix as their RGB",
+              "type": "array",
+              "minItems": 1,
+              "prefixItems": [
+                {
+                  "description": "The lowest one, which lies everywhere",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["channel"],
+                  "properties": {"channel": {"$ref": "#/$defs/channel"}}
+                }
+              ],
+              "items": {"$ref": "#/$defs/channelLayer"}
+            }
+          }
         }
       ]
+    },
+    "channelLayer": {
+      "description": "A channel that covers those below it where its place says, everywhere by default",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["channel"],
+      "properties": {
+        "channel": {"$ref": "#/$defs/channel"},
+        "height": {
+          "description": "The lowest and the highest height (y in the scene) at which it lies, null for no limit",
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {"type": ["number", "null"]}
+        },
+        "heightBlend": {"type": "number", "minimum": 0, "default": 0, "description": "Over how much height it sets in and ends, half of it to each side of the limit"},
+        "slope": {
+          "description": "The flattest and the steepest slope on which it lies, in degrees: 0 level ground, 90 a wall, 180 a ceiling, by the surface with its bumps",
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {"type": "number", "minimum": 0, "maximum": 180},
+          "default": [0, 180]
+        },
+        "slopeBlend": {"type": "number", "minimum": 0, "maximum": 180, "default": 0, "description": "Over how many degrees it sets in and ends, half of it to each side of the limit"},
+        "cover": {"type": "number", "minimum": 0, "maximum": 1, "default": 1, "description": "The share of the surface within these limits that it covers"},
+        "patchSize": {"type": "number", "minimum": 0, "default": 0, "description": "About how large the patches are in which it covers that share, in scene units; 0: no patches, an even mixture"},
+        "patchSoftness": {"type": "number", "minimum": 0, "maximum": 1, "default": 0.2, "description": "How far the patches' edges blend, 0 sharp"},
+        "seed": {"type": "integer", "minimum": 0, "maximum": 1073741824, "default": 1, "description": "Other patches"}
+      }
     }
   }
 }

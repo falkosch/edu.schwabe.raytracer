@@ -100,7 +100,11 @@ MessageLoopBasedUI (abstract, Windows message loop)
   the scattering method where it scatters and the anisotropy with a random walk; sliders span a parameter's whole valid
   range, and a row that can't have an effect is hidden: the roughness without a specular lobe, the anisotropy with the
   profile, the absorption distance of a white absorption colour, the scattering tint without a scattering distance;
-  channel overrides down to the factors of products, with the images of `data/textures`; *Beyond the visible*, its level
+  the *Bump height* (0: none) and with one the *Bump* channel, a solid noise until it is overridden; channel overrides
+  down to the factors of products, with the images of `data/textures`, a *Solid noise* (its size per axis, shape,
+  octaves, detail and seed), and to *Layers by place*, listed from the top as
+  they lie: each with its channel and, above the lowest, the heights and slopes it lies between, their blends, its cover
+  and patches, *Raise* and *Remove layer*; *Add layer* puts one on top; *Beyond the visible*, its level
   in the near infrared and the ultraviolet or a measured spectrum, and with a thermal camera its substance and
   thickness, its emissivity, whether heat passes it, what glows its efficacy, and a mesh's or an operand's material a
   temperature of its own), its
@@ -282,7 +286,8 @@ and glass under an image of a sky became today's Outdoors; Procedural was a grid
 
 - `materials` (`scenes/materials.json`) -- chart of subsurface scattering (marble, jade, wax, skin, milk), metal
   roughness, every refraction index, plastics and metals, Perlin and Simplex noise by octaves, and the measured metals
-  (silver, aluminium, gold, copper, iron)
+  (silver, aluminium, gold, copper, iron); in its corners bumps (smooth, ridged and stretched like bark, one octave on
+  gold: hammered) and a ball in layers: snow above a height, grass in patches where it isn't too steep, bare rock
 - `textures` (`scenes/textures.json`) -- what an image does to a surface, six pairs of the same object twice: the
   Earth's map decoded from sRGB and taken as linear; a polished gold ball and one that the map makes rough where the
   land is; a checker as it is and scaled, turned and shifted; marble and marble times a blue; a slab without and with a
@@ -389,7 +394,8 @@ and glass under an image of a sky became today's Outdoors; Procedural was a grid
 - `alien-sky` (`scenes/alien-sky.json`) -- everything a sky can show in one view: dusk on the moon of a ringed gas
   giant, with a white sun (7500 K) and an orange one (3700 K) that circles it, both just above the horizon on the left,
   the giant 14 degrees wide with rings of 33, two small moons in other phases, the first stars; standing stones and a
-  slab in a still lake on a plane of sand, to become a generated landscape. The lake shows all of it once more: it
+  slab in a still lake on a plane of sand, to become a generated landscape; the stones weathered, with bumps and
+  paler patches, sand on their ledges and at their feet, the sand with ripples. The lake shows all of it once more: it
   begins in front of the camera and ends 140 m behind the stones. Its water is black, without any diffuse colour, so
   that the preview's denoiser follows what it mirrors (`PixelFeatures`; a trace of blue smeared the suns). The orbits
   put them there at day 262, 17:41 (45 degrees south, axial tilt 28): an hour later the suns are down and the stars are

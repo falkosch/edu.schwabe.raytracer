@@ -1215,6 +1215,126 @@ namespace raytracerui::test
             Assert::IsTrue(failure.empty(), failure.c_str(), LINE_INFO());
         }
 
+        // A material's bumps (none until they have a height, their channel only then, a solid noise at first) and a
+        // channel in layers: added, placed by height, slope and patches, raised and removed
+        TEST_METHOD(editsBumpsAndLayersThroughTheirWidgets)
+        {
+            enterDataDirectory();
+            ImGuiFrames frames;
+            SceneExplorer explorer{nullptr};
+            CountedSession counted;
+            auto& session = counted.session;
+            session.open(sceneCatalog()[0], 0, true);
+            ObjectModel ball;
+            ball.name = "mossy ball";
+            ball.form.kind = FormKind::Sphere;
+            session.addObject(ball);
+            const auto index = session.model().objects.size() - 1;
+            PanelDriver driver{explorer, session};
+
+            const auto failure = driver.run("bumps and layers", [&](ImGuiTestContext* ctx)
+            {
+                const auto material = [&]() -> const MaterialModel& { return session.model().objects[index].material; };
+                ctx->SetRef("Scene (F5)");
+                ctx->ItemClick("**/mossy ball");
+                const auto node = ctx->ItemInfo("**/mossy ball").ID;
+                IM_CHECK(node != 0);
+                const auto shows = [&](const char* const row)
+                {
+                    return ctx->ItemInfo(ctx->GetID(row, node), ImGuiTestOpFlags_NoError).ID != 0;
+                };
+
+                // no height, no bumps: their channel only with one, a noise until it is overridden
+                ctx->ItemOpen(ctx->GetID("Material/Channels", node));
+                IM_CHECK(!shows("Material/Channels/Bump"));
+                ctx->ItemInputValue(ctx->GetID("Material/Bump height/##value", node), -0.25f);
+                IM_CHECK(material().bumpHeight == static_cast<Float>(-0.25f) && material().bumpy());
+                ctx->ItemOpen(ctx->GetID("Material/Channels/Bump", node));
+                ctx->ItemClick(ctx->GetID("Material/Channels/Bump/Override", node));
+                const auto noise = [&]() -> const SolidNoiseModel&
+                {
+                    return material().channelOverride(MaterialChannel::Bump)->solidNoise;
+                };
+                IM_CHECK(noise() == SolidNoiseModel{});
+                const auto bump = [&](const std::string& name)
+                {
+                    return ctx->GetID(("Material/Channels/Bump/" + name).c_str(), node);
+                };
+                ctx->ItemInputValue(bump("Size/##value/$$1"), 2.f);
+                IM_CHECK(noise().size[1] == Two<Float>());
+                ctx->ItemInputValue(bump("Size/##value/$$0"), -1.f);
+                IM_CHECK(noise().size[0] > Zero<Float>());
+                ctx->ItemClick(bump("Shape/##value"));
+                ctx->ItemClick("//$FOCUSED/Ridged");
+                IM_CHECK(noise().shape == raytracer::NoiseShape::Ridged);
+                ctx->ItemInputValue(bump("Octaves/##value"), 12);
+                IM_CHECK(noise().octaves == SolidNoiseModel::MaxOctaves);
+                ctx->ItemInputValue(bump("Detail/##value"), 3.f);
+                IM_CHECK(noise().detail == One<Float>());
+                // one size of features has no smaller ones
+                ctx->ItemInputValue(bump("Octaves/##value"), 1);
+                IM_CHECK(!shows("Material/Channels/Bump/Detail/##value"));
+                const auto seed = noise().seed;
+                ctx->ItemClick(bump("Seed/Another"));
+                IM_CHECK(noise().seed != seed);
+                // any other channel in its place
+                ctx->ItemClick(bump("Kind/##value"));
+                ctx->ItemClick("//$FOCUSED/Texture");
+                IM_CHECK(material().channelOverride(MaterialChannel::Bump)->kind == ChannelKind::Texture);
+                IM_CHECK(session.objectInfo(index).compiled);
+                ctx->ItemClick(bump("Use the type's"));
+                IM_CHECK(!material().channelOverride(MaterialChannel::Bump));
+                ctx->ItemInputValue(ctx->GetID("Material/Bump height/##value", node), 0.f);
+                IM_CHECK(!shows("Material/Channels/Bump"));
+
+                const auto layers = [&]() -> const std::vector<ChannelModel>&
+                {
+                    return material().channelOverride(MaterialChannel::Diffusion)->layers;
+                };
+                ctx->ItemOpen(ctx->GetID("Material/Channels", node));
+                ctx->ItemOpen(ctx->GetID("Material/Channels/Diffusion", node));
+                ctx->ItemClick(ctx->GetID("Material/Channels/Diffusion/Override", node));
+                ctx->ItemClick(ctx->GetID("Material/Channels/Diffusion/Kind/##value", node));
+                ctx->ItemClick("//$FOCUSED/Layers by place");
+                IM_CHECK(layers().size() == 2);
+                IM_CHECK(layers()[0].kind == ChannelKind::Constant && layers()[0].place == LayerPlaceModel{});
+                IM_CHECK(layers()[1].place.steepest == static_cast<Float>(30));
+                IM_CHECK(session.objectInfo(index).compiled);
+
+                const auto upper = std::string{"Material/Channels/Diffusion/$$1/Layer 1/"};
+                const auto row = [&](const std::string& name) { return ctx->GetID((upper + name).c_str(), node); };
+                IM_CHECK(!shows((upper + "place/Height's blend/##value").c_str()));
+                ctx->ItemClick(row("place/From the height/##given"));
+                IM_CHECK(layers()[1].place.lowest == Zero<Float>());
+                ctx->ItemInputValue(row("place/From the height/##value"), -2.5f);
+                IM_CHECK(layers()[1].place.lowest == static_cast<Float>(-2.5f));
+                ctx->ItemInputValue(row("place/Height's blend/##value"), 0.5f);
+                IM_CHECK(layers()[1].place.heightBlend == Half<Float>());
+                ctx->ItemInputValue(row("place/Up to the slope/##value"), 500.f);
+                IM_CHECK(layers()[1].place.steepest == static_cast<Float>(180));
+                IM_CHECK(!shows((upper + "place/Slope's blend/##value").c_str()));
+                ctx->ItemInputValue(row("place/Cover/##value"), 0.25f);
+                IM_CHECK(layers()[1].place.cover == static_cast<Float>(0.25f));
+                IM_CHECK(!shows((upper + "place/Patches' softness/##value").c_str()));
+                ctx->ItemInputValue(row("place/Patch size/##value"), 0.5f);
+                IM_CHECK(layers()[1].place.patchSize == Half<Float>());
+                ctx->ItemInputValue(row("place/Patches' softness/##value"), 9.f);
+                IM_CHECK(layers()[1].place.patchSoftness == One<Float>());
+                ctx->ItemClick(row("place/Seed/Another"));
+                IM_CHECK(layers()[1].place.seed != LayerPlaceModel{}.seed);
+
+                // the lowest one raised over the other: neither has a place that the lowest can't have
+                ctx->ItemClick(ctx->GetID("Material/Channels/Diffusion/Add layer", node));
+                IM_CHECK(layers().size() == 3);
+                ctx->ItemClick(row("Raise"));
+                IM_CHECK(layers()[2].place.patchSize == Half<Float>());
+                ctx->ItemClick(ctx->GetID("Material/Channels/Diffusion/$$0/Below/Remove layer", node));
+                IM_CHECK(layers().size() == 2 && layers()[0].place == LayerPlaceModel{});
+                IM_CHECK(session.objectInfo(index).compiled);
+            });
+            Assert::IsTrue(failure.empty(), failure.c_str(), LINE_INFO());
+        }
+
         // A material's editors: a dielectric's absorption, milk glass's cloudiness, the scattering distance, tint,
         // method and anisotropy, a translucent material's translucency and its channel's override; typed values stay
         // in their ranges

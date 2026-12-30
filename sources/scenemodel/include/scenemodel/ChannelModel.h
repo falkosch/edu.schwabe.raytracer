@@ -2,7 +2,9 @@
 
 #include "ChannelKind.h"
 #include "Color.h"
+#include "LayerPlaceModel.h"
 #include "NoiseKind.h"
+#include "SolidNoiseModel.h"
 
 #include <raytracing/common/ImageChannel.h>
 #include <raytracing/common/TextureWrap.h>
@@ -24,6 +26,9 @@ namespace scenemodel
         int seed{42};
         int octaves{4};
 
+        // SolidNoise
+        SolidNoiseModel solidNoise{};
+
         // Texture: the image in data/textures (Resources::getTexture: a .ppm without the extension, decoded from sRGB
         // unless linear; a scene-linear .pfm, .hdr or .exr with it), and its wrapping; imageChannel: one of its
         // channels as a grey value (Red, Green or Blue: an image that packs a roughness in green and a metalness in
@@ -36,6 +41,12 @@ namespace scenemodel
         // Product: the factors
         std::vector<ChannelModel> factors;
 
+        // Layers: the channels from the bottom up, each with its place, where it covers those below it. The lowest one
+        // lies everywhere, whatever its place
+        std::vector<ChannelModel> layers;
+        // As a layer of another channel: where it lies
+        LayerPlaceModel place{};
+
         // Constant
         Color color{};
 
@@ -47,8 +58,12 @@ namespace scenemodel
 
         [[nodiscard]] static ChannelModel noiseOf(NoiseKind noise, int octaves);
 
+        [[nodiscard]] static ChannelModel solidNoiseOf(const SolidNoiseModel& noise);
+
         [[nodiscard]] static ChannelModel normals();
 
         [[nodiscard]] static ChannelModel product(std::vector<ChannelModel> factors);
+
+        [[nodiscard]] static ChannelModel layered(std::vector<ChannelModel> layers);
     };
 }

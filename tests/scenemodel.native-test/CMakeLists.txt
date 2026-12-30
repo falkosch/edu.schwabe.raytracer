@@ -10,12 +10,14 @@ set(SOURCES
         src/scenemodel/FogModel_test.cpp
         src/scenemodel/FormModel_test.cpp
         src/scenemodel/FormOperandModel_test.cpp
+        src/scenemodel/LayerPlaceModel_test.cpp
         src/scenemodel/LightModel_test.cpp
         src/scenemodel/MaterialModel_test.cpp
         src/scenemodel/ObjectModel_test.cpp
         src/scenemodel/PhotometricOpeningModel_test.cpp
         src/scenemodel/PortalModel_test.cpp
         src/scenemodel/PlacementModel_test.cpp
+        src/scenemodel/SolidNoiseModel_test.cpp
         src/scenemodel/SceneCompiler_test.cpp
         src/scenemodel/SpectrumShape_test.cpp
         src/scenemodel/SpectrumTable_test.cpp

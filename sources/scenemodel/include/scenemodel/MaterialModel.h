@@ -84,6 +84,10 @@ namespace scenemodel
         BeyondVisibleModel beyondVisible{};
         // How a thermal camera sees it
         MaterialHeatModel heat{};
+        // How high the bump channel's 1 lies above its 0 (scene units), whatever the type: the light then falls as if
+        // the surface rose and fell by it, while its outline stays smooth. Below 0 hollows where there were hills; 0:
+        // no bumps. The channel is a solid noise, unless it is overridden
+        Float bumpHeight{Zero<Float>()};
 
         // The largest anisotropy either way
         static constexpr auto MaxAnisotropy = static_cast<Float>(1);
@@ -98,10 +102,10 @@ namespace scenemodel
         // Compares every member (Float3's == yields a mask per component, so it can't be defaulted)
         [[nodiscard]] bool operator==(const MaterialModel& other) const;
 
-        // The channel's override, or the type's constant
+        // The channel's override, or the type's
         [[nodiscard]] ChannelModel effectiveChannel(MaterialChannel channel) const;
 
-        // The type's constant for the channel
+        // The type's values for the channel: a constant, but for the bumps, which are a solid noise
         [[nodiscard]] ChannelModel typeChannel(MaterialChannel channel) const;
 
         // The measured metal whose edge the specular channel takes: a Metal's own, unless the channel is overridden
@@ -117,6 +121,9 @@ namespace scenemodel
 
         // Whether a thin film covers it: a Dielectric with a film thickness above 0
         [[nodiscard]] bool filmed() const noexcept;
+
+        // Whether it has bumps: a bump height, and a bump channel that isn't one value everywhere
+        [[nodiscard]] bool bumpy() const noexcept;
 
         // The absorption lengths per linear sRGB channel (the light falls to 1/e over them): the absorption distance
         // over -ln of the absorption colour's channel, kept within MinTransmission and 1 - MinTransmission

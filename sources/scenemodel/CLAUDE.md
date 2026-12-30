@@ -10,7 +10,8 @@ outline sizes, barn doors and tilt, a texture's scale and translation, a thermal
 yields a mask per component: the
 structs that hold one (`BackgroundModel`, `CameraModel`, `Color`, `FogModel`, `FormModel`, `LightModel`,
 `PlacementModel`,
-`MaterialModel`, `PortalModel`, `SpotModel`, `SpotOutlineModel`, `SpotBarnDoorsModel`, `TextureTransformModel`)
+`MaterialModel`, `PortalModel`, `SolidNoiseModel`, `SpotModel`, `SpotOutlineModel`, `SpotBarnDoorsModel`,
+`TextureTransformModel`)
 compare every member by hand in their
 `.cpp` (`allTrue(a == b)` for the vectors), through structured bindings that stop compiling when a member is added,
 and each has a test that changes every member. The other structs default it. The scene files' arrays of numbers become
@@ -276,10 +277,11 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
 - `MaterialModel` -- a `MaterialType` (matte, plastic, metal, dielectric, subsurface, emissive, translucent) sets the
   channels from its parameters (`typeChannel`); `ChannelModel` overrides replace them (constant, texture, as its colour or one of
   its channels as a grey, `imageChannel`: a roughness packed in an image's green, an `HDRImageChannelShader`; noise,
-  normals, product). A plastic's `metalness` (0 to 1, or an image in the metalness channel: bare metal beside paint) is
-  the share of it that is a metal of its colour; other types have none unless their channel is overridden. A dielectric
-  absorbs by a color and a distance: white light has `absorptionColor` after `absorptionDistance` inside (white, the
-  default, is clear glass). `absorptionLengths()` are the lengths per linear sRGB channel, the distance over -ln of the
+  solid noise, normals, product, layers by place, see below). A plastic's `metalness` (0 to 1, or an image in the
+  metalness channel: bare metal beside paint) is the share of it that is a metal of its colour; other types have none
+  unless their channel is overridden. A dielectric absorbs by a color and a distance: white light has `absorptionColor` after
+  `absorptionDistance` inside (white, the default, is clear glass). `absorptionLengths()` are the lengths per linear
+  sRGB channel, the distance over -ln of the
   channel (kept within `MinTransmission` = 1e-6 and 1 less it); the compiler gives them to the transmittance channel
   with the distance in w (`compileMaterial`: the raytracer upsamples the color the light has after it, or takes a
   measured color's spectrum, `transmittanceSpectrum`), an override's lengths without (w 0). Subsurface is plastic that
@@ -304,6 +306,20 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   none); neither by default, and the other types don't disperse. A dielectric may have a thin film (`filmed()`:
   `filmThickness` in nanometres above 0, `filmIor`, 1.33 by default), its thickness times the film channel (an image or
   noise: `ObjectShader::setFilm`); a soap bubble is a sphere of the ior 1 with a film
+- Bumps: `MaterialModel::bumpHeight` (scene units, 0: none, any type's; below 0 hollows for hills) times the bump
+  channel, which is as any other: a solid noise unless it is overridden, by an image, noise, a product, layers. The
+  compiler makes it the raytracer's normal channel (`ObjectShader::Material::normal`), a `BumpShader` over the compiled
+  channel, where `bumpy()`: not for a height of 0 or one value everywhere
+- `ChannelKind::SolidNoise` (`SolidNoiseModel`, the raytracer's `SolidNoiseShader`) -- a grey noise that fills the
+  object's space, in lengths of the scene, for any channel: how large its largest features are along the object's axes
+  (longer along one: grooves, as bark has them), smooth or ridged, how many octaves of smaller ones lie on them and how
+  strong each is as a share of the one before (`detail`), and a seed
+- `ChannelKind::Layers` -- a channel that picks between others by place: `ChannelModel::layers`, the lowest everywhere,
+  each one above it where its `place` says (`LayerPlaceModel`: from and up to a height of the scene, from and up to a
+  slope in degrees, 0 level, 90 a wall, 180 a ceiling, each blending over a range, and a share of that surface, `cover`,
+  in patches of a size or evenly mixed). `layered()` and `patched()` tell what applies, the raytracer's `LayeredShader`
+  does it (`compileLayerPlace`). Layers nest and hold textures, noise and products; a measured colour in one takes its
+  RGB
 
 ## Scene files (`scene_json.h`, `scene_file.h`)
 
@@ -346,8 +362,14 @@ material's `"metal"` (metal: `"copper"`, `"gold"`, `"aluminium"`, `"iron"`, `"si
 `"film"` (dielectric: `{"ior": 1.33, "thickness": nm}`, written where the thickness is above 0),
 `"method"` (`"profile"`, `"randomWalk"`) and `"anisotropy"` (written where it scatters and they aren't the defaults).
 Its `"absorption"` is `{"color": ..., "distance": above 0}` (a dielectric's, left out for clear glass, also read as that
-without the key), its `"scattering"` `{"color": ..., "distance": 0 or more}` (the tint; written where it scatters). The
-camera's `"sensor"` (`"silicon"`, `"infrared"`, `"color-infrared"`, `"color-infrared-film"`, `"intensifier-2"`,
+without the key), its `"scattering"` `{"color": ..., "distance": 0 or more}` (the tint; written where it scatters).
+Any type's `"bumpHeight"` is a number (written where it isn't 0), its `"channels"` have a `"bump"`. A solid noise is
+`{"solidNoise": {"size": 0.2, "shape": "smooth" | "ridged", "octaves": 4, "detail": 0.5, "seed": 1}}` (all optional; the
+size a number or one per axis, above 0; size and seed always written). A channel
+in layers is `{"layers": [<lowest>, ...]}` from the bottom up, each `{"channel": <channel>, "height": [from, to],
+"heightBlend", "slope": [from, to], "slopeBlend", "cover", "patchSize", "patchSoftness", "seed"}` (null for no limit of
+a height; all but the channel optional and an error on the lowest).
+The camera's `"sensor"` (`"silicon"`, `"infrared"`, `"color-infrared"`, `"color-infrared-film"`, `"intensifier-2"`,
 `"intensifier-3"`, `"ultraviolet"`, `"thermal"`), `"palette"`, `"automaticGain"`, `"temperatureRange": [coldest,
 warmest]` and `"device"` (`{}` is a usual one; an intensifier's `"signalToNoise"`, `"resolution"`, `"haloDiameter"`,
 `"exposureTime"`, `"roundWindow"`, a thermal camera's `"pixels"`, `"noise"`; an error with the other sensors); a

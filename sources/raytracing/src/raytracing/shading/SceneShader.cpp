@@ -1104,6 +1104,7 @@ namespace raytracer
                 return Zero<spectral::SpectralVector>();
             }
             passAir(ray.ray, entryDistance);
+            shader->bendNormal(entry, direction);
             const auto eta = shader->sampleRefractionEta(entry);
             const auto absorptionLengths = shader->absorptionLengthsAt(entry, spectralContext).data;
             fraction *= interfaceTransmission(*shader, entry, eta, spectralContext, entry.smoothedNdotI);
@@ -1119,6 +1120,10 @@ namespace raytracer
             const auto absorbingDistance = spectral::SpectralVector(min(chord, inside.maxDistance));
             fraction *= beerLambertTransmittance(absorbingDistance, absorptionLengths);
             const auto leaves = !outOfReach(inside, chord);
+            if (leaves)
+            {
+                shader->bendNormal(exit, direction);
+            }
             if (leaves && !passesBent && bendsLight(entry.smoothedNormal, exit.smoothedNormal, eta))
             {
                 // the photons bring what it sends elsewhere

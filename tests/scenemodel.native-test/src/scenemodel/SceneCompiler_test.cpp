@@ -1855,6 +1855,125 @@ namespace scenemodel::test
             Assert::IsFalse(objects[0]->shade(hit, context).dispersive, L"edited in place", LINE_INFO());
         }
 
+        TEST_METHOD(bumpsTakeAnyChannelAndChangeInPlace)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            ObjectModel sphere;
+            sphere.form.kind = FormKind::Sphere;
+            model.objects.push_back(sphere);
+            sphere.material.bumpHeight = static_cast<Float>(0.02);
+            sphere.placement.translation = Float3(static_cast<Float>(5), Zero<Float>(), Zero<Float>());
+            model.objects.push_back(sphere);
+            compiler.apply(model);
+            const auto* const smooth = scene.getSceneObjects()[0].get();
+            const auto* const bumpy = scene.getSceneObjects()[1].get();
+            Assert::IsTrue(bumpy->takesWidth(), L"a noise takes the ray's width", LINE_INFO());
+            Assert::IsFalse(smooth->takesWidth(), L"a smooth one doesn't", LINE_INFO());
+
+            const auto normal = Float4(static_cast<Float>(0.6), static_cast<Float>(0.8), Zero<Float>(), Zero<Float>());
+            const auto bentNormal = [&normal](const raytracer::SceneObject& object)
+            {
+                raytracer::SceneIntersection hit;
+                hit.msVertex = oneW(normal);
+                hit.vertex = hit.msVertex;
+                hit.msSurfaceNormal = normal;
+                hit.surfaceNormal = normal;
+                hit.smoothedNormal = normal;
+                hit.texCoords = Float4(
+                    static_cast<Float>(0.3), static_cast<Float>(0.4), static_cast<Float>(0.7), One<Float>()
+                );
+                object.bendNormal(hit, -normal);
+                return hit.smoothedNormal;
+            };
+            const auto bends = [&](const raytracer::SceneObject& object)
+            {
+                return dot3(bentNormal(object), normal) < static_cast<Float>(0.999999);
+            };
+            const auto bent = bentNormal(*bumpy);
+            Assert::IsTrue(bends(*bumpy), L"bent", LINE_INFO());
+            Assert::IsTrue(allTrue(bentNormal(*smooth) == normal), L"as it was", LINE_INFO());
+
+            // other bumps, in place
+            auto& material = model.objects[1].material;
+            auto& channel = material.channelOverride(MaterialChannel::Bump);
+            auto noise = SolidNoiseModel{};
+            noise.seed = 2;
+            channel = ChannelModel::solidNoiseOf(noise);
+            compiler.apply(model);
+            Assert::IsTrue(bumpy == scene.getSceneObjects()[1].get(), L"in place", LINE_INFO());
+            Assert::IsTrue(bends(*bumpy), L"another noise", LINE_INFO());
+            Assert::IsFalse(allTrue(bentNormal(*bumpy) == bent), L"another seed", LINE_INFO());
+
+            // the channel is any: noise over the texture coordinates, a product, layers
+            channel = ChannelModel::noiseOf(NoiseKind::Perlin, 4);
+            compiler.apply(model);
+            Assert::IsTrue(bends(*bumpy), L"noise", LINE_INFO());
+            channel = ChannelModel::product(
+                {ChannelModel::solidNoiseOf(noise), ChannelModel::constant(Color::grey(Half<Float>()))}
+            );
+            compiler.apply(model);
+            Assert::IsTrue(bends(*bumpy), L"a product", LINE_INFO());
+            auto upper = ChannelModel::solidNoiseOf(noise);
+            upper.place.lowest = Half<Float>();
+            channel = ChannelModel::layered({ChannelModel::constant(Color::grey(Half<Float>())), upper});
+            compiler.apply(model);
+            Assert::IsTrue(bends(*bumpy), L"layers", LINE_INFO());
+
+            // one value everywhere is flat, and so is no height
+            channel = ChannelModel::constant(Color::grey(One<Float>()));
+            compiler.apply(model);
+            Assert::IsTrue(allTrue(bentNormal(*bumpy) == normal), L"flat", LINE_INFO());
+            channel.reset();
+            material.bumpHeight = Zero<Float>();
+            compiler.apply(model);
+            Assert::IsFalse(bumpy->takesWidth(), L"no height, no bumps", LINE_INFO());
+            Assert::IsTrue(allTrue(bentNormal(*bumpy) == normal), L"smooth", LINE_INFO());
+        }
+
+        TEST_METHOD(layersCompileToTheirPlaces)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            ObjectModel sphere;
+            sphere.form.kind = FormKind::Sphere;
+            const auto grey = [](const double value)
+            {
+                return ChannelModel::constant(Color::grey(static_cast<Float>(value)));
+            };
+            auto snow = grey(0.9);
+            snow.place.lowest = static_cast<Float>(10);
+            auto grass = grey(0.4);
+            grass.place.steepest = static_cast<Float>(30);
+            sphere.material.channelOverride(MaterialChannel::Diffusion) =
+                ChannelModel::layered({grey(0.1), grass, snow});
+            model.objects.push_back(sphere);
+            compiler.apply(model);
+
+            const auto* const object = scene.getSceneObjects()[0].get();
+            const auto diffusionAt = [object](const double height, const Float4& normal)
+            {
+                raytracer::FacetIntersection hit{};
+                hit.vertex = Float4(Zero<Float>(), static_cast<Float>(height), Zero<Float>(), One<Float>());
+                hit.smoothedNormal = normal;
+                return x(object->getDiffusionShader()->sample(*object, hit));
+            };
+            constexpr auto Tolerance = static_cast<Float>(1e-5);
+            Assert::AreEqual(static_cast<Float>(0.1), diffusionAt(0.0, OneX<Float4>()), Tolerance, L"rock", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.4), diffusionAt(0.0, OneY<Float4>()), Tolerance, L"grass", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.1), diffusionAt(0.0, -OneY<Float4>()), Tolerance, L"below", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.9), diffusionAt(11.0, OneY<Float4>()), Tolerance, L"snow", LINE_INFO());
+
+            // a channel without layers is black, not a crash
+            model.objects[0].material.channelOverride(MaterialChannel::Diffusion) = ChannelModel::layered({});
+            compiler.apply(model);
+            Assert::AreEqual(Zero<Float>(), diffusionAt(0.0, OneY<Float4>()), L"none", LINE_INFO());
+        }
+
         TEST_METHOD(filmsCompileToTheirThicknessTimesTheChannel)
         {
             // a soap bubble of 400 nm, one whose thickness an image varies, and glass without a film

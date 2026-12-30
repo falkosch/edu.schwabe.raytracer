@@ -4,7 +4,7 @@
 namespace raytracer
 {
     FacetIntersection::FacetIntersection() noexcept
-        : textureFootprint(Zero<Float4>()), node(), material(), coverage(One<Float>())
+        : textureFootprint(Zero<Float4>()), width(), node(), material(), coverage(One<Float>())
     {
     }
 }

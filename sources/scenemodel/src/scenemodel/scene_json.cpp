@@ -142,9 +142,16 @@ namespace scenemodel
             Named{MaterialChannel::Transmittance, "transmittance"}, Named{MaterialChannel::Emittance, "emittance"},
             Named{MaterialChannel::Subsurface, "subsurface"}, Named{MaterialChannel::Translucency, "translucency"},
             Named{MaterialChannel::Film, "film"}, Named{MaterialChannel::Metalness, "metalness"},
+            Named{MaterialChannel::Bump, "bump"},
         };
 
         constexpr std::array NoiseKinds{Named{NoiseKind::Perlin, "perlin"}, Named{NoiseKind::Simplex, "simplex"}};
+
+        // The largest slope of a layer's place, in degrees: a ceiling's
+        constexpr auto LargestSlope = static_cast<Float>(180);
+
+        using raytracer::NoiseShape;
+        constexpr std::array NoiseShapes{Named{NoiseShape::Smooth, "smooth"}, Named{NoiseShape::Ridged, "ridged"}};
 
         constexpr std::array TextureWraps{
             Named{raytracer::TextureWrap::Repeat, "repeat"}, Named{raytracer::TextureWrap::ClampV, "clamp-v"},
@@ -809,7 +816,10 @@ namespace scenemodel
                 {
                     if (string(value) != "normals")
                     {
-                        fail("expected 'normals', a number, a colour or an object of 'texture', 'noise' or 'product'");
+                        fail(
+                            "expected 'normals', a number, a colour or an object of 'texture', 'noise', 'solidNoise', "
+                            "'product' or 'layers'"
+                        );
                     }
                     return ChannelModel::normals();
                 }
@@ -842,6 +852,14 @@ namespace scenemodel
                     field(*found, "seed", [&](const auto& v) { channel.seed = integer(v, 0, 1 << 30); });
                     return channel;
                 }
+                if (found->contains("solidNoise"))
+                {
+                    keys(*found, {"solidNoise"});
+                    ChannelModel channel;
+                    channel.kind = ChannelKind::SolidNoise;
+                    field(*found, "solidNoise", [&](const auto& v) { channel.solidNoise = solidNoise(v); });
+                    return channel;
+                }
                 if (found->contains("product"))
                 {
                     keys(*found, {"product"});
@@ -856,7 +874,123 @@ namespace scenemodel
                     });
                     return channel;
                 }
+                if (found->contains("layers"))
+                {
+                    keys(*found, {"layers"});
+                    ChannelModel channel;
+                    channel.kind = ChannelKind::Layers;
+                    field(*found, "layers", [&](const auto& v)
+                    {
+                        const auto* layers = array(v);
+                        if (layers && layers->empty())
+                        {
+                            fail("expected a layer at least");
+                            return;
+                        }
+                        if (layers)
+                        {
+                            elements(*layers, [&](const auto& each)
+                            {
+                                channel.layers.push_back(this->layer(each, channel.layers.empty()));
+                            });
+                        }
+                    });
+                    return channel;
+                }
                 return ChannelModel::constant(color(value));
+            }
+
+            // A layer of a channel, with its place; the lowest one lies everywhere
+            [[nodiscard]] ChannelModel layer(const json::value& value, const bool lowest)
+            {
+                const auto* found = object(value);
+                if (!found)
+                {
+                    return {};
+                }
+                if (lowest)
+                {
+                    keys(*found, {"channel"});
+                }
+                else
+                {
+                    keys(*found, {"channel", "height", "heightBlend", "slope", "slopeBlend", "cover", "patchSize",
+                                  "patchSoftness", "seed"});
+                }
+                ChannelModel layer;
+                if (!found->contains("channel"))
+                {
+                    fail("expected the layer's 'channel'");
+                    return layer;
+                }
+                field(*found, "channel", [&](const auto& v) { layer = channel(v); });
+                auto& place = layer.place;
+                field(*found, "height", [&](const auto& v)
+                {
+                    const auto* limits = array(v);
+                    if (!limits || limits->size() != 2)
+                    {
+                        fail("expected the lowest and the highest height, null for no limit");
+                        return;
+                    }
+                    const auto limit = [&](const json::value& each)
+                    {
+                        return each.is_null() ? std::nullopt : std::optional{number(each)};
+                    };
+                    place.lowest = limit((*limits)[0]);
+                    place.highest = limit((*limits)[1]);
+                });
+                field(*found, "heightBlend", [&](const auto& v) { place.heightBlend = nonNegative(v); });
+                field(*found, "slope", [&](const auto& v)
+                {
+                    const auto limits = vector2(v, false);
+                    if (anyTrue(limits < Zero<Float2>()) || anyTrue(limits > Float2(LargestSlope)))
+                    {
+                        fail("expected the flattest and the steepest slope in degrees, from 0 to 180");
+                    }
+                    place.flattest = x(limits);
+                    place.steepest = y(limits);
+                });
+                field(*found, "slopeBlend", [&](const auto& v)
+                {
+                    place.slopeBlend = within(v, Zero<Float>(), LargestSlope);
+                });
+                field(*found, "cover", [&](const auto& v) { place.cover = within(v, Zero<Float>(), One<Float>()); });
+                field(*found, "patchSize", [&](const auto& v) { place.patchSize = nonNegative(v); });
+                field(*found, "patchSoftness", [&](const auto& v)
+                {
+                    place.patchSoftness = within(v, Zero<Float>(), One<Float>());
+                });
+                field(*found, "seed", [&](const auto& v) { place.seed = integer(v, 0, LayerPlaceModel::MaxSeed); });
+                return layer;
+            }
+
+            // A noise that fills the object's space
+            [[nodiscard]] SolidNoiseModel solidNoise(const json::value& value)
+            {
+                SolidNoiseModel noise;
+                const auto* found = object(value);
+                if (!found)
+                {
+                    return noise;
+                }
+                keys(*found, {"size", "shape", "octaves", "detail", "seed"});
+                field(*found, "size", [&](const auto& v)
+                {
+                    noise.size = vector3(v, true);
+                    if (!allTrue(noise.size > Zero<Float3>()))
+                    {
+                        fail("expected sizes above 0");
+                    }
+                });
+                field(*found, "shape", [&](const auto& v) { noise.shape = enumeration(v, NoiseShapes); });
+                field(*found, "octaves", [&](const auto& v)
+                {
+                    noise.octaves = integer(v, 1, SolidNoiseModel::MaxOctaves);
+                });
+                field(*found, "detail", [&](const auto& v) { noise.detail = within(v, Zero<Float>(), One<Float>()); });
+                field(*found, "seed", [&](const auto& v) { noise.seed = integer(v, 0, SolidNoiseModel::MaxSeed); });
+                return noise;
             }
 
             // The deprecated form of a material's absorption, lengths per linear sRGB channel: the largest one is the
@@ -1001,7 +1135,7 @@ namespace scenemodel
                 keys(
                     *found, {"type", "color", "metal", "specular", "roughness", "metalness", "ior", "glass",
                              "abbeNumber", "film", "absorption", "scattering", "translucency", "method", "anisotropy",
-                             "cloudiness", "brightness", "beyondVisible", "heat", "channels"}
+                             "cloudiness", "brightness", "beyondVisible", "heat", "bumpHeight", "channels"}
                 );
                 field(*found, "type", [&](const auto& v) { material.type = enumeration(v, MaterialTypes); });
                 if (material.type == MaterialType::Dielectric)
@@ -1096,6 +1230,7 @@ namespace scenemodel
                 field(*found, "brightness", [&](const auto& v) { material.brightness = nonNegative(v); });
                 field(*found, "beyondVisible", [&](const auto& v) { material.beyondVisible = beyondVisible(v); });
                 field(*found, "heat", [&](const auto& v) { material.heat = materialHeat(v); });
+                field(*found, "bumpHeight", [&](const auto& v) { material.bumpHeight = number(v); });
                 field(*found, "channels", [&](const auto& v)
                 {
                     const auto* channels = object(v);
@@ -1106,7 +1241,7 @@ namespace scenemodel
                     keys(
                         *channels,
                         {"diffusion", "reflectance", "specular", "roughness", "transmittance", "emittance", "subsurface",
-                         "translucency", "film", "metalness"}
+                         "translucency", "film", "metalness", "bump"}
                     );
                     for (const auto& [channel, name] : MaterialChannels)
                     {
@@ -2627,6 +2762,80 @@ namespace scenemodel
             return object;
         }
 
+        [[nodiscard]] json::value channel(const ChannelModel& channel);
+
+        // A layer of a channel, with its place unless it is the lowest one
+        [[nodiscard]] json::value layer(const ChannelModel& layer, const bool lowest)
+        {
+            json::object object;
+            object["channel"] = channel(layer);
+            if (lowest)
+            {
+                return object;
+            }
+            const auto& place = layer.place;
+            const auto defaults = LayerPlaceModel{};
+            if (place.lowest || place.highest)
+            {
+                const auto limit = [](const std::optional<Float>& height)
+                {
+                    return height ? json::value(number(*height)) : json::value(nullptr);
+                };
+                object["height"] = json::array{limit(place.lowest), limit(place.highest)};
+            }
+            if (place.heightBlend != defaults.heightBlend)
+            {
+                object["heightBlend"] = number(place.heightBlend);
+            }
+            if (place.flattest != defaults.flattest || place.steepest != defaults.steepest)
+            {
+                object["slope"] = json::array{number(place.flattest), number(place.steepest)};
+            }
+            if (place.slopeBlend != defaults.slopeBlend)
+            {
+                object["slopeBlend"] = number(place.slopeBlend);
+            }
+            if (place.cover != defaults.cover)
+            {
+                object["cover"] = number(place.cover);
+            }
+            if (place.patchSize != defaults.patchSize)
+            {
+                object["patchSize"] = number(place.patchSize);
+            }
+            if (place.patchSoftness != defaults.patchSoftness)
+            {
+                object["patchSoftness"] = number(place.patchSoftness);
+            }
+            if (place.seed != defaults.seed)
+            {
+                object["seed"] = place.seed;
+            }
+            return object;
+        }
+
+        // A solid noise: its size and seed always, one number where the size is the same along every axis
+        [[nodiscard]] json::value solidNoise(const SolidNoiseModel& noise)
+        {
+            const auto defaults = SolidNoiseModel{};
+            json::object object;
+            object["size"] = broadcastNumbers(noise.size);
+            if (noise.shape != defaults.shape)
+            {
+                object["shape"] = nameOf(NoiseShapes, noise.shape);
+            }
+            if (noise.octaves != defaults.octaves)
+            {
+                object["octaves"] = noise.octaves;
+            }
+            if (noise.detail != defaults.detail)
+            {
+                object["detail"] = number(noise.detail);
+            }
+            object["seed"] = noise.seed;
+            return object;
+        }
+
         [[nodiscard]] json::value channel(const ChannelModel& channel)
         {
             switch (channel.kind)
@@ -2666,6 +2875,12 @@ namespace scenemodel
                     }
                     return object;
                 }
+            case ChannelKind::SolidNoise:
+                {
+                    json::object object;
+                    object["solidNoise"] = solidNoise(channel.solidNoise);
+                    return object;
+                }
             case ChannelKind::Normals: return "normals";
             case ChannelKind::Product:
                 {
@@ -2676,6 +2891,17 @@ namespace scenemodel
                     }
                     json::object object;
                     object["product"] = std::move(factors);
+                    return object;
+                }
+            case ChannelKind::Layers:
+                {
+                    json::array layers;
+                    for (const auto& each : channel.layers)
+                    {
+                        layers.push_back(layer(each, layers.empty()));
+                    }
+                    json::object object;
+                    object["layers"] = std::move(layers);
                     return object;
                 }
             }
@@ -2848,6 +3074,10 @@ namespace scenemodel
                     heat["temperature"] = temperature(*material.heat.temperature);
                 }
                 object["heat"] = std::move(heat);
+            }
+            if (material.bumpHeight != Zero<Float>())
+            {
+                object["bumpHeight"] = number(material.bumpHeight);
             }
             json::object channels;
             for (const auto& [kind, name] : MaterialChannels)

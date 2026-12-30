@@ -16,6 +16,9 @@ set(SOURCES
         src/raytracing/common/float_array_test.cpp
         src/raytracing/common/noise/PerlinNoiseGenerator_test.cpp
         src/raytracing/common/noise/SimplexNoiseGenerator_test.cpp
+        src/raytracing/common/noise/OctaveNoise_test.cpp
+        src/raytracing/common/noise/gradient_noise_test.cpp
+        src/raytracing/geometry/SceneIntersection_test.cpp
         src/raytracing/geometry/forms/Box_test.cpp
         src/raytracing/geometry/forms/CappedCone_test.cpp
         src/raytracing/geometry/forms/CappedTorus_test.cpp
@@ -126,6 +129,10 @@ set(SOURCES
         src/raytracing/shading/shaders/ColorEnvironmentShader_test.cpp
         src/raytracing/shading/shaders/ColorSpectrumBackgroundShader_test.cpp
         src/raytracing/shading/shaders/HDRImageChannelShader_test.cpp
+        src/raytracing/shading/shaders/LayerPlace_test.cpp
+        src/raytracing/shading/shaders/LayeredShader_test.cpp
+        src/raytracing/shading/shaders/BumpShader_test.cpp
+        src/raytracing/shading/shaders/SolidNoiseShader_test.cpp
         src/raytracing/shading/shaders/SkyShader_test.cpp
         src/raytracing/shading/shaders/SpaceShader_test.cpp
         src/raytracing/shading/sky/HosekWilkieSky_test.cpp

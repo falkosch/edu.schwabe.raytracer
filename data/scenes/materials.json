@@ -1,7 +1,7 @@
 {
   "$schema": "scene.schema.json",
   "name": "Materials & Noise",
-  "description": "Chart of metal roughness, every refraction index, plastics and metals, Perlin and Simplex noise by octaves, measured metals",
+  "description": "Chart of metal roughness, every refraction index, plastics and metals, Perlin and Simplex noise by octaves, measured metals, bumps from noise and layers by height, slope and patches",
   "background": {"color": {"linear-srgb": [0.02, 0.02, 0.025]}},
   "lights": [
     {"name": "key", "type": "point", "position": [-2, 2.5, 3], "color": {"blackbody": 5500}, "brightness": 12.76},
@@ -341,6 +341,71 @@
       "form": "sphere",
       "placement": {"scale": 0.16, "translation": [0.8, -1.2, -0.6]},
       "material": {"type": "metal", "metal": "iron", "roughness": 0.15}
+    },
+    {
+      "name": "bumps, smooth",
+      "form": "sphere",
+      "placement": {"scale": 0.16, "translation": [-1.2, 1.2, -0.6]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.42, 0.4, 0.37]},
+        "specular": 0.04,
+        "roughness": 0.4,
+        "bumpHeight": 0.018,
+        "channels": {"bump": {"solidNoise": {"size": 0.09, "octaves": 5, "seed": 1}}}
+      }
+    },
+    {
+      "name": "bumps, ridged",
+      "form": "sphere",
+      "placement": {"scale": 0.16, "translation": [1.2, 1.2, -0.6]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.2, 0.12, 0.07]},
+        "specular": 0.04,
+        "roughness": 0.4,
+        "bumpHeight": 0.024,
+        "channels": {"bump": {"solidNoise": {"size": [0.05, 0.25, 0.05], "shape": "ridged", "octaves": 5, "seed": 2}}}
+      }
+    },
+    {
+      "name": "bumps, one octave on gold",
+      "form": "sphere",
+      "placement": {"scale": 0.16, "translation": [-1.2, -1.2, -0.6]},
+      "material": {
+        "type": "metal",
+        "metal": "gold",
+        "roughness": 0.15,
+        "bumpHeight": 0.008,
+        "channels": {"bump": {"solidNoise": {"size": 0.07, "octaves": 1, "seed": 3}}}
+      }
+    },
+    {
+      "name": "layers by height, slope and patches",
+      "form": "sphere",
+      "placement": {"scale": 0.16, "translation": [1.2, -1.2, -0.6]},
+      "material": {
+        "type": "matte",
+        "color": {"linear-srgb": [0.2, 0.18, 0.16]},
+        "bumpHeight": 0.02,
+        "channels": {
+          "diffusion": {
+            "layers": [
+              {"channel": {"linear-srgb": [0.2, 0.18, 0.16]}},
+              {
+                "channel": {"linear-srgb": [0.1, 0.2, 0.03]},
+                "slope": [0, 95],
+                "slopeBlend": 20,
+                "cover": 0.65,
+                "patchSize": 0.08,
+                "seed": 5
+              },
+              {"channel": {"linear-srgb": [0.85, 0.87, 0.9]}, "height": [-1.13, null], "heightBlend": 0.03}
+            ]
+          },
+          "bump": {"solidNoise": {"size": 0.09, "shape": "ridged", "octaves": 6, "seed": 4}}
+        }
+      }
     }
   ]
 }

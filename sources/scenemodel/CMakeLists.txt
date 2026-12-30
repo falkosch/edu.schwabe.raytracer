@@ -8,12 +8,14 @@ set(SOURCES
         src/scenemodel/FogModel.cpp
         src/scenemodel/FormModel.cpp
         src/scenemodel/FormOperandModel.cpp
+        src/scenemodel/LayerPlaceModel.cpp
         src/scenemodel/LightModel.cpp
         src/scenemodel/BeyondVisibleModel.cpp
         src/scenemodel/celsius.cpp
         src/scenemodel/MaterialModel.cpp
         src/scenemodel/PlacementModel.cpp
         src/scenemodel/PortalModel.cpp
+        src/scenemodel/SolidNoiseModel.cpp
         src/scenemodel/SceneCompiler.cpp
         src/scenemodel/SpotBarnDoorsModel.cpp
         src/scenemodel/SpotModel.cpp
@@ -66,6 +68,7 @@ set(HEADERS
         include/scenemodel/FormModel.h
         include/scenemodel/FormOperandModel.h
         include/scenemodel/GlowingForm.h
+        include/scenemodel/LayerPlaceModel.h
         include/scenemodel/LightModel.h
         include/scenemodel/OpeningSolid.h
         include/scenemodel/PhotometricOpeningKind.h
@@ -94,6 +97,7 @@ set(HEADERS
         include/scenemodel/ObjectModel.h
         include/scenemodel/PlacementModel.h
         include/scenemodel/PortalModel.h
+        include/scenemodel/SolidNoiseModel.h
         include/scenemodel/ScatteringMethod.h
         include/scenemodel/SceneCompiler.h
         include/scenemodel/SceneModel.h

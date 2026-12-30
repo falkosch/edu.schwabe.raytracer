@@ -41,7 +41,7 @@ namespace raytracer
         return SceneShader::samplesImages()
             || std::ranges::any_of(sceneObjects, [](const auto& object)
             {
-                return object->samplesImages() || object->hasImageMaps();
+                return object->samplesImages() || object->takesWidth() || object->hasImageMaps();
             });
     }
 

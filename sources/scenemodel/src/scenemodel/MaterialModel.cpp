@@ -20,12 +20,12 @@ namespace scenemodel
             const auto& [color, type, specular, roughness, ior, absorptionColor, absorptionDistance,
                          scatteringDistance, scatteringTint, translucency, subsurfaceMethod, anisotropy, cloudiness,
                          brightness, metal, glass, abbeNumber, filmThickness, filmIor, metalness,
-                         beyondVisible, heat, channels] = a;
+                         beyondVisible, heat, bumpHeight, channels] = a;
             const auto& [otherColor, otherType, otherSpecular, otherRoughness, otherIor, otherAbsorptionColor,
                          otherAbsorptionDistance, otherScatteringDistance, otherScatteringTint, otherTranslucency,
                          otherSubsurfaceMethod, otherAnisotropy, otherCloudiness, otherBrightness, otherMetal,
                          otherGlass, otherAbbeNumber, otherFilmThickness, otherFilmIor, otherMetalness,
-                         otherBeyondVisible, otherHeat, otherChannels] = b;
+                         otherBeyondVisible, otherHeat, otherBumpHeight, otherChannels] = b;
             return type == otherType && color == otherColor && specular == otherSpecular
                 && roughness == otherRoughness && ior == otherIor && absorptionColor == otherAbsorptionColor
                 && absorptionDistance == otherAbsorptionDistance && scatteringDistance == otherScatteringDistance
@@ -34,7 +34,8 @@ namespace scenemodel
                 && cloudiness == otherCloudiness && brightness == otherBrightness && metal == otherMetal
                 && glass == otherGlass && abbeNumber == otherAbbeNumber && filmThickness == otherFilmThickness
                 && filmIor == otherFilmIor && metalness == otherMetalness
-                && beyondVisible == otherBeyondVisible && heat == otherHeat && channels == otherChannels;
+                && beyondVisible == otherBeyondVisible && heat == otherHeat && bumpHeight == otherBumpHeight
+                && channels == otherChannels;
         }
     }
 
@@ -116,6 +117,8 @@ namespace scenemodel
 
         case MaterialChannel::Metalness:
             return type == MaterialType::Plastic ? grey(metalness) : grey(Zero<Float>());
+
+        case MaterialChannel::Bump: return ChannelModel::solidNoiseOf({});
         }
         return grey(Zero<Float>());
     }
@@ -146,6 +149,12 @@ namespace scenemodel
         }
         const auto cauchy = raytracer::spectral::Dispersion::abbe(abbeNumber);
         return cauchy.keepsIndicesPositive(ior) ? cauchy : raytracer::spectral::Dispersion();
+    }
+
+    bool MaterialModel::bumpy() const noexcept
+    {
+        const auto& heights = channelOverride(MaterialChannel::Bump);
+        return bumpHeight != Zero<Float>() && !(heights && heights->kind == ChannelKind::Constant);
     }
 
     bool MaterialModel::filmed() const noexcept

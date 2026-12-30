@@ -219,6 +219,7 @@ namespace raytracer
             // (every object a ray hits is an ObjectShader)
             // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast)
             const auto& shader = *static_cast<const ObjectShader*>(hit.object);
+            shader.bendNormal(hit, flight.ray.ray.direction);
             const auto surface = shader.shade(hit, context);
 
             // It lands on a diffuse surface once it went another way than the shadow rays do. (Inside glass the shadow

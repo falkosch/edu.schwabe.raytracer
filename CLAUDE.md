@@ -194,15 +194,16 @@ halos and round image, a thermal camera's pixels and noise)
   flat-array tree
   (`KDTreeRoot`); the scene's follows moved objects (`DynamicKDTree`), a mesh's deformations (`Mesh::deform`)
 - **Shading**: SceneShader (per-light Lambert diffuse + GGX specular, inverse-square falloff, shadows with a cache,
-  through transmissive objects and soft for sphere, box and directional lights), ObjectShader (11 material channels:
+  through transmissive objects and soft for sphere, box and directional lights), ObjectShader (12 material channels:
   diffusion, reflectance, specular, roughness, transmittance, refractionEta, emittance, subsurface, translucency, a
-  film's thickness, metalness),
+  film's thickness, metalness, the normal),
   concrete shaders (Const,
   HDRImage, Environment with five projections, Sky, Space, IntersectionNormal, MultiplyByConst, Concatenating,
-  NoiseGeneratorMap, BoxFaces)
+  NoiseGeneratorMap, SolidNoise: up to 8 octaves in the object's space, in one vector, BoxFaces, Layered: channels over
+  each other by height, slope and patches of noise, Bump: a normal channel by the slope of any other shader as a height)
 - **Color**: sRGB/Rec.2020 primaries, Bradford chromatic adaptation, AgX and ACES filmic view transforms
-- **Utilities**: RGBS color type, Bitmap, HDRImage, Perlin/Simplex noise, StatisticsCookie, PixelRays, ImageTiles,
-  PassLoad, RenderProgress
+- **Utilities**: RGBS color type, Bitmap, HDRImage, Perlin/Simplex noise, gradient noise 8 points at a time,
+  StatisticsCookie, PixelRays, ImageTiles, PassLoad, RenderProgress
 
 ### scenemodel (`sources/scenemodel/`)
 

@@ -33,6 +33,11 @@ namespace raytracer {
     // the point alone
     Float4 textureFootprint;
 
+    // The diameter of what the ray stands for on the surface there (lengths of the scene), for what is finer than that:
+    // noise fades to its mean. Raytracer::trace sets it where the material takes it (Shader::takesWidth). 0 (the
+    // default) is the point alone
+    Float width;
+
     // node of the facet
     const Intersectable<RayCast, FacetIntersection> *node;
 

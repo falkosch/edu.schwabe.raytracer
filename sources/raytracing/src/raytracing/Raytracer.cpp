@@ -608,6 +608,23 @@ namespace raytracer
             return *brdf.cone;
         }
 
+        // The diameter of a cone's ellipse on the surface: the mean of its two, the longer per the ray's cosine. Not
+        // the longer one: at the horizon it would take away all of what the shorter one still tells apart
+        [[nodiscard]] Float widthAcross(const RayCone& cone, const Float4& direction, const Float4& normal) noexcept
+        {
+            constexpr auto LeastCosine = static_cast<Float>(1e-3);
+            return vectorization::abs(cone.width)
+                * rsqrt(max(vectorization::abs(dot3(direction, normal)), LeastCosine));
+        }
+
+        // Gives a point where light enters a scattering medium its material's normal, seen from straight outside
+        void bendEntry(SceneIntersection& entry) noexcept
+        {
+            // (every object a ray hits is an ObjectShader)
+            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast)
+            static_cast<const ObjectShader*>(entry.object)->bendNormal(entry, -entry.surfaceNormal);
+        }
+
         // The cone of the ray's mirror reflection
         [[nodiscard]] RayCone reflectedCone(const Raytrace& raytrace, BRDFParameters& brdf) noexcept
         {
@@ -2645,7 +2662,15 @@ namespace raytracer
             {
                 brdf.intersection.reflectAlong(raytrace.rayCast.ray.direction);
             }
+            if (objectShader.takesWidthAt(brdf.intersection))
+            {
+                brdf.intersection.width = widthAcross(
+                    coneAtHit(raytrace, brdf), raytrace.rayCast.ray.direction, brdf.intersection.surfaceNormal
+                );
+            }
         }
+        // the material's own normal, on top of a mesh's normal map
+        objectShader.bendNormal(brdf.intersection, raytrace.rayCast.ray.direction);
 
         // a glossy reflection gets an area light by its highlight: the light's emissive object would add it twice,
         // unless the reflection weighs it against the highlight's shadow rays. Where the emitter doesn't emit (a box
@@ -3416,6 +3441,7 @@ namespace raytracer
                 }
                 const auto weight = profile.evaluate(distance) * spectral::SpectralVector(reciprocal(density));
                 weights += weight;
+                bendEntry(entry);
 
                 // the lights at the entry point, seen along its normal from outside; a ray's crossings each with
                 // samples of their own
@@ -3632,6 +3658,7 @@ namespace raytracer
 
             // where the walk leaves, its light enters
             weights += throughput;
+            bendEntry(crossing);
             if (const auto coverage = addEntryRecords(crossing, throughput, incidentRaytrace, cache, records);
                 diffuseRays > Zero<ASizeT>() && coverage < One<Float>())
             {

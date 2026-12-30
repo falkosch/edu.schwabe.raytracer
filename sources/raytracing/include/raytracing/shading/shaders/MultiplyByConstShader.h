@@ -30,6 +30,11 @@ namespace raytracer
             return otherShader->samplesImage();
         }
 
+        [[nodiscard]] bool takesWidth() const noexcept override
+        {
+            return otherShader->takesWidth();
+        }
+
         [[nodiscard]] const OutputType& getConstant() const noexcept
         {
             return constant;

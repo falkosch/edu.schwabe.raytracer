@@ -174,9 +174,13 @@ namespace raytracerui
         constexpr std::array<Option<ScatteringMethod>, 2> ScatteringMethods{
             {{ScatteringMethod::Profile, "Profile"}, {ScatteringMethod::RandomWalk, "Random walk"}}
         };
-        constexpr std::array<Option<ChannelKind>, 5> ChannelKinds{
+        constexpr std::array<Option<ChannelKind>, 7> ChannelKinds{
             {{ChannelKind::Constant, "Constant"}, {ChannelKind::Texture, "Texture"}, {ChannelKind::Noise, "Noise"},
-             {ChannelKind::Normals, "Surface normals"}, {ChannelKind::Product, "Product"}}
+             {ChannelKind::SolidNoise, "Solid noise"}, {ChannelKind::Normals, "Surface normals"},
+             {ChannelKind::Product, "Product"}, {ChannelKind::Layers, "Layers by place"}}
+        };
+        constexpr std::array<Option<raytracer::NoiseShape>, 2> NoiseShapes{
+            {{raytracer::NoiseShape::Smooth, "Smooth"}, {raytracer::NoiseShape::Ridged, "Ridged"}}
         };
         constexpr std::array<Option<NoiseKind>, 2> NoiseKinds{
             {{NoiseKind::Perlin, "Perlin"}, {NoiseKind::Simplex, "Simplex"}}
@@ -226,7 +230,7 @@ namespace raytracerui
         };
         constexpr std::array ChannelNames{
             "Diffusion", "Reflectance", "Specular", "Roughness", "Transmittance", "Emittance", "Subsurface",
-            "Translucency", "Film", "Metalness"
+            "Translucency", "Film", "Metalness", "Bump"
         };
         constexpr std::array FaceLabels{"-x", "+x", "-y", "+y", "-z", "+z"};
         constexpr float Degrees = 180.f / 3.14159265f;
@@ -419,6 +423,131 @@ namespace raytracerui
             });
         }
 
+        bool sliderRow(const char* label, Float& value, const float minimum, const float maximum, const char* format,
+                       const std::string& help = {})
+        {
+            return row(label, help, [&]
+            {
+                auto shown = static_cast<float>(value);
+                if (!ImGui::SliderFloat("##value", &shown, minimum, maximum, format))
+                {
+                    return false;
+                }
+                value = static_cast<Float>(shown);
+                return true;
+            });
+        }
+
+        // A seed of what is generated, with a button that takes another one
+        bool seedRow(const char* label, int& seed, const std::string& help)
+        {
+            constexpr auto MaxSeed = 1 << 30;
+            return row(label, help, [&]
+            {
+                const auto& style = ImGui::GetStyle();
+                constexpr auto* Another = "Another";
+                const auto button = ImGui::CalcTextSize(Another).x + 2.f * style.FramePadding.x;
+                ImGui::SetNextItemWidth(
+                    std::max(ImGui::GetContentRegionAvail().x - button - style.ItemInnerSpacing.x, 1.f)
+                );
+                auto changed = ImGui::InputInt("##value", &seed);
+                ImGui::SameLine(0.f, style.ItemInnerSpacing.x);
+                if (ImGui::Button(Another))
+                {
+                    seed = static_cast<int>(shading::deriveSeed(static_cast<UInt_32>(seed), 0) % MaxSeed);
+                    changed = true;
+                }
+                seed = std::clamp(seed, 0, MaxSeed);
+                return changed;
+            });
+        }
+
+        // Where a layer of a channel lies: the rows of what doesn't limit it hide
+        bool layerPlaceRows(LayerPlaceModel& place)
+        {
+            constexpr auto Clamped = ImGuiSliderFlags_AlwaysClamp;
+            constexpr auto Ceiling = static_cast<Float>(180);
+            const auto speed = [](const std::optional<Float>& height)
+            {
+                return std::max(0.005f, std::abs(static_cast<float>(height.value_or(Zero<Float>()))) * 0.005f);
+            };
+            auto changed = optionalRow("From the height", place.lowest, Zero<Float>(), "any", speed(place.lowest),
+                                       -FLT_MAX, "%.3f", "The scene's y from which it lies, in scene units");
+            changed |= optionalRow("Up to the height", place.highest, place.lowest.value_or(One<Float>()), "any",
+                                   speed(place.highest), -FLT_MAX, "%.3f",
+                                   "The scene's y up to which it lies, in scene units");
+            if (place.lowest || place.highest)
+            {
+                changed |= dragRow("Height's blend", place.heightBlend, 0.005f, 0.f, FLT_MAX, "%.3f",
+                                   "Over how much height it sets in and ends, half of it to each side of the limit "
+                                   "(scene units; 0: at once)", Clamped);
+            }
+            changed |= dragRow("From the slope", place.flattest, 0.25f, 0.f, 180.f, "%.1f deg",
+                               "The flattest slope that it lies on: 0 level ground, 90 a wall, 180 a ceiling, by the "
+                               "surface with its bumps", Clamped);
+            changed |= dragRow("Up to the slope", place.steepest, 0.25f, 0.f, 180.f, "%.1f deg",
+                               "The steepest slope that it lies on: snow about 50, scree 35, soil and grass 40",
+                               Clamped);
+            if (place.flattest > Zero<Float>() || place.steepest < Ceiling)
+            {
+                changed |= dragRow("Slope's blend", place.slopeBlend, 0.25f, 0.f, 180.f, "%.1f deg",
+                                   "Over how many degrees it sets in and ends, half of it to each side of the limit",
+                                   Clamped);
+            }
+            if (sliderRow("Cover", place.cover, 0.f, 1.f, "%.3f",
+                          "The share of the surface within these limits that it covers"))
+            {
+                place.cover = std::clamp(place.cover, Zero<Float>(), One<Float>());
+                changed = true;
+            }
+            changed |= dragRow("Patch size", place.patchSize,
+                               std::max(0.002f, static_cast<float>(place.patchSize) * 0.01f), 0.f, FLT_MAX, "%.3f",
+                               "About how large the patches are in which it covers its share, in scene units (0: no "
+                               "patches, an even mixture). Where a limit blends, they get smaller", Clamped);
+            if (place.patched())
+            {
+                if (sliderRow("Patches' softness", place.patchSoftness, 0.f, 1.f, "%.3f",
+                              "How far the patches' edges blend: 0 sharp"))
+                {
+                    place.patchSoftness = std::clamp(place.patchSoftness, Zero<Float>(), One<Float>());
+                    changed = true;
+                }
+                changed |= seedRow("Seed", place.seed, "Other patches");
+            }
+            return changed;
+        }
+
+        // A noise that fills an object's space
+        bool solidNoiseRows(SolidNoiseModel& noise)
+        {
+            const auto smallest = static_cast<float>(min3(convert<Float4>(noise.size, Zero<Float>())));
+            auto changed = false;
+            if (dragRow("Size", noise.size, std::max(1e-5f, smallest * 0.01f), FLT_MIN, FLT_MAX, "%.4g",
+                        "How large its largest features are along the object's axes, in scene units: a longer one "
+                        "makes grooves along that axis, as bark has them"))
+            {
+                noise.size = max(noise.size, Float3(static_cast<Float>(FLT_MIN)));
+                changed = true;
+            }
+            changed |= choiceRow("Shape", noise.shape, NoiseShapes,
+                                 "Smooth: rounded hills and hollows. Ridged: sharp crests between hollows");
+            changed |= row("Octaves", "How many sizes of features lie on each other, each half as large as the last",
+                           [&] { return ImGui::SliderInt("##value", &noise.octaves, 1, SolidNoiseModel::MaxOctaves,
+                                                         "%d", ImGuiSliderFlags_AlwaysClamp); });
+            if (noise.octaves > 1)
+            {
+                if (sliderRow("Detail", noise.detail, 0.f, 1.f, "%.3f",
+                              "How strong each size of features is as a share of the larger one before: bumps at 0.5 "
+                              "are as rough up close as from afar, more is gritty"))
+                {
+                    noise.detail = std::clamp(noise.detail, Zero<Float>(), One<Float>());
+                    changed = true;
+                }
+            }
+            changed |= seedRow("Seed", noise.seed, "Another pattern of the noise");
+            return changed;
+        }
+
         // The illuminance that the scene's white stands for: given, or by its background
         bool whiteIlluminanceRow(HeatModel& heat, const BackgroundModel& background, const std::string& help)
         {
@@ -545,21 +674,6 @@ namespace raytracerui
             );
         }
 
-        bool sliderRow(const char* label, Float& value, const float minimum, const float maximum, const char* format,
-                       const std::string& help = {})
-        {
-            return row(label, help, [&]
-            {
-                auto shown = static_cast<float>(value);
-                if (!ImGui::SliderFloat("##value", &shown, minimum, maximum, format))
-                {
-                    return false;
-                }
-                value = static_cast<Float>(shown);
-                return true;
-            });
-        }
-
         // A brightness: the drag speed follows the value, so small and large values both tune finely
         bool brightnessRow(const char* label, Float& brightness, const std::string& help = {})
         {
@@ -577,30 +691,6 @@ namespace raytracerui
             }
             size = std::max(size, static_cast<Float>(FLT_MIN));
             return true;
-        }
-
-        // A seed of what is generated, with a button that takes another one
-        bool seedRow(const char* label, int& seed, const std::string& help)
-        {
-            constexpr auto MaxSeed = 1 << 30;
-            return row(label, help, [&]
-            {
-                const auto& style = ImGui::GetStyle();
-                constexpr auto* Another = "Another";
-                const auto button = ImGui::CalcTextSize(Another).x + 2.f * style.FramePadding.x;
-                ImGui::SetNextItemWidth(
-                    std::max(ImGui::GetContentRegionAvail().x - button - style.ItemInnerSpacing.x, 1.f)
-                );
-                auto changed = ImGui::InputInt("##value", &seed);
-                ImGui::SameLine(0.f, style.ItemInnerSpacing.x);
-                if (ImGui::Button(Another))
-                {
-                    seed = static_cast<int>(shading::deriveSeed(static_cast<UInt_32>(seed), 0) % MaxSeed);
-                    changed = true;
-                }
-                seed = std::clamp(seed, 0, MaxSeed);
-                return changed;
-            });
         }
 
         // A name: Enter takes it (a renamed object rebuilds the scene, so typing doesn't)
@@ -825,6 +915,12 @@ namespace raytracerui
                     "{} noise, {} octave{}", channel.noise == NoiseKind::Perlin ? "Perlin" : "Simplex", channel.octaves,
                     channel.octaves == 1 ? "" : "s"
                 );
+            case ChannelKind::SolidNoise:
+                return std::format(
+                    "{} solid noise, {} octave{}",
+                    channel.solidNoise.shape == raytracer::NoiseShape::Ridged ? "ridged" : "smooth",
+                    channel.solidNoise.octaves, channel.solidNoise.octaves == 1 ? "" : "s"
+                );
             case ChannelKind::Normals: return "surface normals";
             case ChannelKind::Product:
                 {
@@ -835,6 +931,8 @@ namespace raytracerui
                     }
                     return text;
                 }
+            case ChannelKind::Layers:
+                return std::format("{} layer{}", channel.layers.size(), channel.layers.size() == 1 ? "" : "s");
             }
             return {};
         }
@@ -4187,6 +4285,13 @@ namespace raytracerui
         }
 
         changed |= drawBeyondVisible(material);
+        changed |= dragRow(
+            "Bump height", material.bumpHeight,
+            std::max(5e-5f, std::abs(static_cast<float>(material.bumpHeight)) * 0.01f), 0.f, 0.f, "%.4g",
+            "How high the bump channel's 1 lies above its 0, in scene units (0: no bumps): the light falls as if the "
+            "surface rose and fell, its outline stays smooth. Below 0 the hills are hollows, ridges cracks. The bumps "
+            "are a noise, unless the channel is overridden by an image, layers or others"
+        );
 
         // open where the type's channels are overridden
         const auto hasOverrides = std::ranges::any_of(
@@ -4198,8 +4303,9 @@ namespace raytracerui
             for (auto index = Zero<ASizeT>(); index < MaterialChannelCount; ++index)
             {
                 const auto channel = static_cast<MaterialChannel>(index);
-                // the film's thickness has no film to vary, the metalness no colour under a coat
+                // the film's thickness has no film to vary, the bumps no height, the metalness no colour under a coat
                 if ((channel == MaterialChannel::Film && !material.filmed())
+                    || (channel == MaterialChannel::Bump && material.bumpHeight == Zero<Float>())
                     || (channel == MaterialChannel::Metalness && material.type != MaterialType::Plastic))
                 {
                     continue;
@@ -4215,7 +4321,7 @@ namespace raytracerui
                     changed |= drawChannel(
                         *overridden,
                         channel == MaterialChannel::Roughness || channel == MaterialChannel::Film
-                            || channel == MaterialChannel::Metalness
+                            || channel == MaterialChannel::Metalness || channel == MaterialChannel::Bump
                     );
                     propertyRow("");
                     if (ImGui::Button("Use the type's"))
@@ -4232,8 +4338,8 @@ namespace raytracerui
                         overridden = material.typeChannel(channel);
                         changed = true;
                     }
-                    tooltip("Replace the type's value: by another constant, a texture, noise, the surface normals or "
-                        "a product of them");
+                    tooltip("Replace the type's value: by another constant, a texture, noise, the surface normals, a "
+                        "product of them or layers by height, slope and patches");
                 }
                 ImGui::TreePop();
             }
@@ -4259,6 +4365,17 @@ namespace raytracerui
                 auto first = channel;
                 first.kind = previous;
                 channel.factors = {first, ChannelModel::constant(Color::grey(One<Float>()))};
+            }
+            if (channel.kind == ChannelKind::Layers && channel.layers.empty())
+            {
+                // the channel as it was, and on the level parts white: a start to place
+                auto lowest = channel;
+                lowest.kind = previous;
+                lowest.place = {};
+                auto level = ChannelModel::constant(Color::grey(One<Float>()));
+                level.place.steepest = static_cast<Float>(30);
+                level.place.slopeBlend = static_cast<Float>(10);
+                channel.layers = {std::move(lowest), std::move(level)};
             }
         }
 
@@ -4291,6 +4408,9 @@ namespace raytracerui
             changed |= choiceRow("Noise", channel.noise, NoiseKinds);
             changed |= row("Octaves", {}, [&] { return ImGui::SliderInt("##value", &channel.octaves, 1, 8); });
             changed |= seedRow("Seed", channel.seed, "Another pattern of the noise");
+            break;
+
+        case ChannelKind::SolidNoise: changed |= solidNoiseRows(channel.solidNoise);
             break;
 
         case ChannelKind::Normals: noteRow("The surface normal as a colour");
@@ -4328,6 +4448,68 @@ namespace raytracerui
                 if (ImGui::Button("Add factor"))
                 {
                     channel.factors.push_back(ChannelModel::constant(Color::grey(One<Float>())));
+                    changed = true;
+                }
+                break;
+            }
+
+        case ChannelKind::Layers:
+            {
+                std::optional<ASizeT> removed;
+                std::optional<ASizeT> raised;
+                // the uppermost first, as they lie
+                for (auto index = channel.layers.size(); index-- > Zero<ASizeT>();)
+                {
+                    auto& layer = channel.layers[index];
+                    ImGui::PushID(static_cast<int>(index));
+                    const auto label = index == Zero<ASizeT>() ? "Below" : "Layer " + std::to_string(index);
+                    if (groupNode(label.c_str(), channelText(layer), ImGuiTreeNodeFlags_DefaultOpen))
+                    {
+                        // the channel's own rows first, then where it lies: apart, as both may have a seed
+                        ImGui::PushID("channel");
+                        changed |= drawChannel(layer, scalar);
+                        ImGui::PopID();
+                        if (index > Zero<ASizeT>())
+                        {
+                            ImGui::PushID("place");
+                            changed |= layerPlaceRows(layer.place);
+                            ImGui::PopID();
+                        }
+                        propertyRow("");
+                        const auto uppermost = index + One<ASizeT>() == channel.layers.size();
+                        if (!uppermost && ImGui::Button("Raise"))
+                        {
+                            raised = index;
+                        }
+                        if (!uppermost)
+                        {
+                            ImGui::SameLine();
+                        }
+                        if (channel.layers.size() > ASizeT{1} && ImGui::Button("Remove layer"))
+                        {
+                            removed = index;
+                        }
+                        ImGui::TreePop();
+                    }
+                    ImGui::PopID();
+                }
+                if (raised)
+                {
+                    // the places stay with their channels but for the lowest one's, which has none
+                    std::swap(channel.layers[*raised], channel.layers[*raised + One<ASizeT>()]);
+                    channel.layers.front().place = {};
+                    changed = true;
+                }
+                if (removed)
+                {
+                    channel.layers.erase(channel.layers.begin() + static_cast<std::ptrdiff_t>(*removed));
+                    channel.layers.front().place = {};
+                    changed = true;
+                }
+                propertyRow("");
+                if (ImGui::Button("Add layer"))
+                {
+                    channel.layers.push_back(ChannelModel::constant(Color::grey(One<Float>())));
                     changed = true;
                 }
                 break;
