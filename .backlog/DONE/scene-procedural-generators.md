@@ -201,6 +201,81 @@ Carved out of `.backlog/scene-procedural-generators.md`. Clouds, landscapes and 
 
 - Mallama 2022, "Lunar Eclipse Phenomena: Modeled and Explained": https://arxiv.org/pdf/2112.08966
 
+## Bumps from noise and the channel by height and slope (after the skies)
+
+- **Materials by place:** a new kind of channel that picks between colours by height, slope and noise (rock, scree,
+  grass, snow). Useful for other objects too.
+- **Bumps from noise:** a normal map evaluated per hit, for any form. Bark, rock and snow need it.
+- Measure the noise per hit against a table.
+
+### Resolution
+
+- **Bumps** (`BumpShader`, Blinn's method): the hit's normal turns by the slope of a height, which any other shader
+  gives: a noise, an image, a product, layers. The outline stays smooth, and the surface doesn't shade itself. They bend
+  mirrored and refracted rays, highlights, caustics and the light that enters wax too. The normal is a channel of the
+  material (`ObjectShader::Material::normal`), sampled in one place (`ObjectShader::bendNormal`). In a scene file
+  `"bumpHeight"` and the channel `"bump"`, in the explorer *Bump height* and the *Bump* channel. A height below 0 turns
+  ridges into cracks.
+- **Solid noise** (`SolidNoiseShader`, `{"solidNoise": {"size", "shape", "octaves", "detail", "seed"}}`): a channel of
+  its own, for colours and roughness too, and the bumps' default. It lies in the object's space, in lengths of the
+  scene, so no form needs texture coordinates and it turns with the object. A size per axis makes grooves (bark).
+- **Layers** (`LayeredShader`, `LayerPlace`): a channel is a list of channels, each above the lowest with the heights
+  and slopes it lies between, how these blend, and a share of the surface in patches. In a scene file `{"layers":
+  [...]}` in place of a colour or a texture, *Layers by place* in the explorer. The slope is that of the surface with
+  its bumps.
+- **The noise** (`OctaveNoise`, `gradientNoise`): up to 8 octaves with their gradient in the lanes of one evaluation,
+  from integer hashes. An octave fades as its features get as small as the ray is wide (`FacetIntersection::width`).
+- **Scenes:** four samples in the corners of Materials & Noise; Alien Sky's stones are weathered, with sand on their
+  ledges and at their feet, and its sand has ripples. The lake stays still.
+
+### Found on the way
+
+- **First as a part of the material** (`Relief`: a height and a noise of its own), with its code beside the shaders:
+  replaced before it was committed, as it could take neither an image nor layers and gave the material properties that
+  belong to a shader.
+- **Slopes too small for a pixel aren't counted as roughness:** tried and removed. Against 15 x 15 sub-samples (a far
+  lake, stones, lacquer) the error rose from 13.0 to 15.7 in the preview and from 7.2 to 12.2 in the full render, and
+  the lake's horizon was too dark.
+- **Patches covered too much where their share was small:** the share is now taken through the noise's own distribution.
+
+### Checks
+
+- **Tests:** MSVC, clang-cl and high precision pass all six suites (6259 tests each). Among the new ones: the noise's
+  gradient against differences, its spread, the faded noise against the mean over a disc, the bumps of a noise and of an
+  image by their own slope against those by their samples (on a CSG form too), the bent normal against that of the
+  raised surface, no mirrored ray below the surface, the patches' share, a saved and reloaded scene, the schema against
+  the reader, the explorer's rows.
+- **Scenes without them:** Cornell Box, Light Colors, Studio, Outdoors, Textures, Interior, Halloween, Forms and
+  Scattering are byte-identical, with the same counters. MSVC and clang-cl give the same bytes for Alien Sky, Materials
+  & Noise, a scene of bumpy sand, bark, gold, glass, wax and water, and one with each kind of channel as bumps.
+- **Their time:** the medians of 8 alternating previews are 0.992 (Cornell Box), 0.981 (Light Colors), 1.023 (Studio)
+  and 0.983 (Textures) of the CPU time before; 6 paired runs of one thread gave a mean of 0.998 for Studio: no
+  measurable change.
+- **Bumps by channel**, the CPU time of a preview of eight balls that fill half of the image (and the irradiance
+  records): none 10.8 s (7172), noise over the texture coordinates 11.8 s (7217), an image 13.0 s (7968), a solid noise
+  13.2 s (10008), a product of two images 14.4 s (8097).
+- **The noise against a table** of its gradients (64^3, 4 MB), ns per point at random places / at places beside each
+  other:
+
+  | Octaves | Noise   | Table   |
+  |---------|---------|---------|
+  | 1       | as 4    | 32 / 17 |
+  | 4       | 69 / 74 | 50 / 32 |
+  | 8       | 68 / 72 | 77 / 52 |
+
+  The noise computes all eight lanes whatever the number of octaves. The table is faster but for 8 octaves at random
+  places, but it repeats, needs its 4 MB per seed and shows its cells from close up. The noise and the bumps are 7 % of
+  the full render where every surface is bumpy, 0.3 % in Alien Sky: the noise stayed.
+- **What bumps cost:** in the bumpy scene of sand, bark and the others the full render takes 195 s of CPU time for
+  126 s without them, mostly by the irradiance cache, which takes 1.5 times the records on normals that change. Alien
+  Sky's full render takes 58 s for 53 s, Materials & Noise 135 s for 130 s (means of 2). Measured before the bumps
+  became a shader: since then the previews of the first two take 1.03 and 1.00 times as long, and look the same.
+
+### Sources
+
+- Blinn 1978, "Simulation of Wrinkled Surfaces"; Perlin 2002, "Improving Noise"
+- Bowling et al. 2009, "A logistic approximation to the cumulative normal distribution"
+
 ## Commits
 
 - `998f7886` fix(raytracing): the sun in a mirror or behind glass stays as small as it is in previews
@@ -208,3 +283,4 @@ Carved out of `.backlog/scene-procedural-generators.md`. Clouds, landscapes and 
 - `1e2c72c5` feat: skies with moons, planets and several suns, placed by their orbits; the Alien Sky scene
 - `c3dd3345` feat: eclipses of moons and suns, elliptical orbits, and every sun's day for the thermal camera
 - `e7bc6c31` feat(scenes): Alien Sky over a still lake that mirrors the ringed planet
+- `8f34b703` feat: bumps from any shader, solid noise and channels in layers

@@ -13,16 +13,19 @@ Not by a script that generates the data once and stores it in the scene file, as
 running a script; here it is a number in the scene explorer.
 
 Done: the common parts that skies need, the stars, the Space Station's stars as its background, moons, planets and
-several suns with their eclipses, and the Alien Sky scene on a plane (`DONE/scene-procedural-generators.md`).
+several suns with their eclipses, the Alien Sky scene on a plane, and bumps from noise and channels by height, slope and
+noise (`DONE/scene-procedural-generators.md`).
 
 ## What there is to build on
 
 - **A seed that gives the same result with every compiler:** `SeededRandom` (raytracing, the Procedural scene): integer
   hashes, a sequence of its own per part of the city, and `shading::deriveSeeds`, 8 hashes at a time. The std library's
   distributions differ between compilers.
-- **Noise per hit:** `NoiseGeneratorMap` (Perlin, Simplex, up to 8 octaves), one point at a time and as a grey only: no
-  colours by height or slope, no bumps. `WispNoise` is a table built from a seed in half a millisecond, 8 points per
-  lookup: a scene with a mist took 118 s of CPU time with it and 200 s with the materials' generators.
+- **Noise per hit:** `NoiseGeneratorMap` (Perlin, Simplex, up to 8 octaves), one point at a time and as a grey only.
+  `SolidNoiseShader`: up to 8 octaves with their gradient at once on any form, faded by the ray's width; `BumpShader`:
+  bumps from any channel as a height; `LayeredShader`: channels over each other by height, slope and patches.
+  `WispNoise` is a table built from a seed in half a millisecond, 8 points per lookup: a scene with a mist took 118 s
+  of CPU time with it and 200 s with the materials' generators.
 - **Meshes in memory:** a mesh with materials per facet, cutouts, normal maps and tangents (`setUpModel`, for OBJ and
   glTF files), shared by all objects that name it. 175 bytes per facet; the fir's 157402 facets load in 0.3 s.
 - **Leaves:** thin translucency, and cutouts for leaves as cards.
@@ -59,7 +62,7 @@ A new form, `tree`, generated into a mesh with two materials, bark and leaves.
 - **Branches:** tubes of a few sides, fewer the thinner; smooth normals; texture coordinates along and around them.
 - **Leaves:** a few facets per leaf from its shape's parameters. No image is needed, and rays skip the cutout's lookup.
   Compare with cards with a generated opacity mask, which take fewer facets for needles.
-- **Bark:** noise per hit, with bumps (below).
+- **Bark:** noise per hit, with bumps (a `BumpShader` over a solid noise, ridged and longer along the branch).
 - **A forest:** a few seeds, each mesh shared by many trees with their own turn and scale, as the 260 firs share one.
   Where they stand is the landscape's (*Generated and prepared parts together*).
 
@@ -68,7 +71,8 @@ A new form, `tree`, generated into a mesh with two materials, bark and leaves.
 - **Heights at load:** a grid of heights from a seed: noise octaves, ridges, warped coordinates, then erosion. Erosion
   depends on what lies around each point, so it can't be computed per ray. Cordonnier et al. (2016) erode by the stream
   power equation, at interactive rates by their account.
-- **Detail per hit:** what is finer than the grid comes from noise at the hit, as a bump of the normal and as colour.
+- **Detail per hit:** what is finer than the grid comes from noise at the hit, as a bump of the normal and as colour
+  (`BumpShader`, `LayeredShader`).
 - **Parameters by cause:** seed, extent, relief height, roughness, how long and how strongly it eroded, water level,
   snow line, vegetation limit.
 - **First as a mesh**, which needs no new form: 512 x 512 heights are 0.5 M facets and 92 MB, 1024 x 1024 are 2.1 M and
@@ -76,10 +80,7 @@ A new form, `tree`, generated into a mesh with two materials, bark and leaves.
 - **Then as a form of its own**, where the mesh's memory or time limits it: the heights (4 MB for 1024 x 1024) with a
   maximum mipmap over them that a ray descends through (Tevs et al. 2008). As a solid, it could be cut by CSG and bound
   a fog.
-- **Materials by place:** a new kind of channel that picks between colours by height, slope and noise (rock, scree,
-  grass, snow). Useful for other objects too.
-- **Bumps from noise:** a normal map evaluated per hit, for any form. Bark, rock and snow need it.
-- **Water:** a transmissive plane at the water level; its waves are such a bump.
+- **Water:** a transmissive plane at the water level; its waves are bumps (a `BumpShader`).
 
 ## Generated and prepared parts together
 
@@ -149,11 +150,10 @@ and moons (done), air, clouds. Each layer is optional: without air it is space.
 
 ## Order
 
-1. Bumps from noise and the channel by height and slope.
-2. Landscapes as a mesh, with level clearings, then with erosion; the Alien Sky scene's ground.
-3. Trees, plants on the landscape and the `ground` anchor; the Interior scene.
-4. Clouds: thin layers, then thick ones, then their shadows on the landscape; in the Alien Sky scene.
-5. Cuts, and the landscape as a form of its own if the measurements ask for it.
+1. Landscapes as a mesh, with level clearings, then with erosion; the Alien Sky scene's ground.
+2. Trees, plants on the landscape and the `ground` anchor; the Interior scene.
+3. Clouds: thin layers, then thick ones, then their shadows on the landscape; in the Alien Sky scene.
+4. Cuts, and the landscape as a form of its own if the measurements ask for it.
 
 Each step is a piece of work of its own.
 
@@ -168,7 +168,7 @@ Each step is a piece of work of its own.
 - Scenes without generators stay byte-identical, with the three check renders. The Interior changes: look at it before
   and after, and compare its time and noise.
 - Performance review as in the root `CLAUDE.md`: noise 8 points at a time, no virtual call per octave, what is constant
-  per frame computed there. Measure the noise per hit against a table.
+  per frame computed there.
 
 ## Decided (2026-12-28)
 
