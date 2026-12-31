@@ -440,13 +440,30 @@ the performance review below takes scenes of its own.
   ```bash
   OMP_NUM_THREADS=6 cmd //c "start /affinity FC000000 /low /b /wait ..\build-release\sources\raytracerui\raytracerui.exe --scene=<id> --exit-after-render --full-render --super-sampling=2"
   ```
+
+  MUST: a changed scene gets new screenshots. Once a topic is done that changed a scene (its file or code, its meshes or
+  textures) or how it renders (a preview before and after differs visibly), render all of the scene's screenshots in the
+  README again before reporting the topic as done, look at each and check that its caption still fits. A scene without a
+  screenshot needs none. The files and their options:
+    - `<id>.png`: the scene as it is, 512 x 512; `space-station.png` and `halloween.png` 1024 x 1024, by a throwaway
+      build with `FAST_PREVIEW_SIZE` (`main.cpp`) set to that
+    - `<id>-thermal.png`: `--sensor=thermal --full-render-denoise=1` (`thermal-kitchen.png` the latter alone);
+      `halloween-thermal.png` and `space-station-thermal.png` from a copy of the scene with `"temperatureRange"` in its
+      camera, `[19, 30]` and `[19, 23]`: a few degrees don't fill the palette then
+    - `<id>-night-vision.png`: `--sensor=intensifier-3`
+
+  A scene that doesn't load leaves the last `ray-traced.png` in place: check the log for errors and the image's time.
+  The README shows them in one layout: the two large ones over the full width, all others in HTML tables of three equal
+  columns, each image as wide as its column with its caption below. A new one goes into that grid, not into a Markdown
+  table, whose first row is centered and the others not.
 - Noise, also only when asked: render the same image with `--seed=0` and `--seed=1` (other sample patterns) and
   compare them, previews with `--denoise=0` to see their noise; a full render with `--super-sampling=7
   --glossy-clamp=0 --adaptive-rounds=0 --irradiance-caching=0` serves as a reference.
   `.backlog/DONE/rendering-distribution-noise.md` has the method and the measurements.
 - Scene ids are listed in `sources/raytracerui/src/tests/SceneCatalog.cpp` (`cornell-box`, `studio`, `forms`,
   `meshes`, `materials`, `light-colors`, ...); most are scene files in `data/scenes`. The test scenes cover
-  forms, lights, shaders, materials and meshes; render the ones beyond the three checks only when asked.
+  forms, lights, shaders, materials and meshes; render the ones beyond the three checks only when asked, or for the
+  README's screenshots (above).
 - The logger writes `raytracer.log` only when the app exits, so wait for the process to end before reading it. Each
   start overwrites both files.
 - To compare against a commit, build that commit's `raytracerui` in a throwaway worktree with a short build directory

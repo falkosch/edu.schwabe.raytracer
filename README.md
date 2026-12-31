@@ -9,7 +9,7 @@ wavelengths, GGX microfacet materials, light through glass, thin films, wax and 
 diffuse interreflection and a denoiser, and shows the image in an interactive Windows UI (Win32 + OpenGL + Dear ImGui).
 Private hobby and learning project, licensed under Creative Commons CC-BY-NC-SA.
 
-![Space Station](./docs/screenshots/space-station.png)
+<img src="./docs/screenshots/space-station.png" alt="Space Station" width="100%">
 
 **Space Station** (`space-station`): a corridor above the Earth's night side, with nobody in it. The low sun falls hard
 through the window, whose glass has a film against reflections; outside, the station's wing, the cities' lights and the
@@ -19,7 +19,7 @@ the haze at the far end, a screen lights the wall with its image, and beside an 
 drift. Behind its hatches lie a control room, whose wall display shows from here, a laboratory and a storage room.
 Rendered at 1024 x 1024 with 3 x 3 samples per pixel, more where the pixels are noisy.
 
-![Halloween](./docs/screenshots/halloween.png)
+<img src="./docs/screenshots/halloween.png" alt="Halloween" width="100%">
 
 **Halloween** (`halloween`): the Cornell box at night. A china bunny sits on a thin pedestal, bound in polished chains
 with a padlock and a ball, its shadow on a tombstone. Its light comes from narrow spots, a neon sign, candles, a
@@ -27,41 +27,177 @@ lantern, a jack-o'-lantern lit from inside and a glowing brew; a projector paint
 the wall. The beams show in a thin haze, mist lies over the floor and steam rises from the cauldron. Rendered at 1024 x
 1024 with 3 x 3 samples per pixel, more where the pixels are noisy.
 
-| ![Studio](./docs/screenshots/studio.png) | ![Cornell box](./docs/screenshots/cornell-box.png) | ![Interior](./docs/screenshots/interior.png) |
-|---|---|---|
-| **Studio** (`studio`): an amber glass dragon, a gold bunny, a chrome sphere on a marble pedestal and a diamond on black lacquer, lit by two softboxes | **Cornell box**: lit only by the box light in the ceiling, the glowing front wall the camera looks through (Goral et al. 1984) and the light the walls throw back; mirror and rough mirror spheres, a glass teapot | **Interior** (`interior`): a dark living room in the woods, lit by a hazy sky through its glass front, an open fire, a floor lamp and downlights; weathered boards, black marble and leather sofas, armchairs and potted plants as textured models, and a forest that a seed generates, with the trunks a storm left lying |
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <img src="./docs/screenshots/studio.png" alt="Studio" width="100%"><br>
+      <b>Studio</b> (<code>studio</code>): an amber glass dragon, a gold bunny, a chrome sphere on a marble
+      pedestal and a diamond on black lacquer, lit by two softboxes
+    </td>
+    <td width="33%" valign="top">
+      <img src="./docs/screenshots/cornell-box.png" alt="Cornell box" width="100%"><br>
+      <b>Cornell box</b>: lit only by the box light in the ceiling, the glowing front wall the camera looks
+      through (Goral et al. 1984) and the light the walls throw back; mirror and rough mirror spheres, a glass
+      teapot
+    </td>
+    <td width="33%" valign="top">
+      <img src="./docs/screenshots/interior.png" alt="Interior" width="100%"><br>
+      <b>Interior</b> (<code>interior</code>): a dark living room in the woods, lit by a hazy sky through its
+      glass front, an open fire, a floor lamp and downlights; weathered boards, black marble and leather sofas,
+      armchairs and potted plants as textured models, and a forest that a seed generates, with the trunks a
+      storm left lying
+    </td>
+  </tr>
+</table>
 
 ## Gallery
 
 A selection of the predefined scenes, rendered at 512 x 512 with `--full-render` (3 x 3 samples per pixel, more where
 the pixels are noisy).
 
-| ![Forms](./docs/screenshots/forms.png) | ![Meshes](./docs/screenshots/meshes.png) |
-|---|---|
-| **Forms** (`forms`): every form type (spheres, boxes, cylinders, cones, capsules, rings, their rounded variants, prisms, a wedge, an octahedron, quartic surfaces, a vase turned on a lathe, meshes, planes) and CSG (a glass lens, a death star, a box with a hole, a cut sphere, a box without 27 overlapping spheres, a bunny with a tunnel), each next to a twin whose color is its surface normal | **Meshes** (`meshes`): 33 meshes of `data/meshes` in clay, under two directional lights |
-| ![Procedural](./docs/screenshots/procedural.png) | ![Materials & Noise](./docs/screenshots/materials.png) |
-| **Procedural** (`procedural`): a city at night that a seed generates: streets, blocks and parks, houses, flats and towers by a few rules, windows lit by chance, cars and signs in a haze; with 10000 objects and 628 point lights also the stress test | **Materials & Noise** (`materials`): metal roughness from mirror to matte, every refraction index, plastics, gold, copper, tinted glass; Perlin and Simplex noise by octaves; subsurface scattering in marble, jade, wax, skin and milk; measured silver, aluminium, gold, copper and iron |
-| ![Textures](./docs/screenshots/textures.png) | ![Dispersion](./docs/screenshots/dispersion.png) |
-| **Textures** (`textures`): what an image does to a surface, six pairs of the same object: the Earth's map decoded from sRGB and taken as linear, a map as roughness, a transformed checker, a tinted marble, a normal map, a leaf cut out by its opacity; under ESO's all-sky photo of Paranal | **Dispersion** (`dispersion`): white light taken apart: a slit through prisms of flint and crown glass, the spectra of a filament, a white LED, mercury and neon in a spectroscope, thin films on a soap bubble and on a puddle, and a diamond, a ball and a column of glass before small lights |
-| ![Light Colors](./docs/screenshots/light-colors.png) | ![Form Lights](./docs/screenshots/form-lights.png) |
-| **Light Colors** (`light-colors`): a red, a green and a blue spot add up to yellow, magenta, cyan and white, and a white figure takes one of them away in each of its shadows; below, white balls under 1900 K, illuminant A, 4000 K, D65 and 10000 K | **Form Lights** (`form-lights`): a light of every form in 24 niches: bulbs, rings, panels, a lampshade, a mesh, a vase and CSG forms, each with what its form lights in its own way: a chess figure through the ring, a rod through the hole, a teapot under the shade |
-| ![Neon](./docs/screenshots/neon.png) | ![Spot Projections](./docs/screenshots/spot-projections.png) |
-| **Neon** (`neon`): a sign of glowing capsules, a capped ring and a link over a wet floor; a ring lamp shows in the highlights of chrome, brushed metal, lacquer and gold | **Spot Projections** (`spot-projections`): images from spots with gobos: a stained-glass rose, the moon and a kaleidoscope on the wall, a window's light across a chair, leaves out of focus, a slide on a ball, and the rose on the floor, sharp all over through a tilted lens |
-| ![Outdoors](./docs/screenshots/outdoors.png) | ![Fog Shapes](./docs/screenshots/fog-shapes.png) |
-| **Outdoors** (`outdoors`): a terrace above the sea late on a September afternoon, lit by a physical sky and its sun alone; the time, the day and the place set the sun, and the sundial tells the hour | **Fog Shapes** (`fog-shapes`): fogs in the shape of solids, each with a light of its own: a box without a ball, a ghost with an ember inside, a ring around a beam, a cube with holes around a lamp, a glass ball full of smoke |
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <img src="./docs/screenshots/forms.png" alt="Forms" width="100%"><br>
+      <b>Forms</b> (<code>forms</code>): every form type (spheres, boxes, cylinders, cones, capsules, rings,
+      their rounded variants, prisms, a wedge, an octahedron, quartic surfaces, a vase turned on a lathe,
+      meshes, planes) and CSG (a glass lens, a death star, a box with a hole, a cut sphere, a box without 27
+      overlapping spheres, a bunny with a tunnel), each next to a twin whose color is its surface normal
+    </td>
+    <td width="33%" valign="top">
+      <img src="./docs/screenshots/meshes.png" alt="Meshes" width="100%"><br>
+      <b>Meshes</b> (<code>meshes</code>): 33 meshes of <code>data/meshes</code> in clay, under two directional
+      lights
+    </td>
+    <td width="33%" valign="top">
+      <img src="./docs/screenshots/procedural.png" alt="Procedural" width="100%"><br>
+      <b>Procedural</b> (<code>procedural</code>): a city at night that a seed generates: streets, blocks and
+      parks, houses, flats and towers by a few rules, windows lit by chance, cars and signs in a haze; with
+      10000 objects and 628 point lights also the stress test
+    </td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top">
+      <img src="./docs/screenshots/materials.png" alt="Materials &amp; Noise" width="100%"><br>
+      <b>Materials &amp; Noise</b> (<code>materials</code>): metal roughness from mirror to matte, every refraction
+      index, plastics, gold, copper, tinted glass; Perlin and Simplex noise by octaves; subsurface scattering in
+      marble, jade, wax, skin and milk; measured silver, aluminium, gold, copper and iron; bumps from noise on stone
+      and on gold, and channels in layers by height, slope and patches
+    </td>
+    <td width="33%" valign="top">
+      <img src="./docs/screenshots/textures.png" alt="Textures" width="100%"><br>
+      <b>Textures</b> (<code>textures</code>): what an image does to a surface, six pairs of the same object:
+      the Earth's map decoded from sRGB and taken as linear, a map as roughness, a transformed checker, a tinted
+      marble, a normal map, a leaf cut out by its opacity; under ESO's all-sky photo of Paranal
+    </td>
+    <td width="33%" valign="top">
+      <img src="./docs/screenshots/dispersion.png" alt="Dispersion" width="100%"><br>
+      <b>Dispersion</b> (<code>dispersion</code>): white light taken apart: a slit through prisms of flint and
+      crown glass, the spectra of a filament, a white LED, mercury and neon in a spectroscope, thin films on a
+      soap bubble and on a puddle, and a diamond, a ball and a column of glass before small lights
+    </td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top">
+      <img src="./docs/screenshots/light-colors.png" alt="Light Colors" width="100%"><br>
+      <b>Light Colors</b> (<code>light-colors</code>): a red, a green and a blue spot add up to yellow, magenta,
+      cyan and white, and a white figure takes one of them away in each of its shadows; below, white balls under
+      1900 K, illuminant A, 4000 K, D65 and 10000 K
+    </td>
+    <td width="33%" valign="top">
+      <img src="./docs/screenshots/form-lights.png" alt="Form Lights" width="100%"><br>
+      <b>Form Lights</b> (<code>form-lights</code>): a light of every form in 24 niches: bulbs, rings, panels, a
+      lampshade, a mesh, a vase and CSG forms, each with what its form lights in its own way: a chess figure
+      through the ring, a rod through the hole, a teapot under the shade
+    </td>
+    <td width="33%" valign="top">
+      <img src="./docs/screenshots/neon.png" alt="Neon" width="100%"><br>
+      <b>Neon</b> (<code>neon</code>): a sign of glowing capsules, a capped ring and a link over a wet floor; a
+      ring lamp shows in the highlights of chrome, brushed metal, lacquer and gold
+    </td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top">
+      <img src="./docs/screenshots/spot-projections.png" alt="Spot Projections" width="100%"><br>
+      <b>Spot Projections</b> (<code>spot-projections</code>): images from spots with gobos: a stained-glass
+      rose, the moon and a kaleidoscope on the wall, a window's light across a chair, leaves out of focus, a
+      slide on a ball, and the rose on the floor, sharp all over through a tilted lens
+    </td>
+    <td width="33%" valign="top">
+      <img src="./docs/screenshots/outdoors.png" alt="Outdoors" width="100%"><br>
+      <b>Outdoors</b> (<code>outdoors</code>): a terrace above the sea late on a September afternoon, lit by a
+      physical sky and its sun alone; the time, the day and the place set the sun, and the sundial tells the
+      hour
+    </td>
+    <td width="33%" valign="top">
+      <img src="./docs/screenshots/fog-shapes.png" alt="Fog Shapes" width="100%"><br>
+      <b>Fog Shapes</b> (<code>fog-shapes</code>): fogs in the shape of solids, each with a light of its own: a
+      box without a ball, a ghost with an ember inside, a ring around a beam, a cube with holes around a lamp, a
+      glass ball full of smoke
+    </td>
+  </tr>
+</table>
 
 ## Other sensors
 
 The same scenes as devices see them that take the eye's place, and three scenes made for them (the bottom row).
 Rendered as the gallery is, the thermal images denoised.
 
-| ![Halloween, night vision](./docs/screenshots/halloween-night-vision.png) | ![Halloween, heat](./docs/screenshots/halloween-thermal.png) | ![Outdoors, heat](./docs/screenshots/outdoors-thermal.png) |
-|---|---|---|
-| **Halloween, night vision** (`halloween`, `--sensor=intensifier-3`): candles, the neon sign and the spots' beams in one colour; the ghost, half transparent and without its teal, nearly vanishes before the coffin | **Halloween, heat** (`--sensor=thermal`, 19 to 30 °C): the flames, and what they warm: the cauldron, the pedestal, the wall beside the lantern; the neon sign gives light but hardly any heat | **Outdoors, heat** (`outdoors`, `--sensor=thermal`): what the afternoon sun has warmed, and the cool shadows of the balustrade and the plants; polished gold mirrors the cold sky |
-| ![City, night vision](./docs/screenshots/procedural-night-vision.png) | ![City, heat](./docs/screenshots/procedural-thermal.png) | ![Space Station, heat](./docs/screenshots/space-station-thermal.png) |
-| **Procedural, night vision** (`procedural`, `--sensor=intensifier-3`): the lit windows and the street lamps' glow in the haze | **Procedural, heat** (`--sensor=thermal`): the same view without its lit windows; the street lamps warm the walls and the streets below them | **Space Station, heat** (`space-station`, `--sensor=thermal`): the patch of sunlight on the panels, the window's warm frame, and no Earth behind it: glass is opaque to heat |
-| ![Night Yard](./docs/screenshots/night-yard.png) | ![Infrared Garden](./docs/screenshots/infrared-garden.png) | ![Thermal Kitchen](./docs/screenshots/thermal-kitchen.png) |
-| **Night Yard** (`night-yard`): through an image intensifier's round window, lit by an infrared lamp that the eye doesn't see; someone in black fleece crouches by the fence | **Infrared Garden** (`infrared-garden`): in colour infrared living leaves and grass are red, a plastic fern isn't | **Thermal Kitchen** (`thermal-kitchen`): the pipes of the floor heating, a hand's print on the wall, hot tea and ice water; polished steel mirrors the cook's warm back |
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <img src="./docs/screenshots/halloween-night-vision.png" alt="Halloween, night vision" width="100%"><br>
+      <b>Halloween, night vision</b> (<code>halloween</code>, <code>--sensor=intensifier-3</code>): candles, the
+      neon sign and the spots' beams in one colour; the ghost, half transparent and without its teal, nearly
+      vanishes before the coffin
+    </td>
+    <td width="33%" valign="top">
+      <img src="./docs/screenshots/halloween-thermal.png" alt="Halloween, heat" width="100%"><br>
+      <b>Halloween, heat</b> (<code>--sensor=thermal</code>, 19 to 30 °C): the flames, and what they warm: the
+      cauldron, the pedestal, the wall beside the lantern; the neon sign gives light but hardly any heat
+    </td>
+    <td width="33%" valign="top">
+      <img src="./docs/screenshots/outdoors-thermal.png" alt="Outdoors, heat" width="100%"><br>
+      <b>Outdoors, heat</b> (<code>outdoors</code>, <code>--sensor=thermal</code>): what the afternoon sun has
+      warmed, and the cool shadows of the balustrade and the plants; polished gold mirrors the cold sky
+    </td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top">
+      <img src="./docs/screenshots/procedural-night-vision.png" alt="City, night vision" width="100%"><br>
+      <b>Procedural, night vision</b> (<code>procedural</code>, <code>--sensor=intensifier-3</code>): the lit
+      windows and the street lamps' glow in the haze
+    </td>
+    <td width="33%" valign="top">
+      <img src="./docs/screenshots/procedural-thermal.png" alt="City, heat" width="100%"><br>
+      <b>Procedural, heat</b> (<code>--sensor=thermal</code>): the same view without its lit windows; the street
+      lamps warm the walls and the streets below them
+    </td>
+    <td width="33%" valign="top">
+      <img src="./docs/screenshots/space-station-thermal.png" alt="Space Station, heat" width="100%"><br>
+      <b>Space Station, heat</b> (<code>space-station</code>, <code>--sensor=thermal</code>): 19 to 23 °C: the patch
+      of sunlight on the panels, the window's metal frame, which leads heat out and is cooler than the walls, and no
+      Earth behind the pane: glass is opaque to heat
+    </td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top">
+      <img src="./docs/screenshots/night-yard.png" alt="Night Yard" width="100%"><br>
+      <b>Night Yard</b> (<code>night-yard</code>): through an image intensifier's round window, lit by an
+      infrared lamp that the eye doesn't see; someone in black fleece crouches by the fence
+    </td>
+    <td width="33%" valign="top">
+      <img src="./docs/screenshots/infrared-garden.png" alt="Infrared Garden" width="100%"><br>
+      <b>Infrared Garden</b> (<code>infrared-garden</code>): in colour infrared living leaves and grass are red,
+      a plastic fern isn't
+    </td>
+    <td width="33%" valign="top">
+      <img src="./docs/screenshots/thermal-kitchen.png" alt="Thermal Kitchen" width="100%"><br>
+      <b>Thermal Kitchen</b> (<code>thermal-kitchen</code>): the pipes of the floor heating, a hand's print on
+      the wall, hot tea and ice water; polished steel mirrors the cook's warm back
+    </td>
+  </tr>
+</table>
 
 ## Features
 
