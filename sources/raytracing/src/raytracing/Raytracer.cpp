@@ -28,6 +28,7 @@
 #include "raytracing/shading/caustics/trace_caustics.h"
 #include "raytracing/shading/fog/Fog.h"
 #include "raytracing/shading/fog/PrimaryFog.h"
+#include "raytracing/shading/fog/UnsampledFogLights.h"
 #include "raytracing/shading/fog/scatter_in_fog.h"
 #include "raytracing/shading/heat/HeatPlumes.h"
 #include "raytracing/shading/heat/SkyCourse.h"
@@ -1130,7 +1131,7 @@ namespace raytracer
         // keep their contexts apart there (IrradianceCache::separatesContexts).
         [[nodiscard]] SpectralContexts createSpectralContexts(
             const SceneShader& sceneShader, const Size2::ValueType subSamplesCount, const ASizeT perSubSample,
-            const ASizeT rounds, const spectral::SensorResponse* const sensor
+            const ASizeT rounds, const spectral::SensorResponse* const sensor, const bool samplesFog
         )
         {
             const auto range = sensor ? sensor->getRange() : spectral::WavelengthRange();
@@ -1152,6 +1153,11 @@ namespace raytracer
                 sensor && sensor->getChannelCount() == One<ASizeT>() && perSubSample > One<ASizeT>();
             const auto bandwidth =
                 greyPixels ? range.step() : range.step() * min(One<Float>(), TentStrata / static_cast<Float>(strata));
+            auto unsampledFog = std::optional<UnsampledFogLights>();
+            if (!samplesFog && sceneShader.getFog())
+            {
+                unsampledFog.emplace(sceneShader.getLights(), sceneShader.getGlows());
+            }
             auto contexts = SpectralContexts();
             contexts.reserve(strata * (rounds + One<ASizeT>()));
             for (auto round = Zero<ASizeT>(); round <= rounds; ++round)
@@ -1163,7 +1169,9 @@ namespace raytracer
                 {
                     const auto heroLambda =
                         range.heroAt((static_cast<Float>(stratum) + shift) / static_cast<Float>(strata));
-                    contexts.push_back(sceneShader.createSpectralContext(heroLambda, bandwidth, sensor));
+                    contexts.push_back(sceneShader.createSpectralContext(
+                        heroLambda, bandwidth, sensor, unsampledFog ? &*unsampledFog : nullptr
+                    ));
                 }
             }
             return contexts;
@@ -1312,7 +1320,7 @@ namespace raytracer
               spectralContexts(
                   createSpectralContexts(
                       *configuration.sceneShader, subSamplesCount, perSubSample, adaptiveRounds,
-                      configuration.sensor.get()
+                      configuration.sensor.get(), configuration.fogSamples > Zero<ASizeT>()
                   )
               ),
               lineContexts(

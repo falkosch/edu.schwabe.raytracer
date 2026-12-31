@@ -3,8 +3,11 @@
 #include "FogLight.h"
 #include "FogWay.h"
 
+#include "../spectral/spectrum.h"
+
 #include <vectorization.h>
 
+#include <span>
 #include <vector>
 
 namespace raytracer
@@ -19,11 +22,17 @@ namespace raytracer
     class FogLightLanes
     {
     public:
+        using Spectra = std::vector<spectral::SpectralVector, AlignedAllocator<spectral::SpectralVector>>;
+
         FogLightLanes() noexcept = default;
 
         // scattering: the most that the fog scatters into one direction, per its density (a volume's albedo times its
-        // phase function's peak); evenShare: what it scatters on the mean over a ray that passes a light, per that
-        FogLightLanes(std::vector<FogLight> lights, Float scattering, Float evenShare);
+        // phase function's peak); evenShare: what it scatters on the mean over a ray that passes a light, per that;
+        // spectra: each light's at the context's wavelengths, per its brightness, as much of it as it sends on the mean
+        // over its bounds (UnsampledFogLight; none where nothing asks for them)
+        FogLightLanes(
+            std::vector<FogLight> lights, Float scattering, Float evenShare, Spectra spectra = Spectra()
+        );
 
         [[nodiscard]] ASizeT size() const noexcept;
 
@@ -39,6 +48,27 @@ namespace raytracer
         [[nodiscard]] Float8
         expects(ASizeT first, const Ray& ray, const FogWay& way, const Float8& brought) const noexcept;
 
+        // The same with what the fog takes on the lights' way to there
+        [[nodiscard]] Float8 guesses(
+            ASizeT first, const Ray& ray, const Fog& fog, const FogWay& way, const Float8& brought
+        ) const noexcept;
+
+        // What each light brings without shadows and wisps, by the middles of the angles under which it sees the ray's
+        // segments, with what the fog takes on its way there: the fog without samples. 0 from the estimatedCount() on
+        [[nodiscard]] Float8 estimates(
+            ASizeT first, const Ray& ray, const Fog& fog, const FogWay& way, const FogWay::Segments& segments,
+            std::span<const Float> albedos
+        ) const noexcept;
+
+        // How many lights, from the first one on, need no row for what they bring (FogLight::isEstimated), and how many
+        // need none at least where they are faint (isGuessed)
+        [[nodiscard]] ASizeT estimatedCount() const noexcept;
+        [[nodiscard]] ASizeT guessedCount() const noexcept;
+
+        // The spectrum of what the 8 lights bring; that of one light (which must be one of these) for a value of 1
+        [[nodiscard]] spectral::SpectralVector spectrumOf(ASizeT first, const Float8& brought) const noexcept;
+        [[nodiscard]] const spectral::SpectralVector& spectrumOf(const FogLight& light) const noexcept;
+
         // At least what brings() gives, by the lights' distances from the ray alone, several times faster; density: the
         // segments' (densityOf)
         [[nodiscard]] Float8 bringsAtMost(ASizeT first, const Ray& ray, Float density) const noexcept;
@@ -52,6 +82,8 @@ namespace raytracer
             Float3x8 centers;
             Float8 sizesSquared;
             Float8 brightness;
+            // the same for the estimates: 0 for a light that takes a row
+            Float8 estimatedBrightness;
         };
 
         // The distances of the 8 lights' centers from the ray, with their sizes, and how far along the ray they are
@@ -64,8 +96,15 @@ namespace raytracer
 
         [[nodiscard]] static Distances distancesOf(const Block& block, const Ray& ray) noexcept;
 
+        // What the fog lets through from the block's lights to 8 places along the ray
+        [[nodiscard]] static Float8
+        passesTo(const Block& block, const Ray& ray, const Fog& fog, const Float8& distances) noexcept;
+
         std::vector<FogLight> lights;
         std::vector<Block, AlignedAllocator<Block>> blocks;
+        Spectra spectra;
+        ASizeT estimated{};
+        ASizeT guessed{};
         Float scattering{};
         Float evenShare{};
     };

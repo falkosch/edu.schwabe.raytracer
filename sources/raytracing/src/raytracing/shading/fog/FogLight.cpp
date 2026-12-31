@@ -131,6 +131,7 @@ namespace raytracer
         {
             FogLight fogLight;
             fogLight.index = index;
+            fogLight.photometric = light.isPhotometric();
             fogLight.center = light.position;
             if (light.isSpot())
             {
@@ -211,6 +212,21 @@ namespace raytracer
                 lights.push_back(fogLight);
             }
         }
+    }
+
+    bool FogLight::isEstimated() const noexcept
+    {
+        return isGuessed() && !frontOnly && !photometric && parts.count <= One<ASizeT>();
+    }
+
+    bool FogLight::isGuessed() const noexcept
+    {
+        return !distant && !environment && !cone && !traced;
+    }
+
+    void FogLight::addUnits(const LightInfo& light, const ASizeT index, std::vector<FogLight>& lights)
+    {
+        addUnit(light, index, lights);
     }
 
     void FogLight::add(

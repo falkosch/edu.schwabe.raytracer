@@ -99,6 +99,16 @@ namespace raytracer
             std::span<const Float> albedos, Float dense
         ) noexcept;
 
+        // The brightest of so many strata from the first on, and all their light per its own: what a point in it counts
+        // for all of them
+        struct Brightest
+        {
+            ASizeT stratum;
+            Float weight;
+        };
+
+        [[nodiscard]] Brightest brightestOf(ASizeT firstStratum, ASizeT count) const noexcept;
+
         // The middles of 8 strata, from the first on (a multiple of 8)
         [[nodiscard]] Places middles(ASizeT firstStratum) const noexcept;
 

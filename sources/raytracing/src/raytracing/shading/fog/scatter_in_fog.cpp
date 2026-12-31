@@ -420,11 +420,13 @@ namespace raytracer
             // In the lights' order
             [[nodiscard]] Pick take(const ASizeT index) noexcept
             {
-                if (index % Float8::SIZE == Zero<ASizeT>())
+                // (without samples only some of them are asked for)
+                if (const auto first = index - index % Float8::SIZE; first != block)
                 {
-                    const auto brings = lights.brings(index, ray, segments);
+                    block = first;
+                    const auto brings = lights.brings(first, ray, segments);
                     shows = brings / Float8(least);
-                    expects = lights.expects(index, ray, way, brings);
+                    expects = lights.expects(first, ray, way, brings);
                 }
                 const auto shown = shows[index % Float8::SIZE];
                 if (lights[index].distant || !(shown < Two<Float>()))
@@ -451,9 +453,88 @@ namespace raytracer
             const FogWay::Segments& segments;
             Float least;
             Float reached;
+            // the lights that shows and expects are of: the 8 from this one on
+            ASizeT block{std::numeric_limits<ASizeT>::max()};
             Float8 shows;
             Float8 expects;
         };
+    }
+
+    namespace
+    {
+        // The light of a ray without samples that the rows of its lights say, but for the distant ones: 8 rows at a
+        // time, each with what the fog takes on the light's way to its brightest stratum
+        [[nodiscard]] spectral::SpectralVector lightOfRows(
+            const SceneShader& scene, const FogContext& context, const FogWay& way, const Ray& ray,
+            const std::span<const FogRow> rows
+        ) noexcept
+        {
+            const auto origin = Float3x8(convert<Float3>(ray.origin));
+            const auto direction = Float3x8(convert<Float3>(ray.direction));
+            const auto& sceneLights = scene.getLights();
+            auto light = Zero<spectral::SpectralVector>();
+            FogRow::Lanes lanes;
+            Float3x8 centers;
+            auto brought = Zero<Float8>();
+            std::array<const FogLight*, Float8::SIZE> lights;
+            auto count = Zero<ASizeT>();
+            const auto add = [&]
+            {
+                const auto distances =
+                    clamp(lanes.at(Half<Float8>()).distances, Float8(way.from()), Float8(way.to()));
+                const auto points = multiplyAdd(direction, distances, origin);
+                const auto toLights = centers - points;
+                const auto lengths =
+                    vectorization::sqrt(max(dot(toLights, toLights), Float8(std::numeric_limits<Float>::min())));
+                const auto directions = toLights / lengths;
+                const auto arrives = brought * scene.getFog()->smoothTransmittances(points, directions, lengths);
+                for (auto lane = Zero<ASizeT>(); lane < count; ++lane)
+                {
+                    const auto& fogLight = *lights[lane];
+                    const auto glows = fogLight.index > sceneLights.size();
+                    auto itsLight = arrives[lane];
+                    if (fogLight.photometric)
+                    {
+                        itsLight *= sceneLights[fogLight.index]->photometric->factor(
+                            -convert<Float4>(aos(directions, lane))
+                        );
+                    }
+                    light += (glows ? context.glows : context.lights).spectrumOf(fogLight)
+                        * spectral::SpectralVector(itsLight);
+                }
+                count = Zero<ASizeT>();
+            };
+            for (const auto& row : rows)
+            {
+                if (row.light->distant)
+                {
+                    continue;
+                }
+                lanes.set(count, row, row.brightestOf(Zero<ASizeT>(), row.strata).stratum);
+                centers.soaX[count] = x(row.light->center);
+                centers.soaY[count] = y(row.light->center);
+                centers.soaZ[count] = z(row.light->center);
+                brought[count] = row.expected;
+                lights[count] = row.light;
+                if (++count == Float8::SIZE)
+                {
+                    add();
+                }
+            }
+            if (count > Zero<ASizeT>())
+            {
+                // (the other lanes: the first row's place)
+                for (auto lane = count; lane < Float8::SIZE; ++lane)
+                {
+                    lanes.set(lane, rows.front(), Zero<ASizeT>());
+                    centers.soaX[lane] = centers.soaX[Zero<ASizeT>()];
+                    centers.soaY[lane] = centers.soaY[Zero<ASizeT>()];
+                    centers.soaZ[lane] = centers.soaZ[Zero<ASizeT>()];
+                }
+                add();
+            }
+            return light;
+        }
     }
 
     FogScattering scatterInFog(
@@ -516,7 +597,24 @@ namespace raytracer
         }
         const auto least = GlowCutoff * visibilityCutoff * static_cast<Float>(Float8::SIZE);
         std::optional<ShownLights> shownLights;
-        if (!picks && maxSamples > Zero<ASizeT>() && sceneLights.size() >= ManyLights)
+        // Without samples a ray must take no longer than with one, the setting next to it: no shadow rays, no points of
+        // the lights but the distant ones', and rows only for the lights with a beam or a front that may show. The
+        // others take an estimate, 8 at a time (a diffuse ray picks its few as ever)
+        const auto unsampled = maxSamples == Zero<ASizeT>();
+        const auto estimates = unsampled && !picks;
+        // their light per the fog's mean albedo
+        auto estimated = Zero<spectral::SpectralVector>();
+        if (estimates)
+        {
+            for (auto first = Zero<ASizeT>(); first < sceneLights.estimatedCount(); first += Float8::SIZE)
+            {
+                const auto brought = sceneLights.estimates(first, ray, fog, way, segments, context.fog.meanAlbedos);
+                result.expected += horizontalSum(brought);
+                estimated += sceneLights.spectrumOf(first, brought);
+            }
+        }
+        const auto firstRow = estimates ? sceneLights.estimatedCount() : Zero<ASizeT>();
+        if (!picks && sceneLights.size() - firstRow >= ManyLights)
         {
             shownLights.emplace(
                 sceneLights, ray, way, segments, FaintLight * least / raytrace.importance,
@@ -525,9 +623,29 @@ namespace raytracer
                     : x(sequencePoint2D(deriveSeed(raytrace.seed, PickSeed), Zero<ASizeT>()))
             );
         }
-        for (auto index = Zero<ASizeT>(); index < sceneLights.size(); ++index)
+        // Without samples, a light without a beam brings what a guess says where it is far too faint to show
+        const auto leastGuessed = least / raytrace.importance;
+        auto guessed = Zero<Float8>();
+        auto isFaint = Zero<Float8>() < Zero<Float8>();
+        for (auto index = firstRow; index < sceneLights.size(); ++index)
         {
             const auto& light = sceneLights[index];
+            if (estimates && !shownLights && index < sceneLights.guessedCount())
+            {
+                const auto lane = index % Float8::SIZE;
+                if (lane == Zero<ASizeT>() || index == firstRow)
+                {
+                    const auto brings = sceneLights.brings(index - lane, ray, segments);
+                    guessed = sceneLights.guesses(index - lane, ray, fog, way, brings);
+                    isFaint = brings < Float8(leastGuessed);
+                }
+                if (((isNegative(isFaint) >> lane) & 1) != 0)
+                {
+                    result.expected += guessed[lane];
+                    estimated += sceneLights.spectrumOf(light) * spectral::SpectralVector(guessed[lane]);
+                    continue;
+                }
+            }
             auto picked = One<Float>();
             auto expectedShare = One<Float>();
             if (picks)
@@ -546,13 +664,15 @@ namespace raytracer
                 continue;
             }
             const auto isSun = light.portals && !light.environment;
+            // (without samples a light's way counts for its row as a whole: lightOfRows)
+            const auto itsWay = unsampled && !light.distant ? Zero<Float>() : dense;
             auto& row = isSun
                 ? rows.emplace_back(
                       light, fog, way,
                       PortalShafts(*light.portals, light.axis, light.spread, ray, way.from(), way.to()), ray,
-                      context.fog.meanAlbedos, dense
+                      context.fog.meanAlbedos, itsWay
                   )
-                : rows.emplace_back(light, fog, way, segments, ray, context.fog.meanAlbedos, dense);
+                : rows.emplace_back(light, fog, way, segments, ray, context.fog.meanAlbedos, itsWay);
             result.expected += expectedShare * row.expected;
             if (picks || shownLights)
             {
@@ -581,11 +701,23 @@ namespace raytracer
                 continue;
             }
             const auto shows = glows.brings(first, ray, segments) * perLeast;
-            for (auto lanes = isNegative(shows > One<Float8>()); lanes != 0; lanes &= lanes - 1)
+            auto lanes = isNegative(shows > One<Float8>());
+            if (estimates && lanes != 0)
+            {
+                const auto brought = clamp(shows - One<Float8>(), Zero<Float8>(), One<Float8>())
+                    * glows.estimates(first, ray, fog, way, segments, context.fog.meanAlbedos);
+                result.expected += horizontalSum(brought);
+                estimated += glows.spectrumOf(first, brought);
+                // (the lanes from the first light on that takes a row)
+                const auto done = std::min(std::max(glows.estimatedCount(), first) - first, Float8::SIZE);
+                lanes = (lanes >> done) << done;
+            }
+            for (; lanes != 0; lanes &= lanes - 1)
             {
                 const auto lane = static_cast<ASizeT>(std::countr_zero(static_cast<UInt_32>(lanes)));
                 auto& row = rows.emplace_back(
-                    glows[first + lane], fog, way, segments, ray, context.fog.meanAlbedos, dense
+                    glows[first + lane], fog, way, segments, ray, context.fog.meanAlbedos,
+                    unsampled ? Zero<Float>() : dense
                 );
                 row.fade(std::min(shows[lane] - One<Float>(), One<Float>()));
                 if (!(row.sum > Zero<Float>()))
@@ -597,27 +729,59 @@ namespace raytracer
                 total += row.sum;
             }
         }
+        if (unsampled && meanAlbedo > Zero<Float>())
+        {
+            estimated += lightOfRows(scene, context.fog, way, ray, rows);
+            // (with the wisps as the ray's whole way through them has them)
+            const auto smooth = One<Float>() - way.smoothTransmittance();
+            const auto wisps = smooth > Zero<Float>() ? (One<Float>() - way.transmittance()) / smooth : One<Float>();
+            result.light.data += estimated * albedo * spectral::SpectralVector(scale * wisps / meanAlbedo);
+        }
         if (rows.empty())
         {
             return result;
         }
 
         std::array<const FogLight*, Float8::SIZE> lights;
-        if (maxSamples == Zero<ASizeT>())
+        if (unsampled)
         {
-            // each light at the middles of its strata
+            // The distant lights (the environment, suns), whose light has no spectrum of its own: each at the middle of
+            // its brightest stratum. As many samples would take a shadow ray each
+            const ScatteredLight scattered(scene, raytrace, One<ASizeT>(), cache, statistics);
+            FogRow::Lanes lanes;
+            auto weights = Zero<Float8>();
+            auto count = Zero<ASizeT>();
+            const auto add = [&]
+            {
+                const auto [distances, steps] = lanes.at(Half<Float8>());
+                const ScatterPoints points(
+                    fog, context.fog, way, ray, clamp(distances, Float8(way.from()), Float8(way.to()))
+                );
+                scattered.add(points, lights, steps * weights, Zero<ASizeT>(), count, false, result.light);
+                count = Zero<ASizeT>();
+            };
             for (const auto& row : rows)
             {
-                const ScatteredLight scattered(scene, raytrace, row.strata, cache, statistics);
-                lights.fill(row.light);
-                for (auto first = Zero<ASizeT>(); first < row.strata; first += Float8::SIZE)
+                if (!row.light->distant)
                 {
-                    const auto [distances, steps] = row.middles(first);
-                    const ScatterPoints points(fog, context.fog, way, ray, distances);
-                    scattered.add(
-                        points, lights, steps * Float8(row.part * scale), first, Float8::SIZE, false, result.light
-                    );
+                    continue;
                 }
+                const auto [stratum, weight] = row.brightestOf(Zero<ASizeT>(), row.strata);
+                // (the lanes that no other light takes: the same place)
+                for (auto lane = count; lane < Float8::SIZE; ++lane)
+                {
+                    lanes.set(lane, row, stratum);
+                }
+                lights[count] = row.light;
+                weights[count] = scale * row.part * weight;
+                if (++count == Float8::SIZE)
+                {
+                    add();
+                }
+            }
+            if (count > Zero<ASizeT>())
+            {
+                add();
             }
             return result;
         }

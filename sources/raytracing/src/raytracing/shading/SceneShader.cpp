@@ -540,7 +540,8 @@ namespace raytracer
     }
 
     SpectralContext SceneShader::createSpectralContext(
-        const Float heroLambda, const Float bandwidth, const spectral::SensorResponse* const sensor
+        const Float heroLambda, const Float bandwidth, const spectral::SensorResponse* const sensor,
+        const UnsampledFogLights* const unsampledFog
     ) const
     {
         if (sensor && sensor->getRange().isThermal())
@@ -598,8 +599,9 @@ namespace raytracer
             // (without the lights' set-up, their lanes and tree: the fog asks for their spectra alone)
             const auto step = context.range.step();
             const auto reference = contextAt(context.range.first + Half<Float>() * step, step, {});
-            context.fog =
-                FogContext(*fog, context, reference, lights, glows, environmentFluence, environmentPortals);
+            context.fog = FogContext(
+                *fog, context, reference, lights, glows, environmentFluence, environmentPortals, unsampledFog
+            );
         }
         return context;
     }

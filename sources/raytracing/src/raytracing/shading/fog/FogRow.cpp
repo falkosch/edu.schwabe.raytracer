@@ -63,6 +63,19 @@ namespace raytracer
         return lanes.at(Half<Float8>());
     }
 
+    FogRow::Brightest FogRow::brightestOf(const ASizeT firstStratum, const ASizeT count) const noexcept
+    {
+        // (one after the other: 2 or 4 of them)
+        auto brightest = firstStratum;
+        auto together = Zero<Float>();
+        for (auto stratum = firstStratum; stratum < firstStratum + count; ++stratum)
+        {
+            together += weights[stratum];
+            brightest = weights[stratum] > weights[brightest] ? stratum : brightest;
+        }
+        return {brightest, together / weights[brightest]};
+    }
+
     std::array<ASizeT, FogWay::Segments::Capacity> FogRow::share(
         const LaneBlocks<FogWay::Segments::Capacity>& brought, const ASizeT count, ASizeT& strata
     ) noexcept

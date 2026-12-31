@@ -27,6 +27,7 @@ namespace raytracer
     using namespace vectorization;
     using namespace primitives;
 
+    struct UnsampledFogLights;
     struct Daylight;
     class EnvironmentLight;
     class Fog;
@@ -92,9 +93,12 @@ namespace raytracer
 
         // Precomputes the spectral data of a hero wavelength, including this scene's ambient light, light spectra and
         // colour spectra, the banded ones over the tents of the bandwidth (SpectralContext::bandwidth).
+        // unsampledFog: the lights for a fog without samples (scatterInFog, 0 samples), null for one with samples
         [[nodiscard]] SpectralContext
         createSpectralContext(
-            Float heroLambda, Float bandwidth = spectral::DELTA_LAMBDA, const spectral::SensorResponse* sensor = nullptr
+            Float heroLambda, Float bandwidth = spectral::DELTA_LAMBDA,
+            const spectral::SensorResponse* sensor = nullptr,
+            const UnsampledFogLights* unsampledFog = nullptr
         ) const;
 
         // The background's radiance in the direction, an image's filtered over the angle spread; as a ray that gathers

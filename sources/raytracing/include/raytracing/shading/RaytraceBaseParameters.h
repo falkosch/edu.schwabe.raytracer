@@ -56,8 +56,8 @@ namespace raytracer {
     ASizeT dispersionRays;
 
     // Fog (SceneShader::setFog): the most samples of the lights' light that it scatters towards a ray, each a point of
-    // the ray and a shadow ray, fewer the less the ray adds to the pixel (scatterInFog). 0 takes fixed points without
-    // shadows. Without fog it has no effect.
+    // the ray and a shadow ray, fewer the less the ray adds to the pixel (scatterInFog). 0 is the fastest: an estimate
+    // of each light's light, without shadows, gobos' patterns or noise. Without fog it has no effect.
     ASizeT fogSamples;
 
     // Caustics (CausticMap): how many photons the scene's lights send at the objects that bend or mirror their light

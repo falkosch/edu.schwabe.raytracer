@@ -9,6 +9,7 @@
 #include <raytracing/shading/Raytrace.h>
 #include <raytracing/shading/fog/FogCache.h>
 #include <raytracing/shading/fog/LightFluence.h>
+#include <raytracing/shading/fog/UnsampledFogLights.h>
 #include <raytracing/shading/fog/scatter_in_fog.h>
 #include <raytracing/shading/spectral/lamp_spectrum.h>
 #include <raytracing/shading/spectral/wavelengths.h>
@@ -34,6 +35,8 @@ namespace raytracer::test
         {
             Scene scene{};
             std::unique_ptr<SpectralContext> context;
+            // the same for the fog without samples
+            std::unique_ptr<SpectralContext> unsampledContext;
 
             // with the lights and the fogs, and an opaque disc of the radius around the point across the direction
             Setting(
@@ -68,8 +71,11 @@ namespace raytracer::test
             // After changes to the scene
             void update()
             {
-                context = std::make_unique<SpectralContext>(
-                    scene.createSpectralContext(spectral::LAMBDA_MIN + Half<Float>() * spectral::LAMBDA_RANGE)
+                constexpr auto Hero = spectral::LAMBDA_MIN + static_cast<Float>(0.5) * spectral::LAMBDA_RANGE;
+                context = std::make_unique<SpectralContext>(scene.createSpectralContext(Hero));
+                const UnsampledFogLights unsampled(scene.getLights(), scene.getGlows());
+                unsampledContext = std::make_unique<SpectralContext>(
+                    scene.createSpectralContext(Hero, spectral::DELTA_LAMBDA, nullptr, &unsampled)
                 );
             }
 
@@ -86,11 +92,12 @@ namespace raytracer::test
                 std::vector<double> lights;
                 FogCache cache(scene.getLights().size() + 1 + scene.getGlows().size());
                 StatisticsCookie statistics{};
+                const auto& itsContext = samples > Zero<ASizeT>() ? context : unsampledContext;
                 for (auto pixel = 0; pixel < count; ++pixel)
                 {
                     auto raytrace = Raytrace(
                         RayCast(ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(1000)), nullptr, 0,
-                        One<Float>(), context.get(), deriveSeed(UInt_32{17}, static_cast<UInt_32>(pixel))
+                        One<Float>(), itsContext.get(), deriveSeed(UInt_32{17}, static_cast<UInt_32>(pixel))
                     );
                     raytrace.diffuseBounce = diffuse;
                     const auto result = scatterInFog(
@@ -103,6 +110,9 @@ namespace raytracer::test
                     );
                     lights.push_back(static_cast<double>(horizontalSum(result.light.data)) * perWhite);
                 }
+                Assert::IsTrue(
+                    samples > Zero<ASizeT>() || statistics.shadowRays == Zero<ASizeT>(), L"no shadow rays", LINE_INFO()
+                );
                 return lights;
             }
 
@@ -182,7 +192,7 @@ namespace raytracer::test
                         expected, setting.scattered(ray, 5, 4, 256), 0.02 * expected, L"with samples", LINE_INFO()
                     );
                     Assert::AreEqual(
-                        expected, setting.scattered(ray, 5, 0, 1), 0.2 * expected, L"without", LINE_INFO()
+                        expected, setting.scattered(ray, 5, 0, 1), 0.25 * expected, L"without", LINE_INFO()
                     );
                 }
             }
@@ -410,9 +420,9 @@ namespace raytracer::test
             const auto ray = Ray(pointOf(-3, 1.1, -0.3), directionOf(1, 0, 0));
             const auto expected = setting.scattered(ray, 6, 64, 256);
             Assert::AreEqual(1.0, setting.scattered(ray, 6, 8, 40000, true) / expected, 0.03, L"the mean", LINE_INFO());
-            // without samples too: each light it takes at the middles of its strata
-            const auto even = setting.scattered(ray, 6, 0, 1);
-            Assert::AreEqual(1.0, setting.scattered(ray, 6, 0, 20000, true) / even, 0.03, L"unsampled", LINE_INFO());
+            // without samples about the same: each light it takes by its row, a camera's ray by the estimates
+            Assert::AreEqual(1.0, setting.scattered(ray, 6, 0, 20000, true) / expected, 0.15, L"rows", LINE_INFO());
+            Assert::AreEqual(1.0, setting.scattered(ray, 6, 0, 1) / expected, 0.15, L"estimates", LINE_INFO());
         }
 
         // A city's lamps: each of them too faint to show in a ray's fog, all of them together not. A ray picks among
@@ -438,6 +448,54 @@ namespace raytracer::test
                 Assert::AreEqual(
                     all, setting.scattered(ray, 20, 8, 65536, true), 0.03 * all, L"diffuse rays", LINE_INFO()
                 );
+            }
+        }
+
+        // Without samples, the setting below one sample, a ray keeps the light of lamps that show and of those that
+        // don't, with rows for no more lights than a ray with a sample takes
+        TEST_METHOD(withoutSamplesTheLightStaysWithoutMoreWork)
+        {
+            for (const auto count : {24, 144})
+            {
+                for (const auto beams : {false, true})
+                {
+                    std::vector<LightInfo> lights;
+                    for (auto index = 0; index < count; ++index)
+                    {
+                        auto light = white(pointOf((index % 12 - 5.5) * 2.0, -1.5, (index / 12 - 5.5) * 2.0));
+                        light.emittance = RGBS(One<Float>(), Half<Float>(), static_cast<Float>(0.2))
+                            * static_cast<Float>(0.004 * std::pow(10.0, index % 3));
+                        if (beams && index % 4 == 0)
+                        {
+                            // a panel that shines up
+                            light.halfExtents = Float4(
+                                static_cast<Float>(0.3), Zero<Float>(), static_cast<Float>(0.2), Zero<Float>()
+                            );
+                            light.emittingFaces = LightInfo::faceBit(1, true);
+                        }
+                        lights.push_back(light);
+                    }
+                    // one that thins out, an even one and one with a gap
+                    auto hall = cloud(FogShape::Box, 6, 0);
+                    hall.halfExtents = zeroW(pointOf(4, 3, 8));
+                    for (const auto& fogs :
+                         {std::vector{groundMist(6, 2, -1)}, std::vector{mist(8)}, std::vector{hall, mist(30)}})
+                    {
+                        const Setting setting(lights, fogs, pointOf(50, 0, 0));
+                        for (const auto& ray : {Ray(pointOf(-14, 0.5, 0.3), directionOf(1, 0, 0.1)),
+                                                Ray(pointOf(-6, 3, -5), directionOf(1, -0.4, 1)),
+                                                Ray(pointOf(-14, 0, -4), directionOf(1, 0.1, 0.1))})
+                        {
+                            const auto expected = setting.scattered(ray, 20, 32, 64);
+                            Assert::IsTrue(expected > 0.0, L"scatters", LINE_INFO());
+                            for (const auto cutoff : {1e-6, 0.02})
+                            {
+                                const auto found = setting.pixels(ray, 20, 0, 1, false, cutoff).front();
+                                Assert::AreEqual(1.0, found / expected, 0.12, L"the same light", LINE_INFO());
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -599,7 +657,7 @@ namespace raytracer::test
                             1.0, setting.scattered(ray, endless, 8, 400) / expected, 0.02, L"with samples", LINE_INFO()
                         );
                         Assert::AreEqual(
-                            1.0, setting.scattered(ray, endless, 0, 1) / expected, 0.15, L"without", LINE_INFO()
+                            1.0, setting.scattered(ray, endless, 0, 1) / expected, 0.2, L"without", LINE_INFO()
                         );
                     }
                 }

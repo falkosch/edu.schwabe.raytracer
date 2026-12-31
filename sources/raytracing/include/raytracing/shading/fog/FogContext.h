@@ -17,6 +17,7 @@ namespace raytracer
     class EnvironmentPortals;
     class Fog;
     struct SpectralContext;
+    struct UnsampledFogLights;
 
     // What the fog of a scene needs of a spectral context, once per frame and context (SpectralContext::fog): the
     // volumes' albedos at its wavelengths and the lights as the samples are picked by them. Empty without fog.
@@ -44,12 +45,13 @@ namespace raytracer
         // no lights: it is asked for their spectra). What a pixel's light is expected to be (FogScattering::expected)
         // goes by it, alike at any wavelengths.
         // environmentFluence: the luminance of the environment's radiance over all directions, 0 without one;
-        // portals: the environment's (they outlive the context)
+        // portals: the environment's (they outlive the context); unsampled: the lights for the fog without samples,
+        // null for one with samples. Those without a beam come first then (FogLightLanes::estimatedCount)
         FogContext(
             const Fog& fog, const SpectralContext& context, const SpectralContext& reference,
             const std::vector<std::unique_ptr<LightInfo>>& sceneLights,
             const std::vector<std::shared_ptr<const LightInfo>>& sceneGlows, Float environmentFluence,
-            const EnvironmentPortals& portals
+            const EnvironmentPortals& portals, const UnsampledFogLights* unsampled
         );
     };
 }

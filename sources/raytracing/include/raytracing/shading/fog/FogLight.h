@@ -28,6 +28,9 @@ namespace raytracer
         // the light among the scene's (SceneShader::getLights)
         ASizeT index{};
 
+        // a photometric light, whose light differs by the direction as its profile says
+        bool photometric{};
+
         // the bounces off a spot's mirrored hull that no mirror images give (SpotHullWays), a light of their own beside
         // the spot's direct one
         bool traced{};
@@ -76,6 +79,17 @@ namespace raytracer
         // edge, to the side of a surface that glows from its front (by Lambert's cosine, 1 on the mean), and in a room
         // with portals, which the environment lights through these (not for the directional lights: PortalShafts)
         [[nodiscard]] Float8 sharesAt(const Ray& ray, const Float8& distances) const noexcept;
+
+        // Whether the light shines from about its center in all directions, so that the fog without samples needs no
+        // row (FogRow) for what it brings (FogLightLanes::estimates)
+        [[nodiscard]] bool isEstimated() const noexcept;
+
+        // Whether what it brings can be guessed without its bounds where it is too faint to show: not a beam's, which
+        // misses most rays, nor a distant light's (FogLightLanes::guesses)
+        [[nodiscard]] bool isGuessed() const noexcept;
+
+        // The same as add() with the power per the light's emittance, and no brightness
+        static void addUnits(const LightInfo& light, ASizeT index, std::vector<FogLight>& lights);
 
         // Adds the light with the index to the list: none for a dark one, two for a spot with a mirrored hull.
         // emittance: its emitted spectrum in the context, reference: the one in FogContext's reference

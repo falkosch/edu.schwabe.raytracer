@@ -237,6 +237,8 @@ set(SOURCES
         src/raytracing/shading/fog/PortalShafts.cpp
         src/raytracing/shading/fog/LightFluence.cpp
         src/raytracing/shading/fog/PrimaryFog.cpp
+        src/raytracing/shading/fog/UnsampledFogLight.cpp
+        src/raytracing/shading/fog/UnsampledFogLights.cpp
         src/raytracing/shading/fog/WispNoise.cpp
         src/raytracing/shading/fog/scatter_in_fog.cpp
         src/raytracing/shading/brdf/apply_brdf.cpp
@@ -560,6 +562,8 @@ set(HEADERS
         include/raytracing/shading/fog/FormDepth.h
         include/raytracing/shading/fog/LightFluence.h
         include/raytracing/shading/fog/PrimaryFog.h
+        include/raytracing/shading/fog/UnsampledFogLight.h
+        include/raytracing/shading/fog/UnsampledFogLights.h
         include/raytracing/shading/fog/WispNoise.h
         include/raytracing/shading/fog/noise_cube.h
         include/raytracing/shading/fog/scatter_in_fog.h

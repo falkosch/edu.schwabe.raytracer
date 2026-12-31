@@ -1,5 +1,6 @@
 #include "fog_test_scenes.h"
 
+#include <raytracing/common/HDRImage.h>
 #include <raytracing/common/float_array.h>
 #include <raytracing/common/spread_direction.h>
 #include <raytracing/common/StatisticsCookie.h>
@@ -9,10 +10,12 @@
 #include <raytracing/geometry/forms/Torus.h>
 #include <raytracing/geometry/forms/TruncatedPyramid.h>
 #include <raytracing/shading/PhotometricProfile.h>
+#include <raytracing/shading/SpotGobo.h>
 #include <raytracing/shading/Raytrace.h>
 #include <raytracing/shading/brdf/SpecularFresnel.h>
 #include <raytracing/shading/fog/FogLight.h>
 #include <raytracing/shading/fog/LightFluence.h>
+#include <raytracing/shading/fog/UnsampledFogLight.h>
 #include <raytracing/shading/spectral/wavelengths.h>
 
 #include <shading.h>
@@ -413,6 +416,79 @@ namespace raytracer::test
                     );
                 }
             }
+        }
+
+        // The fog without samples goes by the fog lights alone: over a sphere around a light, far away, they send what
+        // the light does, a mirrored hull's bounces in a cone
+        TEST_METHOD(anUnsampledLightSendsWhatTheLightDoes)
+        {
+            auto lights = allLights();
+            lights.emplace_back(L"mirrored hull", mirroredSpot(false));
+            lights.emplace_back(L"mirrored pyramid", mirroredSpot(true));
+            for (const auto& [name, light] : lights)
+            {
+                std::vector<UnsampledFogLight> unsampled;
+                UnsampledFogLight::add(light, 3, unsampled);
+                Assert::IsTrue(!unsampled.empty(), name.c_str(), LINE_INFO());
+                constexpr auto Directions = static_cast<ASizeT>(2000);
+                auto found = 0.0;
+                auto estimated = 0.0;
+                auto inside = 0.0;
+                for (auto index = Zero<ASizeT>(); index < Directions; ++index)
+                {
+                    const auto point =
+                        light.position + spreadDirection(index, Directions) * Float4(static_cast<Float>(12));
+                    auto here = 0.0;
+                    for (const auto& [fogLight, share] : unsampled)
+                    {
+                        Assert::AreEqual(ASizeT{3}, fogLight.index, name.c_str(), LINE_INFO());
+                        Assert::IsTrue(!light.isSpot() || fogLight.cone, L"a cone", LINE_INFO());
+                        // (its power is per the emittance, not summed over 8 wavelengths)
+                        here += 8 * estimatedFluence(fogLight, point) * static_cast<double>(max3(share));
+                    }
+                    auto itsLight = mean(light, false, point, 16);
+                    if (light.isSpot() && light.spot->hasReflector())
+                    {
+                        itsLight += mean(light, true, point, 16);
+                    }
+                    estimated += here;
+                    found += itsLight;
+                    inside += here > 0.0 ? itsLight : 0.0;
+                }
+                const auto told = name + L" " + std::to_wstring(estimated / found) + L" inside "
+                    + std::to_wstring(inside / found);
+                // (the mirrored pyramid is 0.7: what its light is close to it, not a cone)
+                Assert::IsTrue(estimated > 0.65 * found && estimated < 1.15 * found, told.c_str(), LINE_INFO());
+                Assert::IsTrue(inside > 0.9 * found, told.c_str(), LINE_INFO());
+            }
+        }
+
+        TEST_METHOD(anUnsampledLightTakesItsImagesColour)
+        {
+            // half of a red and green gobo's light is gone: what is left has its colours' mean
+            auto light = spot(0, false);
+            const auto lit = [&](const bool gobo)
+            {
+                std::vector<UnsampledFogLight> unsampled;
+                UnsampledFogLight::add(light, 0, unsampled);
+                Assert::AreEqual(One<ASizeT>(), unsampled.size(), gobo ? L"with" : L"without", LINE_INFO());
+                return unsampled.front().share;
+            };
+            const auto plain = lit(false);
+            Assert::IsTrue(allTrue3(plain == xxxx(plain)), L"no colour of its own", LINE_INFO());
+            const auto red = OneX<Float4>();
+            const auto green = OneY<Float4>();
+            auto image = std::make_unique<HDRImage>(Size2(2, 2));
+            (*image)[0] = red;
+            (*image)[1] = green;
+            (*image)[2] = red;
+            (*image)[3] = green;
+            light.spot->gobo = std::make_shared<const SpotGobo>(std::move(image));
+            light.spot->goboPlane = SpotGoboPlane::Shutter;
+            const auto coloured = lit(true) / plain;
+            Assert::AreEqual(0.5, static_cast<double>(x(coloured)), 0.2, L"half of the red", LINE_INFO());
+            Assert::AreEqual(0.5, static_cast<double>(y(coloured)), 0.2, L"half of the green", LINE_INFO());
+            Assert::AreEqual(0.0, static_cast<double>(z(coloured)), 1e-6, L"no blue", LINE_INFO());
         }
 
         TEST_METHOD(theEstimatedLightInAllDirectionsIsAboutTheLight)
