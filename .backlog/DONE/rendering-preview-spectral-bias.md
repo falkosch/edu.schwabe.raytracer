@@ -86,6 +86,30 @@ Cornell rough mirror 5.55 / 5.15, teapot 8.94 / 8.66, ceiling 4.38 / 4.14, back 
 (the albedo guide no longer stops the filter where the colours vary). The Cornell box's preview keeps its 9791
 records; the root `CLAUDE.md` has its counters (since with the irradiance cache's half normal term, 9551 records).
 
+## The pattern in the unfinished tiles (2026-12-31)
+
+A slow preview shows its tiles while it runs (*Progressive display* in `sources/raytracerui/CLAUDE.md`), before the
+denoiser averages the pixels' wavelengths: under the Space Station's alarm lamp, a band of 18 nm at 626 nm that three or
+four of the eight contexts see, the hatch to the control room stood in a checker of red and dark pixels until the render
+was done.
+
+### Resolution
+
+`evenPixelContexts` takes the pattern out of each tile once it is traced: every pixel is scaled (at most by 2) and
+shifted so that the pixels of its context among the 8 x 8 around it, those of its surface, have the mean of all of them
+there. The noise and the mean stay, the tile keeps its edges. It writes into an image of its own that only the window
+reads, for the renders whose tiles show (the cancellable ones): the denoiser gets the pixels as they are, and the
+finished images are byte-identical (Cornell Box, Light Colors, Studio). 0.2 to 0.7 microseconds per pixel on an
+efficiency core, below a hundredth of a render that is slow enough to show its tiles.
+
+- An average over the pixels in place of it would have blurred the edges, or stood as squares at the tiles' borders.
+- Another order of the contexts over the pixels only changes the pattern, and with it the denoised image.
+- A scale alone doesn't bring back a line that a context doesn't see (Color Rendering's laser and sodium): hence the
+  shift.
+- With tiles of less than 8 pixels, a pixel has fewer of its context beside it: the tiles become coarser.
+
+Tests: `EvenPixelContextsTest`, `RaytracerTest::theTilesOfADenoisedPreviewShowNoPatternOfTheirWavelengths`.
+
 ## Key files
 
 - `sources/raytracing/src/raytracing/Raytracer.cpp` (`createSpectralContexts`, `constructPackedRaytracesList`, the
@@ -101,3 +125,4 @@ records; the root `CLAUDE.md` has its counters (since with the irradiance cache'
 ## Commits
 
 - `1d485c1` feat(raytracing): bounce diffuse light, cache irradiance, denoise previews
+- `4d215366` fix: a slow preview's tiles show no pattern of their pixels' wavelengths

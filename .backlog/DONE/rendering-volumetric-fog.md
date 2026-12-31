@@ -368,6 +368,50 @@ upkeep; the diffuse rays' mean over eleven lights against all samples; the parts
 against its mean. `release`, `clang-release` and `high-precision` pass (raytracing 1385, scenemodel 289, raytracerui 70,
 shading 99, primitives 132, vectorization 3790); MSVC and clang-cl render Fog Shapes and Halloween byte-identical.
 
+## The lowest setting was the slowest one (2026-12-30)
+
+`fogSamples` 0 took every light at 8 or 16 points of each ray in fog, whether it showed or not, and in fogs of many
+lights skipped the choice of those that count: moving the slider to 0 made the Procedural scene's preview five times
+slower, and the camera's way into a fog showed as a jump of the render time (the Space Station's smoke at the control
+room's hatch, the Interior's haze behind the glass), at the same number of rays.
+
+### Resolution
+
+First each light that shows took 4 exact points in place of 8 or 16, and the faint ones only what their rows say, a
+guess or an estimate. That made 0 as fast as 1 in the Space Station, but not in the scenes where many lights show: a
+light's exact point costs about what a sample's shadow ray does, and 0 took several where 1 takes one.
+
+Now 0 does less than 1 by construction: no shadow rays and no exact points but the distant lights', an estimate of 8
+lights at a time (`FogLightLanes::estimates`) for those that shine in all directions, the rows' own light for beams and
+one-sided lights, and what gobos, images, honeycombs and mirrored hulls let through as a mean per light and frame
+(`UnsampledFogLight`). What it gives up: these patterns in the beams, and the exact brightness beside a lamp.
+
+### Checks
+
+CPU time of a preview on six E-cores, all other samples at 0; 0 per 1: both at the same moment, the cores swapped, the
+median of one to six rounds; the mean and largest difference of the 8-bit values between 0 samples before and after:
+
+| View                        | 0 before | 0 after | 0 per 1 sample | Mean difference | Largest |
+|-----------------------------|----------|---------|----------------|-----------------|---------|
+| Procedural                  | 180 s    | 26 s    | 0.75           | 0.8             | 5       |
+| Interior, outside the glass | 29 s     | 8.5 s   | 0.88           | 0.5             | 18      |
+| Space Station, the start    | 39 s     | 9.3 s   | 0.94           | 0.2             | 13      |
+| Space Station, the corridor | 45 s     | 11 s    | 0.94           | 0.3             | 3       |
+| Space Station, in the smoke | 44 s     | 12 s    | 0.96           | 0.5             | 4       |
+| Space Station, at the hatch | 38 s     | 8.7 s   | 0.92           | 0.1             | 1       |
+| Halloween                   | 103 s    | 11 s    | 0.85           | 1.0             | 46      |
+| Fog Shapes                  | 15 s     | 6.1 s   | 0.91           | 1.7             | 27      |
+| Spot Reflectors             |          | 24 s    | 0.92           | 1.3             | 191     |
+| Spot Optics                 |          | 2.3 s   | 0.91           | 0.6             | 135     |
+
+(The largest differences are at the spots' openings and the edges of their beams.) With reflections 0 per 1 is 0.94 in
+the Space Station, 0.84 in Halloween and 0.94 in Fog Shapes. With 1 and 8 samples Halloween, Fog Shapes, Spot
+Reflectors and the Space Station render as before, byte for byte.
+
+The Config panel's other sliders had the same defect where 0 stands for all: *Many-Light Picks* and *Area Light First
+Rays* had their slowest setting at the left end. All is at the right end now, and *Adaptive Threshold* goes from the
+largest to the smallest.
+
 ## Commits
 
 - `9825d4b6` feat: fog: haze, ground mist with wisps, steam and smoke that scatter the lights' light once, so that
@@ -375,3 +419,5 @@ shading 99, primitives 132, vectorization 3790); MSVC and clang-cl render Fog Sh
 - `8eb58e09` feat: fog: its light falls on the surfaces around it, glowing objects have halos, rooms with portals are lit
   through them, forms may have soft edges, and Object mode selects and drags fogs in the window (*What the fog left
   out*)
+- `879a5260` perf: fog without samples is an estimate, the fastest setting
+- `4fc4bfec` fix: the Config panel's sliders have the fastest render at the left
