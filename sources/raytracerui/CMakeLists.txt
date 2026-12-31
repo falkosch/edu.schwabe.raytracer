@@ -25,6 +25,7 @@ set(SOURCES
         src/scene_combo.cpp
         src/selection_box.cpp
         src/selection_overlay.cpp
+        src/slider_up_to_all.cpp
         src/tests/CityBuilder.cpp
         src/tests/CityPlan.cpp
         src/tests/SceneCatalog.cpp
@@ -67,6 +68,7 @@ set(HEADERS
         include/scene_combo.h
         include/selection_box.h
         include/selection_overlay.h
+        include/slider_up_to_all.h
         include/tests/CityBuilder.h
         include/tests/CityPlan.h
         include/tests/SceneCatalog.h

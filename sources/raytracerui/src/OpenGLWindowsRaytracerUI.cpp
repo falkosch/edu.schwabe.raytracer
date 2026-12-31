@@ -25,6 +25,7 @@
 #include "scene_combo.h"
 #include "selection_box.h"
 #include "selection_overlay.h"
+#include "slider_up_to_all.h"
 #include "tests/SceneCatalog.h"
 
 #include <imgui.h>
@@ -475,6 +476,8 @@ namespace raytracerui
                     changed = true;
                 }
 
+                // Every slider of a number of rays or samples has its fastest render at the left end and its best at the
+                // right one, 0 included.
                 // distribution ray tracing, 0 for Whitted ray tracing
                 auto glossySamples = static_cast<int>(parameters.glossySamples);
                 if (ImGui::SliderInt("Glossy Rays", &glossySamples, 0, 64))
@@ -490,15 +493,10 @@ namespace raytracerui
                     changed = true;
                 }
 
-                // previews: no more rays to an area light whose first ones agree; 0 for all (full renders take all)
+                // previews: no more rays to an area light whose first ones agree (full renders take all)
                 if (parameters.areaLightRays > Zero<ASizeT>())
                 {
-                    auto firstRays = static_cast<int>(parameters.areaLightFirstRays);
-                    if (ImGui::SliderInt("Area Light First Rays", &firstRays, 0, 64))
-                    {
-                        parameters.areaLightFirstRays = static_cast<ASizeT>(firstRays);
-                        changed = true;
-                    }
+                    changed |= sliderUpToAll("Area Light First Rays", parameters.areaLightFirstRays);
                 }
 
                 // diffuse interreflection (one bounce) in place of the ambient light, 0 for none
@@ -526,13 +524,8 @@ namespace raytracerui
                     changed = true;
                 }
 
-                // many-light sampling: the most point lights a diffuse ray's hit traces shadow rays to, 0 for all
-                auto manyLightSamples = static_cast<int>(parameters.manyLightSamples);
-                if (ImGui::SliderInt("Many-Light Picks", &manyLightSamples, 0, 64))
-                {
-                    parameters.manyLightSamples = static_cast<ASizeT>(manyLightSamples);
-                    changed = true;
-                }
+                // many-light sampling: the most point lights a diffuse ray's hit traces shadow rays to
+                changed |= sliderUpToAll("Many-Light Picks", parameters.manyLightSamples);
 
                 // a thermal camera's further bounces of heat: the most rays in a row that the hits of a diffuse ray's
                 // path send on, 0 for one bounce
@@ -610,7 +603,8 @@ namespace raytracerui
                 }
 
                 auto adaptiveThreshold = static_cast<float>(parameters.adaptiveThreshold * static_cast<Float>(255));
-                if (ImGui::SliderFloat("Adaptive Threshold", &adaptiveThreshold, 0.25f, 16.0f, "%.2f / 255"))
+                // (the smaller, the more pixels take the rounds: to the right)
+                if (ImGui::SliderFloat("Adaptive Threshold", &adaptiveThreshold, 16.0f, 0.25f, "%.2f / 255"))
                 {
                     parameters.adaptiveThreshold = static_cast<Float>(adaptiveThreshold) / static_cast<Float>(255);
                     changed = true;

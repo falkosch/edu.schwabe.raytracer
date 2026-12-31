@@ -21,6 +21,7 @@ set(SOURCES
         src/save_image_file_test.cpp
         src/scene_combo_test.cpp
         src/selection_overlay_test.cpp
+        src/slider_up_to_all_test.cpp
         src/test_module.cpp
 )
 
