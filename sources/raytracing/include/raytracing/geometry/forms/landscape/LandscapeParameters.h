@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GroundPit.h"
 #include "LevelClearing.h"
 
 #include <vectorization.h>
@@ -41,6 +42,8 @@ namespace raytracer
         // The grid cells along its longer side
         UInt_32 resolution{256};
         std::vector<LevelClearing> clearings;
+        // Where trees tore their roots out of it, after the clearings
+        std::vector<GroundPit> pits;
 
         // Compares every member (Float2's == yields a mask per component, so it can't be defaulted)
         [[nodiscard]] bool operator==(const LandscapeParameters& other) const noexcept;

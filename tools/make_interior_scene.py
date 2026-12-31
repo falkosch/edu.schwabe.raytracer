@@ -176,6 +176,10 @@ plants = [
                               "bend": 0, "facing": 0}, "detail": 8},
          (0.1, 0.13, 0.04), (0, 0.1), (0.13, 0.27, 0.05), 0.45, 0.9, 0.6, [0.7, 1.4]),
 ]
+# what the pines and the firs went through; the storm that went over all of them left trunks, stumps, root plates and pits
+for tree, dead, condition in ((plants[0], 0.1, {"shade": 0.62, "drought": 0.1, "yearsToRot": 60, "strength": 46}),
+                              (plants[1], 0.12, {"shade": 0.25, "drought": 0.07, "strength": 36})):
+    tree["dead"] = dead; tree["form"]["condition"] = condition
 side = 70; middle = (-16, -16)
 objects.append({"name": "forest", "description": "Another seed gives another forest, beside the room as well",
                 "form": {"type": "landscape", "seed": 5, "size": [side, side], "height": 2.5, "featureSize": 60, "ridges": 0.2, "erosion": 0.5,
@@ -188,7 +192,7 @@ objects.append({"name": "forest", "description": "Another seed gives another for
                                                                    {"channel": lin(0.07, 0.11, 0.03), "slope": [0, 20], "slopeBlend": 8, "cover": 0.75,
                                                                     "patchSize": 1.6, "patchSoftness": 0.4}]},
                                           "bump": {"solidNoise": {"size": 0.25}}}},
-                "plants": plants})
+                "plants": plants, "storm": {"speed": 17, "direction": 250, "yearsAgo": 14}})
 # the haze in it, outside the glass only: before the left wall and behind the back wall
 def haze(name, x0, x1, z0, z1):
     return {"name": name, "distance": 220, "shape": "box", "position": [(x0 + x1) / 2, 14, (z0 + z1) / 2], "size": [x1 - x0, 30, z1 - z0]}

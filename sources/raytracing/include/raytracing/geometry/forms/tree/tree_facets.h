@@ -24,7 +24,7 @@ namespace raytracer
     }
 
     // The tree's surface: a tube along each stem, which begins on the middle line of the one that carries it and so
-    // leaves no gap, a trunk's below the ground, and the leaves as single sheets. width: a leaf's, as a share of its
-    // length
+    // leaves no gap, a trunk's below the ground, and the leaves as single sheets. Where a stem broke it ends in
+    // splinters. width: a leaf's, as a share of its length
     [[nodiscard]] TreeFacets treeFacets(const TreeSkeleton& skeleton, LeafShape shape, Float width);
 }

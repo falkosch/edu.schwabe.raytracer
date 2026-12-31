@@ -2,6 +2,7 @@
 
 #include "CrownShape.h"
 #include "TreeBranches.h"
+#include "TreeDamage.h"
 #include "TreeLeaves.h"
 
 #include <vectorization.h>
@@ -51,6 +52,8 @@ namespace raytracer
         // The facets around the trunk and along it, up to MaxDetail, half as many on each level after it, and no fewer
         // than 3 and 2
         UInt_32 detail{16};
+        // What came over it once it had grown
+        TreeDamage damage;
 
         [[nodiscard]] bool operator==(const TreeParameters&) const = default;
     };

@@ -257,7 +257,8 @@ namespace raytracer::test
             for (auto stem = Zero<ASizeT>(); stem < limbs.getCount(); ++stem)
             {
                 Assert::AreEqual(
-                    y(limbs.getPoints().one(stem)), y(tipOf(limbs, stem)), static_cast<Float>(1e-4), L"level", LINE_INFO()
+                    y(limbs.getPoints().one(stem)), y(tipOf(limbs, stem)), static_cast<Float>(1e-4), L"level",
+                    LINE_INFO()
                 );
             }
         }

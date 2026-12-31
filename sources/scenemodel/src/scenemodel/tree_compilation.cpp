@@ -1,13 +1,16 @@
 #include "scenemodel/tree_compilation.h"
 #include "../stdafx.h"
 
+#include "scenemodel/tree_damage.h"
+
 #include <algorithm>
 
 namespace scenemodel
 {
     namespace
     {
-        [[nodiscard]] UInt_32 countOf(const int count, const int least = 0, const int most = TreeModel::MaxCount) noexcept
+        [[nodiscard]] UInt_32 countOf(const int count, const int least = 0,
+                                      const int most = TreeModel::MaxCount) noexcept
         {
             return static_cast<UInt_32>(std::clamp(count, least, most));
         }
@@ -82,6 +85,10 @@ namespace scenemodel
         }
         parameters.leaves = compileLeaves(model.leaves);
         parameters.detail = countOf(model.detail, 1, TreeModel::MaxDetail);
+        if (const auto damage = treeDamage(model, TreeChances{.seed = parameters.seed}); !damage.isNone())
+        {
+            parameters.damage = damage;
+        }
         return parameters;
     }
 }

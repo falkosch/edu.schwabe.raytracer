@@ -4,6 +4,7 @@
 
 #include "../../partitioning/KDTreeBalancer.h"
 #include "../../partitioning/KDTreeTraverser.h"
+#include "../landscape/DugGround.h"
 #include "../landscape/HeightGrid.h"
 #include "../tree/TreeFacets.h"
 #include "CutoutMask.h"
@@ -211,24 +212,31 @@ namespace raytracer {
     );
 
     // The block of ground under a landscape's heights (generateLandscape), from as far below its lowest point as depth
-    // (above 0) up to it: 2 facets per cell with smooth normals, split along the diagonal between whose ends the heights
-    // differ less (a ridge or a valley runs along it, not across), its sides and its bottom with points of their own. A
-    // closed mesh in the grid's own coordinates, its texture coordinates once over the whole ground, v growing towards -z
+    // (above 0) up to it: 2 facets per cell with smooth normals, split along the diagonal between whose ends the
+    // heights differ less (a ridge or a valley runs along it, not across), its sides and its bottom with points of
+    // their own. A closed mesh in the grid's own coordinates, its texture coordinates once over the whole ground, v
+    // growing towards -z. dug: the facets of the cells that pits reach (digPits), whose bare earth is a material of
+    // the mesh (TreeEarthMaterial: what the roots tore out of it)
     [[nodiscard]] static std::unique_ptr<Mesh> buildLandscapeMesh(
         const HeightGrid& ground, Float depth,
         std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser = nullptr,
-        std::unique_ptr<const KDTreeBalancer> balancer = nullptr
+        std::unique_ptr<const KDTreeBalancer> balancer = nullptr, const DugGround& dug = {}
     );
 
-    // A tree's surface (treeFacets) in its own coordinates, open where its branches begin in one another and with leaves
-    // of a single sheet. Its bark is the object's own material, its leaves a material of the mesh (TreeLeavesMaterial)
+    // A tree's surface (treeFacets) in its own coordinates, open where its branches begin in one another and with
+    // leaves of a single sheet. Its bark is the object's own material, the rest materials of the mesh: the leaves
+    // (TreeLeavesMaterial, withered ones TreeDeadLeavesMaterial), the wood where it broke (TreeWoodMaterial) and the
+    // earth on the roots of one that a storm tore out (TreeEarthMaterial), each where the tree has it
     [[nodiscard]] static std::unique_ptr<Mesh> buildTreeMesh(
         TreeFacets facets, std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser = nullptr,
         std::unique_ptr<const KDTreeBalancer> balancer = nullptr
     );
 
-    // The name of the leaves' material
+    // Their names
     static constexpr auto TreeLeavesMaterial = "leaves";
+    static constexpr auto TreeDeadLeavesMaterial = "dead leaves";
+    static constexpr auto TreeWoodMaterial = "wood";
+    static constexpr auto TreeEarthMaterial = "earth";
 
     [[nodiscard]] static std::unique_ptr<Mesh> loadFromOffFile(
         const std::string &filename, bool flipNormals, std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser,

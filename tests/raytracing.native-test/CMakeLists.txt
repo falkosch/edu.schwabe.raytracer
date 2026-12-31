@@ -47,11 +47,14 @@ set(SOURCES
         src/raytracing/geometry/forms/csg/merge_spans_test.cpp
         src/raytracing/geometry/forms/landscape/HeightGrid_test.cpp
         src/raytracing/geometry/forms/landscape/LandscapeParameters_test.cpp
+        src/raytracing/geometry/forms/landscape/dig_pits_test.cpp
+        src/raytracing/geometry/forms/landscape/find_fall_test.cpp
         src/raytracing/geometry/forms/landscape/generate_landscape_test.cpp
         src/raytracing/geometry/forms/landscape/landscape_mesh_test.cpp
         src/raytracing/geometry/forms/landscape/level_clearings_test.cpp
         src/raytracing/geometry/forms/landscape/place_plants_test.cpp
         src/raytracing/geometry/forms/tree/crown_length_test.cpp
+        src/raytracing/geometry/forms/tree/damage_tree_test.cpp
         src/raytracing/geometry/forms/tree/grow_tree_test.cpp
         src/raytracing/geometry/forms/tree/tree_kinds.cpp
         src/raytracing/geometry/forms/tree/tree_mesh_test.cpp

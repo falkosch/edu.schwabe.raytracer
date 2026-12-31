@@ -48,6 +48,17 @@ namespace raytracer
         ++block.count;
     }
 
+    void PlantGrid::addLine(const Float4& foot, const Float direction, const Float length, const Float distance)
+    {
+        const auto angle = direction * Pi<Float>() / static_cast<Float>(180);
+        const auto way = Float4(vectorization::cos(angle), Zero<Float>(), vectorization::sin(angle), Zero<Float>());
+        for (auto along = Two<Float>() * distance; along < length; along += distance)
+        {
+            const auto point = foot + way * Float4(along);
+            add(vectorization::x(point), vectorization::z(point));
+        }
+    }
+
     bool PlantGrid::anyNearer(const Float x, const Float z, const Float distance) const noexcept
     {
         const auto fromX = x + vectorization::x(halfSize);

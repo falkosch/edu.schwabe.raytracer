@@ -8,6 +8,7 @@
 #include "CompiledSky.h"
 #include "GlowingForm.h"
 #include "NoiseKind.h"
+#include "PlantFate.h"
 #include "SceneModel.h"
 #include "form_compilation.h"
 
@@ -168,8 +169,8 @@ namespace scenemodel
         // The fogs' forms
         std::vector<CompiledFogForm> fogForms;
 
-        // The objects' landscapes, and the generated meshes that the lights' forms and the CSG forms' operands borrow until the next
-        // rebuild (kept as they are looked up)
+        // The objects' landscapes, and the generated meshes that the lights' forms and the CSG forms' operands borrow
+        // until the next rebuild (kept as they are looked up)
         std::vector<CompiledLandscape> landscapes;
         mutable std::vector<std::shared_ptr<const raytracer::Mesh>> borrowedMeshes;
 
@@ -236,20 +237,45 @@ namespace scenemodel
         landscapeParameters(const SceneModel& model, ASizeT index, bool warn) const;
 
         // Generates the landscapes anew that differ now, by their own parameters or as an object in one of their
-        // clearings moved, and adds what they changed to updateInPlace's lists; whether one of them scatters
+        // clearings moved, settles those whose ground, trees, plants or storm differ, and adds what they changed to
+        // updateInPlace's lists; whether one of them scatters. replantedOut: whether the plants lost their objects on
+        // it (removePlants)
         [[nodiscard]] bool updateLandscapes(
+            const SceneModel& model, std::vector<ASizeT>& changedOut, std::vector<raytracer::SceneObject*>& movedOut,
+            bool& replantedOut
+        );
+
+        // Gives a landscape's object the ground
+        void showGround(const SceneModel& model, CompiledLandscape& landscape, raytracer::Landscape&& ground);
+
+        // What happened on a landscape whose object has the ground without pits: fells the trees of their own on it
+        // that a storm does (CompiledLandscape::trees), places its plants and fells theirs, digs the pits of those that
+        // it tore out into the ground, and puts the plants onto that. The trees' objects follow with showTrees, the
+        // plants' with plantObjects
+        void settleLandscape(const SceneModel& model, CompiledLandscape& landscape);
+
+        // The trees of their own that stand on the landscape's ground; and the way from the space of the model's object
+        // of that index, which stands on it, into the landscape's
+        [[nodiscard]] LandscapeTrees treesOn(const SceneModel& model, const CompiledLandscape& landscape) const;
+        [[nodiscard]] MFloat4x4 toLandscape(const SceneModel& model, ASizeT index, ASizeT landscape) const;
+
+        // How the tree of the model's object of that index fell on a landscape; null for one that didn't
+        [[nodiscard]] const FelledTree* felledTree(ASizeT index) const noexcept;
+
+        // Finds out what the trees that differ now are grown from
+        void updateTrees(const SceneModel& model);
+
+        // Grows the trees whose own condition or fall on a landscape differs from what the scene shows, lets moss grow
+        // on them, and adds them to updateInPlace's lists; whether one of them scatters
+        [[nodiscard]] bool showTrees(
             const SceneModel& model, std::vector<ASizeT>& changedOut, std::vector<raytracer::SceneObject*>& movedOut
         );
 
-        // Grows the trees anew that differ now, and adds them to updateInPlace's lists; whether one of them scatters
-        [[nodiscard]] bool updateTrees(
-            const SceneModel& model, std::vector<ASizeT>& changedOut, std::vector<raytracer::SceneObject*>& movedOut
-        );
-
-        // The height of the landscapes' ground in the scene under or above a point of it, 0 where there is none; and
-        // that of the object's ground, 0 for one that doesn't stand on it (Anchor::Ground)
-        [[nodiscard]] Float groundHeight(Float x, Float z) const noexcept;
-        [[nodiscard]] Float groundUnder(const ObjectModel& object) const noexcept;
+        // The highest landscape's ground in the scene under or above a point of it, by the index of its object and its
+        // height, none where there is none; and the height of the ground under the model's object of that index, 0 for
+        // one that doesn't stand on it (Anchor::Ground): a tree that tore a pit lies on the ground as it was
+        [[nodiscard]] std::optional<std::pair<ASizeT, Float>> groundBelow(Float x, Float z) const noexcept;
+        [[nodiscard]] Float groundUnder(const SceneModel& model, ASizeT index) const noexcept;
 
         // Puts the objects that stand on the ground where it is now, and adds those that it moved to updateInPlace's
         // lists
@@ -258,7 +284,14 @@ namespace scenemodel
         );
 
         // Finds the places of the plants on the object's landscape, with their forms; none for an object without
-        [[nodiscard]] std::optional<CompiledPlants> placedPlants(const ObjectModel& object, ASizeT index) const;
+        [[nodiscard]] std::optional<CompiledPlants>
+        placedPlants(const ObjectModel& object, const CompiledLandscape& landscape) const;
+
+        // Gives each tree that died or went through a storm the form of its state (damagePlants), one for all trees of
+        // the same variant and state
+        void damageForms(
+            const std::vector<PlantsModel>& models, const std::vector<PlantFate>& fates, CompiledPlants& planted
+        ) const;
 
         // Adds the plants' objects to the scene, after all others; and takes them all away again
         void plantObjects(const SceneModel& model, CompiledPlants& planted);
@@ -267,11 +300,9 @@ namespace scenemodel
         // Gives the plants of a kind their material
         void shadePlants(const PlantsModel& model, CompiledPlants& planted, ASizeT kind);
 
-        // Brings the plants to the model and to the landscapes as they are now, and adds what changed to
-        // updateInPlace's lists; whether the scene has other objects than before (its graph needs a build)
-        [[nodiscard]] bool updatePlants(
-            const SceneModel& model, std::vector<ASizeT>& changedOut, std::vector<raytracer::SceneObject*>& movedOut
-        );
+        // Brings the plants to the model where their landscapes are as they were, and adds what moved to
+        // updateInPlace's list
+        void updatePlants(const SceneModel& model, std::vector<raytracer::SceneObject*>& movedOut);
 
         // The form as something that others borrow, with the meshes it borrows itself; null where it doesn't compile or
         // its file is missing
@@ -293,11 +324,14 @@ namespace scenemodel
         // index
         void setMaterial(ASizeT index, const ObjectModel& object);
 
-        // The materials the object's hits name from 1 (raytracer::FacetIntersection::material): its CSG form's operand
-        // materials (operandMaterials), or its mesh's materials (meshMaterials: its file's or a tree's leaves', but those
-        // the object replaces)
-        [[nodiscard]] std::vector<MaterialModel>
-        numberedMaterials(const FormModel& form, const std::vector<MeshMaterialModel>& replacements) const;
+        // The materials the hits of the model's object of that index name from 1
+        // (raytracer::FacetIntersection::material): its CSG form's operand materials (operandMaterials), or its mesh's
+        // materials (meshMaterials: its file's, those of a tree's parts or of a landscape's pits, but those the object
+        // replaces), with the moss on a dead tree's; and its own material with it
+        [[nodiscard]] std::vector<MaterialModel> numberedMaterials(ASizeT index, const ObjectModel& object) const;
+        [[nodiscard]] MaterialModel ownMaterial(ASizeT index, const ObjectModel& object) const;
+        [[nodiscard]] static std::vector<MaterialModel>
+        numberedMaterials(const raytracer::Mesh& mesh, const std::vector<MeshMaterialModel>& replacements);
 
         // The material's channels; the shaders they sample without owning them go to inner
         [[nodiscard]] raytracer::ObjectShader::Material

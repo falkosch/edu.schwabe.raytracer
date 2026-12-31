@@ -24,8 +24,8 @@ namespace scenemodel
         PlantModel plant{};
         // Other places and sizes
         int seed{1};
-        // A tree: how many different ones grow there, by the seeds from its own on (1 or more). Each takes the memory of
-        // a mesh, whatever the number of plants
+        // A tree: how many different ones grow there, by the seeds from its own on (1 or more). Each takes the memory
+        // of a mesh, whatever the number of plants
         int variants{3};
         // How many there are per unit of area, seen from above, before the limits below take some away
         Float density{static_cast<Float>(0.05)};
@@ -40,6 +40,10 @@ namespace scenemodel
         // Between which slopes of the ground, in degrees: 0 is level, 90 a wall
         Float flattest{};
         Float steepest{static_cast<Float>(45)};
+        // A tree: the share of them that have died, each at another time within the years that it takes to rot (its
+        // form's TreeConditionModel::yearsToRot). What a storm did to them is the landscape's, ObjectModel::storm:
+        // their form's own has no part in it
+        Float dead{};
 
         [[nodiscard]] bool operator==(const PlantsModel&) const = default;
     };

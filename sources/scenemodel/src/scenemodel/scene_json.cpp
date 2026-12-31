@@ -931,7 +931,8 @@ namespace scenemodel
             }
 
             // The lowest and the highest height of [lowest, highest], none for null
-            void heightLimits(const json::value& value, std::optional<Float>& lowestOut, std::optional<Float>& highestOut)
+            void heightLimits(const json::value& value, std::optional<Float>& lowestOut,
+                              std::optional<Float>& highestOut)
             {
                 const auto* limits = array(value);
                 if (!limits || limits->size() != 2)
@@ -1433,7 +1434,8 @@ namespace scenemodel
                 {
                     landscape.roughness = within(v, Zero<Float>(), One<Float>());
                 });
-                field(found, "ridges", [&](const auto& v) { landscape.ridges = within(v, Zero<Float>(), One<Float>()); });
+                field(found, "ridges",
+                      [&](const auto& v) { landscape.ridges = within(v, Zero<Float>(), One<Float>()); });
                 field(found, "warp", [&](const auto& v) { landscape.warp = nonNegative(v); });
                 field(found, "edge", [&](const auto& v) { landscape.edge = nonNegative(v); });
                 field(found, "erosion", [&](const auto& v) { landscape.erosion = nonNegative(v); });
@@ -1465,7 +1467,8 @@ namespace scenemodel
                 {
                     return branches;
                 }
-                keys(*found, {"count", "perWhorl", "arrangement", "bare", "length", "lengthVariation", "angle", "tipAngle",
+                keys(*found,
+                     {"count", "perWhorl", "arrangement", "bare", "length", "lengthVariation", "angle", "tipAngle",
                               "angleVariation", "turn", "bend", "wobble"});
                 const auto numberField = [&](const std::string_view key, Float& member)
                 {
@@ -1476,7 +1479,8 @@ namespace scenemodel
                     field(*found, key, [&](const auto& v) { member = within(v, Zero<Float>(), One<Float>()); });
                 };
                 field(*found, "count", [&](const auto& v) { branches.count = integer(v, 0, TreeModel::MaxCount); });
-                field(*found, "perWhorl", [&](const auto& v) { branches.perWhorl = integer(v, 1, TreeModel::MaxCount); });
+                field(*found, "perWhorl",
+                      [&](const auto& v) { branches.perWhorl = integer(v, 1, TreeModel::MaxCount); });
                 field(*found, "arrangement", [&](const auto& v)
                 {
                     branches.arrangement = enumeration(v, BranchArrangements);
@@ -1504,7 +1508,8 @@ namespace scenemodel
                 {
                     return leaves;
                 }
-                keys(*found, {"shape", "count", "share", "arrangement", "bare", "size", "sizeVariation", "width", "angle",
+                keys(*found,
+                     {"shape", "count", "share", "arrangement", "bare", "size", "sizeVariation", "width", "angle",
                               "angleVariation", "bend", "facing"});
                 const auto numberField = [&](const std::string_view key, Float& member)
                 {
@@ -1517,16 +1522,53 @@ namespace scenemodel
                 field(*found, "shape", [&](const auto& v) { leaves.shape = enumeration(v, LeafShapes); });
                 field(*found, "count", [&](const auto& v) { leaves.count = integer(v, 0, TreeModel::MaxCount); });
                 shareField("share", leaves.share);
-                field(*found, "arrangement", [&](const auto& v) { leaves.arrangement = enumeration(v, BranchArrangements); });
+                field(*found, "arrangement",
+                      [&](const auto& v) { leaves.arrangement = enumeration(v, BranchArrangements); });
                 shareField("bare", leaves.bare);
                 field(*found, "size", [&](const auto& v) { leaves.size = positive(v); });
                 shareField("sizeVariation", leaves.sizeVariation);
                 field(*found, "width", [&](const auto& v) { leaves.width = positive(v); });
                 numberField("angle", leaves.angle);
                 numberField("angleVariation", leaves.angleVariation);
-                field(*found, "bend", [&](const auto& v) { leaves.bend = within(v, NegativeOne<Float>(), One<Float>()); });
+                field(*found, "bend",
+                      [&](const auto& v) { leaves.bend = within(v, NegativeOne<Float>(), One<Float>()); });
                 shareField("facing", leaves.facing);
                 return leaves;
+            }
+
+            [[nodiscard]] StormModel storm(const json::value& value)
+            {
+                StormModel storm;
+                if (const auto* found = object(value))
+                {
+                    keys(*found, {"speed", "direction", "yearsAgo"});
+                    field(*found, "speed", [&](const auto& v) { storm.speed = nonNegative(v); });
+                    field(*found, "direction", [&](const auto& v) { storm.direction = number(v); });
+                    field(*found, "yearsAgo", [&](const auto& v) { storm.yearsAgo = nonNegative(v); });
+                }
+                return storm;
+            }
+
+            // What a tree went through
+            [[nodiscard]] TreeConditionModel treeCondition(const json::value& value)
+            {
+                TreeConditionModel condition;
+                if (const auto* found = object(value))
+                {
+                    keys(*found, {"shade", "drought", "yearsDead", "yearsToRot", "mossYears", "storm", "anchorage",
+                                  "strength"});
+                    field(*found, "shade",
+                          [&](const auto& v) { condition.shade = within(v, Zero<Float>(), One<Float>()); });
+                    field(*found, "drought",
+                          [&](const auto& v) { condition.drought = within(v, Zero<Float>(), One<Float>()); });
+                    field(*found, "yearsDead", [&](const auto& v) { condition.yearsDead = nonNegative(v); });
+                    field(*found, "yearsToRot", [&](const auto& v) { condition.yearsToRot = positive(v); });
+                    field(*found, "mossYears", [&](const auto& v) { condition.mossYears = nonNegative(v); });
+                    field(*found, "storm", [&](const auto& v) { condition.storm = storm(v); });
+                    field(*found, "anchorage", [&](const auto& v) { condition.anchorage = nonNegative(v); });
+                    field(*found, "strength", [&](const auto& v) { condition.strength = nonNegative(v); });
+                }
+                return condition;
             }
 
             [[nodiscard]] TreeModel tree(const json::object& found)
@@ -1534,7 +1576,7 @@ namespace scenemodel
                 TreeModel tree;
                 keys(found, {"type", "seed", "height", "trunkRadius", "flare", "stems", "stemVariation", "lean",
                              "leanVariation", "forks", "forkAngle", "bend", "wobble", "crown", "thinning", "branches",
-                             "leaves", "detail"});
+                             "leaves", "detail", "condition"});
                 const auto numberField = [&](const std::string_view key, Float& member)
                 {
                     field(found, key, [&](const auto& v) { member = number(v); });
@@ -1566,6 +1608,7 @@ namespace scenemodel
                 });
                 field(found, "leaves", [&](const auto& v) { tree.leaves = treeLeaves(v); });
                 field(found, "detail", [&](const auto& v) { tree.detail = integer(v, 1, TreeModel::MaxDetail); });
+                field(found, "condition", [&](const auto& v) { tree.condition = treeCondition(v); });
                 return tree;
             }
 
@@ -1922,7 +1965,7 @@ namespace scenemodel
                     return plants;
                 }
                 keys(*found, {"name", "form", "material", "materials", "seed", "variants", "density", "spacing", "size",
-                              "height", "slope"});
+                              "height", "slope", "dead"});
                 if (!found->contains("form"))
                 {
                     fail("missing key 'form'");
@@ -1943,7 +1986,13 @@ namespace scenemodel
                 {
                     fail("only trees have 'variants'");
                 }
-                field(*found, "variants", [&](const auto& v) { plants.variants = integer(v, 1, PlantsModel::MaxVariants); });
+                field(*found, "variants",
+                      [&](const auto& v) { plants.variants = integer(v, 1, PlantsModel::MaxVariants); });
+                if (found->contains("dead") && plants.plant.form.kind != FormKind::Tree)
+                {
+                    fail("only trees have 'dead' ones");
+                }
+                field(*found, "dead", [&](const auto& v) { plants.dead = within(v, Zero<Float>(), One<Float>()); });
                 field(*found, "density", [&](const auto& v) { plants.density = nonNegative(v); });
                 field(*found, "spacing", [&](const auto& v) { plants.spacing = nonNegative(v); });
                 field(*found, "size", [&](const auto& v)
@@ -1980,7 +2029,7 @@ namespace scenemodel
                 }
                 keys(
                     *found, {"name", "description", "form", "placement", "material", "materials", "textureTransform",
-                             "temperature", "plants"}
+                             "temperature", "plants", "storm"}
                 );
                 if (!found->contains("form"))
                 {
@@ -1998,6 +2047,11 @@ namespace scenemodel
                 {
                     fail("only a landscape has 'plants'");
                 }
+                if (found->contains("storm") && model.form.kind != FormKind::Landscape)
+                {
+                    fail("only a landscape has a 'storm' (a tree has its own in its form's 'condition')");
+                }
+                field(*found, "storm", [&](const auto& v) { model.storm = storm(v); });
                 field(*found, "plants", [&](const auto& v)
                 {
                     if (const auto* kinds = array(v))
@@ -3711,6 +3765,34 @@ namespace scenemodel
             return object;
         }
 
+        [[nodiscard]] json::value storm(const StormModel& storm)
+        {
+            json::object object;
+            const ChangedMembers<StormModel> write(storm, object);
+            write("speed", &StormModel::speed);
+            write("direction", &StormModel::direction);
+            write("yearsAgo", &StormModel::yearsAgo);
+            return object;
+        }
+
+        [[nodiscard]] json::value treeCondition(const TreeConditionModel& condition)
+        {
+            json::object object;
+            const ChangedMembers<TreeConditionModel> write(condition, object);
+            write("shade", &TreeConditionModel::shade);
+            write("drought", &TreeConditionModel::drought);
+            write("yearsDead", &TreeConditionModel::yearsDead);
+            write("yearsToRot", &TreeConditionModel::yearsToRot);
+            write("mossYears", &TreeConditionModel::mossYears);
+            if (condition.storm != StormModel{})
+            {
+                object["storm"] = storm(condition.storm);
+            }
+            write("anchorage", &TreeConditionModel::anchorage);
+            write("strength", &TreeConditionModel::strength);
+            return object;
+        }
+
         // The tree's parameters into its form's object: the seed always, the others where they aren't the defaults
         void treeParameters(const TreeModel& tree, json::object& object)
         {
@@ -3744,6 +3826,10 @@ namespace scenemodel
                 object["leaves"] = treeLeaves(tree.leaves);
             }
             write("detail", &TreeModel::detail);
+            if (tree.condition != defaults.condition)
+            {
+                object["condition"] = treeCondition(tree.condition);
+            }
         }
 
         json::value form(const FormModel& form)
@@ -3948,6 +4034,10 @@ namespace scenemodel
             {
                 write("variants", &PlantsModel::variants);
             }
+            if (plants.plant.form.kind == FormKind::Tree)
+            {
+                write("dead", &PlantsModel::dead);
+            }
             object["density"] = number(plants.density);
             write("spacing", &PlantsModel::spacing);
             if (plants.leastSize != defaults.leastSize || plants.mostSize != defaults.mostSize)
@@ -4002,6 +4092,10 @@ namespace scenemodel
                     kinds.push_back(plants(each));
                 }
                 object["plants"] = std::move(kinds);
+            }
+            if (model.storm != StormModel{} && model.form.kind == FormKind::Landscape)
+            {
+                object["storm"] = storm(model.storm);
             }
             return object;
         }

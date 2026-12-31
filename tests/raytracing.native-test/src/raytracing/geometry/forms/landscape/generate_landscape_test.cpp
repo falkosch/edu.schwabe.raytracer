@@ -72,8 +72,8 @@ namespace raytracer::test
             }
         }
 
-        // The same bits with MSVC and clang-cl: a scene looks alike whichever built the app. (Another one is no error by
-        // itself, but every scene's ground changes with it: look at them.)
+        // The same bits with MSVC and clang-cl: a scene looks alike whichever built the app. (Another one is no error
+        // by itself, but every scene's ground changes with it: look at them.)
         TEST_METHOD(aSeedGivesTheSameGroundWithEachCompiler)
         {
             auto parameters = smallLandscape();

@@ -4,8 +4,10 @@
 #include "raytracing/common/HDRImage.h"
 #include "raytracing/common/clamp_texels.h"
 #include "raytracing/common/load_coded_image.h"
+#include "raytracing/geometry/forms/landscape/dig_pits.h"
 #include "raytracing/geometry/forms/landscape/generate_landscape.h"
 #include "raytracing/geometry/forms/landscape/level_clearings.h"
+#include "raytracing/geometry/forms/tree/damage_tree.h"
 #include "raytracing/geometry/forms/tree/grow_tree.h"
 #include "raytracing/geometry/forms/tree/tree_facets.h"
 #include "raytracing/geometry/forms/meshes/gltf/GltfImageName.h"
@@ -191,11 +193,12 @@ namespace raytracer
             }
         }
 
-        // Whether two landscapes have the same ground but for their clearings
+        // Whether two landscapes have the same ground but for their clearings and pits
         [[nodiscard]] bool sameGround(const LandscapeParameters& a, const LandscapeParameters& b)
         {
             auto other = a;
             other.clearings = b.clearings;
+            other.pits = b.pits;
             other.depth = b.depth;
             return other == b;
         }
@@ -353,10 +356,12 @@ namespace raytracer
                           : std::make_shared<const HeightGrid>(generateGround(parameters));
         auto levelled = *made.ground;
         made.landscape.clearingHeights = levelClearings(levelled, parameters.clearings);
-        made.landscape.lowest = levelled.lowest();
+        const auto dug = digPits(levelled, parameters.pits);
+        made.landscape.lowest = min(levelled.lowest(), dug.lowest());
         made.landscape.highest = levelled.highest();
         made.mesh = Mesh::buildLandscapeMesh(
-            levelled, parameters.depth, std::make_unique<WideKDTreeTraverser<FacetIntersection>>(), meshTreeBalancer()
+            levelled, parameters.depth, std::make_unique<WideKDTreeTraverser<FacetIntersection>>(),
+            meshTreeBalancer(), dug
         );
         made.landscape.mesh = made.mesh;
         made.landscape.seconds = std::chrono::duration<Float_64>(std::chrono::steady_clock::now() - start).count();
@@ -385,7 +390,10 @@ namespace raytracer
         const auto start = std::chrono::steady_clock::now();
         KeptTree made;
         made.parameters = parameters;
-        const auto skeleton = growTree(parameters);
+        const auto grown = growTree(parameters);
+        const auto damaged = parameters.damage.isNone() ? std::optional<TreeSkeleton>{}
+                                                        : damageTree(grown, parameters.damage);
+        const auto& skeleton = damaged ? *damaged : grown;
         made.mesh = Mesh::buildTreeMesh(
             treeFacets(skeleton, parameters.leaves.shape, parameters.leaves.width),
             std::make_unique<WideKDTreeTraverser<FacetIntersection>>(), meshTreeBalancer()

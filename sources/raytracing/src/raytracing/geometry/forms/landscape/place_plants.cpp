@@ -3,6 +3,7 @@
 
 #include "raytracing/common/lane_random.h"
 #include "raytracing/geometry/forms/landscape/PlantGrid.h"
+#include "raytracing/geometry/forms/landscape/ground_at.h"
 #include "raytracing/geometry/forms/landscape/outline_distances.h"
 
 #include <shading/sampling.h>
@@ -10,8 +11,6 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
-#include <limits>
-#include <optional>
 
 namespace raytracer
 {
@@ -76,21 +75,7 @@ namespace raytracer
             const auto before =
                 static_cast<UInt_32>(std::ranges::count(kinds.first(index), seed, &PlantSpread::seed));
             // (apart from the seeds of its rows)
-            return before == 0u ? seed : shading::deriveSeed(seed, ~before);
-        }
-
-        // The ground under a point: its height and how level it is there (the normal's y), none past its edge
-        [[nodiscard]] std::optional<std::pair<Float, Float>> groundAt(const Mesh& ground, const Float x, const Float z) noexcept
-        {
-            const auto above = y(ground.getBounding().maximum) + One<Float>();
-            const auto down = RayCast(
-                Ray(Float4(x, above, z, One<Float>()), -OneY<Float4>()), Zero<Float4::VectorBoolType>(), Size2(0, 0),
-                std::numeric_limits<Float>::max()
-            );
-            FacetIntersection hit;
-            const auto distance = ground.findNearestIntersection(down, nullptr, hit);
-            return distance < down.maxDistance ? std::optional(std::pair(above - distance, y(hit.msSurfaceNormal)))
-                                               : std::nullopt;
+            return before == Zero<UInt_32>() ? seed : shading::deriveSeed(seed, ~before);
         }
 
         // Tells the plants that a kind puts into 8 squares, at most one into each: those that the ground and the
@@ -120,7 +105,8 @@ namespace raytracer
                 const auto lanes = Float8(Float4(0, 1, 2, 3), Float4(4, 5, 6, 7));
                 const auto side = Float8(squares->side);
                 const auto xs =
-                    (Float8(static_cast<Float>(squares->firstColumn + column)) + lanes + laneRandom(seeds, XUse)) * side;
+                    (Float8(static_cast<Float>(squares->firstColumn + column)) + lanes + laneRandom(seeds, XUse))
+                    * side;
                 const auto zs = (Float8(static_cast<Float>(squares->firstRow + row)) + laneRandom(seeds, ZUse)) * side;
                 const auto sizes = mix(
                     Float8(kind->leastSize), Float8(kind->mostSize), laneRandom(seeds, SizeUse)
@@ -143,7 +129,8 @@ namespace raytracer
                 }
                 const auto turns = Float8(static_cast<Float>(360)) * laneRandom(seeds, TurnUse);
                 const auto variants = laneRandom(seeds, VariantUse) * Float8(static_cast<Float>(kind->variants));
-                for (auto bits = static_cast<UInt_32>(isNegative(grows)); bits != 0u; bits &= bits - 1u)
+                for (auto bits = static_cast<UInt_32>(isNegative(grows)); bits != Zero<UInt_32>();
+                     bits &= bits - One<UInt_32>())
                 {
                     const auto lane = static_cast<ASizeT>(std::countr_zero(bits));
                     const auto under = groundAt(*ground, xs[lane], zs[lane]);
@@ -155,8 +142,9 @@ namespace raytracer
                     if (height >= kind->lowest && height <= kind->highest && level >= leastLevel && level <= mostLevel)
                     {
                         placesOut.push_back({
-                            Float4(xs[lane], height, zs[lane], One<Float>()), turns[lane], sizes[lane], index,
-                            min(static_cast<UInt_32>(variants[lane]), kind->variants - One<UInt_32>())
+                            .position = Float4(xs[lane], height, zs[lane], One<Float>()), .turn = turns[lane],
+                            .size = sizes[lane], .kind = index,
+                            .variant = min(static_cast<UInt_32>(variants[lane]), kind->variants - One<UInt_32>())
                         });
                     }
                 }

@@ -35,6 +35,9 @@ namespace scenemodel::test
             auto denser = wooded;
             denser.plants[0].density += One<Float>();
             Assert::IsTrue(denser != wooded, L"more of them", LINE_INFO());
+            auto stormy = wooded;
+            stormy.storm.speed += One<Float>();
+            Assert::IsTrue(stormy != wooded, L"a storm", LINE_INFO());
         }
     };
 }

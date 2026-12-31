@@ -18,6 +18,10 @@ namespace raytracer
 
         void add(Float x, Float z);
 
+        // Points along a trunk of the length that lies from the foot on, in the direction in degrees from +x towards
+        // +z, that far apart; not its first two, which are the foot's own
+        void addLine(const Float4& foot, Float direction, Float length, Float distance);
+
         // Whether one of them is nearer to the point than the distance
         [[nodiscard]] bool anyNearer(Float x, Float z, Float distance) const noexcept;
 

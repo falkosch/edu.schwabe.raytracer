@@ -18,14 +18,16 @@ namespace raytracer
             const auto beyond = distances - Float8(level);
             // (without a blend, the division gives infinity past the level part and never 0 / 0 before it)
             const auto t = select(
-                beyond > Zero<Float8>(), min(beyond / Float8(max(blend, std::numeric_limits<Float>::min())), One<Float8>()),
+                beyond > Zero<Float8>(),
+                min(beyond / Float8(max(blend, std::numeric_limits<Float>::min())), One<Float8>()),
                 Zero<Float8>()
             );
             return One<Float8>() - t * t * (Float8(static_cast<Float>(3)) - Two<Float8>() * t);
         }
 
         // The rows whose points a clearing may reach
-        [[nodiscard]] std::pair<int, int> reachedRows(const HeightGrid& grid, const LevelClearing& clearing, const Float reach)
+        [[nodiscard]] std::pair<int, int>
+        reachedRows(const HeightGrid& grid, const LevelClearing& clearing, const Float reach)
         {
             auto least = std::numeric_limits<Float>::max();
             auto most = std::numeric_limits<Float>::lowest();
@@ -54,8 +56,8 @@ namespace raytracer
         {
             return heights;
         }
-        // a facet that a clearing touches has its corners within its longest edge of it: a cell's diagonal, its ends off
-        // their places
+        // a facet that a clearing touches has its corners within its longest edge of it: a cell's diagonal, its ends
+        // off their places
         const auto diagonal = (One<Float>() + Two<Float>() * HeightGrid::MaxShift) * length(grid.getSpacing());
         const auto* const xs = grid.getXs().data();
         const auto* const zs = grid.getZs().data();
@@ -99,7 +101,8 @@ namespace raytracer
         std::vector<std::pair<int, int>> rows;
         for (const auto& clearing : clearings)
         {
-            rows.push_back(reachedRows(grid, clearing, clearing.margin + diagonal + max(clearing.blend, Zero<Float>())));
+            rows.push_back(reachedRows(grid, clearing,
+                                       clearing.margin + diagonal + max(clearing.blend, Zero<Float>())));
         }
 #pragma omp parallel for
         for (auto j = 0; j < static_cast<int>(grid.getRows()); ++j)
@@ -107,8 +110,8 @@ namespace raytracer
             const auto first = static_cast<ASizeT>(j) * grid.getStride();
             for (auto i = first; i < first + grid.getColumns(); i += Float8::SIZE)
             {
-                // each clearing's height by its pull per what is left of it, which grows without bound towards its level
-                // part: one clearing alone mixes its height and the ground by its pull
+                // each clearing's height by its pull per what is left of it, which grows without bound towards its
+                // level part: one clearing alone mixes its height and the ground by its pull
                 auto sums = Float8(heightsOut + i);
                 auto shares = One<Float8>();
                 auto lowest = Float8(std::numeric_limits<Float>::max());
@@ -130,7 +133,8 @@ namespace raytracer
                     sums += share * height;
                     shares += share;
                 }
-                store(select(lowest < Float8(std::numeric_limits<Float>::max()), lowest, sums / shares), heightsOut + i);
+                store(select(lowest < Float8(std::numeric_limits<Float>::max()), lowest, sums / shares),
+                      heightsOut + i);
             }
         }
         return heights;

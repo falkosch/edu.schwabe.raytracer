@@ -109,11 +109,13 @@ namespace raytracer::test
                         Assert::IsTrue(
                             distance >= clearing.margin + kind.crownRadius * place.size, L"no crown in it", LINE_INFO()
                         );
-                        Assert::IsTrue(place.size >= kind.leastSize && place.size <= kind.mostSize, L"size", LINE_INFO());
+                        Assert::IsTrue(place.size >= kind.leastSize && place.size <= kind.mostSize, L"size",
+                                       LINE_INFO());
                         Assert::IsTrue(place.variant < kind.variants, L"variant", LINE_INFO());
                         Assert::IsTrue(
                             std::abs(x(place.position)) <= static_cast<Float>(10)
-                                && std::abs(z(place.position)) <= static_cast<Float>(6), L"on the landscape", LINE_INFO()
+                                && std::abs(z(place.position)) <= static_cast<Float>(6), L"on the landscape",
+                                LINE_INFO()
                         );
                         const auto from = place.position + OneY<Float4>();
                         const auto down = RayCast(
@@ -178,7 +180,8 @@ namespace raytracer::test
             Assert::IsTrue(places.size() > ASizeT{50}, L"some", LINE_INFO());
             for (const auto& place : places)
             {
-                Assert::IsTrue(y(place.position) >= kind.lowest && y(place.position) <= kind.highest, L"height", LINE_INFO());
+                Assert::IsTrue(y(place.position) >= kind.lowest && y(place.position) <= kind.highest, L"height",
+                               LINE_INFO());
             }
             // without limits those are there too, and others
             auto anywhere = grass();
@@ -244,7 +247,8 @@ namespace raytracer::test
             auto sum = std::uint64_t{14695981039346656037u};
             for (const auto& place : places)
             {
-                for (const auto value : {x(place.position), y(place.position), z(place.position), place.turn, place.size})
+                for (const auto value : {x(place.position), y(place.position), z(place.position), place.turn,
+                                         place.size})
                 {
                     std::uint32_t bits{};
                     std::memcpy(&bits, &value, sizeof bits);

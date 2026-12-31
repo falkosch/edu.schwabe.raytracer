@@ -1572,17 +1572,40 @@ namespace raytracer
         return mesh;
     }
 
+    namespace
+    {
+        // The materials of what is generated
+        [[nodiscard]] Float3 colorOf(const double red, const double green, const double blue) noexcept
+        {
+            return Float3(static_cast<Float>(red), static_cast<Float>(green), static_cast<Float>(blue));
+        }
+
+        [[nodiscard]] MeshMaterial matte(const char* const name, const Float3& color, const double translucency = 0.0)
+        {
+            MeshMaterial material;
+            material.name = name;
+            material.diffuse = color;
+            material.translucency = static_cast<Float>(translucency);
+            return material;
+        }
+
+        [[nodiscard]] MeshMaterial bareEarth()
+        {
+            return matte(Mesh::TreeEarthMaterial, colorOf(0.055, 0.036, 0.022));
+        }
+    }
+
     std::unique_ptr<Mesh> Mesh::buildLandscapeMesh(
         const HeightGrid& ground, const Float depth,
         std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser,
-        std::unique_ptr<const KDTreeBalancer> balancer
+        std::unique_ptr<const KDTreeBalancer> balancer, const DugGround& dug
     )
     {
         const auto columns = ground.getColumns();
         const auto rows = ground.getRows();
         const auto cellColumns = columns - One<ASizeT>();
         const auto cellRows = rows - One<ASizeT>();
-        const auto bottom = ground.lowest() - depth;
+        const auto bottom = min(ground.lowest(), dug.lowest()) - depth;
         auto mesh = std::make_unique<Mesh>(std::move(traverser), std::move(balancer));
         auto& vertices = mesh->vertices;
         auto& indices = mesh->facetIndices;
@@ -1592,9 +1615,12 @@ namespace raytracer
         const auto around = Two<ASizeT>() * (cellColumns + cellRows);
         const auto sides = columns * rows;
         const auto below = sides + Two<ASizeT>() * (around + static_cast<ASizeT>(4));
-        vertices.resize(below + around + One<ASizeT>());
+        const auto dugPoints = below + around + One<ASizeT>();
+        vertices.resize(dugPoints + dug.points.size());
+        std::ranges::copy(dug.points, vertices.begin() + static_cast<std::ptrdiff_t>(dugPoints));
         const auto sideFacets = Two<ASizeT>() * cellColumns * cellRows;
-        indices.resize(sideFacets + static_cast<ASizeT>(3) * around);
+        const auto dugFacets = sideFacets + static_cast<ASizeT>(3) * around;
+        indices.resize(dugFacets + dug.facets.size() - Two<ASizeT>() * dug.cells.size());
 #pragma omp parallel for
         for (auto j = 0; j < static_cast<int>(rows); ++j)
         {
@@ -1657,6 +1683,28 @@ namespace raytracer
         side(cellColumns, -1, cellColumns);
         side(Zero<ASizeT>(), stride, cellRows);
         vertices[middle] = Float4(Zero<Float>(), bottom, Zero<Float>(), One<Float>());
+
+        // the dug cells' facets: two each in the place of those they had, the others after all
+        if (std::ranges::find(dug.bare, true) != dug.bare.end())
+        {
+            mesh->materials.push_back(bareEarth());
+            mesh->facetMaterials.assign(indices.size(), Zero<UInt_32>());
+        }
+        for (auto index = Zero<ASizeT>(); index < dug.facets.size(); ++index)
+        {
+            const auto cell = index / Two<ASizeT>();
+            const auto place = cell < dug.cells.size()
+                                   ? Two<ASizeT>() * dug.cells[cell] + index % Two<ASizeT>()
+                                   : dugFacets + index - Two<ASizeT>() * dug.cells.size();
+            const auto& corners = dug.facets[index];
+            // (their own points lie after all others)
+            const auto own = corners > UInt3(static_cast<UInt_32>(sides - One<ASizeT>()));
+            indices[place] = corners + (own & UInt3(static_cast<UInt_32>(dugPoints - sides)));
+            if (dug.bare[index])
+            {
+                mesh->facetMaterials[place] = One<UInt_32>();
+            }
+        }
 
         mesh->setupMesh(false, nullptr, true);
         std::vector<FacetTexCoords4> texCoords;
@@ -1831,9 +1879,16 @@ namespace raytracer
         std::vector<std::uint32_t> kept;
         mesh->setupMesh(false, &kept, false);
         // (a branch or a leaf may be too small for its facets to have an area in floating point)
-        const auto bark = static_cast<ASizeT>(
-            std::ranges::lower_bound(kept, static_cast<std::uint32_t>(facets.barkFacets)) - kept.begin()
-        );
+        const auto keptUpTo = [&kept](const ASizeT facet)
+        {
+            return static_cast<ASizeT>(
+                std::ranges::lower_bound(kept, static_cast<std::uint32_t>(facet)) - kept.begin()
+            );
+        };
+        const auto bark = keptUpTo(facets.barkFacets);
+        const auto wood = keptUpTo(facets.barkFacets + facets.woodFacets);
+        const auto earth = keptUpTo(facets.barkFacets + facets.woodFacets + facets.earthFacets);
+        const auto dead = keptUpTo(facetCount - facets.deadLeafFacets);
         if (kept.size() != facetCount)
         {
             for (auto index = Zero<ASizeT>(); index < kept.size(); ++index)
@@ -1845,13 +1900,25 @@ namespace raytracer
         mesh->setSurfaces(facets.texCoords);
         if (bark < kept.size())
         {
-            mesh->facetMaterials.assign(kept.size(), One<UInt_32>());
-            std::fill_n(mesh->facetMaterials.begin(), bark, Zero<UInt_32>());
-            MeshMaterial leaves;
-            leaves.name = TreeLeavesMaterial;
-            leaves.diffuse = Float3(static_cast<Float>(0.07), static_cast<Float>(0.13), static_cast<Float>(0.03));
-            leaves.translucency = static_cast<Float>(0.4);
-            mesh->materials.push_back(std::move(leaves));
+            mesh->facetMaterials.assign(kept.size(), Zero<UInt_32>());
+            const auto cover = [&mesh](const ASizeT from, const ASizeT to, MeshMaterial material)
+            {
+                if (to > from)
+                {
+                    mesh->materials.push_back(std::move(material));
+                    std::fill(
+                        mesh->facetMaterials.begin() + static_cast<std::ptrdiff_t>(from),
+                        mesh->facetMaterials.begin() + static_cast<std::ptrdiff_t>(to),
+                        static_cast<UInt_32>(mesh->materials.size())
+                    );
+                }
+            };
+            cover(bark, wood, matte(
+                TreeWoodMaterial, mix(colorOf(0.48, 0.32, 0.17), colorOf(0.17, 0.155, 0.14), Float3(facets.weathered))
+            ));
+            cover(wood, earth, bareEarth());
+            cover(earth, dead, matte(TreeLeavesMaterial, colorOf(0.07, 0.13, 0.03), 0.4));
+            cover(dead, kept.size(), matte(TreeDeadLeavesMaterial, colorOf(0.17, 0.075, 0.025), 0.2));
         }
         return mesh;
     }
@@ -2247,7 +2314,8 @@ namespace raytracer
         computeNormals(
             vertices, facetIndices, vertexNormals, flatNormals, smoothNormals, planeNormals, weightedNormals
         );
-        closed = closedByDesign && removed == Zero<ASizeT>() ? *closedByDesign : isClosedSurface(vertices, facetIndices);
+        closed = closedByDesign && removed == Zero<ASizeT>() ? *closedByDesign
+                                                             : isClosedSurface(vertices, facetIndices);
         computeNodes(vertices, facetIndices, facetSource, facetNodes);
         buildGraph();
     }

@@ -1829,8 +1829,8 @@ namespace raytracerui
             return changed;
         }
 
-        // The rows of a clearing's outline: its corners (x, z), each one removable while more than three are left, and a
-        // corner added halfway along the side from the last one to the first
+        // The rows of a clearing's outline: its corners (x, z), each one removable while more than three are left, and
+        // a corner added halfway along the side from the last one to the first
         bool outlineRows(std::vector<Float2>& outline)
         {
             constexpr ASizeT Least = 3;
@@ -2066,8 +2066,8 @@ namespace raytracerui
             changed |= dragRow("Depth", landscape.depth, 0.005f, 0.f, FLT_MAX, "%.3f",
                                "How far the block reaches below its lowest ground", AlwaysClamp);
             changed |= row("Resolution",
-                           "The grid cells along its longer side: a square of 256 has 0.13 million faces, one of 1024 2.1 "
-                           "million, and gigabytes from 3000 on",
+                           "The grid cells along its longer side: a square of 256 has 0.13 million faces, one of 1024 "
+                           "2.1 million, and gigabytes from 3000 on",
                            [&]
                            {
                                return ImGui::DragInt("##value", &landscape.resolution, 1.f, 1,
@@ -2203,17 +2203,126 @@ namespace raytracerui
             changed |= degreesRow("Angle, varied", leaves.angleVariation, "How far it differs, to either side");
             changed |= shareRow("Bend", leaves.bend, "Up to the light (1) or down by their weight (-1)", -1.f);
             changed |= shareRow("Facing the sky", leaves.facing,
-                                "How far they turn their upper sides up: 0 as they grow around the twig, 1 all of them");
+                                "How far they turn their upper sides up: 0 as they grow around the twig, 1 all "
+                                "of them");
             return changed;
         }
 
-        // The preset that the tree is, whatever its seed; none for one of its own
+        // The rows of a storm that went over a tree or a landscape's trees
+        bool stormRows(StormModel& storm)
+        {
+            constexpr auto AlwaysClamp = ImGuiSliderFlags_AlwaysClamp;
+            auto changed = dragRow("Wind (m/s)", storm.speed, 0.05f, 0.f, FLT_MAX, "%.1f",
+                                   "Of a storm, at the treetops, its mean over some minutes: 17 is a gale, 25 a storm, "
+                                   "33 a hurricane; 0: there was none", AlwaysClamp);
+            if (storm.speed > Zero<Float>())
+            {
+                changed |= degreesRow("Wind from (deg)", storm.direction,
+                                      "From -z (north) over +x (east): 270 from the west. It turns with the object");
+                changed |= dragRow("Years ago", storm.yearsAgo, 0.05f, 0.f, FLT_MAX, "%.1f",
+                                   "What the storm felled has rotted since", AlwaysClamp);
+            }
+            return changed;
+        }
+
+        // What is left of a tree that has lost that share of its wood's density (Peytavie et al. 2024)
+        [[nodiscard]] const char* decayLabel(const Float decay) noexcept
+        {
+            constexpr std::array<std::pair<double, const char*>, 5> Stages{{
+                {0.1, "withered, losing its leaves"}, {0.3, "bare, losing its twigs"},
+                {0.5, "losing its branches"}, {0.7, "a broken trunk"}, {1e9, "a stump"},
+            }};
+            return std::ranges::find_if(Stages, [&](const auto& stage)
+            {
+                return decay < static_cast<Float>(stage.first);
+            })->second;
+        }
+
+        // The rows of what a tree went through. ofPlants: of a landscape's kind, whose storm is the landscape's and
+        // whose dead ones are a share of them; info: what came of it (none for the forms of lights and plants)
+        bool conditionRows(
+            TreeModel& tree, const std::optional<CompiledTreeInfo>& info, const StormModel* const landscapeStorm,
+            const bool somePlantsDead
+        )
+        {
+            constexpr auto AlwaysClamp = ImGuiSliderFlags_AlwaysClamp;
+            auto& condition = tree.condition;
+            const auto ofPlants = landscapeStorm != nullptr;
+            const auto damage = treeDamage(tree, TreeChances{.seed = static_cast<UInt_32>(tree.seed)});
+            const auto decay = info ? info->decay : damage.decay;
+            const auto state = [&]
+            {
+                const auto rotten = decay > Zero<Float>() ? std::format(", {}", decayLabel(decay)) : "";
+                switch (ofPlants ? raytracer::TreeFall::Standing : info ? info->fall : damage.fall)
+                {
+                case raytracer::TreeFall::Uprooted: return "uprooted" + rotten;
+                case raytracer::TreeFall::Snapped: return "broken" + rotten;
+                case raytracer::TreeFall::Standing: break;
+                }
+                const auto held = info && info->held ? ", held as it fell" : "";
+                return (decay > Zero<Float>() ? "dead" + rotten : std::string("alive")) + held;
+            }();
+            if (!groupNode("Condition", state))
+            {
+                return false;
+            }
+            auto changed = shareRow("Shade", condition.shade,
+                                    "Up to where along the trunk its branches died in the shade: high up in a dense "
+                                    "wood, 0 in a meadow");
+            if (!tree.branches.empty())
+            {
+                changed |= shareRow("Drought", condition.drought,
+                                    ofPlants ? "The share of the water their crowns need that they lacked for years, "
+                                               "on average: as much of each one dried out, from the top"
+                                             : "The share of the water its crown needs that it lacked for years: as "
+                                               "much of it dried out, from the top, where water has the farthest to go");
+            }
+            changed |= dragRow("Years dead", condition.yearsDead, 0.05f, 0.f, FLT_MAX, "%.1f",
+                               ofPlants ? "For how many years all of them have been dead; 0: they live, but for the "
+                                          "share above"
+                                        : "For how many years it has been dead; 0: it lives", AlwaysClamp);
+            if (!ofPlants)
+            {
+                changed |= stormRows(condition.storm);
+            }
+            const auto& storm = ofPlants ? *landscapeStorm : condition.storm;
+            const auto stormy = storm.speed > Zero<Float>();
+            if (condition.yearsDead > Zero<Float>() || somePlantsDead || stormy)
+            {
+                changed |= dragRow("Years to rot", condition.yearsToRot, 0.1f, FLT_MIN, FLT_MAX, "%.1f",
+                                   "Until nothing but a low stump is left of a dead one: about 20 for a birch, 40 to "
+                                   "100 for a conifer", AlwaysClamp);
+                changed |= dragRow("Years to moss", condition.mossYears, 0.1f, 0.f, FLT_MAX, "%.1f",
+                                   "Until moss has covered dead wood where it faces up: fewer where it is wet, 0 where "
+                                   "it is too dry for any", AlwaysClamp);
+            }
+            if (stormy)
+            {
+                changed |= dragRow("Anchorage", condition.anchorage, 0.5f, 0.f, FLT_MAX, "%.0f",
+                                   "How well its roots hold: the turning moment in Nm that tears them out, per kg of "
+                                   "its stem; about 100 on wet or shallow, 200 on deep dry ground", AlwaysClamp);
+                changed |= dragRow("Strength (MPa)", condition.strength, 0.1f, 0.f, FLT_MAX, "%.0f",
+                                   "Its green wood's in bending: 36 for a spruce, 46 for a pine, 63 for a birch",
+                                   AlwaysClamp);
+                const auto winds = criticalWinds(tree);
+                propertyRow("Falls at", ofPlants ? "The winds that tear out and break one of them on average ground"
+                                                 : "The winds that tear it out with its roots and that break it, "
+                                                   "while it lives");
+                ImGui::TextDisabled("%.0f m/s, breaks at %.0f m/s", static_cast<double>(winds.uproots),
+                                    static_cast<double>(winds.snaps));
+            }
+            ImGui::TreePop();
+            return changed;
+        }
+
+        // The preset that the tree is, whatever its seed and what it went through; none for one of its own
         [[nodiscard]] std::optional<TreePreset> presetOf(const TreeModel& tree)
         {
             for (const auto& [preset, name] : TreePresets)
             {
                 auto plain = treePreset(preset).form.tree;
                 plain.seed = tree.seed;
+                plain.condition = tree.condition;
                 if (plain == tree)
                 {
                     return preset;
@@ -2223,10 +2332,12 @@ namespace raytracerui
         }
 
         // The rows of what a tree is grown from; info: what came of it (none for the forms of lights and plants), take
-        // gets the bark and the leaves of a kind that was picked
+        // gets the bark and the leaves of a kind that was picked, plants: the kind on a landscape that it is of with
+        // the landscape's storm (nullptr each for a tree on its own)
         bool treeRows(
             TreeModel& tree, const std::optional<CompiledTreeInfo>& info,
-            const std::function<void(const PlantModel&)>& take
+            const std::function<void(const PlantModel&)>& take, const PlantsModel* const plants,
+            const StormModel* const storm
         )
         {
             constexpr auto AlwaysClamp = ImGuiSliderFlags_AlwaysClamp;
@@ -2247,8 +2358,10 @@ namespace raytracerui
                             {
                                 const auto plant = treePreset(each);
                                 const auto seed = tree.seed;
+                                const auto condition = tree.condition;
                                 tree = plant.form.tree;
                                 tree.seed = seed;
+                                tree.condition = condition;
                                 if (take)
                                 {
                                     take(plant);
@@ -2262,7 +2375,8 @@ namespace raytracerui
                 }
             );
             changed |= seedRow("Seed", tree.seed, "Another tree of the same kind");
-            changed |= dragRow("Height", tree.height, 0.01f, FLT_MIN, FLT_MAX, "%.3f", "Its trunk's length", AlwaysClamp);
+            changed |= dragRow("Height", tree.height, 0.01f, FLT_MIN, FLT_MAX, "%.3f", "Its trunk's length",
+                               AlwaysClamp);
             changed |= dragRow("Trunk radius", tree.trunkRadius, 0.001f, FLT_MIN, FLT_MAX, "%.4f",
                                "At the ground, without the flare", AlwaysClamp);
             changed |= dragRow("Flare", tree.flare, 0.005f, 0.f, FLT_MAX, "%.2f",
@@ -2280,7 +2394,8 @@ namespace raytracerui
             {
                 changed |= degreesRow("Fork angle (deg)", tree.forkAngle, "Between the two");
             }
-            changed |= shareRow("Bend", tree.bend, "Of the trunk: up to the light (1) or down by the weight (-1)", -1.f);
+            changed |= shareRow("Bend", tree.bend, "Of the trunk: up to the light (1) or down by the weight (-1)",
+                                -1.f);
             changed |= degreesRow("Wobble (deg)", tree.wobble, "How far the trunk wanders off its way");
             if (!tree.branches.empty())
             {
@@ -2300,7 +2415,8 @@ namespace raytracerui
                     tree.branches,
                     [&](const ASizeT index)
                     {
-                        return index == Zero<ASizeT>() ? std::string("On the trunk") : std::format("On level {}", index);
+                        return index == Zero<ASizeT>() ? std::string("On the trunk")
+                                                       : std::format("On level {}", index);
                     },
                     [&](const ASizeT index) { return std::format("up to {}", tree.branches[index].count); },
                     [&](const ASizeT index) { return treeBranchesRows(tree.branches[index]); }
@@ -2319,6 +2435,7 @@ namespace raytracerui
                 changed |= treeLeavesRows(tree.leaves);
                 ImGui::TreePop();
             }
+            changed |= conditionRows(tree, info, storm, plants && plants->dead > Zero<Float>());
             if (info)
             {
                 propertyRow("Grown", "How long it took the last time, with its KD-tree, and what it takes");
@@ -2441,7 +2558,8 @@ namespace raytracerui
                                       formName(operand.form), ImGuiTreeNodeFlags_DefaultOpen))
                         {
                             changed |= operandRows(operand, OperandFormKinds,
-                                                   "A solid: not a disc or a tree; a mesh only where it is closed", meshes,
+                                                   "A solid: not a disc or a tree; a mesh only where it is closed",
+                                                   meshes,
                                                    materialRows, around);
                             ImGui::TreePop();
                         }
@@ -2495,8 +2613,8 @@ namespace raytracerui
             scale = select(abs(scale) < Float3(MinScale), minimum, scale);
         }
 
-        // The rows of an object's or an operand's placement; a landscape stands by its sea, whatever its anchor. ground:
-        // the scene has a landscape to stand on
+        // The rows of an object's or an operand's placement; a landscape stands by its sea, whatever its anchor.
+        // ground: the scene has a landscape to stand on
         bool placementRows(PlacementModel& placement, const FormModel& form, const bool ground)
         {
             auto changed = false;
@@ -2514,8 +2632,8 @@ namespace raytracerui
             }
             // (one that stands on the ground shows it where there is none any more, too)
             const auto grounded = ground || placement.anchor == Anchor::Ground;
-            constexpr auto* GroundHelp = "What the translation places: the object's center, its bottom (it stands there), "
-                                         "or its bottom as high above the landscape's ground there as y says, "
+            constexpr auto* GroundHelp = "What the translation places: the object's center, its bottom (it stands "
+                                         "there), or its bottom as high above the landscape's ground there as y says, "
                                          "whatever the landscape's seed";
             if (form.kind == FormKind::Tree)
             {
@@ -4276,7 +4394,8 @@ namespace raytracerui
 
     bool SceneExplorer::drawForm(
         FormModel& form, const FormUse use, const CompiledObjectInfo& info, const MaterialModel& around,
-        const std::vector<ObjectModel>* const objects, const TakePlant& takePlant
+        const std::vector<ObjectModel>* const objects, const TakePlant& takePlant, const PlantsModel* const plants,
+        const StormModel* const storm
     ) const
     {
         if (!groupNode("Form", formName(form), ImGuiTreeNodeFlags_DefaultOpen))
@@ -4295,9 +4414,9 @@ namespace raytracerui
             : choiceRow("Kind", form.kind, FormKinds);
         if (changed)
         {
-            // the new kind's proportions; the box's mapping, the mesh, the landscape, the tree and a CSG form's operands
-            // (a layer's cutouts) are kept for when it is one again, a CSG node's two operands and a layer's cutouts only
-            // for their kind
+            // the new kind's proportions; the box's mapping, the mesh, the landscape, the tree and a CSG form's
+            // operands (a layer's cutouts) are kept for when it is one again, a CSG node's two operands and a layer's
+            // cutouts only for their kind
             auto changedForm = FormModel::of(form.kind);
             changedForm.boxMapping = form.boxMapping;
             changedForm.mesh = form.mesh;
@@ -4343,7 +4462,7 @@ namespace raytracerui
         }
         if (form.kind == FormKind::Tree)
         {
-            changed |= treeRows(form.tree, info.tree, takePlant);
+            changed |= treeRows(form.tree, info.tree, takePlant, plants, storm);
         }
         if (info.compiled)
         {
@@ -4370,7 +4489,7 @@ namespace raytracerui
 
     bool SceneExplorer::drawObject(SceneSession& session, const ASizeT index) const
     {
-        auto& [name, description, form, placement, material, meshMaterials, transform, temperature, plants] =
+        auto& [name, description, form, placement, material, meshMaterials, transform, temperature, plants, storm] =
             session.edit().objects[index];
         // one object's, not a copy of all (10000 in the Procedural scene, for each open node and frame). An object
         // added since the model was compiled last has none yet (not compiled, as one whose mesh is missing): only the
@@ -4397,7 +4516,7 @@ namespace raytracerui
         });
         if (form.kind == FormKind::Landscape)
         {
-            changed |= drawPlants(plants, form.landscape, info.landscape);
+            changed |= drawPlants(plants, storm, form.landscape, info.landscape);
         }
 
         if (groupNode("Placement", "", ImGuiTreeNodeFlags_DefaultOpen))
@@ -4445,7 +4564,7 @@ namespace raytracerui
     }
 
     bool SceneExplorer::drawPlants(
-        std::vector<PlantsModel>& plants, const LandscapeModel& landscape,
+        std::vector<PlantsModel>& plants, StormModel& storm, const LandscapeModel& landscape,
         const std::optional<CompiledLandscapeInfo>& info
     ) const
     {
@@ -4464,8 +4583,15 @@ namespace raytracerui
                     return plants[index].name.empty() ? formName(plants[index].plant.form) : plants[index].name;
                 },
                 [&](const ASizeT index) { return std::to_string(infoOf(index).count); },
-                [&](const ASizeT index) { return drawPlantRows(plants[index], infoOf(index)); }
+                [&](const ASizeT index) { return drawPlantRows(plants[index], storm, infoOf(index)); }
             );
+            if (std::ranges::any_of(plants, [](const PlantsModel& kind)
+            {
+                return kind.plant.form.kind == FormKind::Tree && kind.plant.form.tree.stems == 1;
+            }))
+            {
+                changed |= stormRows(storm);
+            }
             if (info && !plants.empty())
             {
                 propertyRow("Placed", "How long it took the last time to find the places of all of them");
@@ -4494,17 +4620,21 @@ namespace raytracerui
         return changed;
     }
 
-    bool SceneExplorer::drawPlantRows(PlantsModel& model, const CompiledPlantsInfo& info) const
+    bool SceneExplorer::drawPlantRows(
+        PlantsModel& model, const StormModel& storm, const CompiledPlantsInfo& info
+    ) const
     {
         constexpr auto AlwaysClamp = ImGuiSliderFlags_AlwaysClamp;
         auto& [form, material, meshMaterials] = model.plant;
         auto changed = nameRow(model.name, "");
         changed |= seedRow("Seed", model.seed, "Other places, sizes and turns");
         changed |= dragRow("Density", model.density, 0.002f, 0.f, FLT_MAX, "%.4f",
-                           "How many there are per unit of area, seen from above, before the limits below take some away",
+                           "How many there are per unit of area, seen from above, before the limits below take "
+                           "some away",
                            AlwaysClamp);
         changed |= dragRow("Spacing", model.spacing, 0.005f, 0.f, FLT_MAX, "%.3f",
-                           "The least distance between two of them, and to the plants before them in the list", AlwaysClamp);
+                           "The least distance between two of them, and to the plants before them in the list",
+                           AlwaysClamp);
         Float2 sizes(model.leastSize, model.mostSize);
         if (dragRow("Size", sizes, 0.002f, FLT_MIN, FLT_MAX, "%.4f", "From the least to the most, times the form's own",
                     AlwaysClamp))
@@ -4518,8 +4648,11 @@ namespace raytracerui
         if (form.kind == FormKind::Tree)
         {
             changed |= countRow("Variants", model.variants, 1, PlantsModel::MaxVariants,
-                                "How many different ones grow there, by the seeds from its own on: each takes the memory "
-                                "of a tree, whatever the number of plants");
+                                "How many different ones grow there, by the seeds from its own on: each takes the "
+                                "memory of a tree, whatever the number of plants");
+            changed |= shareRow("Dead", model.dead,
+                                "The share of them that have died, each at another time within the years that it takes "
+                                "to rot (Condition): withered, bare, broken ones and stumps");
         }
         changed |= optionalRow("From height", model.lowest, Zero<Float>(), "no limit", 0.005f, -FLT_MAX, "%.3f",
                                "The ground's least height above the landscape's sea where they grow");
@@ -4542,12 +4675,20 @@ namespace raytracerui
         {
             ImGui::TextDisabled("%zu", static_cast<size_t>(info.count));
         }
+        if (info.dead + info.snapped + info.uprooted > Zero<ASizeT>())
+        {
+            propertyRow("Of them", "Standing dead ones, and those that the landscape's storm broke or tore out");
+            ImGui::TextDisabled("%zu dead, %zu broken, %zu uprooted", static_cast<size_t>(info.dead),
+                                static_cast<size_t>(info.snapped), static_cast<size_t>(info.uprooted));
+            propertyRow("Meshes", "One for all trees of a variant in the same state");
+            ImGui::TextDisabled("%zu", static_cast<size_t>(info.meshes));
+        }
         // (its forms' own infos aren't kept)
         changed |= drawForm(form, FormUse::Plant, CompiledObjectInfo{}, material, nullptr, [&](const PlantModel& plant)
         {
             material = plant.material;
             meshMaterials = plant.meshMaterials;
-        });
+        }, &model, &storm);
         if (groupNode("Material", nameOf(MaterialTypes, material.type)))
         {
             changed |= drawMaterial(material);
@@ -4562,29 +4703,41 @@ namespace raytracerui
     ) const
     {
         auto changed = false;
-        if (form.kind == FormKind::Tree)
+        if (isGenerated(form))
         {
-            const auto leaves = std::ranges::find(fileMaterials, TreeModel::LeavesMaterial, &MeshMaterialModel::name);
-            const auto own = std::ranges::find(meshMaterials, TreeModel::LeavesMaterial, &MeshMaterialModel::name);
-            if (leaves == fileMaterials.end())
+            const std::array<std::pair<const char*, const char*>, 4> Parts{{
+                {TreeModel::LeavesMaterial, "Leaves' material"},
+                {TreeModel::DeadLeavesMaterial, "Withered leaves' material"},
+                {TreeModel::WoodMaterial, "Broken wood's material"},
+                {TreeModel::EarthMaterial, form.kind == FormKind::Tree ? "Material of the roots' earth"
+                                                                       : "Material of the pits' earth"},
+            }};
+            for (const auto& [part, label] : Parts)
             {
-                return false;
-            }
-            // the tree's own until it is edited
-            auto material = own != meshMaterials.end() ? own->material : leaves->material;
-            if (groupNode("Leaves' material", nameOf(MaterialTypes, material.type)))
-            {
-                changed |= drawMaterial(material);
-                changed |= drawPartTemperature(material);
-                ImGui::TreePop();
-            }
-            if (changed && own != meshMaterials.end())
-            {
-                own->material = std::move(material);
-            }
-            else if (changed)
-            {
-                meshMaterials.push_back({TreeModel::LeavesMaterial, std::move(material)});
+                const auto grown = std::ranges::find(fileMaterials, part, &MeshMaterialModel::name);
+                const auto own = std::ranges::find(meshMaterials, part, &MeshMaterialModel::name);
+                if (grown == fileMaterials.end())
+                {
+                    continue;
+                }
+                // the generated one until it is edited
+                auto material = own != meshMaterials.end() ? own->material : grown->material;
+                auto edited = false;
+                if (groupNode(label, nameOf(MaterialTypes, material.type)))
+                {
+                    edited |= drawMaterial(material);
+                    edited |= drawPartTemperature(material);
+                    ImGui::TreePop();
+                }
+                if (edited && own != meshMaterials.end())
+                {
+                    own->material = std::move(material);
+                }
+                else if (edited)
+                {
+                    meshMaterials.push_back({part, std::move(material)});
+                }
+                changed |= edited;
             }
             return changed;
         }

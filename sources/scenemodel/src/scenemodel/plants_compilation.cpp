@@ -11,17 +11,31 @@ namespace scenemodel
     std::vector<FormModel> plantForms(const PlantsModel& model)
     {
         std::vector<FormModel> forms{model.plant.form};
+        // the landscape's storm counts
+        forms.front().tree.condition.storm = {};
         if (model.plant.form.kind == FormKind::Tree)
         {
-            for (auto variant = 1; variant < std::min(model.variants, PlantsModel::MaxVariants); ++variant)
+            const auto variants = std::clamp(model.variants, 1, PlantsModel::MaxVariants);
+            const auto drought = model.plant.form.tree.condition.drought;
+            forms.front().tree.condition.drought = variantDrought(drought, 0, variants);
+            for (auto variant = 1; variant < variants; ++variant)
             {
-                forms.push_back(model.plant.form);
+                forms.push_back(forms.front());
                 // (past the largest seed from the smallest on)
                 auto& seed = forms.back().tree.seed;
                 seed = (seed + variant) % (TreeModel::MaxSeed + 1);
+                forms.back().tree.condition.drought = variantDrought(drought, variant, variants);
             }
         }
         return forms;
+    }
+
+    Float variantDrought(const Float drought, const int variant, const int variants) noexcept
+    {
+        const auto place = (static_cast<Float>(variant) + Half<Float>()) / static_cast<Float>(variants);
+        return drought <= Half<Float>()
+                   ? drought * Two<Float>() * place
+                   : One<Float>() - (One<Float>() - drought) * Two<Float>() * (One<Float>() - place);
     }
 
     Float crownRadius(const raytracer::Form& form, const Float3& scale) noexcept

@@ -33,7 +33,8 @@ namespace scenemodel::test
                 // (branches reach beyond the trunk's tip, a frond bends far below its length)
                 const auto height = y(tree.mesh->getBounding().maximum);
                 Assert::IsTrue(
-                    height > static_cast<Float>(0.3) * plant.form.tree.height && height < Two<Float>() * plant.form.tree.height,
+                    height > static_cast<Float>(0.3) * plant.form.tree.height
+                    && height < Two<Float>() * plant.form.tree.height,
                     L"about its height", LINE_INFO()
                 );
             }

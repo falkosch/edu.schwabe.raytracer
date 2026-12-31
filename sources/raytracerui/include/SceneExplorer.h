@@ -92,27 +92,32 @@ namespace raytracerui
         // Takes the bark and the leaves of a kind of tree that was picked (its form is taken already)
         using TakePlant = std::function<void(const scenemodel::PlantModel&)>;
 
-        // A form's kind, proportions and bounds; around is the object's material, which a CSG operand's own starts from,
-        // objects are the scene's, which a landscape's clearings may lie around (null: not this form's)
+        // A form's kind, proportions and bounds; around is the object's material, which a CSG operand's own starts
+        // from, objects are the scene's, which a landscape's clearings may lie around (null: not this form's)
         bool drawForm(
             scenemodel::FormModel& form, FormUse use, const scenemodel::CompiledObjectInfo& info,
             const scenemodel::MaterialModel& around, const std::vector<scenemodel::ObjectModel>* objects = nullptr,
-            const TakePlant& takePlant = nullptr
+            const TakePlant& takePlant = nullptr, const scenemodel::PlantsModel* plants = nullptr,
+            const scenemodel::StormModel* storm = nullptr
         ) const;
 
-        // The materials of a mesh's file, each as described there or replaced by one of the scene's; a tree's leaves'
+        // The materials of a mesh's file, each as described there or replaced by one of the scene's; a tree's parts'
         bool drawMeshMaterials(
             const scenemodel::FormModel& form, std::vector<scenemodel::MeshMaterialModel>& replacements,
             const std::vector<scenemodel::MeshMaterialModel>& described,
             const std::vector<scenemodel::MeshMapsInfo>& maps
         ) const;
 
-        // The kinds of plants on a landscape; info: what came of it
+        // The kinds of plants on a landscape and the storm that went over them; info: what came of it
         bool drawPlants(
-            std::vector<scenemodel::PlantsModel>& plants, const scenemodel::LandscapeModel& landscape,
+            std::vector<scenemodel::PlantsModel>& plants, scenemodel::StormModel& storm,
+            const scenemodel::LandscapeModel& landscape,
             const std::optional<scenemodel::CompiledLandscapeInfo>& info
         ) const;
-        bool drawPlantRows(scenemodel::PlantsModel& model, const scenemodel::CompiledPlantsInfo& info) const;
+        bool drawPlantRows(
+            scenemodel::PlantsModel& model, const scenemodel::StormModel& storm,
+            const scenemodel::CompiledPlantsInfo& info
+        ) const;
 
         bool drawMaterial(scenemodel::MaterialModel& material) const;
 

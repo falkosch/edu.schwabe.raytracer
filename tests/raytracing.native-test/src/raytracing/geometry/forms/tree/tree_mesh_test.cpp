@@ -56,7 +56,8 @@ namespace raytracer::test
                 for (const auto& vertex : mesh->getVertices())
                 {
                     Assert::IsTrue(
-                        allTrue(zeroW(vertex) >= zeroW(bounds.minimum)) && allTrue(zeroW(vertex) <= zeroW(bounds.maximum)),
+                        allTrue(zeroW(vertex) >= zeroW(bounds.minimum))
+                        && allTrue(zeroW(vertex) <= zeroW(bounds.maximum)),
                         L"a vertex", LINE_INFO()
                     );
                 }
@@ -131,7 +132,8 @@ namespace raytracer::test
                     static_cast<Float>(2e-3), L"its radius", LINE_INFO()
                 );
             }
-            Assert::AreEqual(tree.height, y(mesh->getBounding().maximum), static_cast<Float>(1e-4), L"tip", LINE_INFO());
+            Assert::AreEqual(tree.height, y(mesh->getBounding().maximum), static_cast<Float>(1e-4), L"tip",
+                             LINE_INFO());
         }
     };
 }

@@ -9,8 +9,13 @@
 
 namespace scenemodel
 {
-    // The forms that plants of the kind have, one per variant: the trees of the seeds from its own on, or its form
+    // The forms that plants of the kind have, one per variant: the trees of the seeds from its own on, or its form;
+    // without what the landscape's storm did and before some of them died (damagePlants)
     [[nodiscard]] std::vector<FormModel> plantForms(const PlantsModel& model);
+
+    // The drought that a variant among as many went through (TreeConditionModel::drought): from hardly any to twice the
+    // kind's, or from as much less than all of it to all of it, evenly around the kind's
+    [[nodiscard]] Float variantDrought(Float drought, int variant, int variants) noexcept;
 
     // How far the form reaches around the y axis when placed by the scale: a mesh by its vertices, other forms by the
     // corners of their bounds

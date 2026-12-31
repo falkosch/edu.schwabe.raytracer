@@ -30,6 +30,16 @@ namespace scenemodel::test
                 {L"a branch", [](TreeModel& model) { ++model.branches[1].count; }},
                 {L"leaves", [](TreeModel& model) { ++model.leaves.count; }},
                 {L"detail", [](TreeModel& model) { ++model.detail; }},
+                {L"shade", [](TreeModel& model) { model.condition.shade += static_cast<Float>(0.1); }},
+                {L"drought", [](TreeModel& model) { model.condition.drought += static_cast<Float>(0.1); }},
+                {L"mossYears", [](TreeModel& model) { model.condition.mossYears += One<Float>(); }},
+                {L"yearsDead", [](TreeModel& model) { model.condition.yearsDead += One<Float>(); }},
+                {L"yearsToRot", [](TreeModel& model) { model.condition.yearsToRot += One<Float>(); }},
+                {L"anchorage", [](TreeModel& model) { model.condition.anchorage += One<Float>(); }},
+                {L"strength", [](TreeModel& model) { model.condition.strength += One<Float>(); }},
+                {L"a storm", [](TreeModel& model) { model.condition.storm.speed += One<Float>(); }},
+                {L"its direction", [](TreeModel& model) { model.condition.storm.direction += One<Float>(); }},
+                {L"yearsAgo", [](TreeModel& model) { model.condition.storm.yearsAgo += One<Float>(); }},
             };
             Assert::IsTrue(TreeModel(TreeModel{}) == TreeModel{}, L"a copy", LINE_INFO());
             for (const auto& [name, change] : changes)

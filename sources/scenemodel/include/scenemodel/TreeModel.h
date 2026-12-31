@@ -1,6 +1,7 @@
 #pragma once
 
 #include "TreeBranchesModel.h"
+#include "TreeConditionModel.h"
 #include "TreeLeavesModel.h"
 
 #include <raytracing/geometry/forms/meshes/Mesh.h>
@@ -15,12 +16,16 @@ namespace scenemodel
     using namespace vectorization;
 
     // A tree, a bush, a fern or a tuft of grass that a seed generates (raytracer::growTree): it stands on y = 0 around
-    // the y axis, its roots a little below. The object's material is its bark, one of the name LeavesMaterial among its
-    // meshMaterials its leaves' (green and thin without it). The defaults are a broadleaf;
-    // tree_presets.h has more kinds to start from, with their materials
+    // the y axis, its roots a little below. The object's material is its bark, one of the name LeavesMaterial among
+    // its meshMaterials its leaves' (green and thin without it); those of a dead one, the wood where a tree broke and
+    // the earth on the roots of one that fell have names of their own. The defaults are a broadleaf; tree_presets.h
+    // has more kinds to start from, with their materials
     struct TreeModel
     {
         static constexpr auto* LeavesMaterial = raytracer::Mesh::TreeLeavesMaterial;
+        static constexpr auto* DeadLeavesMaterial = raytracer::Mesh::TreeDeadLeavesMaterial;
+        static constexpr auto* WoodMaterial = raytracer::Mesh::TreeWoodMaterial;
+        static constexpr auto* EarthMaterial = raytracer::Mesh::TreeEarthMaterial;
 
         // The largest seed (the smallest is 0)
         static constexpr int MaxSeed = 1 << 30;
@@ -59,6 +64,8 @@ namespace scenemodel
         TreeLeavesModel leaves;
         // The facets around and along a trunk (1 to MaxDetail), half as many on each level of branches after it
         int detail{16};
+        // What it went through since it grew
+        TreeConditionModel condition;
 
         [[nodiscard]] bool operator==(const TreeModel&) const = default;
 

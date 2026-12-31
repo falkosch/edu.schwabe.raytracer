@@ -1533,6 +1533,37 @@ namespace raytracerui::test
                 IM_CHECK(object().meshMaterials.size() == 1);
                 IM_CHECK(object().meshMaterials[0].material.translucency == static_cast<Float>(0.25));
 
+                // what it went through: a storm's rows only with a wind, how fast it rots only where something does
+                ctx->ItemClick(form("Condition"));
+                IM_CHECK(!shows("Form/Condition/Years to rot/##value") && !shows("Form/Condition/Anchorage/##value"));
+                ctx->ItemInputValue(form("Condition/Shade/##value"), 2.f);
+                IM_CHECK(tree().condition.shade == One<Float>());
+                ctx->ItemInputValue(form("Condition/Shade/##value"), 0.f);
+                // (without branches there is no crown to dry out)
+                IM_CHECK(tree().branches.empty() && !shows("Form/Condition/Drought/##value"));
+                IM_CHECK(!shows("Form/Condition/Years to moss/##value"));
+                ctx->ItemInputValue(form("Condition/Years dead/##value"), 2.f);
+                IM_CHECK(tree().condition.yearsDead == Two<Float>() && shows("Form/Condition/Years to rot/##value"));
+                ctx->ItemInputValue(form("Condition/Years to rot/##value"), 100.f);
+                IM_CHECK(tree().condition.yearsToRot == static_cast<Float>(100));
+                ctx->ItemInputValue(form("Condition/Years to moss/##value"), -1.f);
+                IM_CHECK(tree().condition.mossYears == Zero<Float>());
+                ctx->ItemInputValue(form("Condition/Years dead/##value"), 0.f);
+                IM_CHECK(!shows("Form/Condition/Wind from (deg)/##value"));
+                ctx->ItemInputValue(form("Condition/Wind (m\\/s)/##value"), 1000.f);
+                ctx->ItemInputValue(form("Condition/Years ago/##value"), 3.f);
+                ctx->ItemInputValue(form("Condition/Anchorage/##value"), 0.f);
+                IM_CHECK(tree().condition.storm.speed == static_cast<Float>(1000));
+                IM_CHECK(tree().condition.storm.yearsAgo == static_cast<Float>(3));
+                (ctx->Yield)(2);
+                IM_CHECK(shows("Material of the roots' earth"));
+                // another kind of tree keeps it
+                ctx->ItemClick(form("Kind of tree/##value"));
+                ctx->ItemClick("//$FOCUSED/Birch");
+                IM_CHECK(tree().condition.storm.speed == static_cast<Float>(1000));
+                ctx->ItemInputValue(form("Condition/Drought/##value"), 2.f);
+                IM_CHECK(tree().condition.drought == One<Float>());
+
                 // with a landscape it may stand on the ground
                 ctx->ItemClick("Add object");
                 ctx->ItemClick("//$FOCUSED/Landscape");
@@ -1540,6 +1571,13 @@ namespace raytracerui::test
                 ctx->ItemClick(ctx->GetID("Placement/Placed by/##value", node));
                 ctx->ItemClick("//$FOCUSED/Its foot, on the ground");
                 IM_CHECK(object().placement.anchor == Anchor::Ground);
+                // where its roots were the ground shows its earth, and what holds it as it falls is told
+                (ctx->Yield)(2);
+                const auto& objects = session.model().objects;
+                const auto treeInfo = session.objectInfo(objects.size() - 2);
+                const auto groundInfo = session.objectInfo(objects.size() - 1);
+                IM_CHECK(treeInfo.tree && treeInfo.tree->fall == raytracer::TreeFall::Uprooted);
+                IM_CHECK(!treeInfo.tree->held && groundInfo.meshMaterials.size() == 1);
             });
             Assert::IsTrue(failure.empty(), failure.c_str(), LINE_INFO());
         }
@@ -1597,9 +1635,11 @@ namespace raytracerui::test
                 ctx->ItemInputValue(row("Density/##value"), 2.f);
                 // the least size takes the largest along, and the other way round
                 ctx->ItemInputValue(row("Size/##value/$$0"), 0.2f);
-                IM_CHECK(kinds()[0].leastSize == static_cast<Float>(0.2f) && kinds()[0].mostSize >= kinds()[0].leastSize);
+                IM_CHECK(kinds()[0].leastSize == static_cast<Float>(0.2f)
+                         && kinds()[0].mostSize >= kinds()[0].leastSize);
                 ctx->ItemInputValue(row("Size/##value/$$1"), 0.05f);
-                IM_CHECK(kinds()[0].mostSize == static_cast<Float>(0.05f) && kinds()[0].leastSize == kinds()[0].mostSize);
+                IM_CHECK(kinds()[0].mostSize == static_cast<Float>(0.05f)
+                         && kinds()[0].leastSize == kinds()[0].mostSize);
                 ctx->ItemInputValue(row("Variants/##value"), 0);
                 IM_CHECK(kinds()[0].variants == 1);
                 ctx->ItemClick(row("From height/##given"));
@@ -1617,10 +1657,27 @@ namespace raytracerui::test
                 const auto conifer = treePreset(TreePreset::Conifer);
                 IM_CHECK(kinds()[0].plant.form == conifer.form && kinds()[0].plant.material == conifer.material);
                 IM_CHECK(kinds()[0].plant.meshMaterials == conifer.meshMaterials && shows("Leaves' material"));
+
+                // the landscape's storm and the dead ones of the kind
+                const auto storm = [&]() -> const StormModel& { return session.model().objects[index].storm; };
+                IM_CHECK(shows("Dead/##value") && !shows("Form/Condition/Wind (m\\/s)/##value"));
+                ctx->ItemInputValue(row("Dead/##value"), 2.f);
+                IM_CHECK(kinds()[0].dead == One<Float>());
+                IM_CHECK(session.objectInfo(index).landscape->plants[0].dead > Zero<ASizeT>());
+                ctx->ItemInputValue(row("Dead/##value"), 0.f);
+                ctx->ItemInputValue(ctx->GetID("Plants/###list/Wind (m\\/s)/##value", node), 60.f);
+                IM_CHECK(storm().speed == static_cast<Float>(60));
+                IM_CHECK(session.objectInfo(index).landscape->plants[0].uprooted > Zero<ASizeT>());
+                (ctx->Yield)(2);
+                IM_CHECK(ctx->ItemInfo(ctx->GetID("Material of the pits' earth", node), ImGuiTestOpFlags_NoError).ID
+                         != 0);
+                ctx->ItemClick(row("Form/Condition"));
+                IM_CHECK(shows("Form/Condition/Anchorage/##value") && !shows("Form/Condition/Years ago/##value"));
+
                 ctx->ItemClick(row("Form/Kind/##value"));
                 ctx->ItemClick("//$FOCUSED/Round box");
                 IM_CHECK(kinds()[0].plant.form.kind == FormKind::RoundBox && !shows("Variants/##value"));
-                IM_CHECK(count() > Zero<ASizeT>() && !shows("Leaves' material"));
+                IM_CHECK(count() > Zero<ASizeT>() && !shows("Leaves' material") && !shows("Dead/##value"));
 
                 ctx->ItemClick(row("Remove"));
                 IM_CHECK(kinds().empty());

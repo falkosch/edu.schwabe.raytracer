@@ -34,9 +34,16 @@ set(SOURCES
         src/scenemodel/device_compilation.cpp
         src/scenemodel/lamp_heat.cpp
         src/scenemodel/landscape_compilation.cpp
+        src/scenemodel/LandscapeTrees.cpp
+        src/scenemodel/falling_trees.cpp
+        src/scenemodel/moss.cpp
+        src/scenemodel/TreeChances.cpp
+        src/scenemodel/plant_damage.cpp
         src/scenemodel/plants_compilation.cpp
+        src/scenemodel/random_share.cpp
         src/scenemodel/TreeModel.cpp
         src/scenemodel/tree_compilation.cpp
+        src/scenemodel/tree_damage.cpp
         src/scenemodel/tree_presets.cpp
         src/scenemodel/light_compilation.cpp
         src/scenemodel/orientation_of.cpp

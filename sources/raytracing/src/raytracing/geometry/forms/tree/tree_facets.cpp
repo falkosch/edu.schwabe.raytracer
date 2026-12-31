@@ -1,8 +1,9 @@
 #include "raytracing/geometry/forms/tree/tree_facets.h"
 #include "../../../../stdafx.h"
 
+#include "raytracing/common/lane_random.h"
+
 #include <array>
-#include <span>
 
 namespace raytracer
 {
@@ -63,7 +64,10 @@ namespace raytracer
                 constexpr UInt_32 Around = 10;
                 for (auto corner = Zero<UInt_32>(); corner < Around; ++corner)
                 {
-                    facets.emplace_back(0u, corner + 1u, (corner + 1u) % Around + 1u);
+                    facets.emplace_back(
+                        Zero<UInt_32>(), corner + One<UInt_32>(),
+                        (corner + One<UInt_32>()) % Around + One<UInt_32>()
+                    );
                 }
                 return facets;
             }
@@ -72,19 +76,80 @@ namespace raytracer
             return {};
         }
 
-        [[nodiscard]] ASizeT verticesPerStem(const TreeStems& stems, const bool trunk) noexcept
+        // The uses of a break's random numbers: one per splinter
+        constexpr UInt_32 SplinterUse = 0x20000u;
+        constexpr UInt_32 LongSplinterUse = 0x1ffffu;
+        // How far the splinters reach at a broken end, in its radii: at random, few of them far, and more on one side
+        constexpr auto Splinters = static_cast<Float>(1.8);
+        constexpr auto LongSplinters = static_cast<Float>(1.6);
+
+        // How uneven the lump of earth between the roots is: over some of its sides, and from one to the next
+        constexpr auto EarthRoughness = static_cast<Float>(0.3);
+        constexpr auto EarthGrain = static_cast<Float>(0.08);
+        constexpr UInt_32 SidesPerLump = 4;
+
+        // A level's stems, the place of each one's tube among the vertices and facets, and the directions around a ring
+        struct Tubes
         {
-            return (ASizeT{stems.getSegments()} + (trunk ? One<ASizeT>() : Zero<ASizeT>())) * stems.getSides()
-                + One<ASizeT>();
-        }
+            const TreeStems* stems;
+            // Trunks: a ring more, below the ground
+            bool trunks;
+            std::vector<ASizeT> firstVertices;
+            std::vector<ASizeT> firstFacets;
+            // 8 sides at a time
+            std::vector<Float8> cosines;
+            std::vector<Float8> sines;
+
+            Tubes(const TreeStems& stemsIn, const bool trunksIn, ASizeT& vertices, ASizeT& facets)
+                : stems(&stemsIn), trunks(trunksIn)
+            {
+                const auto sides = stemsIn.getSides();
+                firstVertices.reserve(stemsIn.getCount());
+                firstFacets.reserve(stemsIn.getCount());
+                for (auto stem = Zero<ASizeT>(); stem < stemsIn.getCount(); ++stem)
+                {
+                    firstVertices.push_back(vertices);
+                    firstFacets.push_back(facets);
+                    // (a broken end has no tip)
+                    const auto broken = stemsIn.isBroken(stem);
+                    const auto rings = ringsOf(stem);
+                    vertices += rings * sides + (broken ? Zero<ASizeT>() : One<ASizeT>());
+                    facets += (Two<ASizeT>() * rings - (broken ? Two<ASizeT>() : One<ASizeT>())) * sides;
+                }
+                const auto lanes = Float8(Float4(0, 1, 2, 3), Float4(4, 5, 6, 7));
+                const auto perSide = Two<Float>() * Pi<Float>() / static_cast<Float>(sides);
+                for (auto side = Zero<ASizeT>(); side < sides; side += Lanes)
+                {
+                    Float8 blockSines;
+                    Float8 blockCosines;
+                    sincos((Float8(static_cast<Float>(side)) + lanes) * Float8(perSide), blockSines, blockCosines);
+                    sines.push_back(blockSines);
+                    cosines.push_back(blockCosines);
+                }
+            }
+
+            // Whether it goes on below its first ring
+            [[nodiscard]] bool goesOn(const ASizeT stem) const noexcept
+            {
+                return trunks && stems->getBase(stem) != StemBase::Broken;
+            }
+
+            // How many rings its tube has, without the tip
+            [[nodiscard]] ASizeT ringsOf(const ASizeT stem) const noexcept
+            {
+                return ASizeT{stems->getSegments()} + (goesOn(stem) ? One<ASizeT>() : Zero<ASizeT>());
+            }
+        };
 
         // The tube of one stem into its places among the vertices and facets
-        void addTube(
-            const TreeStems& stems, const ASizeT stem, const bool trunk, const ASizeT firstVertex,
-            const ASizeT firstFacet, const std::span<const Float8> cosines, const std::span<const Float8> sines,
-            TreeFacets& facets
-        ) noexcept
+        void addTube(const Tubes& tubes, const ASizeT stem, TreeFacets& facets) noexcept
         {
+            const auto& stems = *tubes.stems;
+            const auto trunk = tubes.goesOn(stem);
+            const auto firstVertex = tubes.firstVertices[stem];
+            const auto firstFacet = tubes.firstFacets[stem];
+            const auto& cosines = tubes.cosines;
+            const auto& sines = tubes.sines;
             const auto sides = stems.getSides();
             const auto stride = stems.getStride();
             const auto perSide = One<Float>() / static_cast<Float>(sides);
@@ -98,7 +163,7 @@ namespace raytracer
             const auto start = stems.getPoints().one(stem);
             // the ring below the ground, or within the stem that this one forked from
             const auto depth = Float4(RootDepth * baseRadius);
-            const auto root = stems.getStarts()[stem] > Zero<Float>()
+            const auto root = stems.getBase(stem) == StemBase::Within
                                   ? start - stems.getDirections().one(stem) * depth
                                   : start - OneY<Float4>() * depth;
             auto last = trunk ? root : start;
@@ -146,6 +211,10 @@ namespace raytracer
                 }
                 vertex += sides;
             }
+            if (stems.isBroken(stem))
+            {
+                return;
+            }
             // the tip
             const auto tip = stems.getPoints().one(stem + stride * stems.getSegments());
             const auto tipAlong = along + length3(tip - last) * perLength;
@@ -165,10 +234,105 @@ namespace raytracer
             }
         }
 
-        // The leaves' facets after those of the stems
+        // The cap over a broken end of a stem, of its wood, and as many splinters there (0: none, 1: as wood breaks):
+        // the tube's ring moved along the stem
+        void addBreak(
+            const Tubes& tubes, const ASizeT stem, const bool atBase, const Float splinters, TreeFacets& facets
+        )
+        {
+            const auto& stems = *tubes.stems;
+            const auto sides = stems.getSides();
+            const auto at = stem + (atBase ? Zero<ASizeT>() : stems.getStride() * stems.getSegments());
+            const auto reach = splinters * stems.getRingRadii()[at];
+            const auto outwards = stems.getDirections().one(at) * Float4(atBase ? NegativeOne<Float>() : One<Float>());
+            const auto ring = tubes.firstVertices[stem]
+                + (atBase ? Zero<ASizeT>() : (tubes.ringsOf(stem) - One<ASizeT>()) * sides);
+            const auto seeds = UInt8_32(stems.getSeeds()[stem]);
+            const auto longest = Two<Float>() * Pi<Float>() * laneRandom(seeds, LongSplinterUse)[Zero<ASizeT>()];
+            const auto longCosine = Float8(vectorization::cos(longest));
+            const auto longSine = Float8(vectorization::sin(longest));
+            const auto center = static_cast<UInt_32>(facets.vertices.size());
+            facets.vertices.push_back(stems.getPoints().one(at) + OneW<Float4>());
+            for (auto side = Zero<UInt_32>(); side < sides; ++side)
+            {
+                const auto block = side / Lanes;
+                const auto lane = side % Lanes;
+                const auto towards = tubes.cosines[block] * longCosine + tubes.sines[block] * longSine;
+                const auto far = reach * (Splinters * sqr(laneRandom(seeds, SplinterUse + side)[Zero<ASizeT>()])
+                    + LongSplinters * sqr(max(towards[lane], Zero<Float>())));
+                auto& corner = facets.vertices[ring + side];
+                corner += outwards * Float4(far);
+                // (a vertex of its own: the bark doesn't go around its edge)
+                const auto edge = corner;
+                facets.vertices.push_back(edge);
+            }
+            const auto place = [&tubes](const UInt_32 side)
+            {
+                return Float4(
+                    Half<Float>() + Half<Float>() * tubes.cosines[side / Lanes][side % Lanes],
+                    Half<Float>() + Half<Float>() * tubes.sines[side / Lanes][side % Lanes],
+                    Zero<Float>(), Zero<Float>()
+                );
+            };
+            const auto middle = Float4(Half<Float>(), Half<Float>(), Zero<Float>(), Zero<Float>());
+            for (auto side = Zero<UInt_32>(); side < sides; ++side)
+            {
+                const auto next = side + One<UInt_32>() == sides ? Zero<UInt_32>() : side + One<UInt_32>();
+                const auto first = atBase ? next : side;
+                const auto second = atBase ? side : next;
+                facets.indices.emplace_back(center + One<UInt_32>() + first, center + One<UInt_32>() + second, center);
+                facets.texCoords.push_back(FacetTexCoords4{place(first), place(second), middle});
+            }
+        }
+
+        // The breaks of a level's stems
+        void addBreaks(const Tubes& tubes, const Float splinters, TreeFacets& facets)
+        {
+            for (auto stem = Zero<ASizeT>(); stem < tubes.stems->getCount(); ++stem)
+            {
+                if (tubes.stems->getBase(stem) == StemBase::Broken)
+                {
+                    addBreak(tubes, stem, true, splinters, facets);
+                }
+                if (tubes.stems->isBroken(stem))
+                {
+                    addBreak(tubes, stem, false, splinters, facets);
+                }
+            }
+        }
+
+        // Makes the lump of earth uneven, once its tube is there
+        void roughen(const Tubes& tubes, TreeFacets& facets) noexcept
+        {
+            const auto& stems = *tubes.stems;
+            const auto sides = stems.getSides();
+            for (auto ring = Zero<UInt_32>(); ring < stems.getSegments(); ++ring)
+            {
+                const auto middle = stems.getPoints().one(ring * stems.getStride());
+                for (auto side = Zero<UInt_32>(); side < sides; ++side)
+                {
+                    auto& vertex = facets.vertices[tubes.firstVertices[0] + ASizeT{ring} * sides + side];
+                    const auto random = [ring](const UInt_32 use)
+                    {
+                        return laneVariation(UInt8_32(ring), use)[Zero<ASizeT>()];
+                    };
+                    const auto lump = side / SidesPerLump;
+                    const auto next = (lump + One<UInt_32>()) % (sides / SidesPerLump);
+                    const auto within =
+                        static_cast<Float>(side % SidesPerLump) / static_cast<Float>(SidesPerLump);
+                    const auto uneven = One<Float>()
+                        + EarthRoughness * mix(random(LongSplinterUse - lump), random(LongSplinterUse - next), within)
+                        + EarthGrain * random(SplinterUse + side);
+                    vertex = middle + (vertex - middle) * Float4(uneven);
+                    vertex = blend<false, false, false, true>(vertex, OneW<Float4>());
+                }
+            }
+        }
+
+        // The leaves' facets after all others
         void addLeaves(
             const TreeSkeleton& skeleton, const LeafShape shape, const Float width, const ASizeT firstVertex,
-            TreeFacets& facets
+            const ASizeT firstFacet, TreeFacets& facets
         )
         {
             const auto corners = leafCorners(shape);
@@ -213,7 +377,7 @@ namespace raytracer
                     const auto offset = UInt3(static_cast<UInt_32>(firstVertex + leaf * corners.size()));
                     for (auto facet = Zero<ASizeT>(); facet < indices.size(); ++facet)
                     {
-                        const auto place = facets.barkFacets + leaf * indices.size() + facet;
+                        const auto place = firstFacet + leaf * indices.size() + facet;
                         facets.indices[place] = indices[facet] + offset;
                         facets.texCoords[place] = texCoords[facet];
                     }
@@ -225,52 +389,58 @@ namespace raytracer
     TreeFacets treeFacets(const TreeSkeleton& skeleton, const LeafShape shape, const Float width)
     {
         TreeFacets facets;
+        facets.weathered = skeleton.weathered;
         auto vertices = Zero<ASizeT>();
+        std::vector<Tubes> tubes;
+        tubes.reserve(skeleton.levels.size() + One<ASizeT>());
         for (const auto& level : skeleton.levels)
         {
-            const auto trunk = &level == &skeleton.levels.front();
-            vertices += level.getCount() * verticesPerStem(level, trunk);
-            facets.barkFacets += level.getCount() * facetsPerStem(level.getSegments(), level.getSides(), trunk);
+            tubes.emplace_back(level, &level == &skeleton.levels.front(), vertices, facets.barkFacets);
         }
-        const auto leafVertices = vertices;
-        facets.vertices.resize(vertices + skeleton.leafCount * leafCorners(shape).size());
-        facets.indices.resize(facets.barkFacets + skeleton.leafCount * facetsPerLeaf(shape));
-        facets.texCoords.resize(facets.indices.size());
-
-        const auto lanes = Float8(Float4(0, 1, 2, 3), Float4(4, 5, 6, 7));
-        auto firstVertex = Zero<ASizeT>();
-        auto firstFacet = Zero<ASizeT>();
-        for (const auto& level : skeleton.levels)
+        if (skeleton.roots)
         {
-            const auto trunk = &level == &skeleton.levels.front();
-            // the directions around a ring, 8 sides at a time
-            std::vector<Float8> cosines;
-            std::vector<Float8> sines;
-            const auto perSide = Two<Float>() * Pi<Float>() / static_cast<Float>(level.getSides());
-            for (auto side = Zero<ASizeT>(); side < level.getSides(); side += Lanes)
-            {
-                Float8 blockSines;
-                Float8 blockCosines;
-                sincos((Float8(static_cast<Float>(side)) + lanes) * Float8(perSide), blockSines, blockCosines);
-                sines.push_back(blockSines);
-                cosines.push_back(blockCosines);
-            }
-            const auto perStem = facetsPerStem(level.getSegments(), level.getSides(), trunk);
-            const auto stemVertices = verticesPerStem(level, trunk);
-            const auto stems = static_cast<int>(level.getCount());
+            tubes.emplace_back(*skeleton.roots, false, vertices, facets.barkFacets);
+        }
+        const auto resize = [&facets](const ASizeT vertexCount, const ASizeT facetCount)
+        {
+            facets.vertices.resize(vertexCount);
+            facets.indices.resize(facetCount);
+            facets.texCoords.resize(facetCount);
+        };
+        resize(vertices, facets.barkFacets);
+        for (const auto& level : tubes)
+        {
+            const auto stems = static_cast<int>(level.stems->getCount());
 #pragma omp parallel for if (stems > 64)
             for (auto stem = 0; stem < stems; ++stem)
             {
-                const auto index = static_cast<ASizeT>(stem);
-                addTube(
-                    level, index, trunk, firstVertex + index * stemVertices, firstFacet + index * perStem, cosines,
-                    sines, facets
-                );
+                addTube(level, static_cast<ASizeT>(stem), facets);
             }
-            firstVertex += level.getCount() * stemVertices;
-            firstFacet += level.getCount() * perStem;
         }
-        addLeaves(skeleton, shape, width, leafVertices, facets);
+        for (const auto& level : tubes)
+        {
+            addBreaks(level, One<Float>(), facets);
+        }
+        facets.woodFacets = facets.indices.size() - facets.barkFacets;
+        if (skeleton.earth)
+        {
+            auto earthVertices = facets.vertices.size();
+            auto earthFacets = facets.indices.size();
+            const Tubes earth(*skeleton.earth, false, earthVertices, earthFacets);
+            resize(earthVertices, earthFacets);
+            addTube(earth, Zero<ASizeT>(), facets);
+            roughen(earth, facets);
+            addBreaks(earth, Zero<Float>(), facets);
+            facets.earthFacets = facets.indices.size() - facets.barkFacets - facets.woodFacets;
+        }
+        const auto firstVertex = facets.vertices.size();
+        const auto firstFacet = facets.indices.size();
+        resize(
+            firstVertex + skeleton.leafCount * leafCorners(shape).size(),
+            firstFacet + skeleton.leafCount * facetsPerLeaf(shape)
+        );
+        addLeaves(skeleton, shape, width, firstVertex, firstFacet, facets);
+        facets.deadLeafFacets = skeleton.deadLeafCount * facetsPerLeaf(shape);
         return facets;
     }
 }

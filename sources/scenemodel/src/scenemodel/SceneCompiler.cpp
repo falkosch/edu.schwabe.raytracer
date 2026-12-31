@@ -4,6 +4,7 @@
 #include "scenemodel/celsius.h"
 #include "scenemodel/color_conversion.h"
 #include "scenemodel/droplet_heat_share.h"
+#include "scenemodel/falling_trees.h"
 #include "scenemodel/clouds_compilation.h"
 #include "scenemodel/form_compilation.h"
 #include "scenemodel/HeldForm.h"
@@ -12,13 +13,16 @@
 #include "scenemodel/light_compilation.h"
 #include "scenemodel/mesh_materials.h"
 #include "scenemodel/metal_spectra.h"
+#include "scenemodel/moss.h"
 #include "scenemodel/orientation_of.h"
 #include "scenemodel/pass_index.h"
+#include "scenemodel/plant_damage.h"
 #include "scenemodel/plants_compilation.h"
 #include "scenemodel/spectrum_compilation.h"
 #include "scenemodel/sky_compilation.h"
 #include "scenemodel/star_orientation.h"
 #include "scenemodel/tree_compilation.h"
+#include "scenemodel/tree_damage.h"
 
 #include <raytracing/common/noise/PerlinNoiseGenerator.h>
 #include <raytracing/geometry/forms/CappedCone.h>
@@ -26,6 +30,7 @@
 #include <raytracing/geometry/forms/TruncatedPyramid.h>
 #include <raytracing/geometry/forms/csg/csg_facets.h>
 #include <raytracing/geometry/forms/landscape/place_plants.h>
+#include <raytracing/geometry/forms/landscape/settle_plants.h>
 #include <raytracing/geometry/partitioning/treebalancer/ObjectSAHKDTreeBalancer.h>
 #include <raytracing/geometry/partitioning/treetraverser/WideKDTreeTraverser.h>
 #include <raytracing/geometry/transform_matrix.h>
@@ -689,20 +694,40 @@ namespace scenemodel
         }
 
         // Where a plant of the form stands on the landscape of the placement: as large as that is scaled along y,
-        // upright on it
+        // upright on it unless it fell
         [[nodiscard]] TransformInfo plantTransform(
-            const PlacementModel& landscape, const FormModel& model, const Form& form, const raytracer::PlantPlace& place
+            const PlacementModel& landscape, const FormModel& model, const Form& form,
+            const raytracer::PlantPlace& place
         )
         {
             const auto scale = fittedScale(model, form, Float3(place.size));
             const auto foot = place.position + OneY<Float4>() * Float4(bottomLift(model, form, scale));
             const auto turned = orientationOf(landscape.rotation)
-                * orientationOf(Float3(Zero<Float>(), place.turn, Zero<Float>()));
+                * orientationOf(Float3(Zero<Float>(), place.turn, Zero<Float>()))
+                * orientationOf(Float3(Zero<Float>(), Zero<Float>(), place.pitch));
             TransformInfo transform;
             transform.scale = scale * Float3(std::abs(y(landscape.scale)));
             transform.rotation = frameRotation(turned * OneY<Float4>(), turned * OneX<Float4>());
             transform.translation = convert<Float3>(transformMatrix(transformOf(landscape)) * foot);
             return transform;
+        }
+
+        // A tree's numbered materials with moss on its dead wood and its roots' earth, not on its leaves
+        [[nodiscard]] std::vector<MaterialModel> mossyParts(
+            const Mesh& mesh, const std::vector<MaterialModel>& materials, const Float moss, const Float thickness,
+            const int seed
+        )
+        {
+            auto overgrown = materials;
+            for (auto part = Zero<ASizeT>(); part < overgrown.size(); ++part)
+            {
+                if (const auto& name = mesh.getMaterials()[part].name;
+                    name == TreeModel::WoodMaterial || name == TreeModel::EarthMaterial)
+                {
+                    overgrown[part] = mossy(overgrown[part], moss, thickness, seed);
+                }
+            }
+            return overgrown;
         }
 
         // Adds the index to those that changed, once
@@ -764,6 +789,22 @@ namespace scenemodel
         std::vector<SceneObject*> moved;
         // whether a scattering object's bounds or material changed: the objects of one medium may be others now
         auto regroup = false;
+        for (auto& landscape : landscapes)
+        {
+            // how trees fell on it is found out anew where they or the landscape moved
+            const auto elsewhere = [&](const ASizeT index)
+            {
+                return model.objects[index].placement != applied->objects[index].placement;
+            };
+            if (std::ranges::any_of(landscape.felled, [&](const FelledTree& felled)
+            {
+                return elsewhere(landscape.object) || elsewhere(felled.tree.object);
+            }))
+            {
+                landscape.felled.clear();
+                landscape.settled = false;
+            }
+        }
         for (auto index = Zero<ASizeT>(); index < model.objects.size(); ++index)
         {
             if (!objects[index])
@@ -779,7 +820,7 @@ namespace scenemodel
             changedOut.push_back(index);
             if (object.placement != previous.placement)
             {
-                place(*objects[index], transformOf(object, *objects[index]->getForm(), groundUnder(object)));
+                place(*objects[index], transformOf(object, *objects[index]->getForm(), groundUnder(model, index)));
                 moved.push_back(objects[index]);
                 regroup = regroup || scatters(index);
             }
@@ -802,11 +843,23 @@ namespace scenemodel
                 setTextureTransform(*objects[index], object.textureTransform);
             }
         }
-        regroup = updateTrees(model, changedOut, moved) || regroup;
+        updateTrees(model);
         // (all objects stand where they do now, but for those on the ground)
-        regroup = updateLandscapes(model, changedOut, moved) || regroup;
+        auto otherPlants = false;
+        regroup = updateLandscapes(model, changedOut, moved, otherPlants) || regroup;
+        regroup = showTrees(model, changedOut, moved) || regroup;
         placeOnGround(model, changedOut, moved);
-        const auto otherPlants = updatePlants(model, changedOut, moved);
+        if (otherPlants)
+        {
+            for (auto& planted : plants)
+            {
+                plantObjects(model, planted);
+            }
+        }
+        else
+        {
+            updatePlants(model, moved);
+        }
         if (!changedOut.empty() && !(landscapes.empty() && trees.empty()))
         {
             // those that the edit replaced
@@ -1013,8 +1066,14 @@ namespace scenemodel
                 setTextureTransform(*created[index], object.textureTransform);
             }
         }
+        for (auto& landscape : landscapes)
+        {
+            landscape.trees = treesOn(model, landscape);
+            settleLandscape(model, landscape);
+        }
         std::vector<ASizeT> changed;
         std::vector<SceneObject*> moved;
+        [[maybe_unused]] const auto scattering = showTrees(model, changed, moved);
         placeOnGround(model, changed, moved);
         for (auto& object : created)
         {
@@ -1023,13 +1082,9 @@ namespace scenemodel
                 sceneObjects.push_back(std::move(object));
             }
         }
-        for (auto index = Zero<ASizeT>(); index < model.objects.size(); ++index)
+        for (auto& planted : plants)
         {
-            if (auto planted = placedPlants(model.objects[index], index))
-            {
-                plants.push_back(std::move(*planted));
-                plantObjects(model, plants.back());
-            }
+            plantObjects(model, planted);
         }
 
         scene->buildSceneGraph();
@@ -1113,14 +1168,22 @@ namespace scenemodel
             auto parameters = landscapeParameters(wholeModel, index, true);
             auto landscape = resources->getLandscape(parameters);
             object->setForm(landscape.mesh.get());
-            landscapes.emplace_back(index, std::move(parameters), std::move(landscape));
+            auto& compiled = landscapes.emplace_back();
+            compiled.object = index;
+            compiled.parameters = std::move(parameters);
+            compiled.landscape = std::move(landscape);
         }
         else if (model.form.kind == FormKind::Tree)
         {
             auto parameters = compileTree(model.form.tree);
             auto tree = resources->getTree(parameters);
             object->setForm(tree.mesh.get());
-            trees.emplace_back(index, std::move(parameters), std::move(tree));
+            auto& compiled = trees.emplace_back();
+            compiled.object = index;
+            compiled.bounds = tree.mesh->getBounding();
+            compiled.shown = parameters;
+            compiled.parameters = std::move(parameters);
+            compiled.tree = std::move(tree);
         }
         else if (auto form = compileForm(model.form, meshLookup()))
         {
@@ -1174,7 +1237,9 @@ namespace scenemodel
                 const auto matrix = toLandscape * transformMatrix(
                     transformOf(model.objects[other], *objects[other]->getForm(), y(landscape.placement.translation))
                 );
-                const auto bounds = objects[other]->getForm()->getBounding();
+                // (a tree's as if it stood on level ground: how it falls depends on the clearings)
+                const auto tree = std::ranges::find(trees, other, &CompiledTree::object);
+                const auto bounds = tree != trees.end() ? tree->bounds : objects[other]->getForm()->getBounding();
                 const auto left = bounds.minimum;
                 for (const auto& back : {left, blend<true, false, false, false>(left, bounds.maximum)})
                 {
@@ -1208,61 +1273,272 @@ namespace scenemodel
     }
 
     bool SceneCompiler::updateLandscapes(
-        const SceneModel& model, std::vector<ASizeT>& changedOut, std::vector<SceneObject*>& movedOut
+        const SceneModel& model, std::vector<ASizeT>& changedOut, std::vector<SceneObject*>& movedOut,
+        bool& replantedOut
     )
     {
         auto regroup = false;
-        for (auto& [index, parameters, landscape] : landscapes)
+        for (auto& landscape : landscapes)
         {
+            const auto index = landscape.object;
             const auto& object = model.objects[index];
-            auto wanted = landscapeParameters(model, index, object.form != applied->objects[index].form);
-            if (wanted == parameters)
+            const auto& previous = applied->objects[index];
+            auto wanted = landscapeParameters(model, index, object.form != previous.form);
+            if (wanted != landscape.parameters)
+            {
+                landscape.parameters = std::move(wanted);
+                showGround(model, landscape, resources->getLandscape(landscape.parameters));
+                landscape.settled = false;
+            }
+            auto standing = treesOn(model, landscape);
+            if (landscape.settled && standing == landscape.trees && object.storm == previous.storm
+                && std::ranges::equal(object.plants, previous.plants, samePlaces))
             {
                 continue;
             }
-            // (its object borrows the one before until it has the new one)
-            auto generated = resources->getLandscape(wanted);
-            objects[index]->setForm(generated.mesh.get());
-            place(*objects[index], transformOf(object, *generated.mesh, Zero<Float>()));
-            parameters = std::move(wanted);
-            landscape = std::move(generated);
+            if (landscape.dug)
+            {
+                // (what it took to generate is told as it was)
+                const auto seconds = landscape.landscape.seconds;
+                showGround(model, landscape, resources->getLandscape(landscape.parameters));
+                landscape.landscape.seconds = seconds;
+            }
+            if (!plants.empty() && !replantedOut)
+            {
+                removePlants();
+                replantedOut = true;
+            }
+            std::erase_if(plants, [index](const CompiledPlants& planted) { return planted.landscape == index; });
+            landscape.trees = std::move(standing);
+            settleLandscape(model, landscape);
             regroup = regroup || scatters(index);
             addMoved(movedOut, objects[index]);
             addChanged(changedOut, index);
         }
+        replantedOut = replantedOut || std::ranges::any_of(plants, [](const CompiledPlants& planted)
+        {
+            return planted.standing.empty() && !planted.places.empty();
+        });
         return regroup;
     }
 
-    bool SceneCompiler::updateTrees(
+    void SceneCompiler::showGround(const SceneModel& model, CompiledLandscape& landscape, raytracer::Landscape&& ground)
+    {
+        const auto& object = model.objects[landscape.object];
+        auto& target = *objects[landscape.object];
+        // (its object borrows the one before until it has the new one)
+        target.setForm(ground.mesh.get());
+        place(target, transformOf(object, *ground.mesh, Zero<Float>()));
+        landscape.landscape = std::move(ground);
+        landscape.dug = false;
+        // the earth of its pits
+        if (target.getOperandMaterials().size() != landscape.landscape.mesh->getMaterials().size())
+        {
+            setMaterial(landscape.object, object);
+        }
+    }
+
+    void SceneCompiler::settleLandscape(const SceneModel& model, CompiledLandscape& landscape)
+    {
+        const auto& object = model.objects[landscape.object];
+        const auto& parameters = landscape.parameters;
+        const auto ground = landscape.landscape.mesh;
+        auto planted = placedPlants(object, landscape);
+        auto standing = standingTrunks(
+            object.plants, parameters.size,
+            planted ? std::span<const raytracer::PlantPlace>(planted->places)
+                    : std::span<const raytracer::PlantPlace>{},
+            landscape.trees.trunks
+        );
+        landscape.felled = fellTrees(landscape.trees.falling, *ground, parameters, standing);
+        std::vector<raytracer::GroundPit> pits;
+        for (const auto& felled : landscape.felled)
+        {
+            if (felled.place && felled.tree.pit.radius > Zero<Float>())
+            {
+                pits.push_back(felled.tree.pit);
+            }
+        }
+        if (planted)
+        {
+            const auto start = std::chrono::steady_clock::now();
+            std::vector<Float> crownRadii;
+            std::ranges::transform(planted->kinds, std::back_inserter(crownRadii), &CompiledPlantKind::crownRadius);
+            const auto fates = damagePlants(
+                object.plants, object.storm, *ground, parameters, crownRadii, standing, planted->places
+            );
+            planted->seconds += std::chrono::duration<Float_64>(std::chrono::steady_clock::now() - start).count();
+            damageForms(object.plants, fates, *planted);
+            for (const auto& fate : fates)
+            {
+                planted->moss.push_back(fate.moss);
+                if (fate.pit)
+                {
+                    pits.push_back(*fate.pit);
+                }
+            }
+        }
+        if (!pits.empty())
+        {
+            auto dug = parameters;
+            dug.pits = pits;
+            auto holes = resources->getLandscape(dug);
+            holes.seconds += landscape.landscape.seconds;
+            showGround(model, landscape, std::move(holes));
+            landscape.dug = true;
+            if (planted)
+            {
+                raytracer::settlePlants(pits, parameters.size, planted->places);
+            }
+        }
+        landscape.settled = true;
+        if (!planted)
+        {
+            return;
+        }
+        CompiledPlantsInfo all;
+        for (const auto& kind : planted->kinds)
+        {
+            all.dead += kind.dead;
+            all.snapped += kind.snapped;
+            all.uprooted += kind.uprooted;
+            all.meshes += kind.forms.size();
+        }
+        Log.info([name = object.name, count = planted->places.size(), seconds = planted->seconds, all]
+        {
+            return std::format(
+                "Plants: {} on '{}', placed in {:.3f}s, {} forms ({} dead, {} broken, {} uprooted)", count, name,
+                seconds, all.meshes, all.dead, all.snapped, all.uprooted
+            );
+        });
+        plants.push_back(std::move(*planted));
+    }
+
+    LandscapeTrees SceneCompiler::treesOn(const SceneModel& model, const CompiledLandscape& landscape) const
+    {
+        LandscapeTrees found;
+        for (const auto& tree : trees)
+        {
+            const auto& object = model.objects[tree.object];
+            const auto& at = object.placement.translation;
+            if (object.placement.anchor != Anchor::Ground)
+            {
+                continue;
+            }
+            if (const auto ground = groundBelow(x(at), z(at)); !ground || ground->first != landscape.object)
+            {
+                continue;
+            }
+            const auto matrix = toLandscape(model, tree.object, landscape.object);
+            const auto foot = matrix * OneW<Float4>();
+            // (a landscape scaled to nothing)
+            if (!allTrue(abs(foot) <= Float4(std::numeric_limits<Float>::max())))
+            {
+                continue;
+            }
+            if (object.form.tree.stems == 1)
+            {
+                found.trunks.emplace_back(x(foot), z(foot));
+            }
+            if (const auto falling = fallingTree(object, tree.object, matrix))
+            {
+                found.falling.push_back(*falling);
+            }
+        }
+        if (found.falling.empty() && !(model.objects[landscape.object].storm.speed > Zero<Float>()))
+        {
+            // nothing falls
+            found.trunks.clear();
+        }
+        return found;
+    }
+
+    MFloat4x4 SceneCompiler::toLandscape(const SceneModel& model, const ASizeT index, const ASizeT landscape) const
+    {
+        return inverse(transformMatrix(transformOf(model.objects[landscape].placement))) * transformMatrix(
+            transformOf(model.objects[index], *objects[index]->getForm(), groundUnder(model, index))
+        );
+    }
+
+    const FelledTree* SceneCompiler::felledTree(const ASizeT index) const noexcept
+    {
+        for (const auto& landscape : landscapes)
+        {
+            for (const auto& felled : landscape.felled)
+            {
+                if (felled.tree.object == index)
+                {
+                    return &felled;
+                }
+            }
+        }
+        return nullptr;
+    }
+
+    void SceneCompiler::updateTrees(const SceneModel& model)
+    {
+        for (auto& tree : trees)
+        {
+            if (auto wanted = compileTree(model.objects[tree.object].form.tree); wanted != tree.parameters)
+            {
+                tree.bounds = resources->getTree(wanted).mesh->getBounding();
+                tree.parameters = std::move(wanted);
+            }
+        }
+    }
+
+    bool SceneCompiler::showTrees(
         const SceneModel& model, std::vector<ASizeT>& changedOut, std::vector<SceneObject*>& movedOut
     )
     {
         auto regroup = false;
-        for (auto& [index, parameters, tree] : trees)
+        for (auto& tree : trees)
         {
+            const auto index = tree.object;
             const auto& object = model.objects[index];
-            auto wanted = compileTree(object.form.tree);
-            if (wanted == parameters)
+            const auto& condition = object.form.tree.condition;
+            auto wanted = tree.parameters;
+            if (const auto* const felled = felledTree(index))
+            {
+                const auto ground = groundBelow(
+                    x(object.placement.translation), z(object.placement.translation)
+                );
+                wanted.damage = onGround(
+                    tree.parameters.damage, *felled, condition,
+                    ground ? inverse(toLandscape(model, index, ground->first)) : Identity<MFloat4x4>()
+                );
+            }
+            const auto& scale = object.placement.scale;
+            const auto thickness = object.form.tree.trunkRadius
+                * max(max(std::abs(x(scale)), std::abs(y(scale))), std::abs(z(scale)));
+            const auto moss = mossAfter(condition, yearsDead(condition, wanted.damage));
+            const auto otherForm = wanted != tree.shown;
+            if (!otherForm && moss == tree.moss && (thickness == tree.thickness || !(moss > Zero<Float>())))
             {
                 continue;
             }
-            auto grown = resources->getTree(wanted);
-            objects[index]->setForm(grown.mesh.get());
-            place(*objects[index], transformOf(object, *grown.mesh, groundUnder(object)));
-            parameters = std::move(wanted);
-            tree = std::move(grown);
+            tree.moss = moss;
+            tree.thickness = thickness;
+            if (otherForm)
+            {
+                auto grown = resources->getTree(wanted);
+                objects[index]->setForm(grown.mesh.get());
+                place(*objects[index], transformOf(object, *grown.mesh, groundUnder(model, index)));
+                tree.shown = std::move(wanted);
+                tree.tree = std::move(grown);
+                addMoved(movedOut, objects[index]);
+            }
             // (its leaves' material comes and goes with them)
             setMaterial(index, object);
             regroup = regroup || scatters(index);
-            addMoved(movedOut, objects[index]);
             addChanged(changedOut, index);
         }
         return regroup;
     }
 
-    Float SceneCompiler::groundHeight(const Float x, const Float z) const noexcept
+    std::optional<std::pair<ASizeT, Float>> SceneCompiler::groundBelow(const Float x, const Float z) const noexcept
     {
-        auto height = -std::numeric_limits<Float>::infinity();
+        std::optional<std::pair<ASizeT, Float>> highest;
         for (const auto& landscape : landscapes)
         {
             const auto& object = *objects[landscape.object];
@@ -1272,20 +1548,34 @@ namespace scenemodel
                 std::numeric_limits<Float>::max()
             );
             FacetIntersection hit;
-            if (const auto distance = object.findNearestIntersection(down, nullptr, hit); distance < down.maxDistance)
+            if (const auto distance = object.findNearestIntersection(down, nullptr, hit);
+                distance < down.maxDistance && (!highest || above - distance > highest->second))
             {
-                height = max(height, above - distance);
+                highest.emplace(landscape.object, above - distance);
             }
         }
-        return height > -std::numeric_limits<Float>::infinity() ? height : Zero<Float>();
+        return highest;
     }
 
-    Float SceneCompiler::groundUnder(const ObjectModel& object) const noexcept
+    Float SceneCompiler::groundUnder(const SceneModel& model, const ASizeT index) const noexcept
     {
+        const auto& object = model.objects[index];
         const auto& placement = object.placement;
-        return placement.anchor == Anchor::Ground && object.form.kind != FormKind::Landscape
-                   ? groundHeight(x(placement.translation), z(placement.translation))
-                   : Zero<Float>();
+        if (placement.anchor != Anchor::Ground || object.form.kind == FormKind::Landscape)
+        {
+            return Zero<Float>();
+        }
+        const auto ground = groundBelow(x(placement.translation), z(placement.translation));
+        if (!ground)
+        {
+            return Zero<Float>();
+        }
+        if (const auto* const felled = felledTree(index);
+            felled && felled->place && felled->tree.pit.radius > Zero<Float>())
+        {
+            return y(transformMatrix(transformOf(model.objects[ground->first].placement)) * felled->foot);
+        }
+        return ground->second;
     }
 
     void SceneCompiler::placeOnGround(
@@ -1304,7 +1594,7 @@ namespace scenemodel
             {
                 continue;
             }
-            const auto transform = transformOf(object, *objects[index]->getForm(), groundUnder(object));
+            const auto transform = transformOf(object, *objects[index]->getForm(), groundUnder(model, index));
             if (allTrue(transform.translation == objects[index]->getTransform().translation))
             {
                 continue;
@@ -1316,16 +1606,14 @@ namespace scenemodel
     }
 
     std::optional<CompiledPlants>
-    SceneCompiler::placedPlants(const ObjectModel& object, const ASizeT index) const
+    SceneCompiler::placedPlants(const ObjectModel& object, const CompiledLandscape& landscape) const
     {
-        const auto landscape = std::ranges::find(landscapes, index, &CompiledLandscape::object);
-        if (landscape == landscapes.end() || object.plants.empty())
+        if (object.plants.empty())
         {
             return std::nullopt;
         }
         CompiledPlants planted;
-        planted.landscape = index;
-        planted.ground = landscape->parameters;
+        planted.landscape = landscape.object;
         std::vector<raytracer::PlantSpread> spreads;
         for (const auto& model : object.plants)
         {
@@ -1337,9 +1625,9 @@ namespace scenemodel
                 auto shared = sharedForm(form);
                 if (!shared || shared->isInfinite())
                 {
-                    Log.error([landscape = object.name, name = model.name]
+                    Log.error([ground = object.name, name = model.name]
                     {
-                        return "Landscape '" + landscape + "': its plants '" + name + "' have no finite form";
+                        return "Landscape '" + ground + "': its plants '" + name + "' have no finite form";
                     });
                     complete = false;
                     break;
@@ -1348,6 +1636,7 @@ namespace scenemodel
                 kind.forms.push_back(std::move(shared));
             }
             spreads.push_back(compilePlants(model, radius));
+            kind.crownRadius = radius;
             if (!complete)
             {
                 // (it keeps its place in the list)
@@ -1356,17 +1645,13 @@ namespace scenemodel
         }
         const auto start = std::chrono::steady_clock::now();
         planted.places = raytracer::placePlants(
-            *landscape->landscape.mesh, landscape->parameters.size, landscape->parameters.clearings, spreads
+            *landscape.landscape.mesh, landscape.parameters.size, landscape.parameters.clearings, spreads
         );
         planted.seconds = std::chrono::duration<Float_64>(std::chrono::steady_clock::now() - start).count();
         for (const auto& plant : planted.places)
         {
             ++planted.kinds[plant.kind].count;
         }
-        Log.info([name = object.name, count = planted.places.size(), seconds = planted.seconds]
-        {
-            return std::format("Plants: {} on '{}', placed in {:.3f}s", count, name, seconds);
-        });
         if (planted.places.size() == raytracer::MaxPlants)
         {
             Log.warn([name = object.name]
@@ -1375,6 +1660,69 @@ namespace scenemodel
             });
         }
         return planted;
+    }
+
+    void SceneCompiler::damageForms(
+        const std::vector<PlantsModel>& models, const std::vector<PlantFate>& fates, CompiledPlants& planted
+    ) const
+    {
+        // what each form after those of the variants was made of
+        struct State
+        {
+            UInt_32 kind;
+            UInt_32 variant;
+            raytracer::TreeDamage damage;
+            UInt_32 form;
+        };
+        std::vector<State> states;
+        // per kind and variant
+        std::vector<std::vector<raytracer::TreeParameters>> grown;
+        for (const auto& model : models)
+        {
+            auto& ofKind = grown.emplace_back();
+            if (model.plant.form.kind == FormKind::Tree)
+            {
+                for (const auto& form : plantForms(model))
+                {
+                    ofKind.push_back(compileTree(form.tree));
+                }
+            }
+        }
+        for (auto index = Zero<ASizeT>(); index < fates.size(); ++index)
+        {
+            auto& plant = planted.places[index];
+            if (grown[plant.kind].empty())
+            {
+                continue;
+            }
+            const auto& tree = grown[plant.kind][plant.variant];
+            auto wanted = fates[index].damage;
+            auto& kind = planted.kinds[plant.kind];
+            kind.dead += wanted.fall == raytracer::TreeFall::Standing && wanted.decay > Zero<Float>() ? 1 : 0;
+            kind.snapped += wanted.fall == raytracer::TreeFall::Snapped ? 1 : 0;
+            kind.uprooted += wanted.fall == raytracer::TreeFall::Uprooted ? 1 : 0;
+            // (all trees of a variant lose the same parts first)
+            wanted.seed = tree.seed;
+            if (wanted.isNone() || tree.damage == wanted)
+            {
+                continue;
+            }
+            const auto known = std::ranges::find_if(states, [&](const State& state)
+            {
+                return state.kind == plant.kind && state.variant == plant.variant && state.damage == wanted;
+            });
+            if (known != states.end())
+            {
+                plant.variant = known->form;
+                continue;
+            }
+            auto parameters = tree;
+            parameters.damage = wanted;
+            auto& forms = kind.forms;
+            states.push_back({plant.kind, plant.variant, wanted, static_cast<UInt_32>(forms.size())});
+            plant.variant = states.back().form;
+            forms.push_back(resources->getTree(parameters).mesh);
+        }
     }
 
     void SceneCompiler::plantObjects(const SceneModel& model, CompiledPlants& planted)
@@ -1428,11 +1776,16 @@ namespace scenemodel
         {
             return;
         }
-        // (a variant without leaves has no material of theirs)
+        // (a variant without leaves has no material of theirs, one that broke has its wood's)
         std::vector<std::vector<MaterialModel>> numbered;
-        for (const auto& form : plantForms(model))
+        std::vector<const Mesh*> meshes;
+        for (const auto& form : compiled.forms)
         {
-            numbered.push_back(numberedMaterials(form, model.plant.meshMaterials));
+            const auto* const mesh = dynamic_cast<const Mesh*>(form.get());
+            meshes.push_back(mesh);
+            numbered.push_back(
+                mesh ? numberedMaterials(*mesh, model.plant.meshMaterials) : operandMaterials(model.plant.form)
+            );
         }
         // each plant has shaders of its own; what they sample without owning it lives as long as the kind's
         std::vector<std::unique_ptr<const MaterialShader>> inner;
@@ -1446,9 +1799,22 @@ namespace scenemodel
                 continue;
             }
             taken.clear();
-            shade(
-                *planted.standing[index], model.plant.material, numbered[plant.variant], TemperatureModel{}, inner, taken
-            );
+            auto& target = *planted.standing[index];
+            if (const auto moss = planted.moss[index]; moss > Zero<Float>() && meshes[plant.variant])
+            {
+                // (as large as the plant's own form is scaled: plantTransform)
+                const auto thickness = model.plant.form.tree.trunkRadius * x(abs(target.getTransform().scale));
+                const auto seed = static_cast<int>(index % static_cast<ASizeT>(LayerPlaceModel::MaxSeed));
+                shade(
+                    target, mossy(model.plant.material, moss, thickness, seed),
+                    mossyParts(*meshes[plant.variant], numbered[plant.variant], moss, thickness, seed),
+                    TemperatureModel{}, inner, taken
+                );
+            }
+            else
+            {
+                shade(target, model.plant.material, numbered[plant.variant], TemperatureModel{}, inner, taken);
+            }
             // the same for each of them: held once
             for (const auto spectrum : taken)
             {
@@ -1462,48 +1828,8 @@ namespace scenemodel
         holdSpectra(compiled.spectra, std::move(held));
     }
 
-    bool SceneCompiler::updatePlants(
-        const SceneModel& model, std::vector<ASizeT>& changedOut, std::vector<SceneObject*>& movedOut
-    )
+    void SceneCompiler::updatePlants(const SceneModel& model, std::vector<SceneObject*>& movedOut)
     {
-        const auto plantsOf = [this](const ASizeT index)
-        {
-            return std::ranges::find(plants, index, &CompiledPlants::landscape);
-        };
-        // the landscapes whose plants take other places
-        std::vector<ASizeT> replanted;
-        for (const auto& landscape : landscapes)
-        {
-            const auto found = plantsOf(landscape.object);
-            const auto& now = model.objects[landscape.object].plants;
-            const auto& before = applied->objects[landscape.object].plants;
-            if (!std::ranges::equal(now, before, samePlaces)
-                || (found != plants.end() && found->ground != landscape.parameters))
-            {
-                replanted.push_back(landscape.object);
-                addChanged(changedOut, landscape.object);
-            }
-        }
-        if (!replanted.empty())
-        {
-            removePlants();
-            for (const auto index : replanted)
-            {
-                if (const auto found = plantsOf(index); found != plants.end())
-                {
-                    plants.erase(found);
-                }
-                if (auto planted = placedPlants(model.objects[index], index))
-                {
-                    plants.push_back(std::move(*planted));
-                }
-            }
-            for (auto& planted : plants)
-            {
-                plantObjects(model, planted);
-            }
-            return true;
-        }
         for (auto& planted : plants)
         {
             const auto& now = model.objects[planted.landscape];
@@ -1528,7 +1854,6 @@ namespace scenemodel
                 }
             }
         }
-        return false;
     }
 
     const Mesh* SceneCompiler::meshOf(const FormModel& form, std::vector<std::shared_ptr<const Mesh>>& holder) const
@@ -1552,8 +1877,8 @@ namespace scenemodel
         std::vector<std::unique_ptr<const MaterialShader>> inner;
         std::vector<UInt_32> held;
         shade(
-            *objects[index], object.material, numberedMaterials(object.form, object.meshMaterials), object.temperature,
-            inner, held
+            *objects[index], ownMaterial(index, object), numberedMaterials(index, object), object.temperature, inner,
+            held
         );
         objectShaders[index] = std::move(inner);
         holdSpectra(objectSpectra[index], std::move(held));
@@ -1620,22 +1945,43 @@ namespace scenemodel
         return temperature;
     }
 
-    std::vector<MaterialModel> SceneCompiler::numberedMaterials(
-        const FormModel& form, const std::vector<MeshMaterialModel>& replacements
-    ) const
+    std::vector<MaterialModel>
+    SceneCompiler::numberedMaterials(const ASizeT index, const ObjectModel& object) const
     {
-        if (form.kind != FormKind::Mesh && form.kind != FormKind::Tree)
+        if (object.form.kind != FormKind::Mesh && !isGenerated(object.form))
         {
-            return operandMaterials(form);
+            return operandMaterials(object.form);
         }
-        std::vector<MaterialModel> materials;
-        std::vector<std::shared_ptr<const Mesh>> holder;
-        if (const auto* const mesh = meshOf(form, holder))
+        // the mesh that it has now: a tree's by how it fell, a landscape's with its pits
+        const auto* const mesh = dynamic_cast<const Mesh*>(objects[index]->getForm());
+        if (!mesh)
         {
-            for (auto& [name, material] : meshMaterials(*mesh, replacements))
-            {
-                materials.push_back(std::move(material));
-            }
+            return {};
+        }
+        auto materials = numberedMaterials(*mesh, object.meshMaterials);
+        if (const auto tree = std::ranges::find(trees, index, &CompiledTree::object);
+            tree != trees.end() && tree->moss > Zero<Float>())
+        {
+            return mossyParts(*mesh, materials, tree->moss, tree->thickness, object.form.tree.seed);
+        }
+        return materials;
+    }
+
+    MaterialModel SceneCompiler::ownMaterial(const ASizeT index, const ObjectModel& object) const
+    {
+        const auto tree = std::ranges::find(trees, index, &CompiledTree::object);
+        return tree != trees.end() ? mossy(object.material, tree->moss, tree->thickness, object.form.tree.seed)
+                                   : object.material;
+    }
+
+    std::vector<MaterialModel> SceneCompiler::numberedMaterials(
+        const Mesh& mesh, const std::vector<MeshMaterialModel>& replacements
+    )
+    {
+        std::vector<MaterialModel> materials;
+        for (auto& [name, material] : meshMaterials(mesh, replacements))
+        {
+            materials.push_back(std::move(material));
         }
         return materials;
     }
@@ -1869,7 +2215,7 @@ namespace scenemodel
             if (object->getSubsurfaceShader())
             {
                 scattering.push_back({index, Zero<ASizeT>()});
-                materials.push_back(model.objects[index].material);
+                materials.push_back(ownMaterial(index, model.objects[index]));
                 bounds.push_back(worldBounds(*object));
             }
             const auto scatters = [](const auto& operand) { return operand.subsurface != nullptr; };
@@ -1877,7 +2223,7 @@ namespace scenemodel
             {
                 continue;
             }
-            auto operands = numberedMaterials(model.objects[index].form, model.objects[index].meshMaterials);
+            auto operands = numberedMaterials(index, model.objects[index]);
             for (auto operand = Zero<ASizeT>(); operand < compiledOperands.size() && operand < operands.size();
                  ++operand)
             {
@@ -3239,13 +3585,23 @@ namespace scenemodel
             {
                 auto& plant = info.landscape->plants.emplace_back();
                 plant.count = kind.count;
+                plant.dead = kind.dead;
+                plant.snapped = kind.snapped;
+                plant.uprooted = kind.uprooted;
                 for (const auto& form : kind.forms)
                 {
                     if (const auto* const mesh = dynamic_cast<const Mesh*>(form.get()))
                     {
+                        ++plant.meshes;
                         plant.bytes += mesh->getMemory().total();
-                        plant.meshMaterials =
-                            plant.meshMaterials.empty() ? meshMaterials(*mesh) : std::move(plant.meshMaterials);
+                        for (auto& material : meshMaterials(*mesh))
+                        {
+                            if (std::ranges::find(plant.meshMaterials, material.name, &MeshMaterialModel::name)
+                                == plant.meshMaterials.end())
+                            {
+                                plant.meshMaterials.push_back(std::move(material));
+                            }
+                        }
                     }
                 }
             }
@@ -3255,7 +3611,9 @@ namespace scenemodel
         {
             const auto& tree = found->tree;
             info.tree = CompiledTreeInfo{
-                tree.branches, tree.leaves, tree.limited, tree.mesh->getMemory().total(), tree.seconds
+                tree.branches, tree.leaves, tree.limited, tree.mesh->getMemory().total(), tree.seconds,
+                found->shown.damage.fall, found->shown.damage.decay,
+                found->parameters.damage.fall != found->shown.damage.fall
             };
         }
         return info;

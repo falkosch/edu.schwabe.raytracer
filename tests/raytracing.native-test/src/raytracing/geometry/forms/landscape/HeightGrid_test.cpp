@@ -41,7 +41,8 @@ namespace raytracer::test
                     const auto alongX = (grid.getXs()[at] + static_cast<Float>(4)) / x(spacing) - static_cast<Float>(i);
                     const auto alongZ = (grid.getZs()[at] + static_cast<Float>(4)) / y(spacing) - static_cast<Float>(j);
                     constexpr auto most = HeightGrid::MaxShift + static_cast<Float>(1e-3);
-                    Assert::IsTrue(std::abs(alongX) <= most && std::abs(alongZ) <= most, L"within its cell", LINE_INFO());
+                    Assert::IsTrue(std::abs(alongX) <= most && std::abs(alongZ) <= most, L"within its cell",
+                                   LINE_INFO());
                     if (i == Zero<ASizeT>() || i == lastColumn)
                     {
                         Assert::AreEqual(Zero<Float>(), alongX, L"on the side", LINE_INFO());

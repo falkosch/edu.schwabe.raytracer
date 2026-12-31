@@ -18,6 +18,7 @@ namespace scenemodel::test
                 {L"meshMaterials", [](PlantsModel& model) { model.plant.meshMaterials.emplace_back(); }},
                 {L"seed", [](PlantsModel& model) { ++model.seed; }},
                 {L"variants", [](PlantsModel& model) { ++model.variants; }},
+                {L"dead", [](PlantsModel& model) { model.dead += static_cast<Float>(0.1); }},
                 {L"density", [](PlantsModel& model) { model.density += One<Float>(); }},
                 {L"spacing", [](PlantsModel& model) { model.spacing += One<Float>(); }},
                 {L"leastSize", [](PlantsModel& model) { model.leastSize += One<Float>(); }},

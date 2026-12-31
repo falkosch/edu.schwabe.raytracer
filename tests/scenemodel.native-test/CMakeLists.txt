@@ -34,9 +34,12 @@ set(SOURCES
         src/scenemodel/droplet_heat_share_test.cpp
         src/scenemodel/form_compilation_test.cpp
         src/scenemodel/lamp_heat_test.cpp
+        src/scenemodel/falling_trees_test.cpp
         src/scenemodel/landscape_compilation_test.cpp
+        src/scenemodel/moss_test.cpp
         src/scenemodel/light_compilation_test.cpp
         src/scenemodel/mesh_materials_test.cpp
+        src/scenemodel/plant_damage_test.cpp
         src/scenemodel/plants_compilation_test.cpp
         src/scenemodel/scene_file_test.cpp
         src/scenemodel/scene_json_test.cpp
@@ -50,6 +53,7 @@ set(SOURCES
         src/scenemodel/substance_properties_test.cpp
         src/scenemodel/sun_position_test.cpp
         src/scenemodel/tree_compilation_test.cpp
+        src/scenemodel/tree_damage_test.cpp
         src/scenemodel/tree_presets_test.cpp
         src/scenemodel/true_anomaly_test.cpp
         src/test_module.cpp

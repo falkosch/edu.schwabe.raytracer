@@ -205,7 +205,8 @@ namespace raytracer
                     for (const auto offset : neighbours)
                     {
                         const auto other = gather(basins.data(), chosen(inLake, own + Int8(offset), own)) != basin;
-                        for (auto bits = static_cast<unsigned>(isNegative(other)); bits != 0u; bits &= bits - 1u)
+                        for (auto bits = static_cast<UInt_32>(isNegative(other)); bits != Zero<UInt_32>();
+                             bits &= bits - One<UInt_32>())
                         {
                             const auto far = static_cast<Int>(first) + static_cast<Int>(std::countr_zero(bits));
                             const auto near = far + offset;
@@ -246,7 +247,7 @@ namespace raytracer
         {
             return static_cast<ASizeT>(basins[static_cast<ASizeT>(passes[pass].near)]);
         };
-        for (auto pass = 0u; pass < count; ++pass)
+        for (auto pass = Zero<UInt_32>(); pass < count; ++pass)
         {
             ++firsts[nearBasin(pass) + One<ASizeT>()];
         }
@@ -257,7 +258,7 @@ namespace raytracer
         std::vector<UInt_32> byNear(count);
         {
             auto next = firsts;
-            for (auto pass = 0u; pass < count; ++pass)
+            for (auto pass = Zero<UInt_32>(); pass < count; ++pass)
             {
                 byNear[next[nearBasin(pass)]++] = pass;
             }
@@ -315,19 +316,19 @@ namespace raytracer
 
     void RiverErosion::sortDownstream()
     {
-        std::ranges::fill(donors, 0u);
+        std::ranges::fill(donors, Zero<UInt_32>());
         const auto count = static_cast<UInt_32>(receivers.size());
-        for (auto at = 0u; at < count; ++at)
+        for (auto at = Zero<UInt_32>(); at < count; ++at)
         {
             const auto next = static_cast<UInt_32>(receivers[at]);
-            donors[next] += next != at ? 1u : 0u;
+            donors[next] += next != at ? One<UInt_32>() : Zero<UInt_32>();
         }
         // from each spring down as far as every tributary has come in
         constexpr auto Sorted = ~0u;
         order.clear();
-        for (auto spring = 0u; spring < count; ++spring)
+        for (auto spring = Zero<UInt_32>(); spring < count; ++spring)
         {
-            for (auto at = spring; donors[at] == 0u;)
+            for (auto at = spring; donors[at] == Zero<UInt_32>();)
             {
                 order.push_back(at);
                 donors[at] = Sorted;

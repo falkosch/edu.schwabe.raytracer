@@ -30,6 +30,9 @@ namespace scenemodel::test
                 expected.tree.seed = seeds[index];
                 Assert::IsTrue(expected == forms[index], L"by its seed alone", LINE_INFO());
             }
+            // the storm is the landscape's
+            model.plant.form.tree.condition.storm.speed = static_cast<Float>(50);
+            Assert::IsTrue(plantForms(model)[0].tree.condition.storm == StormModel{}, L"no storm", LINE_INFO());
         }
 
         TEST_METHOD(handsItsPlacesOn)

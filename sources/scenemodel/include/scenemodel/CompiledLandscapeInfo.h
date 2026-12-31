@@ -12,8 +12,8 @@ namespace scenemodel
     using namespace vectorization;
 
     // What came of an object's landscape, for the explorer: its lowest and highest ground and the height of each of
-    // its clearings, in its own space (none where one levels nothing), what it takes and how long it took, and the kinds
-    // of plants on it with how long it took to find their places
+    // its clearings, in its own space (none where one levels nothing), what it takes and how long it took, and the
+    // kinds of plants on it with how long it took to find their places
     struct CompiledLandscapeInfo
     {
         Float lowest{};

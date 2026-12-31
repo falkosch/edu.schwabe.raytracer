@@ -74,7 +74,8 @@ namespace raytracer
                 if (parameters.edge > Zero<Float>())
                 {
                     // in units of the slope's width, wider and narrower by the noise, but 0 at the edge itself
-                    const auto reach = max(One<Float>() + CoastShare * value, static_cast<Float>(0.1)) / parameters.edge;
+                    const auto reach =
+                        max(One<Float>() + CoastShare * value, static_cast<Float>(0.1)) / parameters.edge;
                     const auto inside = max(half - abs(Float2(x, z)), Zero<Float2>()) * Float2(reach);
                     raised *= smoothStep(vectorization::x(inside)) * smoothStep(vectorization::y(inside));
                 }

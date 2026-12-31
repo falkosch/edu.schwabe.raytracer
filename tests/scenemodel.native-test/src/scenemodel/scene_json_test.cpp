@@ -433,7 +433,14 @@ namespace scenemodel::test
                      std::pair{R"("branches": [{"arrangement": "whorled"}])", "branches[0].arrangement: unknown value"},
                      std::pair{R"("leaves": {"shape": "heart"})", "leaves.shape: unknown value 'heart'"},
                      std::pair{R"("leaves": {"size": 0})", "leaves.size: expected a number above 0"},
-                     std::pair{R"("detail": 513)", "detail: expected a whole number from 1 to 512"}
+                     std::pair{R"("detail": 513)", "detail: expected a whole number from 1 to 512"},
+                     std::pair{R"("condition": {"shade": 2})", "condition.shade: expected a number from 0 to 1"},
+                     std::pair{R"("condition": {"drought": 1.5})", "condition.drought: expected a number from 0 to 1"},
+                     std::pair{R"("condition": {"mossYears": -1})", "condition.mossYears: expected a number of at"},
+                     std::pair{R"("condition": {"yearsDead": -1})", "condition.yearsDead: expected a number of at"},
+                     std::pair{R"("condition": {"yearsToRot": 0})", "condition.yearsToRot: expected a number above 0"},
+                     std::pair{R"("condition": {"rot": 1})", "condition: unknown key 'rot'"},
+                     std::pair{R"("condition": {"storm": {"speed": -1}})", "condition.storm.speed: expected a number"}
                  })
             {
                 assertError(std::string{R"({"objects": [{"form": {"type": "tree", )"} + parameters + "}}]}", error);
@@ -444,17 +451,22 @@ namespace scenemodel::test
                      std::pair{R"({"form": "landscape"})", "plants[0].form: a plant is a finite form"},
                      std::pair{R"({"form": "box", "variants": 2})", "plants[0]: only trees have 'variants'"},
                      std::pair{R"({"form": "tree", "variants": 0})", "plants[0].variants: expected a whole number"},
-                     std::pair{R"({"form": "tree", "density": -1})", "plants[0].density: expected a number of at least 0"},
-                     std::pair{R"({"form": "tree", "size": [2, 1]})", "plants[0].size: expected the least and the largest"},
+                     std::pair{R"({"form": "tree", "density": -1})", "plants[0].density: expected a number of at least"},
+                     std::pair{R"({"form": "tree", "size": [2, 1]})", "plants[0].size: expected the least and the"},
                      std::pair{R"({"form": "tree", "size": 0})", "plants[0].size: expected the least and the largest"},
                      std::pair{R"({"form": "tree", "height": 2})", "plants[0].height: expected"},
                      std::pair{R"({"form": "tree", "slope": [0, 91]})", "plants[0].slope: expected the flattest"},
-                     std::pair{R"({"form": "tree", "age": 3})", "plants[0]: unknown key 'age'"}
+                     std::pair{R"({"form": "tree", "age": 3})", "plants[0]: unknown key 'age'"},
+                     std::pair{R"({"form": "box", "dead": 0.1})", "plants[0]: only trees have 'dead' ones"},
+                     std::pair{R"({"form": "tree", "dead": 2})", "plants[0].dead: expected a number from 0 to 1"}
                  })
             {
                 assertError(std::string{R"({"objects": [{"form": "landscape", "plants": [)"} + plants + "]}]}", error);
             }
             assertError(R"({"objects": [{"form": "box", "plants": []}]})", "objects[0]: only a landscape has 'plants'");
+            assertError(R"({"objects": [{"form": "tree", "storm": {}}]})", "objects[0]: only a landscape has a 'storm'");
+            assertError(R"({"objects": [{"form": "landscape", "storm": {"yearsAgo": -1}}]})",
+                        "objects[0].storm.yearsAgo: expected a number of at least 0");
             assertError(
                 R"({"objects": [{"form": {"type": "csg", "operands": [{"form": "box"},
                 {"form": "box", "placement": {"anchor": "ground"}}]}}]})",
@@ -617,7 +629,9 @@ namespace scenemodel::test
             assertError(R"({"fog": [{"position": [0, 0, 0]}]})",
                         "fog[0]: 'position' needs a 'shape': 'box', 'ellipsoid' or 'form'");
             assertError(R"({"fog": [{"shape": "form"}]})", "fog[0]: missing key 'form'");
-            assertError(R"({"fog": [{"shape": "form", "form": "disc"}]})", "fog[0].form: a disc and a tree can't hold fog");
+            assertError(
+                R"({"fog": [{"shape": "form", "form": "disc"}]})", "fog[0].form: a disc and a tree can't hold fog"
+            );
             assertError(R"({"fog": [{"shape": "form", "form": "torus", "scale": 0}]})", "fog[0].scale: ");
             assertError(R"({"fog": [{"shape": "form", "form": "torus", "size": 1}]})",
                         "fog[0]: 'size' needs a 'shape': 'box' or 'ellipsoid'");
@@ -1711,9 +1725,10 @@ namespace scenemodel::test
                 R"({"objects": [{"form": "landscape", "plants": [
                 {"name": "spruces", "form": {"type": "tree", "seed": 4, "branches": [{"count": 9}]},
                 "material": {"color": {"srgb": "#806040"}}, "materials": {"leaves": {"type": "translucent"}},
-                "seed": 3, "variants": 5, "density": 0.2, "spacing": 2.5, "size": [0.5, 1.5], "height": [0.1, null],
+                "seed": 3, "variants": 5, "dead": 0.15, "density": 0.2, "spacing": 2.5, "size": [0.5, 1.5], "height": [0.1, null],
                 "slope": [5, 60]},
-                {"form": "sphere", "size": 0.25}]}, {"form": "tree", "placement": {"anchor": "ground"}}]})"
+                {"form": "sphere", "size": 0.25}], "storm": {"speed": 21, "direction": 30, "yearsAgo": 4}},
+                {"form": "tree", "placement": {"anchor": "ground"}}]})"
             );
             const auto& plants = scene.objects[0].plants;
             Assert::AreEqual(ASizeT{2}, plants.size(), L"two kinds", LINE_INFO());
@@ -1725,6 +1740,9 @@ namespace scenemodel::test
             Assert::IsTrue(spruces.plant.form.tree.leaves == TreeLeavesModel{}, L"the usual leaves", LINE_INFO());
             Assert::AreEqual(std::string{"leaves"}, spruces.plant.meshMaterials.at(0).name, L"leaves", LINE_INFO());
             Assert::IsTrue(spruces.seed == 3 && spruces.variants == 5, L"seed and variants", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.15), spruces.dead, L"dead ones", LINE_INFO());
+            const StormModel storm{static_cast<Float>(21), static_cast<Float>(30), static_cast<Float>(4)};
+            Assert::IsTrue(scene.objects[0].storm == storm, L"a storm", LINE_INFO());
             Assert::AreEqual(static_cast<Float>(0.2), spruces.density, L"density", LINE_INFO());
             Assert::AreEqual(static_cast<Float>(2.5), spruces.spacing, L"spacing", LINE_INFO());
             Assert::AreEqual(Half<Float>(), spruces.leastSize, L"least", LINE_INFO());
@@ -1739,6 +1757,29 @@ namespace scenemodel::test
             Assert::IsTrue(scene.objects[1].placement.anchor == Anchor::Ground, L"on the ground", LINE_INFO());
             Assert::IsTrue(scene.objects[1].form == FormModel::of(FormKind::Tree), L"the usual tree", LINE_INFO());
 
+            const auto text = writeSceneJson(scene);
+            Assert::IsTrue(readOk(text) == scene, wide(text).c_str(), LINE_INFO());
+            Assert::AreEqual(text, writeSceneJson(readOk(text)), L"written the same again", LINE_INFO());
+        }
+
+        TEST_METHOD(treesKeepTheirCondition)
+        {
+            const auto scene = readOk(
+                R"({"objects": [{"form": {"type": "tree", "condition": {"shade": 0.4, "yearsDead": 3, "yearsToRot": 25,
+                "drought": 0.15, "mossYears": 0, "storm": {"speed": 30}, "anchorage": 90, "strength": 63}}}, {"form": {"type": "tree",
+                "condition": {}}}]})"
+            );
+            const auto& condition = scene.objects[0].form.tree.condition;
+            Assert::AreEqual(static_cast<Float>(0.4), condition.shade, L"shade", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.15), condition.drought, L"drought", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), condition.mossYears, L"no moss", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(3), condition.yearsDead, L"years dead", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(25), condition.yearsToRot, L"years to rot", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(30), condition.storm.speed, L"a storm", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(270), condition.storm.direction, L"from the west", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(90), condition.anchorage, L"anchorage", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(63), condition.strength, L"strength", LINE_INFO());
+            Assert::IsTrue(scene.objects[1].form == FormModel::of(FormKind::Tree), L"the usual one", LINE_INFO());
             const auto text = writeSceneJson(scene);
             Assert::IsTrue(readOk(text) == scene, wide(text).c_str(), LINE_INFO());
             Assert::AreEqual(text, writeSceneJson(readOk(text)), L"written the same again", LINE_INFO());

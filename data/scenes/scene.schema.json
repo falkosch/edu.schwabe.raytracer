@@ -1104,9 +1104,10 @@
         "materials": {"$ref": "#/$defs/meshMaterials"},
         "textureTransform": {"$ref": "#/$defs/textureTransform"},
         "temperature": {"$ref": "#/$defs/objectTemperature"},
-        "plants": {"type": "array", "items": {"$ref": "#/$defs/plants"}, "description": "What grows on a landscape, in the order in which the kinds take their places"}
+        "plants": {"type": "array", "items": {"$ref": "#/$defs/plants"}, "description": "What grows on a landscape, in the order in which the kinds take their places"},
+        "storm": {"$ref": "#/$defs/storm", "description": "The storm that went over a landscape's trees"}
       },
-      "if": {"required": ["plants"]},
+      "if": {"anyOf": [{"required": ["plants"]}, {"required": ["storm"]}]},
       "then": {
         "properties": {
           "form": {"anyOf": [{"const": "landscape"}, {"type": "object", "properties": {"type": {"const": "landscape"}}, "required": ["type"]}]}
@@ -1163,13 +1164,39 @@
           "maxItems": 2,
           "items": {"type": "number", "minimum": 0, "maximum": 90},
           "default": [0, 45]
-        }
+        },
+        "dead": {"type": "number", "minimum": 0, "maximum": 1, "default": 0, "description": "The share of its trees that have died, each at another time within the years that they take to rot"}
       },
-      "if": {"required": ["variants"]},
+      "if": {"anyOf": [{"required": ["variants"]}, {"required": ["dead"]}]},
       "then": {
         "properties": {
           "form": {"anyOf": [{"const": "tree"}, {"type": "object", "properties": {"type": {"const": "tree"}}, "required": ["type"]}]}
         }
+      }
+    },
+    "storm": {
+      "description": "A storm that went over a tree or a landscape's trees: it tears branches off, breaks trunks or tears them out with their roots, by each tree's size, hold and strength",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "speed": {"type": "number", "minimum": 0, "default": 0, "description": "The wind at the treetops in m/s, its mean over some minutes: 17 is a gale, 33 a hurricane, 0 none"},
+        "direction": {"type": "number", "default": 270, "description": "Where it came from in degrees, from -z (north) over +x (east): 270 from the west, in the space of the tree or the landscape"},
+        "yearsAgo": {"type": "number", "minimum": 0, "default": 0, "description": "How long ago it was: what it felled has rotted since"}
+      }
+    },
+    "treeCondition": {
+      "description": "What a tree went through since it grew: shade, drought, its death and a storm",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "shade": {"type": "number", "minimum": 0, "maximum": 1, "default": 0, "description": "Up to where along the trunk its branches died in the shade, as a share of its height"},
+        "drought": {"type": "number", "minimum": 0, "maximum": 1, "default": 0, "description": "The share of the water its crown needs that it lacked for years: as much of the crown dried out, from the top; of plants on average"},
+        "yearsDead": {"type": "number", "minimum": 0, "default": 0, "description": "For how many years it has been dead, 0: it lives"},
+        "yearsToRot": {"type": "number", "exclusiveMinimum": 0, "default": 40, "description": "How many years a dead one takes until nothing but a low stump is left"},
+        "mossYears": {"type": "number", "minimum": 0, "default": 40, "description": "How many years moss takes to cover its dead wood where that faces up, 0: none grows"},
+        "storm": {"$ref": "#/$defs/storm", "description": "Of a tree on its own; plants take their landscape's"},
+        "anchorage": {"type": "number", "minimum": 0, "default": 140, "description": "The turning moment in Nm that tears its roots out, per kg of its stem: 100 on wet, 200 on deep dry ground"},
+        "strength": {"type": "number", "minimum": 0, "default": 40, "description": "The bending strength of its green wood in MPa: 36 for a spruce, 46 for a pine, 63 for a birch"}
       }
     },
     "branchArrangement": {
@@ -1409,7 +1436,7 @@
           }
         },
         {
-          "description": "A tree, a bush, a fern or a tuft of grass that a seed generates, standing on y = 0 around the y axis, its roots a little below. Its bark is the object's material, its leaves the one of the name leaves among its materials (green and thin without it). A broadleaf by default; angles in degrees",
+          "description": "A tree, a bush, a fern or a tuft of grass that a seed generates, standing on y = 0 around the y axis, its roots a little below. Its bark is the object's material, its leaves the one of the name leaves among its materials (green and thin without it); a dead tree's are the dead leaves, wood is where it broke, earth what its torn out roots hold. A broadleaf by default; angles in degrees",
           "type": "object",
           "additionalProperties": false,
           "required": ["type"],
@@ -1435,7 +1462,8 @@
             "thinning": {"type": "number", "minimum": 0, "default": 1.2, "description": "How much thinner a shorter branch is: the exponent of its length's share of the length of what carries it"},
             "branches": {"type": "array", "items": {"$ref": "#/$defs/treeBranches"}, "description": "The levels of branches, from those on the trunk to the twigs; a broadleaf's two without them"},
             "leaves": {"$ref": "#/$defs/treeLeaves"},
-            "detail": {"type": "integer", "minimum": 1, "maximum": 512, "default": 16, "description": "The facets around and along a trunk, half as many on each level of branches after it"}
+            "detail": {"type": "integer", "minimum": 1, "maximum": 512, "default": 16, "description": "The facets around and along a trunk, half as many on each level of branches after it"},
+            "condition": {"$ref": "#/$defs/treeCondition"}
           }
         },
         {

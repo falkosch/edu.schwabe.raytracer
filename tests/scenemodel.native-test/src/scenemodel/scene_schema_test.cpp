@@ -218,6 +218,13 @@ namespace scenemodel::test
                     trees.plant = treePreset(TreePreset::Birch);
                     trees.seed = 4;
                     trees.variants = 2;
+                    trees.dead = static_cast<Float>(0.2);
+                    trees.plant.form.tree.condition = {
+                        .shade = static_cast<Float>(0.3), .drought = static_cast<Float>(0.1),
+                        .yearsDead = One<Float>(), .yearsToRot = Two<Float>(), .mossYears = Two<Float>(), .storm = {},
+                        .anchorage = Two<Float>(), .strength = Two<Float>()
+                    };
+                    object.storm = {Two<Float>(), Two<Float>(), Two<Float>()};
                     trees.spacing = Half<Float>();
                     trees.leastSize = Half<Float>();
                     trees.lowest = static_cast<Float>(0.1);
@@ -617,6 +624,16 @@ namespace scenemodel::test
                     R"({"objects": [{"form": {"type": "tree", "leaves": {"shape": "heart"}}}]})",
                     R"({"objects": [{"form": {"type": "tree", "leaves": {"size": 0}}}]})",
                     R"({"objects": [{"form": {"type": "tree", "detail": 513}}]})",
+                    R"({"objects": [{"form": {"type": "tree", "condition": {"shade": 2}}}]})",
+                    R"({"objects": [{"form": {"type": "tree", "condition": {"yearsToRot": 0}}}]})",
+                    R"({"objects": [{"form": {"type": "tree", "condition": {"drought": 1.1}}}]})",
+                    R"({"objects": [{"form": {"type": "tree", "condition": {"mossYears": -1}}}]})",
+                    R"({"objects": [{"form": {"type": "tree", "condition": {"rot": 1}}}]})",
+                    R"({"objects": [{"form": {"type": "tree", "condition": {"storm": {"speed": -1}}}}]})",
+                    R"({"objects": [{"form": "tree", "storm": {}}]})",
+                    R"({"objects": [{"form": "landscape", "storm": {"yearsAgo": -1}}]})",
+                    R"({"objects": [{"form": "landscape", "plants": [{"form": "box", "dead": 0.1}]}]})",
+                    R"({"objects": [{"form": "landscape", "plants": [{"form": "tree", "dead": 2}]}]})",
                     R"({"objects": [{"form": "box", "plants": []}]})",
                     R"({"objects": [{"form": {"type": "box"}, "plants": []}]})",
                     R"({"objects": [{"form": "landscape", "plants": [{}]}]})",

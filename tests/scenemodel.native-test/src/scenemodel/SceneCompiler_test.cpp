@@ -113,7 +113,8 @@ namespace scenemodel::test
 
         [[nodiscard]] primitives::AxisAlignedBoundingBox worldBounds(const raytracer::SceneObject& object)
         {
-            return static_cast<const raytracer::GeometryNode&>(object).includeInBounding(primitives::AxisAlignedBoundingBox{});
+            return static_cast<const raytracer::GeometryNode&>(object)
+                .includeInBounding(primitives::AxisAlignedBoundingBox{});
         }
 
         raytracer::Scene makeScene()
@@ -381,7 +382,8 @@ namespace scenemodel::test
                 static_cast<Float>(0.4), info.landscape->clearingHeights.at(0).value(), static_cast<Float>(1e-5),
                 L"above its sea", LINE_INFO()
             );
-            Assert::IsTrue(info.landscape->bytes > Zero<ASizeT>() && info.landscape->seconds > 0.0, L"its costs", LINE_INFO());
+            Assert::IsTrue(info.landscape->bytes > Zero<ASizeT>() && info.landscape->seconds > 0.0, L"its costs",
+                           LINE_INFO());
             Assert::IsFalse(compiler.objectInfo(1).landscape.has_value(), L"the house has none", LINE_INFO());
 
             // the clearing follows the house: up, aside and turned
@@ -534,7 +536,8 @@ namespace scenemodel::test
             const auto* const grown = object->getForm();
             const auto info = compiler.objectInfo(0);
             Assert::IsTrue(info.compiled && info.tree.has_value(), L"its info", LINE_INFO());
-            Assert::IsTrue(info.tree->branches > ASizeT{3} && info.tree->leaves > Zero<ASizeT>(), L"its parts", LINE_INFO());
+            Assert::IsTrue(info.tree->branches > ASizeT{3} && info.tree->leaves > Zero<ASizeT>(), L"its parts",
+                           LINE_INFO());
             Assert::IsTrue(info.tree->bytes > Zero<ASizeT>() && info.tree->seconds > 0.0, L"its costs", LINE_INFO());
             Assert::IsFalse(info.tree->limited || info.landscape.has_value(), L"whole", LINE_INFO());
             const auto& materials = object->getOperandMaterials();
@@ -653,19 +656,22 @@ namespace scenemodel::test
             SceneCompiler other{otherScene, resources};
             other.apply(model);
             Assert::IsTrue(
-                allTrue(other.objectInfo(1).boundsMin == compiler.objectInfo(1).boundsMin), L"the same place", LINE_INFO()
+                allTrue(other.objectInfo(1).boundsMin == compiler.objectInfo(1).boundsMin), L"the same place",
+                LINE_INFO()
             );
 
             // beside every landscape the ground is at 0
             model.objects[1].placement.translation = Float3(static_cast<Float>(100), Half<Float>(), Zero<Float>());
             compiler.apply(model);
             Assert::AreEqual(
-                Half<Float>(), y(compiler.objectInfo(1).boundsMin), static_cast<Float>(1e-5), L"no landscape", LINE_INFO()
+                Half<Float>(), y(compiler.objectInfo(1).boundsMin), static_cast<Float>(1e-5), L"no landscape",
+                LINE_INFO()
             );
             model.objects.erase(model.objects.begin());
             compiler.apply(model);
             Assert::AreEqual(
-                Half<Float>(), y(compiler.objectInfo(0).boundsMin), static_cast<Float>(1e-5), L"none at all", LINE_INFO()
+                Half<Float>(), y(compiler.objectInfo(0).boundsMin), static_cast<Float>(1e-5), L"none at all",
+                LINE_INFO()
             );
         }
 
@@ -707,8 +713,10 @@ namespace scenemodel::test
                 const auto& objects = scene.getSceneObjects();
                 const auto counts = compiler.objectInfo(0).landscape->plants;
                 Assert::AreEqual(ASizeT{2}, counts.size(), L"two kinds", LINE_INFO());
-                Assert::IsTrue(counts[0].count > ASizeT{10} && counts[1].count > ASizeT{10}, L"some of each", LINE_INFO());
-                Assert::AreEqual(ASizeT{2} + counts[0].count + counts[1].count, objects.size(), L"objects", LINE_INFO());
+                Assert::IsTrue(counts[0].count > ASizeT{10} && counts[1].count > ASizeT{10}, L"some of each",
+                               LINE_INFO());
+                Assert::AreEqual(ASizeT{2} + counts[0].count + counts[1].count, objects.size(), L"objects",
+                                 LINE_INFO());
                 const auto& ground = *objects[0];
                 const auto& site = model.objects[1].placement;
                 const auto toSite = inverse(orientationOf(site.rotation));
@@ -730,7 +738,8 @@ namespace scenemodel::test
                     const auto beyondX = std::max(std::abs(x(offset)) - x(site.scale), Zero<Float>());
                     const auto beyondZ = std::max(std::abs(z(offset)) - z(site.scale), Zero<Float>());
                     Assert::IsTrue(
-                        std::hypot(beyondX, beyondZ) > reach - static_cast<Float>(1e-4), L"beside the house", LINE_INFO()
+                        std::hypot(beyondX, beyondZ) > reach - static_cast<Float>(1e-4), L"beside the house",
+                        LINE_INFO()
                     );
                     Assert::IsTrue(plant.getPassIndex() == ground.getPassIndex(), L"the landscape's", LINE_INFO());
                     if (!stone)
@@ -739,7 +748,8 @@ namespace scenemodel::test
                     }
                 }
                 Assert::AreEqual(ASizeT{2}, forms.size(), L"two bushes, borrowed by all", LINE_INFO());
-                Assert::IsTrue(counts[0].bytes > Zero<ASizeT>() && counts[1].bytes == Zero<ASizeT>(), L"meshes", LINE_INFO());
+                Assert::IsTrue(counts[0].bytes > Zero<ASizeT>() && counts[1].bytes == Zero<ASizeT>(), L"meshes",
+                               LINE_INFO());
                 Assert::AreEqual(ASizeT{1}, counts[0].meshMaterials.size(), L"their leaves", LINE_INFO());
                 Assert::AreEqual(ASizeT{2}, resources.counts().trees, L"no more of them", LINE_INFO());
             }
@@ -825,7 +835,8 @@ namespace scenemodel::test
             const auto up = orientationOf(objects[2]->getTransform().rotation) * OneY<Float4>();
             const auto landscapeUp = orientationOf(placement.rotation) * OneY<Float4>();
             Assert::AreEqual(
-                One<Float>(), dot3(up, landscapeUp) / length3(up), static_cast<Float>(1e-5), L"upright on it", LINE_INFO()
+                One<Float>(), dot3(up, landscapeUp) / length3(up), static_cast<Float>(1e-5), L"upright on it",
+                LINE_INFO()
             );
 
             // fewer, none, and back, as built anew
@@ -842,6 +853,206 @@ namespace scenemodel::test
             Assert::IsTrue(same(before, places()), L"all again", LINE_INFO());
         }
 
+        // A storm over the plants, and dead ones among them: other forms for those that it felled, in place, and back
+        TEST_METHOD(aStormFellsPlantsInPlace)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            auto model = plantedScene();
+            auto& bushes = model.objects[0].plants[0];
+            bushes.plant = treePreset(TreePreset::Conifer);
+            bushes.variants = 2;
+            auto& tree = bushes.plant.form.tree;
+            tree.height = One<Float>();
+            tree.trunkRadius = static_cast<Float>(0.01);
+            tree.branches[0].count = 12;
+            tree.branches[1].count = 4;
+            bushes.leastSize = static_cast<Float>(0.5);
+            bushes.mostSize = static_cast<Float>(0.5);
+            compiler.apply(model);
+            const auto& objects = scene.getSceneObjects();
+            const auto places = [&]
+            {
+                std::vector<Float3> found;
+                for (auto index = ASizeT{2}; index < objects.size(); ++index)
+                {
+                    found.push_back(objects[index]->getTransform().translation);
+                }
+                return found;
+            };
+            const auto trees = [&] { return compiler.objectInfo(0).landscape->plants[0]; };
+            const auto before = places();
+            Assert::IsTrue(trees().snapped + trees().uprooted + trees().dead == Zero<ASizeT>(), L"none", LINE_INFO());
+            Assert::AreEqual(ASizeT{2}, trees().meshes, L"two meshes", LINE_INFO());
+
+            model.objects[0].storm.speed = static_cast<Float>(22);
+            model.objects[0].storm.yearsAgo = static_cast<Float>(5);
+            bushes.dead = static_cast<Float>(0.3);
+            compiler.apply(model);
+            const auto info = trees();
+            Assert::AreEqual(before.size() + ASizeT{2}, objects.size(), L"as many", LINE_INFO());
+            Assert::IsTrue(info.uprooted > Zero<ASizeT>() && info.dead > Zero<ASizeT>(), L"some", LINE_INFO());
+            Assert::IsTrue(info.meshes > ASizeT{2} && info.meshes == resources.counts().trees, L"meshes", LINE_INFO());
+            const auto named = [&](const char* const name)
+            {
+                return std::ranges::count(info.meshMaterials, name, &MeshMaterialModel::name);
+            };
+            Assert::IsTrue(
+                named(TreeModel::LeavesMaterial) == 1 && named(TreeModel::DeadLeavesMaterial) == 1
+                && named(TreeModel::WoodMaterial) == 1 && named(TreeModel::EarthMaterial) == 1, L"each once",
+                LINE_INFO()
+            );
+            auto lying = Zero<ASizeT>();
+            for (auto index = ASizeT{2}; index < objects.size(); ++index)
+            {
+                const auto& plant = *objects[index];
+                if (plant.getId() == "stones")
+                {
+                    continue;
+                }
+                const auto bounds = worldBounds(plant);
+                const auto extent = bounds.maximum - bounds.minimum;
+                lying += std::hypot(x(extent), z(extent)) > static_cast<Float>(0.45) ? 1 : 0;
+                // (one beside a pit may stand in it or on its mound)
+                const auto shift = plant.getTransform().translation - before[index - 2];
+                Assert::IsTrue(
+                    allTrue(abs(shift) <= Float3(Zero<Float>(), static_cast<Float>(0.02), Zero<Float>())),
+                    L"at its place", LINE_INFO()
+                );
+            }
+            Assert::IsTrue(lying >= info.uprooted, L"lying", LINE_INFO());
+
+            // where they were torn out the ground shows its earth: a material of its own, which another replaces
+            Assert::AreEqual(ASizeT{1}, compiler.objectInfo(0).meshMaterials.size(), L"earth", LINE_INFO());
+            Assert::AreEqual(ASizeT{1}, objects[0]->getOperandMaterials().size(), L"its shaders", LINE_INFO());
+
+            // a colour of the withered leaves alone
+            bushes.plant.meshMaterials.push_back({TreeModel::DeadLeavesMaterial, MaterialModel{}});
+            const auto* const kept = objects[2].get();
+            compiler.apply(model);
+            Assert::IsTrue(objects[2].get() == kept, L"in place", LINE_INFO());
+
+            model.objects[0].storm = StormModel{};
+            bushes.dead = Zero<Float>();
+            compiler.apply(model);
+            const auto after = places();
+            Assert::AreEqual(before.size(), after.size(), L"all of them", LINE_INFO());
+            for (auto index = Zero<ASizeT>(); index < before.size(); ++index)
+            {
+                Assert::IsTrue(allTrue(before[index] == after[index]), L"stand again", LINE_INFO());
+            }
+            Assert::AreEqual(ASizeT{2}, resources.counts().trees, L"the others' meshes are gone", LINE_INFO());
+            Assert::IsTrue(compiler.objectInfo(0).meshMaterials.empty(), L"and the pits", LINE_INFO());
+            Assert::IsTrue(objects[0]->getOperandMaterials().empty(), L"with their earth", LINE_INFO());
+        }
+
+        // A tree of its own in a storm falls on its landscape: along the slope, beside others, with a pit where it
+        // stood; and stands again after it
+        TEST_METHOD(aTreeOfItsOwnFallsOnTheLandscape)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            auto model = settledScene();
+            model.objects[0].form.landscape.clearings.clear();
+            auto& tree = model.objects.emplace_back();
+            tree.name = "tree";
+            tree.form = treePreset(TreePreset::Conifer).form;
+            tree.form.tree.height = One<Float>();
+            tree.form.tree.trunkRadius = static_cast<Float>(0.02);
+            tree.form.tree.branches[0].count = 12;
+            tree.form.tree.branches[1].count = 4;
+            tree.placement.anchor = Anchor::Ground;
+            tree.placement.translation = Float3(One<Float>(), Zero<Float>(), One<Float>());
+            compiler.apply(model);
+            const auto& objects = scene.getSceneObjects();
+            const auto treeInfo = [&] { return *compiler.objectInfo(2).tree; };
+            const auto foot = [&]
+            {
+                const auto& at = model.objects[2].placement.translation;
+                return heightAt(*objects[0], x(at), z(at));
+            };
+            Assert::IsTrue(treeInfo().fall == raytracer::TreeFall::Standing, L"it stands", LINE_INFO());
+            const auto whole = foot();
+            const auto* const former = objects[2].get();
+
+            tree.form.tree.condition.storm = {
+                .speed = static_cast<Float>(60), .direction = static_cast<Float>(270), .yearsAgo = One<Float>()
+            };
+            tree.form.tree.condition.anchorage = One<Float>();
+            compiler.apply(model);
+            Assert::IsTrue(objects[2].get() == former, L"in place", LINE_INFO());
+            Assert::IsTrue(treeInfo().fall == raytracer::TreeFall::Uprooted && !treeInfo().held, L"it fell",
+                           LINE_INFO());
+            const auto pit = foot();
+            Assert::IsTrue(pit < whole - static_cast<Float>(0.02), L"a pit", LINE_INFO());
+            Assert::AreEqual(
+                whole, y(objects[2]->getTransform().translation), static_cast<Float>(1e-4), L"on the ground around it",
+                LINE_INFO()
+            );
+            Assert::AreEqual(ASizeT{1}, compiler.objectInfo(0).meshMaterials.size(), L"earth", LINE_INFO());
+            // it lies within its length above the ground under its middle
+            const auto bounds = worldBounds(*objects[2]);
+            const auto middle = Half<Float4>() * (bounds.minimum + bounds.maximum);
+            Assert::IsTrue(x(bounds.maximum) - x(bounds.minimum) > static_cast<Float>(0.7), L"it lies", LINE_INFO());
+            Assert::AreEqual(
+                heightAt(*objects[0], x(middle), z(middle)), y(middle), static_cast<Float>(0.25), L"on the slope",
+                LINE_INFO()
+            );
+            // nothing changes with nothing, and it is as built anew
+            const auto* const ground = objects[0]->getForm();
+            const auto* const lying = objects[2]->getForm();
+            model.camera.position += OneY<Float3>();
+            compiler.apply(model);
+            Assert::IsTrue(objects[0]->getForm() == ground && objects[2]->getForm() == lying, L"kept", LINE_INFO());
+            auto otherScene = makeScene();
+            SceneCompiler other{otherScene, resources};
+            other.apply(model);
+            Assert::IsTrue(
+                allTrue(other.objectInfo(2).boundsMin == compiler.objectInfo(2).boundsMin)
+                && other.objectInfo(0).faces == compiler.objectInfo(0).faces, L"the same", LINE_INFO()
+            );
+
+            // moss on it goes with the years, in place
+            const auto* const diffusion = objects[2]->getDiffusionShader();
+            tree.form.tree.condition.mossYears = Two<Float>();
+            compiler.apply(model);
+            Assert::IsTrue(objects[2]->getForm() == lying, L"the same tree", LINE_INFO());
+            Assert::IsTrue(objects[2]->getDiffusionShader() != diffusion, L"with more moss", LINE_INFO());
+
+            // moved, its pit goes with it
+            tree.placement.translation = Float3(-One<Float>(), Zero<Float>(), Half<Float>());
+            compiler.apply(model);
+            Assert::AreEqual(whole, heightAt(*objects[0], One<Float>(), One<Float>()), static_cast<Float>(1e-4),
+                             L"closed again", LINE_INFO());
+            Assert::IsTrue(foot() < y(objects[2]->getTransform().translation) - static_cast<Float>(0.02),
+                           L"another pit", LINE_INFO());
+
+            // trees all around hold it
+            auto thicket = tree;
+            thicket.form.tree.condition = {};
+            for (auto post = 0; post < 40; ++post)
+            {
+                thicket.name = "post " + std::to_string(post);
+                thicket.placement.translation = Float3(
+                    static_cast<Float>(-0.4), Zero<Float>(),
+                    static_cast<Float>(0.05) * static_cast<Float>(post) - Half<Float>()
+                );
+                model.objects.push_back(thicket);
+            }
+            compiler.apply(model);
+            Assert::IsTrue(treeInfo().fall == raytracer::TreeFall::Standing && treeInfo().held, L"held", LINE_INFO());
+            Assert::IsTrue(compiler.objectInfo(0).meshMaterials.empty(), L"no pit", LINE_INFO());
+
+            // after the storm it stands as before
+            model.objects.resize(3);
+            model.objects[2].form.tree.condition.storm = {};
+            compiler.apply(model);
+            Assert::IsTrue(treeInfo().fall == raytracer::TreeFall::Standing && !treeInfo().held, L"it stands",
+                           LINE_INFO());
+        }
+
         TEST_METHOD(plantsAreAnyFiniteForm)
         {
             auto scene = makeScene();
@@ -851,12 +1062,14 @@ namespace scenemodel::test
             model.objects[0].plants[0].plant.form = FormModel::of(FormKind::Plane);
             compiler.apply(model);
             Assert::AreEqual(ASizeT{}, compiler.objectInfo(0).landscape->plants[0].count, L"no planes", LINE_INFO());
-            Assert::IsTrue(compiler.objectInfo(0).landscape->plants[1].count > Zero<ASizeT>(), L"but stones", LINE_INFO());
+            Assert::IsTrue(compiler.objectInfo(0).landscape->plants[1].count > Zero<ASizeT>(), L"but stones",
+                           LINE_INFO());
             auto pair = FormModel::of(FormKind::CSG);
             pair.operation = raytracer::CSGOperation::Union;
             model.objects[0].plants[0].plant.form = pair;
             compiler.apply(model);
-            Assert::IsTrue(compiler.objectInfo(0).landscape->plants[0].count > Zero<ASizeT>(), L"CSG forms", LINE_INFO());
+            Assert::IsTrue(compiler.objectInfo(0).landscape->plants[0].count > Zero<ASizeT>(), L"CSG forms",
+                           LINE_INFO());
             const auto& bounds = worldBounds(*scene.getSceneObjects()[2]);
             const auto& at = scene.getSceneObjects()[2]->getTransform().translation;
             Assert::AreEqual(

@@ -96,6 +96,14 @@ namespace scenemodel::test
             expected.leaves.facing = model.leaves.facing;
             expected.detail = 10;
             Assert::IsTrue(expected == compileTree(model), L"all of them", LINE_INFO());
+
+            // what it went through as the damage that it did
+            model.condition.shade = static_cast<Float>(0.4);
+            model.condition.yearsDead = static_cast<Float>(10);
+            const auto damaged = compileTree(model).damage;
+            Assert::AreEqual(5u, damaged.seed, L"by its seed", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.4), damaged.shaded, L"shade", LINE_INFO());
+            Assert::IsTrue(damaged.decay > static_cast<Float>(0.1), L"dead", LINE_INFO());
         }
 
         TEST_METHOD(valuesOutOfRangeAreTakenAsFarAsTheyGo)

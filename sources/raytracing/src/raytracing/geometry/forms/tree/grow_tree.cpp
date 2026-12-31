@@ -111,7 +111,9 @@ namespace raytracer
             return across(up, way, across(joint.along, way, across(joint.upper, way, joint.upper)));
         }
 
-        [[nodiscard]] TreeStems growTrunks(const TreeParameters& parameters, const ASizeT mostFacets, bool& limited)
+        [[nodiscard]] TreeStems growTrunks(
+            const TreeParameters& parameters, const ASizeT mostFacets, bool& limited, TreeCarriers& carriers
+        )
         {
             const auto segments = segmentsOf(parameters, Zero<ASizeT>());
             const auto sides = sidesOf(parameters, Zero<ASizeT>());
@@ -140,7 +142,8 @@ namespace raytracer
             for (auto first = Zero<ASizeT>(); first < stems.getStride(); first += Lanes)
             {
                 StemStart start;
-                start.seeds = shading::deriveSeeds(shading::deriveSeed(~parameters.seed, 0u), static_cast<UInt_32>(first));
+                start.seeds = shading::deriveSeeds(shading::deriveSeed(~parameters.seed, Zero<UInt_32>()),
+                                                   static_cast<UInt_32>(first));
                 const auto number = Float8(static_cast<Float>(first)) + lanes;
                 Float8 sines;
                 Float8 cosines;
@@ -179,12 +182,15 @@ namespace raytracer
                 }
             };
             growTo(Zero<ASizeT>(), trunks);
+            carriers.resize(stems.getStride());
             auto grown = trunks;
             for (auto fork = Zero<UInt_32>(); fork < habit.forks; ++fork)
             {
                 for (auto stem = Zero<ASizeT>(); stem < grown; ++stem)
                 {
                     stems.beginFork(grown + stem, stem, fork, habit);
+                    carriers.stems[grown + stem] = static_cast<Int>(stem);
+                    carriers.places[grown + stem] = stems.getStarts()[grown + stem];
                 }
                 // (those of the first block that had grown grow the same again)
                 growTo(grown, Two<ASizeT>() * grown);
@@ -194,7 +200,8 @@ namespace raytracer
         }
 
         [[nodiscard]] TreeStems growBranches(
-            const TreeParameters& parameters, const ASizeT level, const TreeStems& on, const Sprouts& sprouts
+            const TreeParameters& parameters, const ASizeT level, const TreeStems& on, const Sprouts& sprouts,
+            TreeCarriers& carriers
         )
         {
             const auto& branches = parameters.levels[level];
@@ -209,6 +216,7 @@ namespace raytracer
             const auto within = Float8(
                 Widest * vectorization::cos(Pi<Float>() / static_cast<Float>(on.getSides()))
             );
+            carriers.resize(stems.getStride());
             const auto blocks = static_cast<int>(stems.getStride() / Lanes);
 #pragma omp parallel for if (blocks > 16)
             for (auto block = 0; block < blocks; ++block)
@@ -217,6 +225,8 @@ namespace raytracer
                 StemStart start;
                 start.seeds = sprouts.seedsAt(first);
                 const Joint joint(on, sprouts, first, branches.perWhorl, branches.bare);
+                store(sprouts.stemsAt(first), carriers.stems.data() + first);
+                store(joint.place, carriers.places.data() + first);
                 start.point = joint.point;
                 start.along = waysFrom(
                     joint, sprouts.stemsAt(first), on.getSeeds(), start.seeds, branches.arrangement, branches.perWhorl,
@@ -254,6 +264,7 @@ namespace raytracer
             skeleton.leafDirections.resize(places);
             skeleton.leafNormals.resize(places);
             skeleton.leafSizes.resize(places);
+            skeleton.leafCarriers.resize(places);
             const auto blocks = static_cast<int>(places / Lanes);
 #pragma omp parallel for if (blocks > 16)
             for (auto block = 0; block < blocks; ++block)
@@ -261,6 +272,8 @@ namespace raytracer
                 const auto first = static_cast<ASizeT>(block) * Lanes;
                 const auto seeds = sprouts.seedsAt(first);
                 const Joint joint(on, sprouts, first, One<UInt_32>(), leaves.bare);
+                store(sprouts.stemsAt(first), skeleton.leafCarriers.stems.data() + first);
+                store(joint.place, skeleton.leafCarriers.places.data() + first);
                 auto way = waysFrom(
                     joint, sprouts.stemsAt(first), on.getSeeds(), seeds, leaves.arrangement, One<UInt_32>(), GoldenTurn,
                     Float8(leaves.angle), leaves.angleVariation
@@ -298,7 +311,9 @@ namespace raytracer
     TreeSkeleton growTree(const TreeParameters& parameters, const ASizeT mostFacets)
     {
         TreeSkeleton skeleton;
-        skeleton.levels.push_back(growTrunks(parameters, mostFacets, skeleton.limited));
+        skeleton.levels.push_back(
+            growTrunks(parameters, mostFacets, skeleton.limited, skeleton.carriers.emplace_back())
+        );
         const auto& trunks = skeleton.levels.front();
         const auto trunkFacets = trunks.getCount() * facetsPerStem(trunks.getSegments(), trunks.getSides(), true);
         auto left = mostFacets - min(trunkFacets, mostFacets);
@@ -313,7 +328,7 @@ namespace raytracer
                 on, branches.length > Zero<Float>() ? branches.count : Zero<UInt_32>(), branches.bare, left / perStem
             );
             skeleton.limited = skeleton.limited || sprouts.isLimited();
-            auto grown = growBranches(parameters, level, on, sprouts);
+            auto grown = growBranches(parameters, level, on, sprouts, skeleton.carriers.emplace_back());
             left -= grown.getCount() * perStem;
             skeleton.levels.push_back(std::move(grown));
         }

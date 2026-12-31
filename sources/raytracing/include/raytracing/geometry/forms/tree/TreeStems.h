@@ -1,16 +1,22 @@
 #pragma once
 
 #include "LaneVectors.h"
+#include "StemBase.h"
 #include "StemHabit.h"
+#include "StemPart.h"
 #include "StemStart.h"
 
 #include <vectorization.h>
 
+#include <cstdint>
+#include <span>
 #include <vector>
 
 namespace raytracer
 {
     using namespace vectorization;
+
+    class FallMotions;
 
     // The stems of one level of a tree, its trunks or the branches on one level of others: their middle lines as points
     // (rings) from base to tip, as many for each. Grown 8 at a time
@@ -32,6 +38,16 @@ namespace raytracer
         // to where its tip would be, turned away from it to the other side
         void beginFork(ASizeT stem, ASizeT from, UInt_32 fork, const StemHabit& habit) noexcept;
 
+        // Puts a ring of a stem where it is told, for one that didn't grow
+        void setRing(
+            ASizeT stem, UInt_32 ring, const Float4& point, const Float4& direction, const Float4& upper, Float radius
+        ) noexcept;
+        void setBase(ASizeT stem, StemBase base) noexcept;
+
+        // Stems of what is left of these, each moved as it fell. Their rings lie closer together where they are
+        // shorter, the last one before the tip right at the break
+        [[nodiscard]] TreeStems parts(std::span<const StemPart> kept, const FallMotions& motions) const;
+
         [[nodiscard]] ASizeT getCount() const noexcept;
         [[nodiscard]] ASizeT getStride() const noexcept;
         [[nodiscard]] UInt_32 getSegments() const noexcept;
@@ -47,6 +63,9 @@ namespace raytracer
         [[nodiscard]] const Values& getRadii() const noexcept;
         // Where along the whole length it begins: 0 but for what a fork split off
         [[nodiscard]] const Values& getStarts() const noexcept;
+        [[nodiscard]] StemBase getBase(ASizeT stem) const noexcept;
+        // Whether it ends where it broke
+        [[nodiscard]] bool isBroken(ASizeT stem) const noexcept;
 
         // Per ring and stem: ring * getStride() + stem. The middle line's points, its direction there, the upper side
         // across it, and the radius
@@ -67,6 +86,8 @@ namespace raytracer
         Values vigors;
         Values radii;
         Values starts;
+        std::vector<StemBase> bases;
+        std::vector<std::uint8_t> broken;
         // The first fork at which a stem divides itself
         Values nextForks;
         LaneVectors points;

@@ -19,7 +19,8 @@ namespace scenemodel::test
             Assert::IsTrue(length(expected - actual) < static_cast<Float>(1e-5), message, LINE_INFO());
         }
 
-        [[nodiscard]] raytracer::LevelClearing compiled(const ClearingModel& clearing, const FootprintLookup& footprints = {})
+        [[nodiscard]] raytracer::LevelClearing compiled(const ClearingModel& clearing,
+                                                        const FootprintLookup& footprints = {})
         {
             LandscapeModel model;
             model.clearings = {clearing};
@@ -61,7 +62,8 @@ namespace scenemodel::test
             expected.resolution = 99;
             Assert::IsTrue(expected == compileLandscape(model), L"all of them", LINE_INFO());
             Assert::IsTrue(
-                raytracer::LandscapeParameters{} == compileLandscape(LandscapeModel{}), L"the same defaults", LINE_INFO()
+                raytracer::LandscapeParameters{} == compileLandscape(LandscapeModel{}), L"the same defaults",
+                LINE_INFO()
             );
         }
 
@@ -139,7 +141,8 @@ namespace scenemodel::test
             Assert::AreEqual(static_cast<Float>(-2.5), level.height.value(), L"under the lowest", LINE_INFO());
 
             clearing.height = One<Float>();
-            Assert::AreEqual(One<Float>(), compiled(clearing, footprints).height.value(), L"the given one", LINE_INFO());
+            Assert::AreEqual(One<Float>(), compiled(clearing, footprints).height.value(), L"the given one",
+                             LINE_INFO());
 
             clearing.height.reset();
             clearing.objects = {"tree", "house"};
