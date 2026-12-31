@@ -151,25 +151,29 @@ spectrum; emissive materials, the ambient light and the background in a lamp's s
 measured spectra as colours (a table by wavelength: a surface's reflectance, a gel's transmittance, a light's D65
 through it; a light's measured emission as it is), an environment background as a light (an even colour, an image or a
 physical sky, Hosek and Wilkie 2012, spectral, with its sun as a directional light whose disc shows, placed by the
-latitude, the date, the time and the planet's axial tilt; shadow rays to its directions by its brightness, weighed
+latitude, the date, the time, the planet's axial tilt and its orbit; twilight with a blue zenith and the Earth's shadow,
+the air's own glow at night, and the air between the camera and far surfaces, which fade into it; shadow rays to its
+directions by its brightness, weighed
 against the diffuse and glossy rays by multiple importance sampling; portals, rectangles in a room's windows that half
 of those shadow rays go through, by the brightness seen through each), stars that a seed generates (as many of each
 magnitude and colour as the Earth's sky has, the faint ones as their galaxy's band, turned by the place and the time),
 moons and planets (balls of rock or gas with a surface from noise, their phase, rings, eclipses of the sun and of moons,
 red in the planet's shadow) and several suns, placed by their orbits (ellipses), behind the sky's air or without air as
 space, which takes no shadow rays but to its suns and
-moons, clouds that a seed generates in the sky's air (thin layers of cirrus and altocumulus, thick ones of stratocumulus
-and cumulus that the camera's rays march through, lit by the suns, the sky and the ground, carried on by the wind; their
+moons, clouds that a seed generates in the sky's air (thin layers of cirrus and altocumulus, thick ones of
+stratocumulus, cumulus and thunderstorms with anvils that the camera's rays march through, from below, above or inside,
+lit by the suns, the sky and the ground, carried on by the wind; the rain, snow and ice that fall from them; their
 shadows on the scene and in its fog),
 shadows through transmissive objects, caustics
 (the light of the lamps that glass and mirrors throw on diffuse surfaces: a lens's focus, a prism's rainbow; by
-photons), one bounce of diffuse interreflection (cosine-weighted rays in place of the ambient light, or interpolated
-from an irradiance cache), subsurface scattering by a reflectance profile (Christensen and Burley 2015, entry points by
-probe rays, King et al. 2013) or by a random walk through the object (light through thin parts; touching objects of one
-medium share their light), thin translucency (a diffuse transmission lobe: leaves, paper, lampshades), milk glass,
-many-light sampling at the hits of diffuse rays, adaptive sampling of noisy pixels, textures, environments, cutouts and
-normal maps filtered over each ray's footprint (mip levels, ray cones, up to 16 lookups along a long footprint), an
-edge-avoiding a-trous denoiser guided by
+photons), water whose surface the wind raises in waves with sharp crests and foam, and the net of light that they throw
+on what lies in it, one bounce of diffuse interreflection (cosine-weighted rays in place of the ambient light, or
+interpolated from an irradiance cache), subsurface scattering by a reflectance profile (Christensen and Burley 2015,
+entry points by probe rays, King et al. 2013) or by a random walk through the object (light through thin parts; touching
+objects of one medium share their light), thin translucency (a diffuse transmission lobe: leaves, paper, lampshades),
+milk glass, many-light sampling at the hits of diffuse rays, adaptive sampling of noisy pixels, textures, environments,
+cutouts and normal maps filtered over each ray's footprint (mip levels, ray cones, up to 16 lookups along a long
+footprint), an edge-avoiding a-trous denoiser guided by
 normals, depths and albedos, fog (volumes of air that scatter the lights' light once: beams, halos and shadow shafts
 of every light type and of glowing objects, its light on surfaces too, even or with a height falloff, soft edges and
 wisps, everywhere, in a box, an ellipsoid or any solid form, CSG forms and closed meshes among them).
@@ -177,22 +181,25 @@ View transform: spectrum -> XYZ -> sRGB-linear -> AgX (display-encoded, no extra
 Sensors in the observer's place (`Sensor`: silicon, infrared and ultraviolet cameras, colour infrared, image
 intensifiers, a thermal camera), 300 to 1100 nm or 8 to 14 micrometres, shown in false colours: surfaces with a colour
 beyond the visible, infrared and ultraviolet lights, and for the thermal camera temperatures and emissivities in place
-of light, the temperatures given or what light, the lamps' power, wind and sky make of them over the day, with what
+of light, the temperatures given or what light, the lamps' power, wind and sky make of them over the day (moons and
+planets by their own), with what
 things are made of keeping and spreading the heat; the devices' own look as an option (an intensifier's photon noise,
 halos and round image, a thermal camera's pixels and noise)
 (`sources/raytracing/CLAUDE.md`, Rendering pipeline, 14).
 - **Scene**: Scene, SceneObject, Camera, Resources (OFF, OBJ and glTF mesh loading, HDR/PPM/PNG/JPEG textures)
 - **Forms**: Sphere, Box, Plane, Disc, CappedCone (cylinder, cone), RoundCone (capsule), RoundBox, RoundedCylinder,
   Torus, CappedTorus, Link, TruncatedPyramid, HexagonalPrism, TriangularPrism, Wedge, Octahedron, QuarticSphere, Goursat
-  (quartic surfaces), Lathe (a polyline profile turned around the axis: vases, glasses), Mesh (triangle mesh with
+  (quartic surfaces), Lathe (a polyline profile turned around the axis: vases, glasses), WavyForm (another form's level
+  top as water with waves), Mesh (triangle mesh with
   KD-tree acceleration; an OBJ file's with its texture coordinates, normals and a material per facet, its materials' opacity images as
   cutouts (leaves as cards) and their normal maps; a glTF file's alike; a loft between
   two outlines), CSGNode (union, intersection or difference of two placed solids,
   closed meshes among them, by the spans of the ray inside them; an operand may have a material of its own), CSGLayer
   (many positive solids minus many cutouts, front to back through a KD-tree over them, up to the first hit), landscapes
-  (meshes that a seed generates: noise, worn down by rivers, with level clearings and the pits of uprooted trees), trees,
+  (meshes that a seed generates: noise, worn down by rivers, with level clearings, the pits of uprooted trees, and
+  cellars, tunnels and pits cut out of them), trees,
   bushes, ferns and grass (meshes that a seed grows by levels of branches, after Weber and Penn 1995; dead, dried,
-  rotted, broken and uprooted ones)
+  rotted, broken and uprooted ones, with bracket fungi)
   and the places of plants on a landscape
 - **KD-Tree**: Balancers (ObjectSAH, the meshes' and the scene's default: splits the geometry, not space;
   BruteForceSAH, FixedIterationsSAH, Median, ArithmeticMean, MaxAxis, RotatingAxis) and traversers (Naive with an
@@ -205,9 +212,11 @@ halos and round image, a thermal camera's pixels and noise)
   film's thickness, metalness, the normal),
   concrete shaders (Const,
   HDRImage, Environment with five projections, Sky, CloudedSky, Space, IntersectionNormal, MultiplyByConst,
-  Concatenating, NoiseGeneratorMap, SolidNoise: up to 8 octaves in the object's space, in one vector, BoxFaces, Layered:
+  Concatenating, NoiseGeneratorMap, SolidNoise: up to 8 octaves in the object's space, in one vector, TubeNoise: the
+  same along a tree's branches, BoxFaces, Layered:
   channels over each other by height, slope and patches of noise, Bump: a normal channel by the slope of any other
-  shader as a height)
+  shader as a height, WaterWaves: such heights by the wind over the water, those finer than a pixel as roughness, Foam:
+  the whitecaps over another shader's channel)
 - **Color**: sRGB/Rec.2020 primaries, Bradford chromatic adaptation, AgX and ACES filmic view transforms
 - **Utilities**: RGBS color type, Bitmap, HDRImage, Perlin/Simplex noise, gradient noise 8 points at a time,
   StatisticsCookie, PixelRays, ImageTiles, PassLoad, RenderProgress

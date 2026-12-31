@@ -19,7 +19,10 @@ MessageLoopBasedUI (abstract, Windows message loop)
   that replaces a pending one loses nothing. The work applies a changed mesh balancer (`Resources::setMeshTreeBalancer`:
   the meshes loaded so far and later), compiles the model (`SceneCompiler`), applies a changed scene balancer and
   publishes the `SceneStatistics` (the Metrics panel's Scene Info) under a mutex. `markEdited()` marks edits the image
-  doesn't show (notes) without handing anything over. `addLight`, `addObject`, `duplicateSelection`, `removeSelection`
+  doesn't show (notes) without handing anything over. `commit(true)` is for an edit that others follow at once (a drag
+  in the explorer or the window): landscapes get rough meshes (`SceneCompiler::apply`'s `quick`), and `settle()`, called
+  when no mouse button is down any more, hands the model over once more for the full ones, only if there was one.
+  `addLight`, `addObject`, `duplicateSelection`, `removeSelection`
   edit, select and commit; `generation()` counts the scenes opened and reloaded (the UI moves the view to the model's
   camera where it changes), `layout()` the edits that number lights or objects anew (opened, reloaded, added,
   duplicated, removed), `compiledLayout()` the layout compiled last (each hand-over carries it). `objectInfo`,
@@ -57,18 +60,22 @@ MessageLoopBasedUI (abstract, Windows message loop)
   the warmest), and for an image intensifier or a thermal camera *Device's look* with what its data sheet tells and, for
   a tube, *White at*, the illuminance that stands for white, by which it counts its photons; *Heat*, with a thermal
   camera alone: the air's and an open sky's temperature, the wind, *White at*, the air's daily range (under a physical
-  sky), its humidity and the scene's units per metre; ambient light (its colour and brightness, or *From background*:
+  sky), its humidity and the air's pressure (what has no effect without air is hidden); *Units per metre*, with a
+  thermal camera, a sky with air or waves on water;
+  ambient light (its colour and brightness, or *From background*:
   the background's mean radiance times a share, with its brightness as a readout); background color and brightness (and
   *Environment light*: whether it lights as an image and a sky do), environment image (its rotation and brightness) or
   sky (*Air*; the latitude, the day of the year, the solar time, the axial tilt and north; with air the turbidity and
-  the ground's colour; *Sun*: brightness (0: none), temperature, radius, distance; *Further suns* and *Moons and
+  the ground's colour; *Sun*: brightness (0: none), temperature, radius, distance and the planet's own orbit (*Year*,
+  *Year from*, its ellipse); *Further suns* and *Moons and
   planets*: lists of nodes with *Remove* and *Add sun*, *Add moon*, *Add planet* (one like Saturn), each with its orbit,
   size and surface (an orbit's *Nearest at* only where it has an *Eccentricity*); where each stands, how wide it looks,
   how far away it is, a body's phase and how much of it lies in the planet's shadow are readouts, `celestialPlaces`,
   also in the nodes' summaries; with air *Clouds*: a list of layers with *Add cumulus* and *Add cirrus*, each with its
   kind (another starts with its defaults), seed, cover and, above 0, base height, thickness, size, how far light gets in
-  them and wind, and how much of the sun's light passes them, *Sunlight*, as a readout; *Stars*: their seed with
-  *Another*, brightness, *Galaxy* and, with one, its tilt, node and middle, the starlight as a readout; the brightness;
+  them, *Rain* (*Falling ice* from cirrus) and wind, and how much of the sun's light passes them, *Sunlight*, as a
+  readout; *Stars*: their seed with *Another*, brightness, *Galaxy* and, with one, its tilt, node and middle, the
+  starlight as a readout; with air *Airglow*; the brightness;
   without air *Environment light*), with the light it gives a white surface facing up (and a sky's illuminance in lux),
   and an environment light's portals (*Portals*: each with its name, position, rotation and size and *Remove*; *Add
   portal* puts one at the camera's look-at point; a click on a portal's label selects it, *Duplicate* and *Delete* take
@@ -95,15 +102,19 @@ MessageLoopBasedUI (abstract, Windows message loop)
   layer's positives and cutouts, each with its form, placement, material and grid (count and spacing per axis), added
   and removed, a landscape's seed, sides, hills, erosion and resolution with its lowest and highest point, its time and
   memory as readouts, and its clearings by their shapes, the objects among them picked by name (renaming an object
-  renames it there), and its plants ("Plants": each kind's seed, density, spacing, sizes, variants, share of dead ones,
+  renames it there), its cuts
+  likewise (a form with its placement, grid and walls' material, or the box around objects with its margin), and its
+  plants ("Plants": each kind's seed, density, spacing, sizes, variants, share of dead ones,
   limits by height and slope, form, material and leaves' material, with how many stand there, are dead, broken and
   uprooted; the storm that went over all of them; the material of the earth in the pits), a tree's kind (`TreePreset`:
   takes the shape, the bark and the leaves, keeps the seed and the condition), seed, trunk, crown, levels of branches
   and leaves with its time, memory and parts as readouts, its condition ("Condition": shade, drought, the years it has
-  been dead and takes to rot, those that moss takes to cover it, a storm's wind, direction and age, anchorage and
+  been dead and takes to rot, those that moss takes to cover it, its fungi per metre, a storm's wind, direction and age,
+  anchorage and
   strength with the winds that fell it and what became of it as readouts; rows that change nothing are hidden), its
   leaves' material beside its own ("Leaves' material": the tree's until it is edited; those of withered leaves, broken
-  wood and the roots' earth where it has them), faces and bounds from `SceneCompiler::objectInfos`), placement, material
+  wood, the roots' earth and the fungi where it has them), faces and bounds from `SceneCompiler::objectInfos`),
+  placement, material
   (type, parameters: an emissive one's brightness, a translucent one's translucency, a dielectric's dispersion (none, by
   its Abbe number or a named glass: the glass's index and Abbe number as readouts in place of the index's and the Abbe
   number's drags; with an Abbe number, each of the two drags bounded by the other where Cauchy's law keeps every visible
@@ -112,9 +123,11 @@ MessageLoopBasedUI (abstract, Windows message loop)
   distance and tint (`colorRows`), the scattering method where it scatters and the anisotropy with a random walk;
   sliders span a parameter's whole valid range, and a row that can't have an effect is hidden: the roughness without a
   specular lobe, the anisotropy with the profile, the absorption distance of a white absorption colour, the scattering
-  tint without a scattering distance; the *Bump height* (0: none) and with one the *Bump* channel, a solid noise until
-  it is overridden; channel overrides down to the factors of products, with the images of `data/textures`, a *Solid
-  noise* (its size per axis, shape, octaves, detail and seed), and to *Layers by place*, listed from the top as they
+  tint without a scattering distance; *Water waves* (a tick; the wind, where it comes from, how far it has blown
+  over the water or, without a tick, as far as that reaches, the time, a seed) or the *Bump height* (0: none) and with
+  one the *Bump* channel, a solid noise until it is overridden; channel overrides down to the factors of products, with
+  the images of `data/textures`, a *Solid noise* (its size per axis, *Along branches* or the axes, shape, octaves,
+  detail and seed), and to *Layers by place*, listed from the top as they
   lie: each with its channel and, above the lowest, the heights and slopes it lies between, their blends, its cover and
   patches, *Raise* and *Remove layer*; *Add layer* puts one on top; *Beyond the visible*, its level in the near infrared
   and the ultraviolet or a measured spectrum, and with a thermal camera its substance and thickness, its emissivity,

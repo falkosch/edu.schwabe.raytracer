@@ -47,8 +47,10 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
 - The sky's sun stands where the planet puts it, not where it is set: the latitude, the day of the year, the local
   mean solar time (the planet's turn, 12 when the mean sun culminates), the planet's axial tilt (0 to 180 degrees,
   the Earth's 23.44) and where north lies in the scene (0 towards -z, 90 towards +x). `sun_position.h`
-  (`sunPosition`, a `SunPosition`: the elevation and the azimuth from north towards east) takes the Earth's orbit as
-  an ellipse (Kepler's equation; eccentricity and perihelion of 2000, the tropical year), the tilt between the orbit
+  (`sunPosition`, a `SunPosition`: the elevation, the azimuth from north towards east and the distance per the orbit's
+  mean one) takes the planet's orbit as
+  an ellipse (Kepler's equation; the first sun's `OrbitModel`, by default the
+  Earth's of 2000, `OrbitModel::earths()`: its period is the year, of any length), the tilt between the orbit
   and the equator, and the turn by the mean sun: noon wanders by the equation of time and the noon sun draws the
   analemma; beyond 90 degrees of tilt the planet turns against its orbit (the mean sun's right ascension runs
   backwards). No refraction. Tests against the Astronomical Almanac's low-precision formula (0.02 degrees; it agrees
@@ -64,10 +66,12 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   its suns and moons light it, the stars only where it says so (`environmentLight`, as a colour), and the heat goes on
   as in a room
 - A sky's suns, moons and planets, placed by cause: `BackgroundModel::sun` (a `SunModel`: temperature, radius, a factor
-  of its light, 0 for none, and of its orbit the distance alone; the Sun by default; `sunPosition` tells where it is),
-  `suns` (further ones, each in an `OrbitModel` around the first: an ellipse by its mean distance in km, period in days,
+  of its light, 0 for none, and the planet's own orbit as seen from it, without an inclination or a node; the Sun by
+  default; `sunPosition` tells where it is, and its light follows its distance: 3.4 % more in January, as much less in
+  July), `suns` (further ones, each in an `OrbitModel` around the first: an ellipse by its mean distance in km, period
+  in days,
   inclination against the planet's orbit, node, where on it the year begins, eccentricity and where it comes nearest;
-  Kepler's equation by `trueAnomaly`, `true_anomaly.h`, the planet's own orbit's too) and `bodies`
+  Kepler's equation by `trueAnomaly`, `true_anomaly.h`) and `bodies`
   (`CelestialBodyModel`: what it circles, `OrbitCenter`, orbit, radius, rock or gas, colour, seed and what shapes its
   surface, axial tilt, day, `RingsModel`; the Moon by default). `celestial_places.h` (`celestialPlaces`) tells where
   they stand: their orbits against the plane in which `sunPosition` moves the sun, moons seen from the ground (6371 km
@@ -78,19 +82,28 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   nearer moons, planets and suns by 256 points of its disc (eclipses), and the shadows on the bodies: `sky::BodyShadow`s
   of the planet, whose air bends red light into it where the sky has air, and of the other bodies, and the nearer suns
   by `sky::uncoveredShare`. A body's own light may be a sky's (moonlight). `compileSuns` gives the suns alone, for the
-  heat's course: every half an hour of the last 24. The planet's own orbit is the Earth's ellipse, whatever the scene,
-  and the first sun's distance stays the same over the year. They are the scene's last lights, after the model's
+  heat's course: every half an hour of the last 24. They are the scene's last lights, after the model's
   (`skyLightCount`; `SceneCompiler::skyLights`): another number of them rebuilds the scene, else they change in place
+- At night a sky with air glows by itself (`BackgroundModel::airglow`, per the Earth's, 1 by default, none without air):
+  about as bright as all its stars, under the sky's exposure as they are. Twilight needs no setting, it follows from
+  the sun's place
 - A sky's clouds (`BackgroundModel::clouds`, `CloudsModel`s, only with air): a name, the kind (`CloudsModel::of(kind)`
   has a kind's defaults), a seed, the cover (the share of the sky from below), the base's height, the thickness and the
-  clouds' size in metres, the distance over which light falls to 1/e in the middle of one, and the wind's
+  clouds' size in metres, the distance over which light falls to 1/e in the middle of one, what falls from them
+  (`rain`, mm per hour at their base: rain, snow from high bases, ice from cirrus; 0 but for cumulonimbus, 20), and the
+  wind's
   speed and where it comes from in degrees (270 west). It carries them on from midnight (`drift`), so another hour shows
   others. `compileClouds` (`clouds_compilation.h`) makes the
   raytracer's `CloudLayerParameters`; the compiler keeps layers by these and their noises by the seed (`cloudLayers`),
   makes a `CloudedSkyShader` where a layer has clouds, and changes them in place. `HeatModel::unitsPerMeter` says how
   large their shadows are in the scene. `SceneCompiler::throughClouds` tells how much of the first sun's light passes on
-  average. For the heat they cover the sky (`clearShareForHeat`: `skyTemperature` nears the air's) and take their share
-  of the suns' light of the last day
+  average. For the heat (`setHeat`) the raytracer takes the clouds themselves: they shine before the sky, and the suns'
+  light of the last day knows where their shadows were
+- `HeatModel::pressure` (kPa; none: the Earth's 101.325, or none under a sky without air, `airPressure`): thin air takes
+  less heat, a vacuum none. A room in space needs it (the Space Station's scene says 101.325), and walls that are
+  insulated (a `temperature` of 20 °C with a `conductance` of 0.3): modelled as thin sheets they lead their heat to
+  space. Without air the sky is space's 2.7 K, and the objects' temperatures count from a grey ball's in the suns' light
+  (`airTemperature`)
 - `CameraModel` -- position, look-at point (level with the horizon: no roll) and vertical field of view; the defaults
   are the start camera the scenes were composed for. `camera_compilation.h` turns it into the raytracer camera's view
   matrix (`compileCamera`) and a view back into a model (`cameraOfView`, at a look-at distance). The UI applies it,
@@ -296,7 +309,16 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   the raytracer's `LandscapeParameters` of it. `SceneCompiler` takes the mesh from `Resources::getLandscape`, changes a
   landscape in place where it or an object it names changes (`updateLandscapes`: the others keep their meshes), warns of
   a name that no object has, and tells its lowest and highest point, its clearings' heights, its memory and its time
-  (`CompiledLandscapeInfo`). A landscape as a light, a fog or a CSG operand knows no objects by name
+  (`CompiledLandscapeInfo`). While an edit is dragged (`apply(model, quick)`) its mesh has every n-th grid point, at
+  most 128 cells a side (`quickCoarseness`); the same model applied without `quick` brings the full one
+  (`hasQuickForms`). A step then takes 0.09 s for 512 x 512 cells, of which the heights are most (1024: 0.27), and 0.02
+  to 0.05 s where only a clearing moves. A landscape as a light, a fog or a CSG operand knows no objects
+  by name. Its `cuts` (`LandscapeCutModel`, `CutShape`) are taken out of it: a finite solid in its space, repeated on a
+  grid like a CSG layer's operand, or the upright box around `objects` by their names, turned as they fill it best, with
+  a margin (`landscapeCuts`). The walls are the landscape's material or one of their own, numbered after those of the
+  mesh (`cutMaterials`). A cut landscape is a CSG form (`isCutLandscape`, `compileCuts`: a `raytracer::CutMesh`) and no
+  mesh any more; one whose cuts don't compile stays whole and tells it (`cutsMissing`). Objects with the ground as their
+  anchor stand on a cut's floor, so they don't count among the objects a cut follows; plants stay off its opening
 - `TreeModel` (`FormModel::tree`) -- what a tree, a bush, a fern or a tuft of grass is grown from: a seed, the trunk
   (height, radius, flare, how many, lean, forks, bend, wobble), the crown's shape, the levels of branches
   (`TreeBranchesModel`), the leaves (`TreeLeavesModel`) and the detail; `compileTree` (`tree_compilation.h`) makes the
@@ -304,15 +326,20 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   leaves' one of its mesh's, `TreeModel::LeavesMaterial` ("leaves"), which `ObjectModel::meshMaterials` replaces as a
   file's. `treePreset` (`tree_presets.h`) gives the form, bark and leaves of a broadleaf (the model's defaults), a
   conifer, a birch, a bush, a fern and grass: where to start from, not in the file. Bark is a solid noise in the
-  object's space, so its grooves run along the trunk and not along the branches. A tree has no inside: no CSG operand
+  object's space, or, with a `SolidNoiseModel::tubeRadius` (the branch's radius on which its sizes hold), wound around
+  the trunk and each branch, which its grooves then follow (the presets' and the Interior's barks). A tree has no
+  inside: no CSG operand
   and no fog; as a light it glows. `SceneCompiler` changes it in place (`updateTrees`), as a landscape.
   Its `condition` (`TreeConditionModel`) is what it went through, by cause: the shade its lower branches died in, the
   drought that dries its crown out from the top, how long it has been dead and how long its kind takes to rot, how long
-  moss takes to cover its dead wood (`mossYears`, 0: none), a `StormModel` (the wind at the treetops, where it came
+  moss takes to cover its dead wood (`mossYears`, 0: none), how many bracket fungi grow on a metre of its dead
+  trunk (`fungi`, 3), a `StormModel` (the wind at the treetops, where it came
   from, how long ago), how well its roots hold and how strong its wood is. `tree_damage.h` computes the raytracer's
   `TreeDamage` of it: `decayAfter` (the wood's lost density over the years), `criticalWinds` (the winds that uproot and
-  that break it, by its shape), `treeDamage`. The wood where it broke, the roots' earth and its withered leaves are
-  materials of the mesh as its leaves are (`TreeModel::WoodMaterial`, `EarthMaterial`, `DeadLeavesMaterial`).
+  that break it, by its shape), `treeDamage`. The wood where it broke, the roots' earth, its withered leaves and the
+  fungi are
+  materials of the mesh as its leaves are (`TreeModel::WoodMaterial`, `EarthMaterial`, `DeadLeavesMaterial`,
+  `FungiMaterial`).
   Moss is a layer over the bark's, the wood's and the earth's own colour and bumps where they face up (`mossy`,
   `moss.h`, a `ChannelKind::Layers`), which the compiler adds to what it compiles, never to the model
 - Trees of their own on a landscape (`Anchor::Ground`): one that its storm fells comes to lie along the slope and beside
@@ -329,9 +356,14 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   list. The compiler places them as `SceneObject`s after the model's, with the landscape's pass index (a click on one
   selects the landscape), each variant's mesh shared, sizes in the landscape's units and turned with it
   (`plantTransform`); `updatePlants` places them anew where the ground, the clearings or what `samePlaces` compares
-  changed, else only shades them (`shadePlants`). They have no part in fog glows, heat plumes and scattering groups.
+  changed, else only shades them (`shadePlants`). Glowing ones light the fog (`CompiledPlants::glows`), also by a
+  part of their mesh alone (glowing fungi). They have no part in heat plumes (a plant has no temperature of its own) and
+  scattering groups. The compiler has all trees that are missing grown at once (`addTrees`, `Resources::growTrees`)
   `PlantsModel::dead` is the share of a kind's trees that died, as many each year, and `ObjectModel::storm` (a
-  landscape's) the storm that all its trees of one trunk went through; bushes, ferns and grass bend. `damagePlants`
+  landscape's) the storm that all its trees of one trunk went through; bushes, ferns and grass bend. It meets the trees
+  from upwind on (`WoodShelter`, ForestGALES' edge and gap factors): one at the wood's edge or behind a gap has up to
+  2.5 times the wind's force of one deep within, and each that falls shelters no other any more, so swathes fall. The
+  wood goes on beyond the landscape's sides where trees stand up to them. `damagePlants`
   (`plant_damage.h`) gives each tree its fate by where it stands (`TreeChances`: how its ground, its trunk and its gusts
   differ) and turns what fell to where it lies (`findFall`; one that has no place to fall lost branches only): a
   `PlantFate` with its damage, its moss and the pit it left (the landscape's bare earth is its material "earth", which
@@ -377,7 +409,19 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
 - `ChannelKind::SolidNoise` (`SolidNoiseModel`, the raytracer's `SolidNoiseShader`) -- a grey noise that fills the
   object's space, in lengths of the scene, for any channel: how large its largest features are along the object's axes
   (longer along one: grooves, as bark has them), smooth or ridged, how many octaves of smaller ones lie on them and how
-  strong each is as a share of the one before (`detail`), and a seed
+  strong each is as a share of the one before (`detail`), and a seed. With a `tubeRadius` it is the raytracer's
+  `TubeNoiseShader`: wound around a tree's trunk and branches (y along them)
+- Water is a `dielectric` plane (a lake, the sea) or box (a pool; let it reach into its walls and floor), no kind of its
+  own: an `ior` of 1.333, an `absorption` (its colour after a distance), and waves. Deep water may be a black `plastic`
+  of a `specular` of 0.02 (Outdoors' sea, Alien Sky's lake)
+- `ChannelKind::Waves` (`WavesModel`, the raytracer's `WaterWavesShader`) -- the waves that a wind raises on water, for
+  the bump channel, by their causes: the wind 10 m above it (m/s), where it comes from (270: the west), how far it has
+  blown over the water (none: as far as the object reaches along the wind, for a plane the open sea), the time and a
+  seed. They have a height of their own, whatever the `bumpHeight` (`MaterialModel::wavy`), and are as large as the
+  scene's metres (`HeatModel::unitsPerMeter`, which changes them in place: `hasWaves`). Where the object's top is level
+  they are its surface: `SceneCompiler::raiseWaves` gives it a `WavyForm` once it stands, and again when it moves; equal
+  waters share one `WaterWaves` and its foam (`CompiledSea`). In a layer or a product they are heights like others,
+  times the `bumpHeight`, in the normals alone
 - `ChannelKind::Layers` -- a channel that picks between others by place: `ChannelModel::layers`, the lowest everywhere,
   each one above it where its `place` says (`LayerPlaceModel`: from and up to a height of the scene, from and up to a
   slope in degrees, 0 level, 90 a wall, 180 a ceiling, each blending over a range, and a share of that surface, `cover`,
@@ -409,14 +453,15 @@ is `{"type": "lathe", "profile": [[r, y], ...],
 landscape `{"type": "landscape", "seed": 1, "size": [10, 10], "height", "featureSize", "roughness", "ridges", "warp",
 "edge", "erosion", "steepest", "depth", "resolution", "clearings": [{"shape": "rectangle", "position": [x, z], "size":
 [sx, sz], "rotation"}, {"shape": "disc", "position", "radius"}, {"shape": "outline", "points": [[x, z], ...]}, {"shape":
-"objects", "objects": [name, ...]}]}` (all optional but the points and the objects, the seed always written; each
+"objects", "objects": [name, ...]}], "cuts": [{a CSG layer's operand}, {"objects": [name, ...], "margin",
+"material"}]}` (all optional but the points and the objects, the seed always written; each
 clearing also with a `"margin"`, a `"blend"` and a `"height"`), a tree `{"type": "tree", "seed": 1, "height",
 "trunkRadius", "flare", "stems", "stemVariation", "lean", "leanVariation", "forks", "forkAngle", "bend", "wobble",
 "crown": "cone" | "sphere" | ..., "thinning", "branches": [{"count", "perWhorl", "arrangement": "around" | "flat",
 "bare", "length", "lengthVariation", "angle", "tipAngle", "angleVariation", "turn", "bend", "wobble"}, ...], "leaves":
 {"shape": "oval" | "lobed" | "needle", "count", "share", "size", ...}, "detail", "condition": {"shade", "drought",
-"yearsDead", "yearsToRot": 40, "mossYears": 40, "storm": {"speed": m/s, "direction": 270, "yearsAgo"}, "anchorage": 140,
-"strength": 40}}` (all
+"yearsDead", "yearsToRot": 40, "mossYears": 40, "fungi": 3, "storm": {"speed": m/s, "direction": 270, "yearsAgo"},
+"anchorage": 140, "strength": 40}}` (all
 optional, the seed always written; without `"branches"` a broadleaf's two levels). A landscape's object may have a
 `"storm"` too, and `"plants": [{"name", "form",
 "material", "materials", "seed": 1, "variants": 3, "dead": 0, "density": 0.05, "spacing": 1, "size": [0.8, 1.2],
@@ -442,8 +487,11 @@ above 0), `"method"` (`"profile"`, `"randomWalk"`) and `"anisotropy"` (written w
 defaults). Its `"absorption"` is `{"color": ..., "distance": above 0}` (a dielectric's, left out for clear glass, also
 read as that without the key), its `"scattering"` `{"color": ..., "distance": 0 or more}` (the tint; written where it
 scatters). Any type's `"bumpHeight"` is a number (written where it isn't 0), its `"channels"` have a `"bump"`. A solid
-noise is `{"solidNoise": {"size": 0.2, "shape": "smooth" | "ridged", "octaves": 4, "detail": 0.5, "seed": 1}}` (all
-optional; the size a number or one per axis, above 0; size and seed always written). A channel in layers is `{"layers":
+noise is `{"solidNoise": {"size": 0.2, "shape": "smooth" | "ridged", "octaves": 4, "detail": 0.5, "seed": 1,
+"tubeRadius": above 0}}` (all
+optional; the size a number or one per axis, above 0; size and seed always written), waves `{"waves": {"wind": 5,
+"direction": 270, "fetch": metres above 0, "time": s, "seed": 1}}` (all optional, without a fetch the open sea; the wind
+always written). A channel in layers is `{"layers":
 [<lowest>, ...]}` from the bottom up, each `{"channel": <channel>, "height": [from, to], "heightBlend", "slope": [from,
 to], "slopeBlend", "cover", "patchSize", "patchSoftness", "seed"}` (null for no limit of a height; all but the channel
 optional and an error on the lowest). The camera's `"sensor"` (`"silicon"`, `"infrared"`, `"color-infrared"`,
@@ -456,17 +504,21 @@ optional and an error on the lowest). The camera's `"sensor"` (`"silicon"`, `"in
 "conductance": 5, "pattern": <channel>, "span": 9}`, a conductance only with a value), a light's (a number; not a
 point's or a directional one's, which have no glowing object) and its `"efficacy"` (not a directional one's); a fog's
 `"dropletSize"`; the scene's `"heat"` (`{"air": 8, "sky": -35, "wind": 2, "whiteIlluminance": 500, "dailyRange": 11,
-"humidity": 50, "unitsPerMeter": 1}`). A colour background may have a `"brightness"` beside its `"color"` (written where
+"humidity": 50, "pressure": 101.325, "unitsPerMeter": 1}`). A colour background may have a `"brightness"` beside its
+`"color"` (written where
 it isn't 1; an image's and a sky's are inside theirs) and `"environmentLight": true` (an error with an image or a sky
 with air, which always are one). A sky's `"air": false` and `"stars": {"seed": 1, "brightness": 1e6, "galaxy": 1,
 "galaxyTilt": 62.87, "galaxyNode": 282.86, "galaxyCenter": -32.93}` (all optional, the seed always written; `{}` are the
-default ones), its `"sun": {"temperature": 5772, "radius": km, "brightness": 1, "distance": km}`, `"suns"` (a list of
+default ones), its `"airglow": 1` (without air it counts
+for nothing), its `"sun": {"temperature": 5772, "radius": km, "brightness": 1, "distance": km, "period": days, "start",
+"eccentricity", "nearest"}` (the planet's own orbit; the Earth's by default), `"suns"` (a list of
 such with an orbit, `"distance"` and `"period"` required) and `"bodies"` (a list of `{"name", "around": "planet" |
 "sun", "distance", "period", "inclination", "node", "start", "eccentricity", "nearest", "radius", "surface": "rock" |
 "gas", "color", "seed", "brightness", "plains", "craters", "axialTilt", "rotationPeriod", "rings": {"inner", "outer",
 "color", "opacity"}}`, all optional; a gas one's `"bands"` and `"turbulence"` in place of the plains and craters, an
 error with the other surface). Its `"clouds"` are a list of `{"name", "kind": "cirrus" | "altocumulus" | "stratocumulus"
-| "cumulus", "seed", "cover", "height", "thickness", "size", "distance", "windSpeed", "windDirection"}` (all optional,
+| "cumulus" | "cumulonimbus", "seed", "cover", "height", "thickness", "size", "distance", "rain", "windSpeed",
+"windDirection"}` (all optional,
 the rest its kind's defaults; an error without air). An environment light's background may have `"portals"` beside it, a
 list of `{"name", "position", "rotation", "size": [width, height]}` (the position and a size above 0 required, the
 rotation written where it isn't 0); with a `"color"` or an airless sky that isn't an environment light they are an

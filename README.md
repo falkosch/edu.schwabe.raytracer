@@ -126,11 +126,13 @@ Rendered as the gallery is, the thermal images denoised.
   an axis: vases, glasses), intersected analytically, and triangle meshes (OFF files, and OBJ and glTF files with their
   texture coordinates, normals and materials), each with its texture mapping
 * Landscapes that a seed generates when the scene loads: hills from noise, valleys that rivers cut into them while they
-  rise (Cordonnier et al. 2016), with level clearings for the objects that stand on them
+  rise (Cordonnier et al. 2016), with level clearings for the objects that stand on them, and cellars, tunnels and
+  pits cut out of them
 * Trees, bushes, ferns and grass that a seed grows (Weber and Penn 1995), on their own or as a forest over a landscape:
   by density, distance, height and slope, beside its clearings; dead ones in every stage of decay, crowns that a drought
   dries out from the top, and a storm that breaks trees or tears them out with their roots, by the wind, their shape and
-  their ground (Peytavie et al. 2024); they leave pits in the ground, and moss grows over them with the years
+  their ground (Peytavie et al. 2024), in swathes from the wood's edges and gaps on; they leave pits in the ground, and
+  moss and bracket fungi grow on them with the years
 * Constructive solid geometry: the union, intersection or difference of two solids, each placed on its own, nested
   (a lens, a death star, a box with a hole), exact like the forms: the ray's spans inside the operands merged
 * Eleven material channels per object (diffusion, reflectance, specular, roughness, transmittance, refraction index,
@@ -142,8 +144,13 @@ Rendered as the gallery is, the thermal images denoised.
   a colour, an image or a physical sky (Hosek and Wilkie 2012) with its sun lights the scene, indoors through portals in
   the windows (Bitterli et al. 2015's rectified coordinates)
 * Skies from causes and seeds: suns by their temperature, moons and planets with generated surfaces, phases, rings and
-  eclipses by their orbits, stars as many and as bright as the Earth's sky has, clouds (cirrus, altocumulus,
-  stratocumulus, cumulus) that glow after sunset and cast their shadows on the land; with air or without
+  eclipses by their orbits, stars as many and as bright as the Earth's sky has, twilight and the air's own glow at
+  night, clouds (cirrus, altocumulus,
+  stratocumulus, cumulus, thunderstorms) that glow after sunset, rain and snow, and cast their shadows on the land, from
+  below, above or inside; with air, whose haze the hills fade into, or without
+* Water with the waves that a wind raises on it, by its speed and the way it has blown, from the swell of the open sea
+  to the ripples on a pond: a surface with sharp crests and wide troughs, whitecaps in a strong wind, and the net of
+  light on a pool's floor, from above or with the camera under water
 * Fog: haze, ground mist with wisps, steam in a box, an ellipsoid or any solid form (CSG forms, closed meshes), in which
   every light's beam, halo and shadows show, the halos of glowing objects too, and whose light falls on the surfaces
   around it (single scattering, sampled by Kulla and Fajardo 2012's equi-angular distances)
@@ -447,6 +454,20 @@ used.
 - Subsurface scattering by a random walk: Wrenninge et al. 2017, with Henyey and Greenstein's phase function, van de
   Hulst's inversion of the albedo and the guide of Dwivedi 1982 as Křivánek and d'Eon 2014 have it, "A
   Zero-variance-based Sampling Scheme for Monte Carlo Subsurface Scattering"
+- Waves on water: the spectrum of Elfouhaily, Chapron, Katsaros and Vandemark 1997, ["A unified directional spectrum
+  for long and short wind-driven waves"](https://archimer.ifremer.fr/doc/00091/20226), with the wind's drag of Wu 1982,
+  held against the slopes that Cox and Munk 1954 measured in the sun's glitter and the heights of JONSWAP (Hasselmann et
+  al. 1973); waves smaller than a pixel as roughness: Bruneton, Neyret and Holzschuch 2010, ["Real-time
+  Realistic Ocean Lighting using Seamless Transitions from Geometry to
+  BRDF"](https://evasion.inrialpes.fr/Publications/2010/BNH10); their sharp crests: Pierson 1961, Tessendorf 2001,
+  "Simulating Ocean Water", and Nouguier, Guérin and Chapron 2009, ["Choppy wave" model for nonlinear gravity
+  waves](https://archimer.ifremer.fr/doc/00000/6832/)
+- Foam: where the waves crowd the water, Dupuy and Bruneton 2012, ["Real-time Animation and Rendering of Ocean
+  Whitecaps"](https://liris.cnrs.fr/Documents/Liris-5812.pdf); how much of the sea it covers: Callaghan et al. 2008, as
+  [Albert et al. 2016](https://acp.copernicus.org/articles/16/13725/2016/acp-16-13725-2016.pdf) have it; how long it
+  stays: Monahan et al. 1986; its reflectance: Whitlock et al. 1982, Koepke 1984
+- The net of light under waves: Yuksel and Keyser 2009, ["Fast Real-time Caustics from Height
+  Fields"](https://www.cemyuksel.com/research/heightfield_caustics/fastcaustics.pdf)
 - Bumps: Blinn 1978, "Simulation of Wrinkled Surfaces"; the tangents of normal maps: Mikkelsen 2008, "Simulation of
   Wrinkled Surfaces Revisited" (MikkTSpace)
 - Noise: Perlin 2002, "Improving Noise", and his simplex noise; how much of a surface a level of it covers: Bowling et
@@ -473,7 +494,8 @@ used.
 **Geometry**
 
 - Triangles: Havel and Herout, "Yet Faster Ray-Triangle Intersection (Using SSE4)"; Möller and Trumbore 1997; the
-  watertight test of Woop, Benthin and Wald 2013
+  watertight test of Woop, Benthin and Wald 2013; shadow rays from the curved surface that a coarse mesh stands for:
+  Hanika 2021, ["Hacking the Shadow Terminator"](https://jo.dreggn.org/home/2021_terminator.pdf)
 - Trees over objects: Wald and Havran 2006, "On building fast kd-Trees for Ray Tracing, and on doing that in O(N log
   N)"; Wald, Boulos and Shirley 2007, "Ray Tracing Deformable Scenes Using Dynamic Bounding Volume Hierarchies"; moved
   objects: Bittner et al. 2013, "Fast Insertion-Based Optimization of Bounding Volume Hierarchies"
@@ -489,6 +511,12 @@ used.
 - The sky by day: Hosek and Wilkie 2012 and 2013; under other suns: Wilkie and Hosek 2013, "Predicting Sky Dome
   Appearance on Earth-like Extrasolar Worlds"; what the air takes from stars and moons: Preetham, Shirley and Smits
   1999, Kasten and Young 1989
+- Twilight: Patat, Ugolnikov and Postylyakov 2006, ["UBVRI Twilight Sky Brightness at
+  ESO-Paranal"](https://arxiv.org/abs/astro-ph/0604128); how much of it has scattered once: Ougolnikov and Maslov 2002;
+  the air, its haze and its ozone with the constants of Eric Bruneton's [Precomputed Atmospheric
+  Scattering](https://github.com/ebruneton/precomputed_atmospheric_scattering) (2017, BSD license)
+- The air's own glow: van Rhijn 1921, as Masana et al. have it in [GAMBONS](https://arxiv.org/abs/2101.01500) after
+  Leinert et al. 1998; its colours: Patat 2003 and Cuby et al. 2000, with the Sun's magnitudes of Willmer 2018
 - Stars: how many there are of each magnitude and colour by the [Bright Star
   Catalogue](http://tdc-www.harvard.edu/catalogs/bsc5.html) and Megill and Roach 1961, "The Integrated Starlight over
   the Sky"; their temperatures by their colours: Ballesteros 2012
@@ -501,6 +529,10 @@ used.
   Dawn"](https://www.slideshare.net/guerrillagames/the-realtime-volumetric-cloudscapes-of-horizon-zero-dawn), from
   Perlin's and Worley's noises; Hillaire 2016, ["Physically Based Sky, Atmosphere and Cloud Rendering in
   Frostbite"](https://media.contentapi.ea.com/content/dam/eacom/frostbite/files/s2016_pbs_frostbite_sky_clouds.pdf)
+- Rain: the drops of Marshall and Palmer 1948; how much light they take: Atlas 1953, by [Montero-Martínez and
+  García-García 2025](https://scielo.org.mx/j/atm/a/PgTvDyPxczk3vbRSX37fkSq/?lang=en); how the air takes them up:
+  Kessler's evaporation as Klemp and Wilhelmson 1978 have it, by [Takemi
+  1999](https://www.jstage.jst.go.jp/article/jmsj1965/77/2/77_2_387/_article)
 
 **Landscapes and trees**
 
@@ -515,7 +547,9 @@ used.
 - The winds that uproot or break a tree: Seidl et al. 2014 and Hale et al. 2015 (ForestGALES, by the documentation of
   the package [fgr](https://rdrr.io/github/tom-locatelli/fgr/f/vignettes/Critical_Resistive_Moments.Rmd)); how many
   break and how large their root plates are: Krišāns et al. [2020](https://www.mdpi.com/1999-4907/11/11/1143) and
-  [2022](https://www.mdpi.com/2071-1050/14/12/7332)
+  [2022](https://www.mdpi.com/2071-1050/14/12/7332); how a wood shelters its trees from the wind, less at its edges and
+  behind gaps: Gardiner, Peltola and Kellomäki 2000 and Hale et al. 2015, by the source of
+  [fgr](https://rdrr.io/github/tom-locatelli/fgr/src/R/edge_gap_factor.R)
 - The pits and mounds of uprooted trees: Norman, Schaetzl and Small 1995, "Effects of slope angle on mass movement by
   tree uprooting", with what they take from Denny and Goodlett 1956
 - Crowns that dry out from the top: the [Pacific Northwest Plant Disease Management
@@ -528,6 +562,15 @@ used.
   by Hale and Querry 1973
 - Heat in what things are made of: Carslaw and Jaeger 1959, "Conduction of Heat in Solids"; what the air takes: Walton
   1983, as EnergyPlus has it; the plumes of warm air: Morton, Taylor and Turner 1956, and Heskestad 1984
+- Clouds in the infrared: Garnier et al. 2015, ["Lidar multiple scattering factors inferred from CALIPSO lidar and IIR
+  retrievals of semi-transparent cirrus cloud optical depths over
+  oceans"](https://amt.copernicus.org/articles/8/2759/2015/), and Shaw and Nugent 2013, ["Physics principles in
+  radiometric infrared imaging of clouds in the
+  atmosphere"](https://www.montana.edu/jshaw/documents/Physics_IRCloudImaging_EJP2013.pdf); the air's temperature and
+  water vapour by the height: ITU-R P.835
+- The Moon's heat and how its ground keeps it: Hayne et al. 2017, "Global Regolith Thermophysical Properties of the Moon
+  from the Diviner Lunar Radiometer Experiment"
+- The cold of space: Fixsen 2009, "The Temperature of the Cosmic Microwave Background"
 - Image intensifiers' noise and halos: Chrzanowski et al. 2026, "Accuracy of measurement of signal-to-noise ratio of
   image intensifier tubes"; normally distributed numbers: Box and Muller 1958
 - Spectral images as OpenEXR files: Fichet, Pacanowski and Wilkie 2021, "An OpenEXR Layout for Spectral Images"

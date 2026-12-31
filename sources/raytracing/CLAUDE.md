@@ -135,7 +135,13 @@ Sky, five objects under an image of a sky and under a physical one, became one s
    component-wise and their emittance summed over the
    wavelengths): their directions, distances and cosines, the weights of the picks and the terms of their highlights
    in lanes, a spot's cone (its shutter, cosine and honeycomb) in blocks that hold one, their shadow rays one by one
-   (`addPointLight`); the other lights go through `pointLightIncidence`
+   (`addPointLight`); the other lights go through `pointLightIncidence`.
+   Shadow rays start from the curved surface that a coarse mesh's or lathe's smoothed normals tell of, not from its flat
+   facet (`Raytracer`'s `asLit`, `Form::smoothPointAt`, Hanika 2021, "Hacking the Shadow Terminator"): a facet that
+   faces away from a low sun lies in its own shadow while the normals still show light, which left dark triangles on
+   hills. Half of his offset, which is exact on a sphere. Everything else stays at the hit, and so do the shadow rays
+   where the surface is hollow. The three check scenes take as long as before, bare hills 8 % more CPU time (19 % more
+   shadow rays: facets that lay in their own shadow need none)
 7. `brdf::applyBRDF()` composites: Lambert's diffusion / pi, the highlights, the reflected and transmitted light
    (weighed by the specular lobe's Fresnel reflectance, `brdf::SpecularFresnel`, and what it leaves), Beer-Lambert
    absorption
@@ -582,8 +588,10 @@ Sky, five objects under an image of a sky and under a physical one, became one s
       a window: 50 to 6 of 255 off a reference of many samples, undenoised, for 11 % more shadow rays
     - Glowing objects that are no lights (`SceneShader::setGlows`, `objectGlows`, `scene/object_glows.h`) have halos:
       form lights of their form and radiance that light the fog alone (surfaces find such objects by their diffuse
-      rays), two for a disc, one that varies by its mean; none for planes, other endless forms and CSG forms whose
-      operands have materials of their own. The scene compiler sets them while there is fog. Their rows cost the most of
+      rays), two for a disc, one that varies by its mean; none for planes and other endless forms. Where parts of a mesh
+      or a CSG form glow (a dead tree's fungi), each glowing material has a light of its own, of the facets that name it
+      (`formPart`, one-sided where they are part of a solid; `FormParts` shares them among plants of one form). The
+      scene compiler sets them while there is fog. Their rows cost the most of
       the fog where there are many, so `FogLightLanes` first estimates 8 lights at a time what each brings at most, and
       a glow below a quarter of the visibility cutoff has no row (it comes in smoothly from there: no edge shows)
     - The fog's light on surfaces: a diffuse ray takes one sample, and rarely in thin fog (`DiffuseRaysShare` times the
@@ -659,8 +667,8 @@ Sky, five objects under an image of a sky and under a physical one, became one s
       through a ball, a lens or a teapot, or off a mirror, the photons' (`Raytrace::causticPath`, `bent`: such a ray
       finds no emitter after a diffuse surface). A photon lands where it was bent or mirrored, or where the light isn't
       seen straight from the point. Not theirs, and as without photons: the environment, the fog, emissive objects that
-      are no lights, a surface inside solid glass, rough opaque reflections (the hit's glossy rays'), infinite planes as
-      mirrors
+      are no lights, a surface inside solid glass or water (straight, by the shadow rays), rough opaque reflections (the
+      hit's glossy rays'), infinite planes as mirrors
     - Sending: `CausticPairs` lists each caster (a finite object with a transmittance or a smooth reflectance,
       `ObjectShader::causticStrength`) with each light. The photons go by the pairs' shares, first by a guess (the light
       on points of the caster's box, `LightFluence`, so every light type works, with its gobo, image, honeycomb, profile
@@ -813,6 +821,19 @@ Sky, five objects under an image of a sky and under a physical one, became one s
       plume's source: a shelf shields what is above it) has warmer air that moves: more convection, and the excess as
       power in its balance. Only in still air, and not for surfaces held at a temperature. The camera doesn't see the
       air itself
+    - Thin air and none: the wind's convection falls by the 0.8th power of the air's density, warm air's own by the cube
+      root of its square (`HeatSurroundings`, scenemodel's `airPressure`). Before a sky without air space has 2.7255 K
+      all around (Fixsen 2009), no vapour lies between, and a surface loses heat by radiation alone. The suns' course
+      over the day is theirs without a sky (`SkyCourse` without a turbidity)
+    - Moons and planets shine by their own heat (`CelestialBody::heat`, `HeatSurroundings::heavens`), behind the sky's
+      air. Rock takes in what its Bond albedo leaves (0.7 times its luminance: 0.11 for the Moon) and is as warm as the
+      sun's angle makes it; by night the ground gives back what it took up (a thermal inertia of 55 J/(m2 K s^1/2),
+      Hayne et al. 2017, over the turn's length), so that no more leaves than arrives. The Moon has 390 K under the sun
+      and about 100 at night. Gas and rings are evenly warm. The suns shine as black bodies
+    - Bumps are smaller than how far heat gets: the samples of time and place walk along the smooth surface
+      (`BRDFParameters::unbentNormal`), each with the bumps filtered over how far it walked. So a stone's pebbles are
+      one temperature (1.1 K apart, painted on a thin skin 8.2 K), boulders keep a warm and a cold side; the denoiser
+      takes the smooth normal there. With the bumped normals pebbles under a low sun were noise
     - Lamps: `HeatProperties::wattsPerLumen` (what glows) and `ObjectTemperature::power` (a light's glowing object) are
       what the light's power leaves in the body. The sun's disc shows at 5772 K through what the sky's air lets pass
       (`HeatContext::passedBySky`), to rays that smooth surfaces sent alone: a glossy ray in ten thousand would find it,
@@ -852,7 +873,9 @@ Sky, five objects under an image of a sky and under a physical one, became one s
   that no hit is lost to rounding: the images stay byte-identical
 - `Camera` -- perspective projection, view/model matrices, frustum plane computation. Its header documents the
   conventions: the frustum's "top left" is image row 0, the bottom of the view; `translate(v)` moves the camera by
-  -v; `rotate` takes yaw, pitch and roll
+  -v; `rotate` takes yaw, pitch and roll. Its frustum's corners are seen from its position (`getVFNearFromCamera`), as
+  are `PixelRays`' planes and the UI's picking rays: in the scene's coordinates a pixel's step got lost in their digits
+  some hundred metres from the origin, and shadows and edges came out as blocks
 - `Resources` -- loads meshes (`getMesh`: a name that ends in `.obj` is the OBJ file `meshes/<name>` with its
   materials, one in `.gltf` or `.glb` the glTF file with its own, any other name `meshes/<name>.off`; the objects that
   name a mesh share it) and textures (`getTexture`, `getLinearTexture`: `<file>.glb#<index>` is an image of a glTF
@@ -866,8 +889,10 @@ Sky, five objects under an image of a sky and under a physical one, became one s
   it (`startBuild()` ... `finishBuild()`, around all a scene fetches: `SceneCompiler::rebuild`) releases what
   neither it nor the scene before fetched (each entry keeps the scene that fetched it last; the three built-in
   meshes stay). A landscape (`getLandscape`) is kept by its parameters as a mesh by its name; one that differs from a
-  kept one in its clearings or depth alone takes over its ground; a tree (`getTree`) by its parameters too;
-  `releaseGenerated` drops those that nothing holds any more, which an edit in place leaves behind. A reload, edits and
+  kept one in its clearings, depth or coarseness alone takes over its ground; a tree (`getTree`) by its parameters
+  too. `growTrees` grows those that are missing before: from 6 on one per thread, not each on all threads (the
+  Interior's 50 trees load 0.65 s sooner). `releaseGenerated` drops those that nothing holds any more, which an edit in
+  place leaves behind. A reload, edits and
   switching between two scenes load nothing again; without `beginScene` nothing is released. A file that didn't load (an
   empty mesh, no texture, gobo or profile) is kept as that for its scene, so it fails and is logged once, and is tried
   again by the next scene's build (`retriesLoads()` asks the compiler for that build also where the structure stayed: a
@@ -955,6 +980,8 @@ Sky, five objects under an image of a sky and under a physical one, became one s
       grid has the same hills
     - `RiverErosion`: the relief rises in 12 steps while rivers wear it down, the stream power law of Cordonnier et al.
       (2016), each step solved from the river mouths up (Braun and Willett 2013), so any length of time is one step.
+      By threads: the grid in blocks of 32 rows, whose branches of rivers a step takes at once, each block's points one
+      after the other in memory, from the mouths up; the same bits with any number of threads.
       Its strength times its time is one number without a unit: a landscape wears down alike at any size. Lakes run over
       at their lowest pass (a queue over the lakes from the sides inwards) and silt up. The ground is nowhere steeper
       downstream than the slope that holds
@@ -966,14 +993,20 @@ Sky, five objects under an image of a sky and under a physical one, became one s
       as small as a cell, so the cells they reach are divided into up to 16 times 16 (`DugGround`), closed against those
       around them. Facets that show bare earth name `Mesh::TreeEarthMaterial`. The kept ground is that without pits, so
       another tree that falls doesn't generate it anew; `settlePlants` puts the plants there on the new ground
+    - `LandscapeParameters::coarseness`: a mesh of every n-th grid point (`HeightGrid::coarser`), the same hills and
+      rivers sooner, for the frames of a drag. A coarser grid's own rivers would run elsewhere
+    - Not a form of its own with a maximum mipmap over its heights (Tevs et al. 2008): four times the facets cost 9 %
+      (512 for 256 cells) and 16 % (1024 for 512) more CPU time, so the tree isn't what limits it; it would save memory
+      alone, and pits, which are finer than the cells, couldn't be heights
     - Time (i9-14900KF, all threads), with the mesh and its KD-tree: 0.14 s for 256 x 256 cells (134144 facets, 23 MB),
-      0.38 s for 512 x 512 (93 MB), 1.5 s for 1024 x 1024 (364 MB); the ground alone 35, 104 and 409 ms
+      0.38 s for 512 x 512 (93 MB), 1.5 s for 1024 x 1024 (364 MB); the heights alone 200 ms for 1024 x 1024
 - Trees, bushes, ferns, grass (`geometry/forms/tree/`): `growTree` grows a `TreeSkeleton` of `TreeParameters` by the
   levels of branches of Weber and Penn 1995 (`TreeBranches`: how many, how long, their angles, turn, bend and wobble;
   `CrownShape`; `TreeLeaves` on the last level; forks; several trunks), `treeFacets` its surface, `Mesh::buildTreeMesh`
   the mesh: tubes along the stems, which begin on the middle line of what carries them (no gap), a trunk's below the
   ground, and leaves as sheets of a few facets (`facetsPerLeaf`), which name the material `Mesh::TreeLeavesMaterial`;
-  the bark is the object's. No solid: no CSG operand and no fog. 8 stems at a time (`TreeStems`, `LaneVectors`,
+  the bark is the object's, with texture coordinates around and along each stem (`TubeNoiseShader`). No solid: no CSG
+  operand and no fog. 8 stems at a time (`TreeStems`, `LaneVectors`,
   `Joint`, `Sprouts`), the same bits with MSVC and clang-cl and any number of threads (checksums in the tests)
     - Every part draws from a seed of its own, by the seed of what carries it and its number there (`laneRandom`,
       `common/lane_random.h`: one number per use), so an edit changes what it says and draws the rest no other numbers;
@@ -988,15 +1021,21 @@ Sky, five objects under an image of a sky and under a physical one, became one s
       snapped hangs from its stump or lies beside it, one that was uprooted lies with a plate of roots and earth
       (`addRootPlate`), its crown on its branches. A piece keeps the rings of its stem (`TreeStems::parts`), so that
       what grows on it stays within it; `TreeSkeleton::carriers` tells what stands on what. Broken ends are splinters
-      and a cap. The wood there, the earth and withered leaves have materials of their own (`Mesh::TreeWoodMaterial`,
-      `TreeEarthMaterial`, `TreeDeadLeavesMaterial`), each only where the tree has it
+      and a cap. The wood there, the earth, withered leaves and fungi have materials of their own
+      (`Mesh::TreeWoodMaterial`, `TreeEarthMaterial`, `TreeDeadLeavesMaterial`, `TreeFungiMaterial`), each only where
+      the tree has it
+    - Bracket fungi (`growBrackets`, `TreeDamage::fungi` per metre of trunk): half-round shelves of 24 facets on dead
+      trunks, level however the trunk leans, as their pores let the spores fall; in groups above each other, around a
+      trunk that stands, on the flanks of one that lies. They come between a lost density of 0.05 and 0.3 and grow
+      until 0.5. Their sizes and numbers are assumptions
     - Needles as facets, not as cards with a mask: a conifer's twigs as two crossed cards that cover as much take rays
       as long (coherent 5.1 for 4.4 ms, incoherent 12.2 for 12.5 ms per 360000 rays) and need the mask's lookup
 - Plants on a landscape: `placePlants` (`geometry/forms/landscape/`) gives the `PlantPlace`s of kinds (`PlantSpread`:
   density, spacing, sizes, limits by height and slope, crown radius, variants), at most `MaxPlants` = 2^20. Each square
   of the landscape has up to 4 candidates by the kind's seed, so a larger landscape, other limits or a kind added at the
   end leave the others where they are. A plant keeps its spacing to all before it (`PlantGrid`, 8 feet at a time) and
-  its crown out of the clearings (`outlineDistances`). Kinds of one seed have places of their own. `findFall` looks for
+  its crown out of the clearings (`outlineDistances`) and off the openings of the cuts (`standsOverCut`: its middle and
+  16 directions, half and all of its crown's radius). Kinds of one seed have places of their own. `findFall` looks for
   the way a tree falls that is nearest to the wind's: on the ground (`groundAt`), beside what stands there, not into a
   clearing nor over the edge (a tree of its own may lie over it: `overEdge`); `PlantPlace::pitch` lays it along the
   slope. `PlantGrid::addLine` keeps what falls later off a trunk that lies already
@@ -1075,6 +1114,13 @@ Sky, five objects under an image of a sky and under a physical one, became one s
   450 to 500 in CSG nodes), built in 65 ms at 10^5. A ray may hit the layer elsewhere than the CSG nodes
   where two operands' crossings lie about `sameCrossing` apart (one of 4096 rays at 1025 cutouts: the plate's top
   2.7e-5 before a sphere, one surface to the nodes and two to the layer).
+  `CutMesh` is a closed mesh without a `CSGLayer` of solids cut out of it: a landscape with cellars and tunnels. Its
+  spans, operands and bounds are those of the `CSGNode` it is (the difference of the two), but its nearest hit doesn't
+  take all of the mesh's spans: a ray that misses the cuts' bounds takes the mesh's nearest hit alone, one that meets
+  them looks for the next one beyond the cut where that lies in a cut, and takes the cut's wall where the cut ends
+  within the mesh. A cut whose top is flush with the ground opens it (`sameCrossing`). The mesh's facets keep their
+  materials, the cuts name theirs beyond them. A hill of 299520 facets with a pit, a cellar and a tunnel takes 19 %
+  more CPU time than without them, 1 % where trees stand on it.
   `csgFacets` (`csg_facets.h`) gives the facets of a finite node's or a layer's (up to 64 operands) surface: each
   operand's `formFacets`, placed, the parts kept that lie on the combined surface, by an inside test of their points
   against the other operands (the spans of a line through the point), a subtracted operand's turned around, a plane's
@@ -1256,10 +1302,12 @@ Traversers (template on intersection type):
   lamp's, a band's or a measured emission's spectrum), light collection, shadow
   computation. Shadow rays pass transmissive objects (what their specular lobe and diffusion leave, and the absorption
   along the straight chord; nothing with photons where the glass bends the light, `bendsLight`: that light is
-  theirs, `addCaustics`). Something opaque inside such an object, or behind a surface it has no exit from (a disc as a
-  pane), blocks the light (`findOpaqueInside`, along the chord), what lets light pass in there is passed as if it
-  weren't there. The shadow cache's occluder blocks a ray only where its own hit is opaque (an object with a frame and
-  a pane). A surface seen from inside its object gets no light from outside
+  theirs, `addCaustics`). What lies in glass or water (`ObjectGeometry::isFilled`: a solid, or the space under an
+  endless plane) has its light straight through the one surface and the water above it: any light is bent there, and
+  photons would show a pool's whole ground in their noise. Something opaque inside such an object, or behind a surface
+  it has no exit from (a disc as a pane), blocks the light (`findOpaqueInside`, along the chord), what lets light pass
+  in there is passed as if it weren't there. The shadow cache's occluder blocks a ray only where its own hit is opaque
+  (an object with a frame and a pane). A surface seen from inside its object gets no light from outside
   (`sampleLighting`: a shadow ray starts where it leaves the object, so it wouldn't find it). Area lights get up to
   `areaLightRays` shadow rays:
     - a sphere light (`LightInfo::radius`) to its visible cap (`SphereLightCap`: points of the disk the cap projects
@@ -1556,7 +1604,10 @@ Traversers (template on intersection type):
   sampled from the hit's material
   (`FacetIntersection::material`). `mayTransmit()`: whether any of its materials' transmittance may let light through
   (anything but a constant without absorption lengths), kept as the materials are set: a shadow ray's opaque occluder
-  blocks it without a sample of the transmittance
+  blocks it without a sample of the transmittance. A ray inside glass or water culls front faces, to find the way out;
+  that goes for what light passes alone: `SceneObject` lets it see opaque things from outside (`cullingFor`), a pool's
+  floor, a cork in a bottle's neck. Whoever asks whether a hit leaves a medium asks its object too
+  (`frontfaceCulled(ray) && mayTransmit()`)
 - `spectral::Dispersion` (`spectral/Dispersion.h`, `spectral/glass.h`) -- how a dielectric's index varies with the
   wavelength: none, Cauchy's law from an Abbe number (`abbe`) or a named glass's Sellmeier equation (`of`; `indexOf`
   and `abbeNumberOf` its n_d and V_d); `indicesAt(nd, wavelengths)` 8 wavelengths at once
@@ -1609,7 +1660,9 @@ Traversers (template on intersection type):
   never in an intersection test, whose candidates would all pay and don't know the ray's width: `traceSurface` (on top
   of a mesh's normal map, which stays the mesh's: `Mesh::bendNormal`), the caustics' photons, shadow rays through
   transmissive objects where they enter and leave (as the photons, or their light counts twice), and the points where
-  light enters a scattering medium
+  light enters a scattering medium. A `NormalShader` may also tell how steep the bumps are that the ray's width hides
+  (`hiddenSlopes`, their mean square slope): `ObjectShader::roughnessAt` adds it to the square of the roughness, GGX's
+  alpha, so what is a wave up close is a rough surface from afar (Bruneton et al. 2010). 0 but for waves
 - `BumpShader` (`shading/shaders/`) -- a normal channel by the height that another channel gives (Blinn 1978): any
   `MaterialShader`, its red times a scale in lengths of the scene; the normal tilts by its slope along the surface. The
   outline stays smooth and the surface doesn't shade itself. A `GradientShader` knows its slope (`gradient`, per length
@@ -1620,6 +1673,51 @@ Traversers (template on intersection type):
 - `SolidNoiseShader` (`shading/shaders/`) -- an `OctaveNoise` of the object's space times its scale as a grey: lengths
   of the scene, no texture coordinates, no seam, turned with the object. In any channel; cut off at 0 and 1 as a value (two
   deviations), not as a slope
+- `TubeNoiseShader` -- the same noise wound around a tube by its texture coordinates (a circle in the noise's space, the
+  way along it): a tree's grooves follow each branch, where the object's axes would lay them across it. As many features
+  go around every tube, so thin branches have fine bark. As costly as `SolidNoiseShader`
+- `WaterWavesShader` (`shading/shaders/`) -- the waves that a wind raises on water (`shading/water/`) as heights in the
+  scene, at its places, so that all water with the same waves is one; for a `BumpShader` of the scale 1. On what faces
+  up alone
+    - `WaveSpectrum` -- how high the waves of each length are and how much they keep to the wind, by the wind 10 m above
+      the water and the way it has blown over it: Elfouhaily et al. 1997, from the longest waves to the ripples that the
+      water's tension carries. The tests hold it against measurements: 2.5 m of significant height and 90 m of length
+      for 10 m/s on the open sea, Cox and Munk's mean square slopes (1954) within a quarter, JONSWAP's heights and
+      paces (1973) 10 km off a coast. It knows no least wind: below 1 m/s, where real water is often a mirror, it still
+      has faint waves
+    - `WaterWaves` -- a sum of sines that a seed draws from it, 16 per octave (240 for 5 m/s), 8 at a time, each
+      with its direction, phase and pace, so nothing repeats. Those shorter than the ray is wide fade, whole octaves
+      are skipped, and `hiddenSlopes` has what they had of the slope. Each moves the water in circles, as far to and fro
+      as up and down (`motionOf`, `WaterMotion`: the shift, the slopes and how much the water crowds), so that the
+      crests are sharp and the troughs wide (Nouguier et al. 2009). One sum of all takes 1300 to 1600 cycles
+    - `WavyForm` (`geometry/forms/`) -- the waves as a surface: a form whose top is level in the scene (`LevelTop`: a
+      box, a disc, a cylinder, a plane) with that top raised and lowered, as solid as before. `WaveWalk` finds where a
+      ray crosses it: steps by the height over the water and the steepest slope of the waves that the ray's width shows,
+      the long waves first. Rays without a width (shadow, diffuse and glossy ones) see the large waves alone where they
+      come in flat, and still water where they are steep: with all waves a view of the sea took 20 times the time. A
+      crest that a ray grazes has its normal turned to face the ray, or it is a dark dot. Waves on anything else (a
+      tilted top, a mesh, a CSG form) stay in the normals
+    - `WaterFoam`, in the diffusion and specular channels by `FoamShader` -- whitecaps where the waves crowd the water
+      (Dupuy and Bruneton 2012), now or in the last seconds (it decays within 3.5 s), as much of the sea as Callaghan et
+      al. 2008 counted by the wind (none below 3.7 m/s), with the holes of a ridged noise, white by 0.55. The waves'
+      crowding is calibrated at 2048 places as the foam is made. It is a height field: no wave curls over and plunges
+    - `CausticNets` (`SpectralContext::causticNets`) -- the net of light on what lies in the water: how much of a lamp's
+      light the waves gather at a point per what still water sends there, 1 on average. The raytracer sets them up
+      before a frame's rays (`setUpCausticNets`), one `CausticNet` per water and lamp, and keeps those that are still
+      right for the next frame. Its tiles hold the light at a depth, by the slopes of a patch of water (`WavePatches`)
+      bent and laid down there (Yuksel and Keyser 2009); all threads fill and read the same ones (`SharedTiles`, no
+      lock, a tile follows from its key alone). A tile's cells are as wide as what blurs the light there: the ray's
+      width or the lamp's size. The waves too short for its cells spread the light as a bell curve. Without that the net
+      had 1.6 times its contrast in a pool, with coarser cells in place of the curve half of it: against the light
+      counted beam by beam (`CausticNet_test`) the correlation is 0.96 to 0.99 now. Shadow rays that leave the water
+      multiply by it and take its surface as still (`transmitShadowRay`), which also saves them the waves' sum. The log
+      counts the tiles and patches kept (`Nets of light:`): a preview from above a pool takes 100 and up to 700 (80 MB),
+      one from within it 1700 and 2700; from 4096 patches or 16384 tiles on the next frame starts anew. The
+      sky's light has no net, nor has a lamp in the water or right over it. Seen from above through ripples, the net of
+      small waves in deep water blurs away, in the raytracer as in a pool
+- `ViewMedium` -- what the camera is in: the innermost filled object that lets light through (water, a block of glass).
+  Its primary rays then cull front faces as rays inside glass do, and their light passes the way from the hit
+  (`Frame::seen`). Not for the thermal camera
 - `OctaveNoise` -- up to 8 octaves in the lanes of one `gradientNoise` (`common/noise/`: Perlin's gradient noise at 8
   points with its analytic gradient, slopes from integer hashes, no table), each turned and shifted another way, smooth
   or ridged (`NoiseShape`: 1 - |noise|), scaled so that two deviations reach from -1/2 to 1/2. 1 to 8 octaves take the
@@ -1766,19 +1864,41 @@ Traversers (template on intersection type):
   1 shows a white surface facing up white under `WhiteIlluminance` (100000 lux, a clear noon with the sun overhead; the
   luminance as the image averages its contexts' Y, per 683 lm / W and the integral of y-bar), so the light falls with
   the sun (about 0.57 at 35 degrees, 0.08 at 5, turbidity 3; `daylight`: the sky's irradiance by the model's integral,
-  256 x 256 cells, and the sun's). The model has no twilight: below the horizon (elevations down to -90 degrees) the sun
+  256 x 256 cells, and the sun's). The model ends at the horizon: below it (elevations down to -90 degrees) the sun
   is off (no disc, intensity 0: `pointLightIncidence` skips a dark light without shadow rays) and the sky is the
-  sunset's, dimmed by e per degree (about as twilight's light falls, a factor of 400 from 6 to 12 degrees down), its
+  sunset's times a `sky::Twilight` (see below), its
   model shared. Tests against the reference code ported to Python (radiances within 0.2 %, near the sun 0.5 %, the sun's
   and the sky's irradiance against numeric integrals, the illuminance within 3 %). Built in 1 to 4 ms. Scene: Clear Sky
   (the Outdoors objects under a spring morning's sky: 0.18 s for the preview, as Outdoors; at night half the shadow
-  rays). It may have stars, moons and planets behind its air (`setHeavens`), dimmed by it (`sky::airTransmittance`), and
+  rays). It may have stars, moons and planets behind its air (`setNight`), dimmed by it (`sky::airTransmittance`), and
   several lights (`sky::SkyLight`: a sun's or a moon's place, size, light per the Sun's and the share that nothing
   hides, `uncovered`): the sky is the sum of a model each, the bands scaled by the light per the Sun's (Wilkie and Hosek
   2013), the sampler built on the sum; a light below a thousandth of the brightest one's gets no model, and such a moon
   no directional light. `directionalLights()` are the suns with their discs and the moons, whose discs the heavens show
   (`LightInfo::drawnByBackground`: a mirror leaves its highlight to them, as with `showsDisc`; `discShown` scales a
   partly hidden sun's disc). One sun as the model has it takes the path it always took: images stay the same bytes
+    - `sky::Twilight` -- how much of the sunset's sky is left per direction and band at a sun's depth below the horizon.
+      The zenith has the brightness measured on Paranal (Patat et al. 2006, from 5 to 15 degrees, less the night's own
+      light) and before that falls as single scattering does: 316 cd/m^2 at 0 degrees, 2.8 at 5, 0.0095 at 10, 1.5e-4 at
+      15. Over the sky it is spread by single scattering in a round atmosphere of molecules, haze and ozone (Bruneton
+      2017's constants), half of it in the Earth's shadow, and by light that scatters again: a blue zenith (the ozone's)
+      over an orange arch. 7 to 11 ms to build; its pattern stays beyond 14 degrees, all of it from 30 on
+    - `sky::airglow` -- the air's own light at night, 87 km up: 22 magnitudes per square arcsecond at the zenith in the
+      dark sky's colours, longer ways through the layer low above the horizon (van Rhijn), the factor
+      `setNight(heavens, airglow)` takes. A table of the layer's light per wavelength and one air transmittance per ray:
+      0.3 of 3 s of a night's preview. The stars and it light the scene and the ground beyond it (`groundAtNight`), and
+      the sampler knows them
+    - From a height (`BackgroundQuery::from`, metres; `sky::AirPath`, a straight way over the curved ground) the sky is
+      darker by the air that lies below, and the ground lies behind the air before it. That air has single scattering
+      of the lights and the mean of sky and ground near the viewer, the horizon's sky 50 km on (`airLight`)
+    - Surfaces fade in the same air (`SceneShader::veilOfAir`, `AirVeil`: the light of the air and the clouds between
+      a ray's start and its hit, and what they leave of the surface's; `Raytracer::passThroughAir`), so that far hills
+      are blue and pale, and an endless ground meets the horizon. Asked where it can show (`airShows`: from
+      `clearDistance` on). Whether a ray starts outdoors nothing tells: the first 20 m around its start don't count, and
+      on ways below 2 km a ray upwards from the air must find the sky. For diffuse rays too, not inside objects. The
+      same air and clouds dim a lamp's light on its way to a far surface or to the fog (`SceneShader::throughAir`,
+      `airDims`, `passedByAir`), of every light but suns, moons and the sky, whose light has the air in it already.
+      Outdoors and Alien Sky take 1 to 2 % more CPU time for what fades, Outdoors 1.3 % for the lamps' test
 - `CloudedSkyShader` -- a `SkyShader` with clouds in its air, itself a background and a light: a clear sky keeps its
   shader, its code and its bytes. Built from a clear sky, `sky::CloudLayer`s, the scene's units per metre and the
   shader before it, whose clouds, map and shades it takes over where the layers and what lights them stay the same
@@ -1787,31 +1907,53 @@ Traversers (template on intersection type):
       of a seed in `sky::CloudNoises`, 11 ms to build), and clouds where it lies above a threshold. `survey` finds the
       threshold that gives the cover asked for (4096 columns over several periods, in the clouds' own space, so that the
       wind doesn't change them; within 0.015) and the mean transmittance, in 0.3 to 2 ms. A thin kind (`isThin`: cirrus,
-      altocumulus) is a sheet with an optical depth, a thick one (stratocumulus, cumulus) an extinction per metre. The
+      altocumulus) is a sheet with an optical depth, a thick one (stratocumulus, cumulus, cumulonimbus: towers whose top
+      third spreads downwind into an anvil) an extinction per metre. The
       wind carries the field along (`drift`)
+    - `sky::Precipitation` -- what falls from a layer where its field is dense (`CloudLayerParameters::rain`, mm per
+      hour at the base): rain, snow from bases above 2500 m, ice crystals from cirrus. Its extinction by Marshall and
+      Palmer's drops, 0.365e-3 R^0.63 per metre; the air takes it up on its way ((1 - z / L)^2.2 of it is left z below
+      the base, L = 3500 m R^0.45 by Kessler's evaporation): some hundredths of a mm hang as virga. It falls out of the
+      clouds' wind into slower air, so it hangs behind them on a curve, cirrus' crystals as hooks. L for snow and
+      crystals and how the wind falls with the height are assumptions. Part of the layer: the same march, light and
+      shades. A layer without any returns before any work
     - `sky::Clouds` -- what a ray sees of them (`view`: the clouds' light, the share of the clear sky's that is left,
-      the transmittance), free of noise by itself, as the background isn't denoised: the planet is a ball, a thin layer
+      the transmittance), from the ground, from above or from inside, free of noise by itself, as the background isn't
+      denoised: the planet is a ball, a thin layer
       is met at a point, a thick one marched through 8 points at a time, by long steps where `mayHold` finds nothing and
       short ones inside, which grow with the distance and the ray's width. Fewer steps left marbled patches. The light
       at a point: that turned once by a phase function of two lobes, that turned a few times by a wider one, and that
       which has lost its direction by a two-stream slab fitted to a Monte Carlo of these phase functions (`diffused`),
       each by the depths along the light, up and down; then the sky's and the ground's by the depths above and below.
       Lights shine from outside the air (`sky::AirDepth`: molecules and haze, each thinning with the height), so that
-      high clouds glow after the sun has set below. Over many places no kind sends more light down than arrives (tests);
+      high clouds glow after the sun has set below. What falls is a
+      passage of its own under the base (`Part::Falling`): with steps across the base, and light depths that jump over
+      it, arcs showed in the rain. Over many places no kind sends more light down than arrives (tests);
       one place between clouds may have more than under a clear sky, as outdoors. 0.5 us of CPU time per ray for thin
       kinds, 10 to 35 for thick ones
     - `sky::CloudMap` -- the clouded sky in 128 x 128 directions of its upper half (hemi-octahedral), 4 rays each. All
       rays that gather light for a surface (`BackgroundQuery::gathersLight`) and the sampler read it, the camera's and
       mirrors' rays march: what is weighed against each other sees the same sky. A lookup costs less than the clear
       sky's models: Alien Sky with its clouds takes no longer than without. 25 to 40 ms to build with a thick layer, 2
-      with a thin one, a shade 10 to 17 or 1. The brightest 8 suns and moons light the clouds
+      with a thin one, a shade 10 to 17 or 1. The brightest 8 suns and moons light the clouds. Only for rays that start
+      below them: from higher up each marches (`fromAbove`)
+    - Between a ray's origin and what it hits the clouds count where one of the two is as high as they are
+      (`SceneShader::mayMeetClouds`, in the `AirVeil`): hills in clouds, the ground from above them. The fog is put
+      among them where it has taken half of what it takes of the way (`FogWay::middle`): a mist on the ground lies
+      behind the clouds that one looks down through, a fog around the camera before them
     - `LightShade` -- the share of a directional light that arrives, over a plane across it: 512 x 512 texels of 16 m,
       mirrored beyond their edges, in the scene's units. `LightInfo::shade` has it for a sun or a moon behind clouds,
       and whatever takes that light multiplies it: the surfaces (`SceneShader::pointLightIncidence`), the fog (beams
-      between clouds' shadows) and the caustics' photons (`LightFluence::sample`). Any directional light could have one
+      between clouds' shadows) and the caustics' photons (`LightFluence::sample`). What lies above the clouds' base asks
+      the clouds themselves (`below`). Any directional light could have one
     - The ground below the horizon has the light that the clouds leave it; `behindTheAir` (stars, moons, planets) is
-      dimmed by the transmittance, a sun's disc by `passesDiscs`. The heat takes the clouds from the scene's compiler
-      alone (`clearShareForHeat`): a thermal camera sees a warmer sky, not the clouds
+      dimmed by the transmittance, a sun's disc by `passesDiscs`
+    - For a thermal camera (`CloudWarmth`, `HeatContext::backgroundExcess`) clouds shine before the sky as black bodies
+      of the air's temperature at their height (6.5 K less per kilometre), behind the water vapour below them. They hide
+      by half the depth they have for light (`Clouds::cover`: Garnier et al. 2015, Shaw and Nugent 2013). Its own rays
+      march, those that gather take a map of 128 x 128. A surface remembers their shadows (`CloudCourse`, `Daylight`): a
+      while ago they lay where the wind has carried them on from, over a longer time (as many clouds pass) they take
+      what they take on average
 - `SpaceShader` -- the sky without air: its heavens all around, no ground. Not a light: only the diffuse and glossy rays
   that find it take its light, no hit sends it shadow rays (within a `ColorEnvironmentShader` it is one); its suns and
   moons are directional lights (`sky::lightWithoutAir`: the Sun 5772 K, 125 klx). `Shader::passesDiscs` lets a
