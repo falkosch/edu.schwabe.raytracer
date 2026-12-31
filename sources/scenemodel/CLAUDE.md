@@ -224,7 +224,8 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   (`showsDisc`, with an angular radius: a sun) and have an anchor, where the UI shows it (UX only: it
   doesn't compile)
 - `ObjectModel` -- `FormModel`, `PlacementModel` (scale, rotation in degrees, translation of the center or of the
-  bottom: `Anchor`), `MaterialModel`, `TextureTransformModel`, and `meshMaterials` (`MeshMaterialModel`s: a name and a
+  bottom: `Anchor`; `Anchor::Ground`: of the bottom, as high above the landscape's highest ground under it as y says),
+  `MaterialModel`, `TextureTransformModel`, and `meshMaterials` (`MeshMaterialModel`s: a name and a
   `MaterialModel`), which replace materials of its mesh's file by their names. A mesh form whose name ends in `.obj`
   is an OBJ file with materials of its own (`mesh_materials.h`: `materialOfMesh` reads a `raytracer::MeshMaterial` as
   a `MaterialModel`: emissive with `Ke` or `map_Ke` (the colour at its largest channel as 1, that channel the
@@ -242,9 +243,9 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   are named `<file>#<index>`. The object's own material is that of the facets without one
 - `FormModel` -- a `FormKind` (sphere, box with its texture mapping, plane, disc, cylinder, cone, capsule, round cone,
   round box, rounded cylinder, torus, capped torus, link, pyramid, wedge, triangular and hexagonal prism, octahedron,
-  quartic sphere, Goursat's surface, lathe, mesh fitted to a size, CSG, CSG layer, tube path) with the proportions the
-  placement's scale can't give it, as whole sizes and degrees. `FormModel::of(kind)` has a kind's defaults, some of them
-  its own:
+  quartic sphere, Goursat's surface, lathe, mesh fitted to a size, CSG, CSG layer, tube path, landscape, tree) with the
+  proportions the placement's scale can't give it, as whole sizes and degrees. `FormModel::of(kind)` has a kind's
+  defaults, some of them its own:
   start from it instead of setting `kind` alone. `form_compilation.h` (`compileForm`) makes the raytracer's form: a
   cylinder is a `CappedCone`, a capsule a `RoundCone`, a pyramid a `TruncatedPyramid`; parameters that don't fit
   together (a rounding larger than the box) are taken as far as they do. A lathe has a profile (up to
@@ -274,6 +275,36 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   half its height, but a CSG form's bounds are its operands' and a lathe's its profile's, which may lie off its origin,
   so by their bottom; a CSG form with an intersection in it by the lowest point of its facets (`BottomDetail` = 48
   steps), as an intersection's bounds reach beyond it (a lens of two spheres)
+- `LandscapeModel` (`FormModel::landscape`) -- what a landscape is generated from: a seed, its sides, height, how far
+  apart its hills are, roughness, ridges, warp, a shore, erosion (how long times how strong), the steepest slope, depth
+  and resolution, all in the landscape's space before its placement. Nothing generated is in the model or the file.
+  What lies on it by height and slope is its material's (`ChannelKind::Layers`), its water another object. It stands by
+  its sea (y = 0) whatever its anchor. Its `clearings` (`ClearingModel`, `ClearingShape`: a rectangle, a disc, an
+  outline, or `objects` by their names) keep places level, with a margin, a width over which they blend and a height
+  (none: the mean of the ground there, or the objects' lowest point). A clearing by objects is the convex outline of
+  their forms' boxes in the landscape's space, and follows them. `compileLandscape` (`landscape_compilation.h`) makes
+  the raytracer's `LandscapeParameters` of it. `SceneCompiler` takes the mesh from `Resources::getLandscape`, changes a
+  landscape in place where it or an object it names changes (`updateLandscapes`: the others keep their meshes), warns of
+  a name that no object has, and tells its lowest and highest point, its clearings' heights, its memory and its time
+  (`CompiledLandscapeInfo`). A landscape as a light, a fog or a CSG operand knows no objects by name
+- `TreeModel` (`FormModel::tree`) -- what a tree, a bush, a fern or a tuft of grass is grown from: a seed, the trunk
+  (height, radius, flare, how many, lean, forks, bend, wobble), the crown's shape, the levels of branches
+  (`TreeBranchesModel`), the leaves (`TreeLeavesModel`) and the detail; `compileTree` (`tree_compilation.h`) makes the
+  raytracer's `TreeParameters` of it. It stands by its foot whatever its anchor. The object's material is its bark, the
+  leaves' one of its mesh's, `TreeModel::LeavesMaterial` ("leaves"), which `ObjectModel::meshMaterials` replaces as a
+  file's. `treePreset` (`tree_presets.h`) gives the form, bark and leaves of a broadleaf (the model's defaults), a
+  conifer, a birch, a bush, a fern and grass: where to start from, not in the file. Bark is a solid noise in the
+  object's space, so its grooves run along the trunk and not along the branches. A tree has no inside: no CSG operand
+  and no fog; as a light it glows. `SceneCompiler` changes it in place (`updateTrees`), as a landscape
+- `PlantsModel` (`ObjectModel::plants`, a landscape's alone) -- a kind of plant on a landscape: any finite form with its
+  materials (`PlantModel`), a seed, how many different ones (`variants`, trees by the seeds from their own on), density,
+  spacing, sizes, limits by the ground's height and slope. Where they stand is computed (the raytracer's `placePlants`,
+  `plants_compilation.h`), never in the model or the file: another seed of the landscape moves the ground from under
+  them. They keep their crowns out of its clearings and their spacing to each other and to the kinds before them in the
+  list. The compiler places them as `SceneObject`s after the model's, with the landscape's pass index (a click on one
+  selects the landscape), each variant's mesh shared, sizes in the landscape's units and turned with it
+  (`plantTransform`); `updatePlants` places them anew where the ground, the clearings or what `samePlaces` compares
+  changed, else only shades them (`shadePlants`). They have no part in fog glows, heat plumes and scattering groups
 - `MaterialModel` -- a `MaterialType` (matte, plastic, metal, dielectric, subsurface, emissive, translucent) sets the
   channels from its parameters (`typeChannel`); `ChannelModel` overrides replace them (constant, texture, as its colour or one of
   its channels as a grey, `imageChannel`: a roughness packed in an image's green, an `HDRImageChannelShader`; noise,
@@ -341,7 +372,19 @@ operand of either may have a `"material"` as an object has. A texture channel is
 channel written where it isn't the colour, `"color"`). An object may have `"materials": {name: material, ...}`,
 which replace its OBJ mesh's materials of those names (`{"type": "mesh", "name": "sofa_02.obj", "fit": 2.3}`). A lathe
 is `{"type": "lathe", "profile": [[r, y], ...],
-"smoothing": degrees}`, a tube path `{"type": "tube-path", "points": [[x, y, z], ...], "tubeRadius": r}`. A colour
+"smoothing": degrees}`, a tube path `{"type": "tube-path", "points": [[x, y, z], ...], "tubeRadius": r}`, a
+landscape `{"type": "landscape", "seed": 1, "size": [10, 10], "height", "featureSize", "roughness", "ridges", "warp",
+"edge", "erosion", "steepest", "depth", "resolution", "clearings": [{"shape": "rectangle", "position": [x, z], "size":
+[sx, sz], "rotation"}, {"shape": "disc", "position", "radius"}, {"shape": "outline", "points": [[x, z], ...]}, {"shape":
+"objects", "objects": [name, ...]}]}` (all optional but the points and the objects, the seed always written; each
+clearing also with a `"margin"`, a `"blend"` and a `"height"`), a tree `{"type": "tree", "seed": 1, "height",
+"trunkRadius", "flare", "stems", "stemVariation", "lean", "leanVariation", "forks", "forkAngle", "bend", "wobble",
+"crown": "cone" | "sphere" | ..., "thinning", "branches": [{"count", "perWhorl", "arrangement": "around" | "flat",
+"bare", "length", "lengthVariation", "angle", "tipAngle", "angleVariation", "turn", "bend", "wobble"}, ...], "leaves":
+{"shape": "oval" | "lobed" | "needle", "count", "share", "size", ...}, "detail"}` (all optional, the seed always
+written; without `"branches"` a broadleaf's two levels). A landscape's object may have `"plants": [{"name", "form",
+"material", "materials", "seed": 1, "variants": 3, "density": 0.05, "spacing": 1, "size": [0.8, 1.2], "height": [from,
+to], "slope": [0, 45]}, ...]` (null for no limit of a height), an object's anchor may be `"ground"`. A colour
 may be a lamp, `{"lamp": "F11"}` (`sodium`, `mercury`, `neon`, the CIE's names: `F1`
 ... `F12`, `FL3.1` ... `FL3.15`, `HP1` ... `HP5`, `LED-B1` ... `LED-V2`), or a narrow band, `{"band": {"peak": nm,
 "width": nm}}` (the width 0 by default: a line), or a measured spectrum, `{"spectrum": "cie-tcs09"}` (the file

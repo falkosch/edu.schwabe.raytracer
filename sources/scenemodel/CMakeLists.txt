@@ -4,10 +4,12 @@ set(SOURCES
         src/scenemodel/BackgroundModel.cpp
         src/scenemodel/CameraModel.cpp
         src/scenemodel/ChannelModel.cpp
+        src/scenemodel/ClearingModel.cpp
         src/scenemodel/Color.cpp
         src/scenemodel/FogModel.cpp
         src/scenemodel/FormModel.cpp
         src/scenemodel/FormOperandModel.cpp
+        src/scenemodel/LandscapeModel.cpp
         src/scenemodel/LayerPlaceModel.cpp
         src/scenemodel/LightModel.cpp
         src/scenemodel/BeyondVisibleModel.cpp
@@ -31,6 +33,11 @@ set(SOURCES
         src/scenemodel/form_compilation.cpp
         src/scenemodel/device_compilation.cpp
         src/scenemodel/lamp_heat.cpp
+        src/scenemodel/landscape_compilation.cpp
+        src/scenemodel/plants_compilation.cpp
+        src/scenemodel/TreeModel.cpp
+        src/scenemodel/tree_compilation.cpp
+        src/scenemodel/tree_presets.cpp
         src/scenemodel/light_compilation.cpp
         src/scenemodel/orientation_of.cpp
         src/scenemodel/pass_index.cpp

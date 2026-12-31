@@ -6,6 +6,7 @@
 #include "vectorization/v_i32_8/swizzles.h"
 
 #include "vectorization/constants/masks/mask_all.h"
+#include "vectorization/functions/gather.h"
 #include "vectorization/functions/highest_lane.h"
 #include "vectorization/functions/divide.h"
 
@@ -264,6 +265,15 @@ namespace vectorization
 #else
         return _mm_testz_si128(v.components.lo, v.components.lo)
             && _mm_testz_si128(v.components.hi, v.components.hi);
+#endif
+    }
+
+    v_i32_8 gather(const v_i32_8::ValueType* values, const v_i32_8& indices) noexcept
+    {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+        return gather(values, indices.components);
+#else
+        return {{gather(values, indices.components.lo), gather(values, indices.components.hi)}};
 #endif
     }
 }

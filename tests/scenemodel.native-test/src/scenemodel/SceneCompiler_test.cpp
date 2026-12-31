@@ -1,7 +1,10 @@
 #include "scenemodel_tests.h"
 
+#include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <set>
 
 #include <raytracing/common/float_array.h>
 
@@ -15,6 +18,9 @@
 #include <raytracing/shading/spectral/built_in_sensor.h>
 #include <raytracing/shading/spectral/lamp_spectrum.h>
 #include <raytracing/shading/spectral/metal_ior.h>
+
+#include <scenemodel/orientation_of.h>
+#include <scenemodel/plants_compilation.h>
 
 namespace scenemodel::test
 {
@@ -103,6 +109,11 @@ namespace scenemodel::test
             box.material.color =
                 Color::linearSRGB(static_cast<Float>(0.2), static_cast<Float>(0.6), static_cast<Float>(0.3));
             return box;
+        }
+
+        [[nodiscard]] primitives::AxisAlignedBoundingBox worldBounds(const raytracer::SceneObject& object)
+        {
+            return static_cast<const raytracer::GeometryNode&>(object).includeInBounding(primitives::AxisAlignedBoundingBox{});
         }
 
         raytracer::Scene makeScene()
@@ -300,6 +311,557 @@ namespace scenemodel::test
             Assert::IsTrue(scene.getSceneObjects()[3].get() == ball, L"the same object", LINE_INFO());
             Assert::AreEqual(
                 Half<Float>(), compiler.objectInfos()[1].boundsMin[0], static_cast<Float>(1e-5), L"moved", LINE_INFO()
+            );
+        }
+
+        // A house on a small landscape, which clears its ground
+        static SceneModel settledScene()
+        {
+            SceneModel model;
+            ObjectModel landscape;
+            landscape.name = "landscape";
+            landscape.form = FormModel::of(FormKind::Landscape);
+            landscape.form.landscape.resolution = 64;
+            landscape.placement.translation = Float3(One<Float>(), Two<Float>(), Zero<Float>());
+            landscape.placement.rotation = Float3(Zero<Float>(), static_cast<Float>(30), Zero<Float>());
+            ClearingModel site;
+            site.shape = ClearingShape::Objects;
+            site.objects = {"house"};
+            landscape.form.landscape.clearings = {site};
+            model.objects.push_back(landscape);
+            ObjectModel house;
+            house.name = "house";
+            house.form = FormModel::of(FormKind::Box);
+            house.placement.scale = Float3(static_cast<Float>(0.6), static_cast<Float>(0.3), static_cast<Float>(0.4));
+            house.placement.rotation = Float3(Zero<Float>(), static_cast<Float>(20), Zero<Float>());
+            house.placement.translation = Float3(Zero<Float>(), static_cast<Float>(2.4), One<Float>());
+            house.placement.anchor = Anchor::Bottom;
+            model.objects.push_back(house);
+            return model;
+        }
+
+        // How high the object's surface lies at a place, by a ray from above
+        static Float heightAt(const raytracer::SceneObject& object, const Float px, const Float pz)
+        {
+            constexpr auto above = static_cast<Float>(20);
+            raytracer::FacetIntersection hit;
+            return above - hitDistance(object, Float4(px, above, pz, One<Float>()), -OneY<Float4>(), hit);
+        }
+
+        TEST_METHOD(landscapesClearTheGroundOfTheObjectsTheyName)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            auto model = settledScene();
+            compiler.apply(model);
+            // in the model's order, though the landscape is generated after the house
+            Assert::AreEqual(std::string{"landscape"}, scene.getSceneObjects()[0]->getId(), L"first", LINE_INFO());
+            const auto* const ground = scene.getSceneObjects()[0].get();
+            const auto levelUnderHouse = [&]
+            {
+                const auto& placement = model.objects[1].placement;
+                for (const auto& [u, v] : {std::pair{0.0, 0.0}, {-1.0, -1.0}, {1.0, -1.0}, {1.0, 1.0}, {-1.0, 1.0}})
+                {
+                    const auto at = orientationOf(placement.rotation) * Float4(
+                        static_cast<Float>(u) * x(placement.scale), Zero<Float>(),
+                        static_cast<Float>(v) * z(placement.scale), Zero<Float>()
+                    );
+                    Assert::AreEqual(
+                        y(placement.translation),
+                        heightAt(*ground, x(placement.translation) + x(at), z(placement.translation) + z(at)),
+                        static_cast<Float>(1e-4), L"level under the house", LINE_INFO()
+                    );
+                }
+            };
+            levelUnderHouse();
+            const auto info = compiler.objectInfo(0);
+            Assert::IsTrue(info.landscape.has_value(), L"its info", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(0.4), info.landscape->clearingHeights.at(0).value(), static_cast<Float>(1e-5),
+                L"above its sea", LINE_INFO()
+            );
+            Assert::IsTrue(info.landscape->bytes > Zero<ASizeT>() && info.landscape->seconds > 0.0, L"its costs", LINE_INFO());
+            Assert::IsFalse(compiler.objectInfo(1).landscape.has_value(), L"the house has none", LINE_INFO());
+
+            // the clearing follows the house: up, aside and turned
+            const auto before = heightAt(*ground, Zero<Float>(), One<Float>());
+            model.objects[1].placement.translation =
+                Float3(static_cast<Float>(2.5), static_cast<Float>(2.9), static_cast<Float>(-1.5));
+            model.objects[1].placement.rotation = Float3(Zero<Float>(), static_cast<Float>(75), Zero<Float>());
+            compiler.apply(model);
+            Assert::IsTrue(scene.getSceneObjects()[0].get() == ground, L"in place", LINE_INFO());
+            levelUnderHouse();
+            Assert::IsTrue(
+                std::abs(heightAt(*ground, Zero<Float>(), One<Float>()) - before) > static_cast<Float>(1e-3),
+                L"the hills are back where it stood", LINE_INFO()
+            );
+            Assert::AreEqual(ASizeT{1}, resources.counts().landscapes, L"the one before is gone", LINE_INFO());
+
+            // and the landscape's own place
+            model.objects[0].placement.translation = Float3(Two<Float>(), One<Float>(), Half<Float>());
+            compiler.apply(model);
+            levelUnderHouse();
+
+            // what it doesn't name moves without it
+            const auto* const mesh = ground->getForm();
+            model.objects[0].form.landscape.clearings[0].objects = {"shed"};
+            compiler.apply(model);
+            Assert::IsFalse(ground->getForm() == mesh, L"no house to clear for", LINE_INFO());
+            const auto* const plain = ground->getForm();
+            Assert::IsFalse(
+                compiler.objectInfo(0).landscape->clearingHeights.at(0).has_value(), L"levels nothing", LINE_INFO()
+            );
+            model.objects[1].placement.translation = One<Float3>();
+            compiler.apply(model);
+            Assert::IsTrue(ground->getForm() == plain, L"the same ground", LINE_INFO());
+        }
+
+        TEST_METHOD(landscapesChangeInPlace)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            auto model = settledScene();
+            compiler.apply(model);
+            const auto* const ground = scene.getSceneObjects()[0].get();
+            const auto highest = compiler.objectInfo(0).landscape->highest;
+            model.objects[0].form.landscape.height = static_cast<Float>(4);
+            model.objects[0].form.landscape.resolution = 32;
+            compiler.apply(model);
+            Assert::IsTrue(scene.getSceneObjects()[0].get() == ground, L"in place", LINE_INFO());
+            const auto info = compiler.objectInfo(0);
+            Assert::IsTrue(info.landscape->highest > Two<Float>() * highest, L"higher", LINE_INFO());
+            Assert::AreEqual(ASizeT{2 * 32 * 32 + 6 * 64}, info.faces, L"coarser", LINE_INFO());
+            Assert::AreEqual(
+                Two<Float>() + info.landscape->highest, y(info.boundsMax), static_cast<Float>(1e-4),
+                L"its sea at its place", LINE_INFO()
+            );
+            // the scene's graph knows its new bounds
+            raytracer::SceneIntersection hit;
+            const primitives::RayCast rayCast{
+                primitives::Ray{
+                    Float4(static_cast<Float>(-50), y(info.boundsMin) + static_cast<Float>(0.01), Zero<Float>(),
+                           One<Float>()),
+                    OneX<Float4>()
+                },
+                primitives::cullingOrientationToMask(-1), Size2(0, 0), static_cast<Float>(100)
+            };
+            Assert::IsTrue(
+                scene.findNearestIntersection(rayCast, nullptr, hit) < static_cast<Float>(100), L"found", LINE_INFO()
+            );
+
+            // the bottom anchor doesn't lift it
+            const auto placed = compiler.objectInfo(0).boundsMin;
+            model.objects[0].placement.anchor = Anchor::Bottom;
+            compiler.apply(model);
+            Assert::IsTrue(allTrue(placed == compiler.objectInfo(0).boundsMin), L"by its sea", LINE_INFO());
+        }
+
+        TEST_METHOD(landscapesAreOperandsLightsAndFogs)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            auto landscape = FormModel::of(FormKind::Landscape);
+            landscape.landscape.resolution = 16;
+            // a round piece of a landscape
+            ObjectModel piece;
+            piece.name = "piece";
+            piece.form = FormModel::of(FormKind::CSG);
+            piece.form.operation = raytracer::CSGOperation::Intersection;
+            piece.form.operands[0].form = landscape;
+            piece.form.operands[1] = FormOperandModel{FormModel::of(FormKind::Cylinder), {}};
+            piece.form.operands[1].placement.scale = Float3(static_cast<Float>(3));
+            model.objects = {piece};
+            LightModel glow;
+            glow.type = LightType::Form;
+            glow.form = landscape;
+            model.lights = {glow};
+            FogModel mist;
+            mist.shape = raytracer::FogShape::Form;
+            mist.form = landscape;
+            model.fogs = {mist};
+            compiler.apply(model);
+            Assert::IsTrue(compiler.objectInfo(0).compiled, L"an operand", LINE_INFO());
+            Assert::IsTrue(compiler.lightInfo(0).compiled, L"a light", LINE_INFO());
+            Assert::IsTrue(scene.getLights()[0]->isForm(), L"with shadows", LINE_INFO());
+            Assert::AreEqual(ASizeT{1}, scene.getFog()->count(), L"a fog", LINE_INFO());
+            Assert::AreEqual(ASizeT{1}, resources.counts().landscapes, L"all the same one", LINE_INFO());
+
+            // each changes on its own, and nothing is left behind
+            for (auto seed = 2; seed < 5; ++seed)
+            {
+                model.fogs[0].form.landscape.seed = seed;
+                compiler.apply(model);
+            }
+            model.lights[0].form.landscape.seed = 7;
+            compiler.apply(model);
+            model.objects[0].form.operands[0].form.landscape.seed = 8;
+            compiler.apply(model);
+            Assert::IsTrue(compiler.objectInfo(0).compiled && compiler.lightInfo(0).compiled, L"still", LINE_INFO());
+            Assert::AreEqual(ASizeT{3}, resources.counts().landscapes, L"one each", LINE_INFO());
+        }
+
+        // A bush small enough to grow in every test
+        static PlantModel smallTree()
+        {
+            auto plant = treePreset(TreePreset::Bush);
+            plant.form.tree.stems = 3;
+            plant.form.tree.branches[0].count = 4;
+            plant.form.tree.leaves.count = 5;
+            plant.form.tree.detail = 4;
+            return plant;
+        }
+
+        TEST_METHOD(treesChangeInPlace)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            ObjectModel tree;
+            tree.name = "bush";
+            const auto plant = smallTree();
+            tree.form = plant.form;
+            tree.material = plant.material;
+            tree.meshMaterials = plant.meshMaterials;
+            tree.placement.translation = Float3(One<Float>(), Two<Float>(), Zero<Float>());
+            model.objects = {tree};
+            compiler.apply(model);
+            const auto* const object = scene.getSceneObjects().at(0).get();
+            const auto* const grown = object->getForm();
+            const auto info = compiler.objectInfo(0);
+            Assert::IsTrue(info.compiled && info.tree.has_value(), L"its info", LINE_INFO());
+            Assert::IsTrue(info.tree->branches > ASizeT{3} && info.tree->leaves > Zero<ASizeT>(), L"its parts", LINE_INFO());
+            Assert::IsTrue(info.tree->bytes > Zero<ASizeT>() && info.tree->seconds > 0.0, L"its costs", LINE_INFO());
+            Assert::IsFalse(info.tree->limited || info.landscape.has_value(), L"whole", LINE_INFO());
+            const auto& materials = object->getOperandMaterials();
+            Assert::AreEqual(ASizeT{1}, materials.size(), L"its leaves' material", LINE_INFO());
+            Assert::IsTrue(materials[0].translucency != nullptr, L"lets light through", LINE_INFO());
+
+            // another one of its kind, in the same object
+            model.objects[0].form.tree.seed = 2;
+            compiler.apply(model);
+            Assert::IsTrue(scene.getSceneObjects().at(0).get() == object, L"in place", LINE_INFO());
+            Assert::IsFalse(object->getForm() == grown, L"grown anew", LINE_INFO());
+            Assert::AreEqual(ASizeT{1}, resources.counts().trees, L"the one before is gone", LINE_INFO());
+
+            // bare, and with leaves again
+            model.objects[0].form.tree.leaves.count = 0;
+            compiler.apply(model);
+            Assert::AreEqual(ASizeT{}, compiler.objectInfo(0).tree->leaves, L"bare", LINE_INFO());
+            Assert::AreEqual(ASizeT{}, object->getOperandMaterials().size(), L"no leaves", LINE_INFO());
+            model.objects[0].form.tree.leaves.count = 3;
+            compiler.apply(model);
+            Assert::AreEqual(ASizeT{1}, object->getOperandMaterials().size(), L"leaves", LINE_INFO());
+
+            // the bottom anchor leaves its roots in the ground
+            const auto placed = compiler.objectInfo(0).boundsMin;
+            model.objects[0].placement.anchor = Anchor::Bottom;
+            compiler.apply(model);
+            Assert::IsTrue(allTrue(placed == compiler.objectInfo(0).boundsMin), L"by its foot", LINE_INFO());
+        }
+
+        TEST_METHOD(treesAreLights)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            LightModel glow;
+            glow.type = LightType::Form;
+            glow.form = smallTree().form;
+            model.lights = {glow};
+            compiler.apply(model);
+            Assert::IsTrue(compiler.lightInfo(0).compiled, L"compiled", LINE_INFO());
+            Assert::IsTrue(scene.getLights()[0]->isForm(), L"with shadows", LINE_INFO());
+            model.lights[0].form.tree.seed = 3;
+            compiler.apply(model);
+            Assert::IsTrue(compiler.lightInfo(0).compiled && scene.getLights()[0]->isForm(), L"another", LINE_INFO());
+        }
+
+        TEST_METHOD(objectsStandOnTheGround)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            auto model = settledScene();
+            // (the house clears nothing here)
+            model.objects[0].form.landscape.clearings.clear();
+            auto& house = model.objects[1];
+            house.placement.anchor = Anchor::Ground;
+            house.placement.translation = Float3(static_cast<Float>(0.7), static_cast<Float>(0.25), Half<Float>());
+            compiler.apply(model);
+            const auto* const ground = scene.getSceneObjects()[0].get();
+            const auto stands = [&](const wchar_t* const message)
+            {
+                const auto& translation = model.objects[1].placement.translation;
+                Assert::AreEqual(
+                    heightAt(*ground, x(translation), z(translation)) + y(translation),
+                    y(compiler.objectInfo(1).boundsMin), static_cast<Float>(1e-4), message, LINE_INFO()
+                );
+            };
+            stands(L"as high above the ground as it says");
+            const auto before = y(compiler.objectInfo(1).boundsMin);
+            model.objects[0].form.landscape.seed = 12;
+            compiler.apply(model);
+            stands(L"on other hills");
+            Assert::IsTrue(
+                std::abs(before - y(compiler.objectInfo(1).boundsMin)) > static_cast<Float>(1e-3), L"moved", LINE_INFO()
+            );
+            model.objects[0].placement.translation = Float3(One<Float>(), static_cast<Float>(5), One<Float>());
+            compiler.apply(model);
+            stands(L"on the moved landscape");
+            model.objects[1].placement.translation = Float3(NegativeOne<Float>(), Zero<Float>(), Two<Float>());
+            compiler.apply(model);
+            stands(L"at another place");
+            // the scene's graph follows it
+            raytracer::SceneIntersection hit;
+            const auto& foot = model.objects[1].placement.translation;
+            const primitives::RayCast down{
+                primitives::Ray{Float4(x(foot), static_cast<Float>(50), z(foot), One<Float>()), -OneY<Float4>()},
+                primitives::cullingOrientationToMask(-1), Size2(0, 0), static_cast<Float>(100)
+            };
+            Assert::AreEqual(
+                static_cast<Float>(50) - y(compiler.objectInfo(1).boundsMax),
+                scene.findNearestIntersection(down, nullptr, hit), static_cast<Float>(1e-4), L"its roof", LINE_INFO()
+            );
+
+            // the ground is levelled under what stands on it, and stays when nothing changes
+            ClearingModel site;
+            site.shape = ClearingShape::Objects;
+            site.objects = {"house"};
+            model.objects[0].form.landscape.clearings = {site};
+            compiler.apply(model);
+            stands(L"on its clearing");
+            const auto level = compiler.objectInfo(0).landscape->clearingHeights.at(0);
+            Assert::IsTrue(level.has_value(), L"a clearing", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(5) + *level, y(compiler.objectInfo(1).boundsMin), static_cast<Float>(1e-4),
+                L"at its height", LINE_INFO()
+            );
+            const auto* const levelled = ground->getForm();
+            model.objects[1].placement.translation += OneY<Float3>();
+            compiler.apply(model);
+            stands(L"above it");
+            Assert::IsTrue(ground->getForm() == levelled, L"the same ground", LINE_INFO());
+
+            // the same scene built anew
+            auto otherScene = makeScene();
+            SceneCompiler other{otherScene, resources};
+            other.apply(model);
+            Assert::IsTrue(
+                allTrue(other.objectInfo(1).boundsMin == compiler.objectInfo(1).boundsMin), L"the same place", LINE_INFO()
+            );
+
+            // beside every landscape the ground is at 0
+            model.objects[1].placement.translation = Float3(static_cast<Float>(100), Half<Float>(), Zero<Float>());
+            compiler.apply(model);
+            Assert::AreEqual(
+                Half<Float>(), y(compiler.objectInfo(1).boundsMin), static_cast<Float>(1e-5), L"no landscape", LINE_INFO()
+            );
+            model.objects.erase(model.objects.begin());
+            compiler.apply(model);
+            Assert::AreEqual(
+                Half<Float>(), y(compiler.objectInfo(0).boundsMin), static_cast<Float>(1e-5), L"none at all", LINE_INFO()
+            );
+        }
+
+        // Small bushes and stones on the settled scene's landscape
+        static SceneModel plantedScene()
+        {
+            auto model = settledScene();
+            PlantsModel bushes;
+            bushes.name = "bushes";
+            bushes.plant = smallTree();
+            bushes.variants = 2;
+            bushes.density = static_cast<Float>(0.8);
+            bushes.spacing = static_cast<Float>(0.3);
+            bushes.leastSize = static_cast<Float>(0.1);
+            bushes.mostSize = static_cast<Float>(0.2);
+            PlantsModel stones;
+            stones.name = "stones";
+            stones.plant.form = FormModel::of(FormKind::Box);
+            stones.density = One<Float>();
+            stones.spacing = static_cast<Float>(0.2);
+            stones.leastSize = static_cast<Float>(0.03);
+            stones.mostSize = static_cast<Float>(0.05);
+            model.objects[0].plants = {bushes, stones};
+            return model;
+        }
+
+        TEST_METHOD(plantsGrowOnTheGroundBesideTheClearings)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            auto model = plantedScene();
+            for (auto seed = 1; seed < 13; ++seed)
+            {
+                // the first apply builds the scene, the others change it in place
+                model.objects[0].form.landscape.seed = seed;
+                model.objects[0].plants[0].seed = seed + 20;
+                compiler.apply(model);
+                const auto& objects = scene.getSceneObjects();
+                const auto counts = compiler.objectInfo(0).landscape->plants;
+                Assert::AreEqual(ASizeT{2}, counts.size(), L"two kinds", LINE_INFO());
+                Assert::IsTrue(counts[0].count > ASizeT{10} && counts[1].count > ASizeT{10}, L"some of each", LINE_INFO());
+                Assert::AreEqual(ASizeT{2} + counts[0].count + counts[1].count, objects.size(), L"objects", LINE_INFO());
+                const auto& ground = *objects[0];
+                const auto& site = model.objects[1].placement;
+                const auto toSite = inverse(orientationOf(site.rotation));
+                std::set<const raytracer::Form*> forms;
+                for (auto index = ASizeT{2}; index < objects.size(); ++index)
+                {
+                    const auto& plant = *objects[index];
+                    const auto stone = plant.getId() == "stones";
+                    const auto bounds = worldBounds(plant);
+                    const auto& at = plant.getTransform().translation;
+                    Assert::AreEqual(
+                        heightAt(ground, x(at), z(at)), stone ? y(bounds.minimum) : y(at), static_cast<Float>(1e-4),
+                        L"on the ground", LINE_INFO()
+                    );
+                    // none reaches into the house, not with its leaves either
+                    const auto offset = toSite * convert<Float4>(at - site.translation);
+                    const auto reach = stone ? std::sqrt(Two<Float>()) * x(plant.getTransform().scale)
+                                             : crownRadius(*plant.getForm(), plant.getTransform().scale);
+                    const auto beyondX = std::max(std::abs(x(offset)) - x(site.scale), Zero<Float>());
+                    const auto beyondZ = std::max(std::abs(z(offset)) - z(site.scale), Zero<Float>());
+                    Assert::IsTrue(
+                        std::hypot(beyondX, beyondZ) > reach - static_cast<Float>(1e-4), L"beside the house", LINE_INFO()
+                    );
+                    Assert::IsTrue(plant.getPassIndex() == ground.getPassIndex(), L"the landscape's", LINE_INFO());
+                    if (!stone)
+                    {
+                        forms.insert(plant.getForm());
+                    }
+                }
+                Assert::AreEqual(ASizeT{2}, forms.size(), L"two bushes, borrowed by all", LINE_INFO());
+                Assert::IsTrue(counts[0].bytes > Zero<ASizeT>() && counts[1].bytes == Zero<ASizeT>(), L"meshes", LINE_INFO());
+                Assert::AreEqual(ASizeT{1}, counts[0].meshMaterials.size(), L"their leaves", LINE_INFO());
+                Assert::AreEqual(ASizeT{2}, resources.counts().trees, L"no more of them", LINE_INFO());
+            }
+        }
+
+        TEST_METHOD(plantsChangeInPlace)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            auto model = plantedScene();
+            compiler.apply(model);
+            const auto& objects = scene.getSceneObjects();
+            const auto count = objects.size();
+            const auto* const first = objects[2].get();
+            const auto places = [&]
+            {
+                std::vector<Float3> found;
+                for (auto index = ASizeT{2}; index < objects.size(); ++index)
+                {
+                    found.push_back(objects[index]->getTransform().translation);
+                }
+                return found;
+            };
+            const auto same = [](const std::vector<Float3>& a, const std::vector<Float3>& b)
+            {
+                return std::ranges::equal(a, b, [](const Float3& one, const Float3& other)
+                {
+                    return allTrue(one == other);
+                });
+            };
+            const auto before = places();
+
+            // a material: the same plants in another colour
+            model.objects[0].plants[0].plant.material.color =
+                Color::linearSRGB(One<Float>(), Zero<Float>(), Zero<Float>());
+            model.objects[0].plants[0].name = "red bushes";
+            compiler.apply(model);
+            Assert::IsTrue(objects[2].get() == first && same(before, places()), L"the same plants", LINE_INFO());
+            const auto diffusion = first->getDiffusionShader()->sample(*first, raytracer::FacetIntersection{});
+            Assert::IsTrue(x(diffusion) == One<Float>() && y(diffusion) == Zero<Float>(), L"red", LINE_INFO());
+
+            // the house alone: another clearing, so other ground and places
+            model.objects[1].placement.translation += Float3(static_cast<Float>(1.5), Zero<Float>(), Zero<Float>());
+            compiler.apply(model);
+            Assert::IsFalse(same(before, places()), L"they make room", LINE_INFO());
+            model.objects[1].placement.translation -= Float3(static_cast<Float>(1.5), Zero<Float>(), Zero<Float>());
+            compiler.apply(model);
+            Assert::IsTrue(same(before, places()), L"and come back", LINE_INFO());
+
+            // an object that nothing is cleared for doesn't change them
+            const auto* const standing = objects[2].get();
+            model.objects[1].material.type = MaterialType::Metal;
+            compiler.apply(model);
+            Assert::IsTrue(objects[2].get() == standing, L"untouched", LINE_INFO());
+
+            // the landscape alone (nothing to clear any more): they go with it, upright on it, as large as it is
+            model.objects[0].form.landscape.clearings.clear();
+            compiler.apply(model);
+            const auto level = places();
+            const auto scale = y(objects[2]->getTransform().scale);
+            const auto* const kept = objects[2].get();
+            auto& placement = model.objects[0].placement;
+            const auto former = placement;
+            placement.translation = Float3(static_cast<Float>(-3), One<Float>(), Two<Float>());
+            placement.rotation = Float3(static_cast<Float>(25), static_cast<Float>(50), static_cast<Float>(-10));
+            placement.scale = Float3(Two<Float>());
+            compiler.apply(model);
+            Assert::IsTrue(objects[2].get() == kept, L"the same", LINE_INFO());
+            const auto turnedBack = orientationOf(former.rotation) * inverse(orientationOf(placement.rotation));
+            const auto moved = places();
+            Assert::AreEqual(level.size(), moved.size(), L"as many", LINE_INFO());
+            for (auto index = Zero<ASizeT>(); index < level.size(); ++index)
+            {
+                const auto offset = turnedBack * convert<Float4>(moved[index] - placement.translation);
+                Assert::IsTrue(
+                    length3(offset * Half<Float4>() - convert<Float4>(level[index] - former.translation))
+                    < static_cast<Float>(1e-4), L"with the landscape", LINE_INFO()
+                );
+            }
+            Assert::AreEqual(Two<Float>() * scale, y(objects[2]->getTransform().scale), static_cast<Float>(1e-5),
+                             L"as large", LINE_INFO());
+            const auto up = orientationOf(objects[2]->getTransform().rotation) * OneY<Float4>();
+            const auto landscapeUp = orientationOf(placement.rotation) * OneY<Float4>();
+            Assert::AreEqual(
+                One<Float>(), dot3(up, landscapeUp) / length3(up), static_cast<Float>(1e-5), L"upright on it", LINE_INFO()
+            );
+
+            // fewer, none, and back, as built anew
+            model.objects[0].placement = former;
+            model.objects[0].plants[0].density = Zero<Float>();
+            compiler.apply(model);
+            Assert::IsTrue(objects.size() < count, L"stones alone", LINE_INFO());
+            Assert::AreEqual(ASizeT{}, compiler.objectInfo(0).landscape->plants[0].count, L"no bushes", LINE_INFO());
+            model.objects[0].plants.clear();
+            compiler.apply(model);
+            Assert::AreEqual(ASizeT{2}, objects.size(), L"none", LINE_INFO());
+            Assert::AreEqual(ASizeT{}, resources.counts().trees, L"no trees left", LINE_INFO());
+            compiler.apply(plantedScene());
+            Assert::IsTrue(same(before, places()), L"all again", LINE_INFO());
+        }
+
+        TEST_METHOD(plantsAreAnyFiniteForm)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            auto model = plantedScene();
+            model.objects[0].plants[0].plant.form = FormModel::of(FormKind::Plane);
+            compiler.apply(model);
+            Assert::AreEqual(ASizeT{}, compiler.objectInfo(0).landscape->plants[0].count, L"no planes", LINE_INFO());
+            Assert::IsTrue(compiler.objectInfo(0).landscape->plants[1].count > Zero<ASizeT>(), L"but stones", LINE_INFO());
+            auto pair = FormModel::of(FormKind::CSG);
+            pair.operation = raytracer::CSGOperation::Union;
+            model.objects[0].plants[0].plant.form = pair;
+            compiler.apply(model);
+            Assert::IsTrue(compiler.objectInfo(0).landscape->plants[0].count > Zero<ASizeT>(), L"CSG forms", LINE_INFO());
+            const auto& bounds = worldBounds(*scene.getSceneObjects()[2]);
+            const auto& at = scene.getSceneObjects()[2]->getTransform().translation;
+            Assert::AreEqual(
+                heightAt(*scene.getSceneObjects()[0], x(at), z(at)), y(bounds.minimum), static_cast<Float>(1e-4),
+                L"by their bottom", LINE_INFO()
             );
         }
 

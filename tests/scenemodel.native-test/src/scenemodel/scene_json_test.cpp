@@ -401,6 +401,70 @@ namespace scenemodel::test
                         "objects[0].form.tubeRadius: expected a number above 0 and at most 0.5");
             assertError(R"({"objects": [{"form": {"type": "round-box", "size": [1, 0, 1]}}]})",
                         "objects[0].form.size: expected sides above 0");
+            for (const auto& [parameters, error] : {
+                     std::pair{R"("size": 0)", "size: expected sides above 0"},
+                     std::pair{R"("height": -1)", "height: expected a number of at least 0"},
+                     std::pair{R"("roughness": 2)", "roughness: expected a number from 0 to 1"},
+                     std::pair{R"("steepest": 91)", "steepest: expected a number from 0 to 90"},
+                     std::pair{R"("resolution": 5000)", "resolution: expected a whole number from 1 to 4096"},
+                     std::pair{R"("snow": 1)", "unknown key 'snow'"},
+                     std::pair{R"("clearings": [{"radius": 1}])", "clearings[0]: missing key 'shape'"},
+                     std::pair{R"("clearings": [{"shape": "disc", "size": 1}])", "clearings[0]: unknown key 'size'"},
+                     std::pair{R"("clearings": [{"shape": "outline"}])", "clearings[0]: missing key 'points'"},
+                     std::pair{R"("clearings": [{"shape": "outline", "points": [[0, 0], [1, 0]]}])",
+                               "clearings[0].points: expected 3 points"},
+                     std::pair{R"("clearings": [{"shape": "objects"}])", "clearings[0]: missing key 'objects'"},
+                     std::pair{R"("clearings": [{"shape": "rectangle", "blend": -1}])",
+                               "clearings[0].blend: expected a number of at least 0"}
+                 })
+            {
+                assertError(
+                    std::string{R"({"objects": [{"form": {"type": "landscape", )"} + parameters + "}}]}", error
+                );
+            }
+            for (const auto& [parameters, error] : {
+                     std::pair{R"("height": 0)", "height: expected a number above 0"},
+                     std::pair{R"("stems": 0)", "stems: expected a whole number from 1"},
+                     std::pair{R"("forks": 25)", "forks: expected a whole number from 0 to 24"},
+                     std::pair{R"("bend": 1.5)", "bend: expected a number from -1 to 1"},
+                     std::pair{R"("crown": "round")", "crown: unknown value 'round'"},
+                     std::pair{R"("species": "oak")", "unknown key 'species'"},
+                     std::pair{R"("branches": [{}, {"bare": 2}])", "branches[1].bare: expected a number from 0 to 1"},
+                     std::pair{R"("branches": [{"arrangement": "whorled"}])", "branches[0].arrangement: unknown value"},
+                     std::pair{R"("leaves": {"shape": "heart"})", "leaves.shape: unknown value 'heart'"},
+                     std::pair{R"("leaves": {"size": 0})", "leaves.size: expected a number above 0"},
+                     std::pair{R"("detail": 513)", "detail: expected a whole number from 1 to 512"}
+                 })
+            {
+                assertError(std::string{R"({"objects": [{"form": {"type": "tree", )"} + parameters + "}}]}", error);
+            }
+            for (const auto& [plants, error] : {
+                     std::pair{R"({})", "plants[0]: missing key 'form'"},
+                     std::pair{R"({"form": "plane"})", "plants[0].form: a plant is a finite form"},
+                     std::pair{R"({"form": "landscape"})", "plants[0].form: a plant is a finite form"},
+                     std::pair{R"({"form": "box", "variants": 2})", "plants[0]: only trees have 'variants'"},
+                     std::pair{R"({"form": "tree", "variants": 0})", "plants[0].variants: expected a whole number"},
+                     std::pair{R"({"form": "tree", "density": -1})", "plants[0].density: expected a number of at least 0"},
+                     std::pair{R"({"form": "tree", "size": [2, 1]})", "plants[0].size: expected the least and the largest"},
+                     std::pair{R"({"form": "tree", "size": 0})", "plants[0].size: expected the least and the largest"},
+                     std::pair{R"({"form": "tree", "height": 2})", "plants[0].height: expected"},
+                     std::pair{R"({"form": "tree", "slope": [0, 91]})", "plants[0].slope: expected the flattest"},
+                     std::pair{R"({"form": "tree", "age": 3})", "plants[0]: unknown key 'age'"}
+                 })
+            {
+                assertError(std::string{R"({"objects": [{"form": "landscape", "plants": [)"} + plants + "]}]}", error);
+            }
+            assertError(R"({"objects": [{"form": "box", "plants": []}]})", "objects[0]: only a landscape has 'plants'");
+            assertError(
+                R"({"objects": [{"form": {"type": "csg", "operands": [{"form": "box"},
+                {"form": "box", "placement": {"anchor": "ground"}}]}}]})",
+                "operands[1].placement: an operand can't stand on the ground"
+            );
+            assertError(R"({"objects": [{"form": {"type": "csg", "operands": [{"form": "box"}, {"form": "tree"}]}}]})",
+                        "an operand is a solid: not a disc or a tree");
+            assertError(R"({"objects": [{"form": {"type": "csg-layer", "cutouts": [{"form": "tree"}]}}]})",
+                        "a layer's operand is a finite solid: not a plane, a disc or a tree");
+            assertError(R"({"fog": [{"shape": "form", "form": "tree"}]})", "can't hold fog");
             assertError(R"({"objects": [{"form": {"type": "goursat", "hollowness": 1}}]})",
                         "objects[0].form.hollowness: expected a number from -1 to 0.9");
             assertError(R"({"objects": [{"form": {"type": "lathe", "profile": [[0, 1]]}}]})",
@@ -549,7 +613,7 @@ namespace scenemodel::test
             assertError(R"({"fog": [{"position": [0, 0, 0]}]})",
                         "fog[0]: 'position' needs a 'shape': 'box', 'ellipsoid' or 'form'");
             assertError(R"({"fog": [{"shape": "form"}]})", "fog[0]: missing key 'form'");
-            assertError(R"({"fog": [{"shape": "form", "form": "disc"}]})", "fog[0].form: a disc can't hold fog");
+            assertError(R"({"fog": [{"shape": "form", "form": "disc"}]})", "fog[0].form: a disc and a tree can't hold fog");
             assertError(R"({"fog": [{"shape": "form", "form": "torus", "scale": 0}]})", "fog[0].scale: ");
             assertError(R"({"fog": [{"shape": "form", "form": "torus", "size": 1}]})",
                         "fog[0]: 'size' needs a 'shape': 'box' or 'ellipsoid'");
@@ -1604,6 +1668,69 @@ namespace scenemodel::test
             Assert::IsTrue(text.find(R"("height": [12, null])") != std::string::npos, L"no limit", LINE_INFO());
             Assert::IsTrue(readOk(text) == scene, L"read back", LINE_INFO());
             Assert::AreEqual(text, writeSceneJson(readOk(text)), L"written the same again", LINE_INFO());
+        }
+
+        TEST_METHOD(landscapesKeepTheirPlants)
+        {
+            const auto scene = readOk(
+                R"({"objects": [{"form": "landscape", "plants": [
+                {"name": "spruces", "form": {"type": "tree", "seed": 4, "branches": [{"count": 9}]},
+                "material": {"color": {"srgb": "#806040"}}, "materials": {"leaves": {"type": "translucent"}},
+                "seed": 3, "variants": 5, "density": 0.2, "spacing": 2.5, "size": [0.5, 1.5], "height": [0.1, null],
+                "slope": [5, 60]},
+                {"form": "sphere", "size": 0.25}]}, {"form": "tree", "placement": {"anchor": "ground"}}]})"
+            );
+            const auto& plants = scene.objects[0].plants;
+            Assert::AreEqual(ASizeT{2}, plants.size(), L"two kinds", LINE_INFO());
+            const auto& spruces = plants[0];
+            Assert::AreEqual(std::string{"spruces"}, spruces.name, L"name", LINE_INFO());
+            Assert::IsTrue(spruces.plant.form.kind == FormKind::Tree, L"a tree", LINE_INFO());
+            Assert::AreEqual(4, spruces.plant.form.tree.seed, L"its seed", LINE_INFO());
+            Assert::AreEqual(ASizeT{1}, spruces.plant.form.tree.branches.size(), L"the levels given", LINE_INFO());
+            Assert::IsTrue(spruces.plant.form.tree.leaves == TreeLeavesModel{}, L"the usual leaves", LINE_INFO());
+            Assert::AreEqual(std::string{"leaves"}, spruces.plant.meshMaterials.at(0).name, L"leaves", LINE_INFO());
+            Assert::IsTrue(spruces.seed == 3 && spruces.variants == 5, L"seed and variants", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.2), spruces.density, L"density", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(2.5), spruces.spacing, L"spacing", LINE_INFO());
+            Assert::AreEqual(Half<Float>(), spruces.leastSize, L"least", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(1.5), spruces.mostSize, L"most", LINE_INFO());
+            Assert::IsTrue(spruces.lowest == static_cast<Float>(0.1) && !spruces.highest, L"height", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(5), spruces.flattest, L"flattest", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(60), spruces.steepest, L"steepest", LINE_INFO());
+            Assert::IsTrue(
+                plants[1].leastSize == static_cast<Float>(0.25) && plants[1].mostSize == plants[1].leastSize,
+                L"one size", LINE_INFO()
+            );
+            Assert::IsTrue(scene.objects[1].placement.anchor == Anchor::Ground, L"on the ground", LINE_INFO());
+            Assert::IsTrue(scene.objects[1].form == FormModel::of(FormKind::Tree), L"the usual tree", LINE_INFO());
+
+            const auto text = writeSceneJson(scene);
+            Assert::IsTrue(readOk(text) == scene, wide(text).c_str(), LINE_INFO());
+            Assert::AreEqual(text, writeSceneJson(readOk(text)), L"written the same again", LINE_INFO());
+        }
+
+        TEST_METHOD(treesKeepTheirKind)
+        {
+            // without levels it is a trunk alone, which isn't the default
+            auto bare = FormModel::of(FormKind::Tree);
+            bare.tree.branches.clear();
+            SceneModel scene;
+            scene.objects.emplace_back().form = bare;
+            for (const auto preset : {TreePreset::Broadleaf, TreePreset::Conifer, TreePreset::Birch, TreePreset::Bush,
+                                      TreePreset::Fern, TreePreset::Grass})
+            {
+                const auto plant = treePreset(preset);
+                auto& object = scene.objects.emplace_back();
+                object.form = plant.form;
+                object.material = plant.material;
+                object.meshMaterials = plant.meshMaterials;
+            }
+            const auto text = writeSceneJson(scene);
+            const auto read = readOk(text);
+            for (auto i = Zero<ASizeT>(); i < scene.objects.size(); ++i)
+            {
+                Assert::IsTrue(read.objects[i] == scene.objects[i], wide(text).c_str(), LINE_INFO());
+            }
         }
 
         TEST_METHOD(rejectsLayersThatDontFit)

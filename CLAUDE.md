@@ -187,7 +187,9 @@ halos and round image, a thermal camera's pixels and noise)
   cutouts (leaves as cards) and their normal maps; a glTF file's alike; a loft between
   two outlines), CSGNode (union, intersection or difference of two placed solids,
   closed meshes among them, by the spans of the ray inside them; an operand may have a material of its own), CSGLayer
-  (many positive solids minus many cutouts, front to back through a KD-tree over them, up to the first hit)
+  (many positive solids minus many cutouts, front to back through a KD-tree over them, up to the first hit), landscapes
+  (meshes that a seed generates: noise, worn down by rivers, with level clearings), trees, bushes, ferns and grass
+  (meshes that a seed grows by levels of branches, after Weber and Penn 1995) and the places of plants on a landscape
 - **KD-Tree**: Balancers (ObjectSAH, the meshes' and the scene's default: splits the geometry, not space;
   BruteForceSAH, FixedIterationsSAH, Median, ArithmeticMean, MaxAxis, RotatingAxis) and traversers (Naive with an
   explicit stack, Wide over the tree's eight-wide view for meshes and the scene, Voxelization debug view) over a
@@ -220,7 +222,7 @@ Win32+OpenGL+ImGui application. Predefined scenes (dropdown, or `--scene=<id>`; 
 file), in groups of related ones: the reference scenes Cornell Box (default) and Studio (a glass dragon, metals, two
 softboxes); the showcases Space Station (a corridor above the Earth's night side, the low sun and generated stars
 through its window, red
-beacons in a haze, a control room, a laboratory and a storage room behind its hatches), Interior (a dark living room with a glass front to a forest, lit by the sky through the glass,
+beacons in a haze, a control room, a laboratory and a storage room behind its hatches), Interior (a dark living room with a glass front to a forest that a seed generates, lit by the sky through the glass,
 a fire and lamps) and Halloween (with fog); geometry: Forms, Meshes, Procedural (a city at night that a seed
 generates, 10000 objects and 628 point lights in a haze); materials: Materials & Noise, Textures,
 Scattering, Dispersion (prisms, a spectroscope, cut stones, and thin films: a soap bubble, oil on a puddle); light
@@ -500,7 +502,8 @@ it names; `tools/make_sensor_scenes.py` (needs Pillow) writes the Sensors scenes
 (`grass_patch.obj`) and heat patterns (`floor_heating.png`, `handprint.png`). A model is an OBJ file with its MTL file
 beside it in `meshes/`
 and its materials' images in `textures/` (colour, roughness, metalness, normal map, opacity), or a glTF file in
-`meshes/` with its images inside or beside it (`tools/make_interior_models.py` writes the Interior scene's from Poly
+`meshes/` with its images inside or beside it (`tools/make_interior_models.py` writes the Interior scene's furniture and
+the Sensors scenes' plants from Poly
 Haven's CC0 assets, in Blender; the README credits them; `tools/make_dispersion_models.py` the Dispersion
 scene's cut stones and its films' thickness as images (`soap_film.png`, `oil_film.png`);
 `tools/make_city_textures.py` the lit windows and the walls of the Procedural scene's city (`city_windows.png`,

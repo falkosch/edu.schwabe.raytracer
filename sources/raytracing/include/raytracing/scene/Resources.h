@@ -1,6 +1,11 @@
 #pragma once
 
 #include "../common/HDRImage.h"
+#include "../geometry/forms/landscape/HeightGrid.h"
+#include "../geometry/forms/landscape/Landscape.h"
+#include "../geometry/forms/landscape/LandscapeParameters.h"
+#include "../geometry/forms/tree/Tree.h"
+#include "../geometry/forms/tree/TreeParameters.h"
 #include "../geometry/forms/meshes/Mesh.h"
 #include "../shading/ObjectShader.h"
 #include "../shading/PhotometricProfile.h"
@@ -18,7 +23,8 @@ namespace raytracer
 {
     using namespace vectorization;
 
-    // The files the scenes name, each loaded once and shared: meshes, textures, gobos and photometric profiles. It
+    // The files the scenes name, each loaded once and shared: meshes, textures, gobos and photometric profiles, and
+    // their landscapes and trees, each generated once by its parameters. It
     // owns them and hands out plain pointers (the forms and shaders read them per ray). What no scene uses any more
     // goes one scene later: beginScene tells that another scene is opened, and the first build after it
     // (startBuild ... finishBuild, around everything the scene fetches: SceneCompiler's rebuild) releases what
@@ -44,13 +50,15 @@ namespace raytracer
         virtual ~Resources();
 
         // How many files it holds (the three built-in meshes too; a file that didn't load counts until it is tried
-        // again)
+        // again), and landscapes and trees
         struct Counts
         {
             ASizeT meshes{};
             ASizeT textures{};
             ASizeT profiles{};
             ASizeT gobos{};
+            ASizeT landscapes{};
+            ASizeT trees{};
 
             [[nodiscard]] bool operator==(const Counts&) const = default;
         };
@@ -80,6 +88,20 @@ namespace raytracer
         // faces. Valid while a scene fetches it: until the second beginScene's build after the last one that did
         // (finishBuild)
         [[nodiscard]] Mesh* getMesh(const std::string& identifier);
+
+        // The landscape of the parameters (generateGround, levelClearings, Mesh::buildLandscapeMesh), with a KD-tree of
+        // the mesh balancer: the one held, or generated now, from the ground of one held that differs in its clearings
+        // or its depth alone. Held as the files are, but for one that nobody else holds any more, which goes with the
+        // next releaseGenerated
+        [[nodiscard]] Landscape getLandscape(const LandscapeParameters& parameters);
+
+        // The tree of the parameters (growTree, treeFacets, Mesh::buildTreeMesh), with a KD-tree of the mesh balancer:
+        // the one held or grown now, and held as a landscape is
+        [[nodiscard]] Tree getTree(const TreeParameters& parameters);
+
+        // Releases the landscapes and trees that this scene fetched and nobody else holds any more: those that an edit
+        // replaced (a landscape of 512 x 512 cells takes 93 MB)
+        void releaseGenerated();
 
         // The KD-tree balancer of the meshes (object SAH to start with): the meshes loaded so far rebuild their
         // trees with one of their own, those loaded later get one
@@ -118,6 +140,28 @@ namespace raytracer
         };
 
         std::map<std::string, Kept<std::unique_ptr<Mesh>>> meshes;
+
+        // A landscape by its parameters, with its ground before the clearings
+        struct KeptLandscape
+        {
+            LandscapeParameters parameters;
+            std::shared_ptr<const HeightGrid> ground;
+            std::shared_ptr<Mesh> mesh;
+            Landscape landscape;
+            UInt_32 scene{};
+        };
+
+        std::vector<KeptLandscape> landscapes;
+
+        struct KeptTree
+        {
+            TreeParameters parameters;
+            std::shared_ptr<Mesh> mesh;
+            Tree tree;
+            UInt_32 scene{};
+        };
+
+        std::vector<KeptTree> trees;
 
         std::map<std::string, Kept<std::unique_ptr<HDRImage>>> textures;
 

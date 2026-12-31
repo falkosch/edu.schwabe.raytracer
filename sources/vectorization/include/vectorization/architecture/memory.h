@@ -44,7 +44,10 @@ namespace vectorization
     {
     };
 
-    template <class T>
+    // Aligned for T, and to LeastAlignment at least: an array of scalars that is loaded and stored as whole vectors
+    // needs these' (AlignedAllocator<Float, YMM_ALIGNMENT>). MSVC's code tolerates it where that is missing, clang's
+    // crashes
+    template <class T, std::size_t LeastAlignment = 1>
     struct AlignedAllocator
     {
         // typedefs required by xmemory
@@ -53,23 +56,35 @@ namespace vectorization
         using size_type = std::size_t;
         using is_always_equal = std::true_type;
 
+        // (allocator_traits rebinds templates of types alone by itself)
+        template <class U>
+        struct rebind
+        {
+            using other = AlignedAllocator<U, LeastAlignment>;
+        };
+
         AlignedAllocator() noexcept = default;
 
         template <class U>
-        explicit(false) AlignedAllocator(const AlignedAllocator<U>& /*unused*/) noexcept
+        explicit(false) AlignedAllocator(const AlignedAllocator<U, LeastAlignment>& /*unused*/) noexcept
         {
         }
 
         template <class U>
-        [[nodiscard]] bool operator==(const AlignedAllocator<U>& /*unused*/) const noexcept
+        [[nodiscard]] bool operator==(const AlignedAllocator<U, LeastAlignment>& /*unused*/) const noexcept
         {
             return true;
         }
 
         template <class U>
-        [[nodiscard]] bool operator!=(const AlignedAllocator<U>& /*unused*/) const noexcept
+        [[nodiscard]] bool operator!=(const AlignedAllocator<U, LeastAlignment>& /*unused*/) const noexcept
         {
             return false;
+        }
+
+        [[nodiscard]] static constexpr std::size_t elementAlignment() noexcept
+        {
+            return LeastAlignment > __alignof(T) ? LeastAlignment : __alignof(T);
         }
 
         [[nodiscard]] static pointer allocate(const size_type arrayLength)
@@ -83,7 +98,7 @@ namespace vectorization
                 throw std::bad_array_new_length();
             }
 
-            void* allocated = vectorization::alloc(sizeof(T) * arrayLength, __alignof(T));
+            void* allocated = vectorization::alloc(sizeof(T) * arrayLength, elementAlignment());
 
             if (allocated == nullptr)
             {
@@ -110,7 +125,7 @@ namespace vectorization
 
         [[nodiscard]] static pointer allocElements(const size_type arrayLength) noexcept
         {
-            return allocElements(arrayLength, __alignof(T));
+            return allocElements(arrayLength, elementAlignment());
         }
     };
 }

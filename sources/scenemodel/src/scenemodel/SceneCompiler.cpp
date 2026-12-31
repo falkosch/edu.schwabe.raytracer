@@ -5,23 +5,29 @@
 #include "scenemodel/color_conversion.h"
 #include "scenemodel/droplet_heat_share.h"
 #include "scenemodel/form_compilation.h"
+#include "scenemodel/HeldForm.h"
 #include "scenemodel/lamp_heat.h"
+#include "scenemodel/landscape_compilation.h"
 #include "scenemodel/light_compilation.h"
 #include "scenemodel/mesh_materials.h"
 #include "scenemodel/metal_spectra.h"
 #include "scenemodel/orientation_of.h"
 #include "scenemodel/pass_index.h"
+#include "scenemodel/plants_compilation.h"
 #include "scenemodel/spectrum_compilation.h"
 #include "scenemodel/sky_compilation.h"
 #include "scenemodel/star_orientation.h"
+#include "scenemodel/tree_compilation.h"
 
 #include <raytracing/common/noise/PerlinNoiseGenerator.h>
 #include <raytracing/geometry/forms/CappedCone.h>
 #include <raytracing/geometry/forms/Disc.h>
 #include <raytracing/geometry/forms/TruncatedPyramid.h>
 #include <raytracing/geometry/forms/csg/csg_facets.h>
+#include <raytracing/geometry/forms/landscape/place_plants.h>
 #include <raytracing/geometry/partitioning/treebalancer/ObjectSAHKDTreeBalancer.h>
 #include <raytracing/geometry/partitioning/treetraverser/WideKDTreeTraverser.h>
+#include <raytracing/geometry/transform_matrix.h>
 #include <raytracing/scene/object_glows.h>
 #include <raytracing/shading/heat/HeatPlumes.h>
 #include <raytracing/shading/heat/SkyCourse.h>
@@ -211,10 +217,11 @@ namespace scenemodel
         }
 
         // Whether the objects differ in more than what changes in place: placement, materials (the operands' too),
-        // texture transform, notes
+        // texture transform, notes, what a landscape or a tree is generated from, plants
         [[nodiscard]] bool sameObjectStructure(const ObjectModel& a, const ObjectModel& b)
         {
-            return a.name == b.name && sameShape(a.form, b.form);
+            const auto generated = isGenerated(a.form) && a.form.kind == b.form.kind;
+            return a.name == b.name && (generated || sameShape(a.form, b.form));
         }
 
         [[nodiscard]] bool sameStructure(const SceneModel& a, const SceneModel& b)
@@ -236,9 +243,10 @@ namespace scenemodel
             {
                 const auto& light = a.lights[index];
                 const auto& other = b.lights[index];
-                // whether a form light has a glowing object depends on its mesh, or on all of its CSG form
-                const auto csg = light.form.kind == FormKind::CSG || light.form.kind == FormKind::CSGLayer
-                    || light.form.kind == FormKind::TubePath;
+                // whether a form light has a glowing object depends on its mesh, or on all of its CSG form; a landscape
+                // and a tree are another mesh
+                const auto whole = light.form.kind == FormKind::CSG || light.form.kind == FormKind::CSGLayer
+                    || light.form.kind == FormKind::TubePath || isGenerated(light.form);
                 // whether a photometric light has a glowing object, and of which form, depends on its opening's kind,
                 // a profile's opening on the profile
                 const auto otherOpening = light.type == LightType::Photometric
@@ -248,7 +256,7 @@ namespace scenemodel
                 if (light.type != other.type || light.name != other.name || otherOpening
                     || (light.type == LightType::Form
                         && (light.form.kind != other.form.kind || light.form.mesh != other.form.mesh
-                            || (csg && light.form != other.form))))
+                            || (whole && light.form != other.form))))
                 {
                     return false;
                 }
@@ -640,22 +648,77 @@ namespace scenemodel
                 && allTrue(convert<Float3>(b.minimum - margin) <= convert<Float3>(a.maximum));
         }
 
-        // Places the object as the model says: the mesh fitted to its size, scaled, rotated, translated to its anchor
-        void placeObject(SceneObject& object, const ObjectModel& model)
+        // Where the model puts the object of the form: the mesh fitted to its size, scaled, rotated, translated to its
+        // anchor; ground: the height of the ground under it, where it stands on that
+        [[nodiscard]] TransformInfo transformOf(const ObjectModel& model, const Form& form, const Float ground)
         {
             const auto& placement = model.placement;
-            const auto* form = object.getForm();
-            const auto scale = fittedScale(model.form, *form, placement.scale);
-            auto translation = placement.translation;
-            if (placement.anchor == Anchor::Bottom && !form->isInfinite())
+            TransformInfo transform;
+            transform.scale = fittedScale(model.form, form, placement.scale);
+            transform.rotation = placement.rotation;
+            transform.translation = placement.translation;
+            if (placement.anchor != Anchor::Center && !form.isInfinite())
             {
-                translation = Float3(x(translation), y(translation) + bottomLift(model.form, *form, scale),
-                                     z(translation));
+                transform.translation +=
+                    Float3(Zero<Float>(), bottomLift(model.form, form, transform.scale), Zero<Float>());
             }
+            if (placement.anchor == Anchor::Ground)
+            {
+                transform.translation += Float3(Zero<Float>(), ground, Zero<Float>());
+            }
+            return transform;
+        }
+
+        void place(SceneObject& object, const TransformInfo& transform)
+        {
             object.resetModelMatrix();
-            object.scale(scale);
-            object.rotate(placement.rotation);
-            object.translate(translation);
+            object.scale(transform.scale);
+            object.rotate(transform.rotation);
+            object.translate(transform.translation);
+        }
+
+        // The object's own placement: its landscape's, its tree's without its anchor
+        [[nodiscard]] TransformInfo transformOf(const PlacementModel& placement) noexcept
+        {
+            TransformInfo transform;
+            transform.scale = placement.scale;
+            transform.rotation = placement.rotation;
+            transform.translation = placement.translation;
+            return transform;
+        }
+
+        // Where a plant of the form stands on the landscape of the placement: as large as that is scaled along y,
+        // upright on it
+        [[nodiscard]] TransformInfo plantTransform(
+            const PlacementModel& landscape, const FormModel& model, const Form& form, const raytracer::PlantPlace& place
+        )
+        {
+            const auto scale = fittedScale(model, form, Float3(place.size));
+            const auto foot = place.position + OneY<Float4>() * Float4(bottomLift(model, form, scale));
+            const auto turned = orientationOf(landscape.rotation)
+                * orientationOf(Float3(Zero<Float>(), place.turn, Zero<Float>()));
+            TransformInfo transform;
+            transform.scale = scale * Float3(std::abs(y(landscape.scale)));
+            transform.rotation = frameRotation(turned * OneY<Float4>(), turned * OneX<Float4>());
+            transform.translation = convert<Float3>(transformMatrix(transformOf(landscape)) * foot);
+            return transform;
+        }
+
+        // Adds the index to those that changed, once
+        void addChanged(std::vector<ASizeT>& changedOut, const ASizeT index)
+        {
+            if (std::ranges::find(changedOut, index) == changedOut.end())
+            {
+                changedOut.push_back(index);
+            }
+        }
+
+        void addMoved(std::vector<SceneObject*>& movedOut, SceneObject* const object)
+        {
+            if (std::ranges::find(movedOut, object) == movedOut.end())
+            {
+                movedOut.push_back(object);
+            }
         }
     }
 
@@ -715,12 +778,12 @@ namespace scenemodel
             changedOut.push_back(index);
             if (object.placement != previous.placement)
             {
-                placeObject(*objects[index], object);
+                place(*objects[index], transformOf(object, *objects[index]->getForm(), groundUnder(object)));
                 moved.push_back(objects[index]);
                 regroup = regroup || scatters(index);
             }
-            // the forms differ in their operands' materials alone
-            if (object.material != previous.material || object.form != previous.form
+            // the forms differ in their operands' materials alone, or are generated
+            if (object.material != previous.material || (!isGenerated(object.form) && object.form != previous.form)
                 || object.meshMaterials != previous.meshMaterials)
             {
                 regroup = regroup || scatters(index);
@@ -737,6 +800,16 @@ namespace scenemodel
             {
                 setTextureTransform(*objects[index], object.textureTransform);
             }
+        }
+        regroup = updateTrees(model, changedOut, moved) || regroup;
+        // (all objects stand where they do now, but for those on the ground)
+        regroup = updateLandscapes(model, changedOut, moved) || regroup;
+        placeOnGround(model, changedOut, moved);
+        const auto otherPlants = updatePlants(model, changedOut, moved);
+        if (!changedOut.empty() && !(landscapes.empty() && trees.empty()))
+        {
+            // those that the edit replaced
+            resources->releaseGenerated();
         }
         for (auto index = Zero<ASizeT>(); index < model.lights.size(); ++index)
         {
@@ -771,7 +844,11 @@ namespace scenemodel
             setHeat(model.heat, model.background);
         }
         updateGlows(changedOut);
-        if (!moved.empty())
+        if (otherPlants)
+        {
+            scene->buildSceneGraph();
+        }
+        else if (!moved.empty())
         {
             scene->updateSceneGraph(moved);
         }
@@ -866,6 +943,10 @@ namespace scenemodel
         fogSpectra.clear();
         // (the resources may give up their meshes)
         fogForms.clear();
+        landscapes.clear();
+        trees.clear();
+        plants.clear();
+        borrowedMeshes.clear();
         scene->clearColorSpectra();
         // nothing points at a mesh any more; from here to finishBuild the scene fetches all it uses
         resources->startBuild();
@@ -905,29 +986,56 @@ namespace scenemodel
             sceneLights.push_back(std::move(info));
         }
 
+        objects.assign(model.objects.size(), nullptr);
+        objectShaders.resize(model.objects.size());
+        objectSpectra.resize(model.objects.size());
+        std::vector<std::unique_ptr<SceneObject>> created(model.objects.size());
+        // the landscapes last: their clearings lie around the others
+        for (const auto landscape : {false, true})
+        {
+            for (auto index = Zero<ASizeT>(); index < model.objects.size(); ++index)
+            {
+                const auto& object = model.objects[index];
+                if ((object.form.kind == FormKind::Landscape) != landscape)
+                {
+                    continue;
+                }
+                created[index] = createObject(model, index);
+                if (!created[index])
+                {
+                    continue;
+                }
+                created[index]->setPassIndex(objectPassIndex(index));
+                objects[index] = created[index].get();
+                setMaterial(index, object);
+                setTextureTransform(*created[index], object.textureTransform);
+            }
+        }
+        std::vector<ASizeT> changed;
+        std::vector<SceneObject*> moved;
+        placeOnGround(model, changed, moved);
+        for (auto& object : created)
+        {
+            if (object)
+            {
+                sceneObjects.push_back(std::move(object));
+            }
+        }
         for (auto index = Zero<ASizeT>(); index < model.objects.size(); ++index)
         {
-            const auto& object = model.objects[index];
-            auto created = createObject(object);
-            objectShaders.emplace_back();
-            objectSpectra.emplace_back();
-            if (!created)
+            if (auto planted = placedPlants(model.objects[index], index))
             {
-                objects.push_back(nullptr);
-                continue;
+                plants.push_back(std::move(*planted));
+                plantObjects(model, plants.back());
             }
-            created->setPassIndex(objectPassIndex(index));
-            objects.push_back(created.get());
-            setMaterial(index, object);
-            setTextureTransform(*created, object.textureTransform);
-            sceneObjects.push_back(std::move(created));
         }
 
         scene->buildSceneGraph();
         updateScatteringGroups(model);
         updateGlows({});
-        // what neither this scene nor the one before it fetched
+        // what neither this scene nor the one before it fetched, and the generated meshes that an edit replaced
         resources->finishBuild();
+        resources->releaseGenerated();
     }
 
     SceneCompiler::LightUpdate
@@ -994,10 +1102,25 @@ namespace scenemodel
         return LightUpdate::Moved;
     }
 
-    std::unique_ptr<SceneObject> SceneCompiler::createObject(const ObjectModel& model) const
+    std::unique_ptr<SceneObject> SceneCompiler::createObject(const SceneModel& wholeModel, const ASizeT index)
     {
-        auto object = std::make_unique<SceneObject>(objectId(model, objects.size()));
-        if (auto form = compileForm(model.form, meshLookup()))
+        const auto& model = wholeModel.objects[index];
+        auto object = std::make_unique<SceneObject>(objectId(model, index));
+        if (model.form.kind == FormKind::Landscape)
+        {
+            auto parameters = landscapeParameters(wholeModel, index, true);
+            auto landscape = resources->getLandscape(parameters);
+            object->setForm(landscape.mesh.get());
+            landscapes.emplace_back(index, std::move(parameters), std::move(landscape));
+        }
+        else if (model.form.kind == FormKind::Tree)
+        {
+            auto parameters = compileTree(model.form.tree);
+            auto tree = resources->getTree(parameters);
+            object->setForm(tree.mesh.get());
+            trees.emplace_back(index, std::move(parameters), std::move(tree));
+        }
+        else if (auto form = compileForm(model.form, meshLookup()))
         {
             object->setForm(std::move(form));
         }
@@ -1022,23 +1145,430 @@ namespace scenemodel
             object->setForm(mesh);
         }
 
-        placeObject(*object, model);
+        // (one that stands on the ground once the landscapes are there)
+        place(*object, transformOf(model, *object->getForm(), Zero<Float>()));
         return object;
+    }
+
+    LandscapeParameters SceneCompiler::landscapeParameters(
+        const SceneModel& model, const ASizeT index, const bool warn
+    ) const
+    {
+        const auto& landscape = model.objects[index];
+        // (its placement has no part of its ground, bottomLift)
+        const auto toLandscape = inverse(transformMatrix(transformOf(landscape.placement)));
+        return compileLandscape(landscape.form.landscape, [&](const std::string& name)
+        {
+            ObjectsFootprint footprint;
+            for (auto other = Zero<ASizeT>(); other < model.objects.size(); ++other)
+            {
+                if (model.objects[other].name != name || model.objects[other].form.kind == FormKind::Landscape
+                    || !objects[other] || !objects[other]->isFinite())
+                {
+                    continue;
+                }
+                // (one that stands on the ground as on the sea: the ground follows from the clearing)
+                const auto grounded = model.objects[other].placement.anchor == Anchor::Ground;
+                const auto matrix = toLandscape * transformMatrix(
+                    transformOf(model.objects[other], *objects[other]->getForm(), y(landscape.placement.translation))
+                );
+                const auto bounds = objects[other]->getForm()->getBounding();
+                const auto left = bounds.minimum;
+                for (const auto& back : {left, blend<true, false, false, false>(left, bounds.maximum)})
+                {
+                    for (const auto& low : {back, blend<false, false, true, false>(back, bounds.maximum)})
+                    {
+                        for (const auto& corner : {low, blend<false, true, false, false>(low, bounds.maximum)})
+                        {
+                            const auto at = matrix * oneW(corner);
+                            // (a landscape scaled to nothing has no inside to stand in)
+                            if (allTrue(zeroW(abs(at)) <= Float4(std::numeric_limits<Float>::max())))
+                            {
+                                footprint.corners.push_back(at);
+                                if (!grounded)
+                                {
+                                    footprint.lowest = min(footprint.lowest.value_or(y(at)), y(at));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (footprint.corners.empty() && warn)
+            {
+                Log.warn([name, landscape = landscape.name]
+                {
+                    return "Landscape '" + landscape + "': no object '" + name + "' with bounds for its clearing";
+                });
+            }
+            return footprint;
+        });
+    }
+
+    bool SceneCompiler::updateLandscapes(
+        const SceneModel& model, std::vector<ASizeT>& changedOut, std::vector<SceneObject*>& movedOut
+    )
+    {
+        auto regroup = false;
+        for (auto& [index, parameters, landscape] : landscapes)
+        {
+            const auto& object = model.objects[index];
+            auto wanted = landscapeParameters(model, index, object.form != applied->objects[index].form);
+            if (wanted == parameters)
+            {
+                continue;
+            }
+            // (its object borrows the one before until it has the new one)
+            auto generated = resources->getLandscape(wanted);
+            objects[index]->setForm(generated.mesh.get());
+            place(*objects[index], transformOf(object, *generated.mesh, Zero<Float>()));
+            parameters = std::move(wanted);
+            landscape = std::move(generated);
+            regroup = regroup || scatters(index);
+            addMoved(movedOut, objects[index]);
+            addChanged(changedOut, index);
+        }
+        return regroup;
+    }
+
+    bool SceneCompiler::updateTrees(
+        const SceneModel& model, std::vector<ASizeT>& changedOut, std::vector<SceneObject*>& movedOut
+    )
+    {
+        auto regroup = false;
+        for (auto& [index, parameters, tree] : trees)
+        {
+            const auto& object = model.objects[index];
+            auto wanted = compileTree(object.form.tree);
+            if (wanted == parameters)
+            {
+                continue;
+            }
+            auto grown = resources->getTree(wanted);
+            objects[index]->setForm(grown.mesh.get());
+            place(*objects[index], transformOf(object, *grown.mesh, groundUnder(object)));
+            parameters = std::move(wanted);
+            tree = std::move(grown);
+            // (its leaves' material comes and goes with them)
+            setMaterial(index, object);
+            regroup = regroup || scatters(index);
+            addMoved(movedOut, objects[index]);
+            addChanged(changedOut, index);
+        }
+        return regroup;
+    }
+
+    Float SceneCompiler::groundHeight(const Float x, const Float z) const noexcept
+    {
+        auto height = -std::numeric_limits<Float>::infinity();
+        for (const auto& landscape : landscapes)
+        {
+            const auto& object = *objects[landscape.object];
+            const auto above = vectorization::y(worldBounds(object).maximum) + One<Float>();
+            const auto down = RayCast(
+                Ray(Float4(x, above, z, One<Float>()), -OneY<Float4>()), Zero<Float4::VectorBoolType>(), Size2(0, 0),
+                std::numeric_limits<Float>::max()
+            );
+            FacetIntersection hit;
+            if (const auto distance = object.findNearestIntersection(down, nullptr, hit); distance < down.maxDistance)
+            {
+                height = max(height, above - distance);
+            }
+        }
+        return height > -std::numeric_limits<Float>::infinity() ? height : Zero<Float>();
+    }
+
+    Float SceneCompiler::groundUnder(const ObjectModel& object) const noexcept
+    {
+        const auto& placement = object.placement;
+        return placement.anchor == Anchor::Ground && object.form.kind != FormKind::Landscape
+                   ? groundHeight(x(placement.translation), z(placement.translation))
+                   : Zero<Float>();
+    }
+
+    void SceneCompiler::placeOnGround(
+        const SceneModel& model, std::vector<ASizeT>& changedOut, std::vector<SceneObject*>& movedOut
+    )
+    {
+        if (landscapes.empty())
+        {
+            return;
+        }
+        for (auto index = Zero<ASizeT>(); index < model.objects.size(); ++index)
+        {
+            const auto& object = model.objects[index];
+            if (!objects[index] || object.placement.anchor != Anchor::Ground
+                || object.form.kind == FormKind::Landscape)
+            {
+                continue;
+            }
+            const auto transform = transformOf(object, *objects[index]->getForm(), groundUnder(object));
+            if (allTrue(transform.translation == objects[index]->getTransform().translation))
+            {
+                continue;
+            }
+            place(*objects[index], transform);
+            addMoved(movedOut, objects[index]);
+            addChanged(changedOut, index);
+        }
+    }
+
+    std::optional<CompiledPlants>
+    SceneCompiler::placedPlants(const ObjectModel& object, const ASizeT index) const
+    {
+        const auto landscape = std::ranges::find(landscapes, index, &CompiledLandscape::object);
+        if (landscape == landscapes.end() || object.plants.empty())
+        {
+            return std::nullopt;
+        }
+        CompiledPlants planted;
+        planted.landscape = index;
+        planted.ground = landscape->parameters;
+        std::vector<raytracer::PlantSpread> spreads;
+        for (const auto& model : object.plants)
+        {
+            auto& kind = planted.kinds.emplace_back();
+            auto radius = Zero<Float>();
+            auto complete = true;
+            for (const auto& form : plantForms(model))
+            {
+                auto shared = sharedForm(form);
+                if (!shared || shared->isInfinite())
+                {
+                    Log.error([landscape = object.name, name = model.name]
+                    {
+                        return "Landscape '" + landscape + "': its plants '" + name + "' have no finite form";
+                    });
+                    complete = false;
+                    break;
+                }
+                radius = max(radius, crownRadius(*shared, fittedScale(form, *shared, One<Float3>())));
+                kind.forms.push_back(std::move(shared));
+            }
+            spreads.push_back(compilePlants(model, radius));
+            if (!complete)
+            {
+                // (it keeps its place in the list)
+                spreads.back().density = Zero<Float>();
+            }
+        }
+        const auto start = std::chrono::steady_clock::now();
+        planted.places = raytracer::placePlants(
+            *landscape->landscape.mesh, landscape->parameters.size, landscape->parameters.clearings, spreads
+        );
+        planted.seconds = std::chrono::duration<Float_64>(std::chrono::steady_clock::now() - start).count();
+        for (const auto& plant : planted.places)
+        {
+            ++planted.kinds[plant.kind].count;
+        }
+        Log.info([name = object.name, count = planted.places.size(), seconds = planted.seconds]
+        {
+            return std::format("Plants: {} on '{}', placed in {:.3f}s", count, name, seconds);
+        });
+        if (planted.places.size() == raytracer::MaxPlants)
+        {
+            Log.warn([name = object.name]
+            {
+                return "Landscape '" + name + "': no more than " + std::to_string(raytracer::MaxPlants) + " plants";
+            });
+        }
+        return planted;
+    }
+
+    void SceneCompiler::plantObjects(const SceneModel& model, CompiledPlants& planted)
+    {
+        const auto& landscape = model.objects[planted.landscape];
+        auto& sceneObjects = scene->getSceneObjects();
+        planted.standing.clear();
+        planted.standing.reserve(planted.places.size());
+        for (const auto& plant : planted.places)
+        {
+            const auto& kind = landscape.plants[plant.kind];
+            const auto& form = *planted.kinds[plant.kind].forms[plant.variant];
+            auto object = std::make_unique<SceneObject>(kind.name);
+            object->setForm(&form);
+            object->setPassIndex(objectPassIndex(planted.landscape));
+            place(*object, plantTransform(landscape.placement, kind.plant.form, form, plant));
+            planted.standing.push_back(object.get());
+            sceneObjects.push_back(std::move(object));
+        }
+        for (auto kind = Zero<ASizeT>(); kind < planted.kinds.size(); ++kind)
+        {
+            shadePlants(landscape.plants[kind], planted, kind);
+        }
+    }
+
+    void SceneCompiler::removePlants()
+    {
+        auto count = Zero<ASizeT>();
+        for (const auto& planted : plants)
+        {
+            count += planted.standing.size();
+        }
+        auto& sceneObjects = scene->getSceneObjects();
+        sceneObjects.erase(sceneObjects.end() - static_cast<std::ptrdiff_t>(count), sceneObjects.end());
+        for (auto& planted : plants)
+        {
+            planted.standing.clear();
+            for (auto& kind : planted.kinds)
+            {
+                // after the objects that sample them
+                kind.shaders.clear();
+                holdSpectra(kind.spectra, {});
+            }
+        }
+    }
+
+    void SceneCompiler::shadePlants(const PlantsModel& model, CompiledPlants& planted, const ASizeT kind)
+    {
+        auto& compiled = planted.kinds[kind];
+        if (compiled.count == Zero<ASizeT>())
+        {
+            return;
+        }
+        // (a variant without leaves has no material of theirs)
+        std::vector<std::vector<MaterialModel>> numbered;
+        for (const auto& form : plantForms(model))
+        {
+            numbered.push_back(numberedMaterials(form, model.plant.meshMaterials));
+        }
+        // each plant has shaders of its own; what they sample without owning it lives as long as the kind's
+        std::vector<std::unique_ptr<const MaterialShader>> inner;
+        std::vector<UInt_32> held;
+        std::vector<UInt_32> taken;
+        for (auto index = Zero<ASizeT>(); index < planted.places.size(); ++index)
+        {
+            const auto& plant = planted.places[index];
+            if (plant.kind != kind)
+            {
+                continue;
+            }
+            taken.clear();
+            shade(
+                *planted.standing[index], model.plant.material, numbered[plant.variant], TemperatureModel{}, inner, taken
+            );
+            // the same for each of them: held once
+            for (const auto spectrum : taken)
+            {
+                if (std::ranges::find(held, spectrum) == held.end())
+                {
+                    held.push_back(spectrum);
+                }
+            }
+        }
+        compiled.shaders = std::move(inner);
+        holdSpectra(compiled.spectra, std::move(held));
+    }
+
+    bool SceneCompiler::updatePlants(
+        const SceneModel& model, std::vector<ASizeT>& changedOut, std::vector<SceneObject*>& movedOut
+    )
+    {
+        const auto plantsOf = [this](const ASizeT index)
+        {
+            return std::ranges::find(plants, index, &CompiledPlants::landscape);
+        };
+        // the landscapes whose plants take other places
+        std::vector<ASizeT> replanted;
+        for (const auto& landscape : landscapes)
+        {
+            const auto found = plantsOf(landscape.object);
+            const auto& now = model.objects[landscape.object].plants;
+            const auto& before = applied->objects[landscape.object].plants;
+            if (!std::ranges::equal(now, before, samePlaces)
+                || (found != plants.end() && found->ground != landscape.parameters))
+            {
+                replanted.push_back(landscape.object);
+                addChanged(changedOut, landscape.object);
+            }
+        }
+        if (!replanted.empty())
+        {
+            removePlants();
+            for (const auto index : replanted)
+            {
+                if (const auto found = plantsOf(index); found != plants.end())
+                {
+                    plants.erase(found);
+                }
+                if (auto planted = placedPlants(model.objects[index], index))
+                {
+                    plants.push_back(std::move(*planted));
+                }
+            }
+            for (auto& planted : plants)
+            {
+                plantObjects(model, planted);
+            }
+            return true;
+        }
+        for (auto& planted : plants)
+        {
+            const auto& now = model.objects[planted.landscape];
+            const auto& before = applied->objects[planted.landscape];
+            if (now.placement != before.placement)
+            {
+                for (auto index = Zero<ASizeT>(); index < planted.places.size(); ++index)
+                {
+                    const auto& plant = planted.places[index];
+                    place(*planted.standing[index], plantTransform(
+                        now.placement, now.plants[plant.kind].plant.form,
+                        *planted.kinds[plant.kind].forms[plant.variant], plant
+                    ));
+                }
+                movedOut.insert(movedOut.end(), planted.standing.begin(), planted.standing.end());
+            }
+            for (auto kind = Zero<ASizeT>(); kind < planted.kinds.size(); ++kind)
+            {
+                if (now.plants[kind].plant != before.plants[kind].plant)
+                {
+                    shadePlants(now.plants[kind], planted, kind);
+                }
+            }
+        }
+        return false;
+    }
+
+    const Mesh* SceneCompiler::meshOf(const FormModel& form, std::vector<std::shared_ptr<const Mesh>>& holder) const
+    {
+        if (!isGenerated(form))
+        {
+            return resources->getMesh(form.mesh);
+        }
+        auto mesh = form.kind == FormKind::Tree ? resources->getTree(compileTree(form.tree)).mesh
+                                                : resources->getLandscape(compileLandscape(form.landscape)).mesh;
+        if (std::ranges::find(holder, mesh) == holder.end())
+        {
+            holder.push_back(mesh);
+        }
+        return mesh.get();
     }
 
     void SceneCompiler::setMaterial(const ASizeT index, const ObjectModel& object)
     {
-        auto& target = *objects[index];
         // the old products go as the new shaders replace them, the inner shaders they sample only after them
         std::vector<std::unique_ptr<const MaterialShader>> inner;
-        // the measured spectra its channels take
         std::vector<UInt_32> held;
-        const auto hold = [&held](const ObjectShader::Material& material)
+        shade(
+            *objects[index], object.material, numberedMaterials(object.form, object.meshMaterials), object.temperature,
+            inner, held
+        );
+        objectShaders[index] = std::move(inner);
+        holdSpectra(objectSpectra[index], std::move(held));
+    }
+
+    void SceneCompiler::shade(
+        SceneObject& target, const MaterialModel& material, const std::vector<MaterialModel>& numbered,
+        const TemperatureModel& temperature, std::vector<std::unique_ptr<const MaterialShader>>& inner,
+        std::vector<UInt_32>& held
+    )
+    {
+        const auto hold = [&held](const ObjectShader::Material& compiled)
         {
             for (const auto* spectrum : {
-                     &material.diffusionSpectrum, &material.reflectanceSpectrum, &material.specularSpectrum,
-                     &material.emittanceSpectrum, &material.translucencySpectrum, &material.transmittanceSpectrum,
-                     &material.subsurfaceSpectrum
+                     &compiled.diffusionSpectrum, &compiled.reflectanceSpectrum, &compiled.specularSpectrum,
+                     &compiled.emittanceSpectrum, &compiled.translucencySpectrum, &compiled.transmittanceSpectrum,
+                     &compiled.subsurfaceSpectrum
                  })
             {
                 for (const auto taken : {spectrum->index, spectrum->beyond})
@@ -1049,7 +1579,7 @@ namespace scenemodel
                     }
                 }
             }
-            for (const auto taken : {material.edgeSpectrum, material.edgeBeyond})
+            for (const auto taken : {compiled.edgeSpectrum, compiled.edgeBeyond})
             {
                 if (taken != ObjectShader::ChannelSpectrum::None)
                 {
@@ -1057,19 +1587,17 @@ namespace scenemodel
                 }
             }
         };
-        auto compiled = compileMaterial(object.material, inner);
-        hold(compiled);
-        target.setMaterial(std::move(compiled));
+        auto own = compileMaterial(material, inner);
+        hold(own);
+        target.setMaterial(std::move(own));
         std::vector<ObjectShader::Material> operands;
-        for (const auto& material : numberedMaterials(object))
+        for (const auto& each : numbered)
         {
-            operands.push_back(compileMaterial(material, inner));
+            operands.push_back(compileMaterial(each, inner));
             hold(operands.back());
         }
         target.setOperandMaterials(std::move(operands));
-        target.setTemperature(compileTemperature(object.temperature, inner));
-        objectShaders[index] = std::move(inner);
-        holdSpectra(objectSpectra[index], std::move(held));
+        target.setTemperature(compileTemperature(temperature, inner));
     }
 
     ObjectTemperature SceneCompiler::compileTemperature(
@@ -1090,16 +1618,19 @@ namespace scenemodel
         return temperature;
     }
 
-    std::vector<MaterialModel> SceneCompiler::numberedMaterials(const ObjectModel& object) const
+    std::vector<MaterialModel> SceneCompiler::numberedMaterials(
+        const FormModel& form, const std::vector<MeshMaterialModel>& replacements
+    ) const
     {
-        if (object.form.kind != FormKind::Mesh)
+        if (form.kind != FormKind::Mesh && form.kind != FormKind::Tree)
         {
-            return operandMaterials(object.form);
+            return operandMaterials(form);
         }
         std::vector<MaterialModel> materials;
-        if (const auto* const mesh = resources->getMesh(object.form.mesh))
+        std::vector<std::shared_ptr<const Mesh>> holder;
+        if (const auto* const mesh = meshOf(form, holder))
         {
-            for (auto& [name, material] : meshMaterials(*mesh, object.meshMaterials))
+            for (auto& [name, material] : meshMaterials(*mesh, replacements))
             {
                 materials.push_back(std::move(material));
             }
@@ -1344,7 +1875,7 @@ namespace scenemodel
             {
                 continue;
             }
-            auto operands = numberedMaterials(model.objects[index]);
+            auto operands = numberedMaterials(model.objects[index].form, model.objects[index].meshMaterials);
             for (auto operand = Zero<ASizeT>(); operand < compiledOperands.size() && operand < operands.size();
                  ++operand)
             {
@@ -1649,7 +2180,7 @@ namespace scenemodel
         const auto profile = light.type == LightType::Photometric ? resources->getProfile(light.profile) : nullptr;
         const auto sameShape = previous && light.type == LightType::Form && sameFormLightShape(*previous, light);
         auto info = compileLight(light, mesh, meshLookup(), profile, sameShape ? &previousInfo->form : nullptr);
-        if (light.type == LightType::Form && light.form.kind == FormKind::Mesh)
+        if (light.type == LightType::Form && isMesh(light.form))
         {
             if (!mesh)
             {
@@ -1660,9 +2191,12 @@ namespace scenemodel
             }
             else if (!info.form)
             {
-                Log.warn([mesh = light.form.mesh, faces = mesh->getFaceCount()]
+                const auto name = light.form.kind == FormKind::Mesh ? "mesh '" + light.form.mesh + "'"
+                    : light.form.kind == FormKind::Tree             ? std::string{"tree"}
+                                                                    : std::string{"landscape"};
+                Log.warn([name, faces = mesh->getFaceCount()]
                 {
-                    return "Form light: mesh '" + mesh + "' (" + std::to_string(faces)
+                    return "Form light: " + name + " (" + std::to_string(faces)
                         + " faces) can't be a light's shape: it glows without shadow rays";
                 });
             }
@@ -1754,16 +2288,16 @@ namespace scenemodel
 
     MeshLookup SceneCompiler::meshLookup() const
     {
-        return [this](const std::string& name) { return resources->getMesh(name); };
+        return [this](const FormModel& form) { return meshOf(form, borrowedMeshes); };
     }
 
     const Mesh* SceneCompiler::lightMesh(const LightModel& light) const
     {
-        if (light.type != LightType::Form || light.form.kind != FormKind::Mesh)
+        if (light.type != LightType::Form || !isMesh(light.form))
         {
             return nullptr;
         }
-        const auto* const mesh = resources->getMesh(light.form.mesh);
+        const auto* const mesh = meshOf(light.form, borrowedMeshes);
         return mesh && mesh->getFaceCount() > Zero<ASizeT>() ? mesh : nullptr;
     }
 
@@ -2011,12 +2545,27 @@ namespace scenemodel
         ambientBrightness = std::max(ambient.brightness, Zero<Float>());
     }
 
+    std::shared_ptr<const Form> SceneCompiler::sharedForm(const FormModel& model) const
+    {
+        const auto held = std::make_shared<HeldForm>();
+        const Form* found = nullptr;
+        if (isMesh(model))
+        {
+            const auto* const mesh = meshOf(model, held->meshes);
+            found = mesh && mesh->getFaceCount() > Zero<ASizeT>() ? mesh : nullptr;
+        }
+        else
+        {
+            held->form = compileForm(model, [&](const FormModel& operand) { return meshOf(operand, held->meshes); });
+            found = held->form.get();
+        }
+        return {held, found};
+    }
+
     std::shared_ptr<const Form> SceneCompiler::fogForm(const FogModel& fog) const
     {
-        const auto isMesh = fog.form.kind == FormKind::Mesh;
-        auto form = isMesh ? std::shared_ptr<const Form>(std::shared_ptr<const Form>(), resources->getMesh(fog.form.mesh))
-                           : std::shared_ptr<const Form>(compileForm(fog.form, meshLookup()));
-        if (form && form->isSolid())
+        // the generated meshes it borrows go with it: a fog's form changes in place, without a rebuild
+        if (auto form = sharedForm(fog.form); form && form->isSolid())
         {
             return form;
         }
@@ -2599,9 +3148,58 @@ namespace scenemodel
         }
     }
 
+    CompiledObjectInfo SceneCompiler::compiledInfo(const ASizeT index) const
+    {
+        auto info = infoOf(objects[index]);
+        if (const auto found = std::ranges::find(landscapes, index, &CompiledLandscape::object);
+            found != landscapes.end())
+        {
+            const auto& landscape = found->landscape;
+            info.landscape = CompiledLandscapeInfo{
+                .lowest = landscape.lowest,
+                .highest = landscape.highest,
+                .clearingHeights = landscape.clearingHeights,
+                .bytes = landscape.mesh->getMemory().total(),
+                .seconds = landscape.seconds,
+                .plants = {},
+            };
+        }
+        if (const auto found = std::ranges::find(plants, index, &CompiledPlants::landscape); found != plants.end())
+        {
+            for (const auto& kind : found->kinds)
+            {
+                auto& plant = info.landscape->plants.emplace_back();
+                plant.count = kind.count;
+                for (const auto& form : kind.forms)
+                {
+                    if (const auto* const mesh = dynamic_cast<const Mesh*>(form.get()))
+                    {
+                        plant.bytes += mesh->getMemory().total();
+                        plant.meshMaterials =
+                            plant.meshMaterials.empty() ? meshMaterials(*mesh) : std::move(plant.meshMaterials);
+                    }
+                }
+            }
+            info.landscape->plantSeconds = found->seconds;
+        }
+        if (const auto found = std::ranges::find(trees, index, &CompiledTree::object); found != trees.end())
+        {
+            const auto& tree = found->tree;
+            info.tree = CompiledTreeInfo{
+                tree.branches, tree.leaves, tree.limited, tree.mesh->getMemory().total(), tree.seconds
+            };
+        }
+        return info;
+    }
+
     void SceneCompiler::publishInfos()
     {
-        auto compiled = infosOf(objects);
+        std::vector<CompiledObjectInfo> compiled;
+        compiled.reserve(objects.size());
+        for (auto index = Zero<ASizeT>(); index < objects.size(); ++index)
+        {
+            compiled.push_back(compiledInfo(index));
+        }
         {
             std::lock_guard lock(infosMutex);
             infos = std::move(compiled);
@@ -2611,12 +3209,13 @@ namespace scenemodel
 
     void SceneCompiler::publishInfos(const std::span<const ASizeT> changed)
     {
-        // the others are as they were: their forms' faces, trees and materials change with a rebuild alone
+        // the others are as they were: their forms' faces, trees and materials change with a rebuild alone, or as what
+        // generates them changes
         std::vector<CompiledObjectInfo> compiled;
         compiled.reserve(changed.size());
         std::ranges::transform(changed, std::back_inserter(compiled), [this](const ASizeT index)
         {
-            return infoOf(objects[index]);
+            return compiledInfo(index);
         });
         {
             std::lock_guard lock(infosMutex);

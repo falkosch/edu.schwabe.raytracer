@@ -847,12 +847,14 @@ Sky, five objects under an image of a sky and under a physical one, became one s
   `beginScene()` tells that another scene is opened or reloaded (the UI's `SceneSession`), and the first build after
   it (`startBuild()` ... `finishBuild()`, around all a scene fetches: `SceneCompiler::rebuild`) releases what
   neither it nor the scene before fetched (each entry keeps the scene that fetched it last; the three built-in
-  meshes stay). A reload, edits and switching between two scenes load nothing again; without `beginScene` nothing is
-  released. A file that didn't load (an empty mesh, no texture, gobo or profile) is kept as that for its scene, so
-  it fails and is logged once, and is tried again by the next scene's build (`retriesLoads()` asks the compiler for
-  that build also where the structure stayed: a reload after the file was fixed). `counts()` tells how many it holds.
-  The catalog's 26 scenes opened in turn: 105 MB of private bytes at the end instead of 578, the most 429 instead of
-  587 (the Interior scene's own); Meshes, the Cornell box, Meshes again loads once (0.67 s, then 0.00 s)
+  meshes stay). A landscape (`getLandscape`) is kept by its parameters as a mesh by its name; one that differs from a
+  kept one in its clearings or depth alone takes over its ground; a tree (`getTree`) by its parameters too;
+  `releaseGenerated` drops those that nothing holds any more, which an edit in place leaves behind. A reload, edits and switching between two scenes load nothing again;
+  without `beginScene` nothing is released. A file that didn't load (an empty mesh, no texture, gobo or profile) is kept
+  as that for its scene, so it fails and is logged once, and is tried again by the next scene's build (`retriesLoads()`
+  asks the compiler for that build also where the structure stayed: a reload after the file was fixed). `counts()` tells
+  how many it holds. The catalog's 26 scenes opened in turn: 105 MB of private bytes at the end instead of 578, the most
+  429 instead of 587 (the Interior scene's own); Meshes, the Cornell box, Meshes again loads once (0.67 s, then 0.00 s)
 
 ### Geometry (`geometry/`)
 
@@ -923,6 +925,43 @@ Sky, five objects under an image of a sky and under a physical one, became one s
     - The tests check each form against its signed distance function (`form_ray_checks.h`), a solid's first span (see
       CSG) against its nearest hits. Their references are the tests' own, in double precision; primitives' tests check
       the geometries against the API's `signedDistance` (its `CLAUDE.md`)
+- Landscapes (`geometry/forms/landscape/`): `generateLandscape` makes a `HeightGrid` of a `LandscapeParameters` (seed,
+  sides, height, the largest hills' distance, roughness, ridges, warp, a shore, erosion, the steepest slope, the grid's
+  cells), `Mesh::buildLandscapeMesh` a closed mesh of it, with sides and a bottom: a form as any mesh, for CSG
+  operands, lights and fogs too. The sea is at y = 0. All of it 8 points at a time, the same bits with MSVC and
+  clang-cl and with any number of threads (a checksum in the tests)
+    - The grid's points lie off its lines at random (`HeightGrid::MaxShift`): rivers that run from point to point would
+      follow the lines
+    - `raiseRelief`: fractal noise in warped coordinates. Octaves smaller than the cells are left out, so that a coarser
+      grid has the same hills
+    - `RiverErosion`: the relief rises in 12 steps while rivers wear it down, the stream power law of Cordonnier et al.
+      (2016), each step solved from the river mouths up (Braun and Willett 2013), so any length of time is one step.
+      Its strength times its time is one number without a unit: a landscape wears down alike at any size. Lakes run over
+      at their lowest pass (a queue over the lakes from the sides inwards) and silt up. The ground is nowhere steeper
+      downstream than the slope that holds
+    - `levelClearings`: within each `LevelClearing` (an outline, a margin) the ground is brought to its height, given
+      or the mean of what it covers, every cell it touches whole, so that nothing stands above it; around it, it blends
+      into the ground. Where clearings overlap, the lowest counts
+    - Time (i9-14900KF, all threads), with the mesh and its KD-tree: 0.14 s for 256 x 256 cells (134144 facets, 23 MB),
+      0.38 s for 512 x 512 (93 MB), 1.5 s for 1024 x 1024 (364 MB); the ground alone 35, 104 and 409 ms
+- Trees, bushes, ferns, grass (`geometry/forms/tree/`): `growTree` grows a `TreeSkeleton` of `TreeParameters` by the
+  levels of branches of Weber and Penn 1995 (`TreeBranches`: how many, how long, their angles, turn, bend and wobble;
+  `CrownShape`; `TreeLeaves` on the last level; forks; several trunks), `treeFacets` its surface, `Mesh::buildTreeMesh`
+  the mesh: tubes along the stems, which begin on the middle line of what carries them (no gap), a trunk's below the
+  ground, and leaves as sheets of a few facets (`facetsPerLeaf`), which name the material `Mesh::TreeLeavesMaterial`;
+  the bark is the object's. No solid: no CSG operand and no fog. 8 stems at a time (`TreeStems`, `LaneVectors`,
+  `Joint`, `Sprouts`), the same bits with MSVC and clang-cl and any number of threads (checksums in the tests)
+    - Every part draws from a seed of its own, by the seed of what carries it and its number there (`laneRandom`,
+      `common/lane_random.h`: one number per use), so an edit changes what it says and draws the rest no other numbers;
+      fallen leaves move none of those that stay
+    - At most `TreeParameters::MaxFacets` (2^24): beyond, each level grows fewer (`Tree::limited`)
+    - Needles as facets, not as cards with a mask: a conifer's twigs as two crossed cards that cover as much take rays
+      as long (coherent 5.1 for 4.4 ms, incoherent 12.2 for 12.5 ms per 360000 rays) and need the mask's lookup
+- Plants on a landscape: `placePlants` (`geometry/forms/landscape/`) gives the `PlantPlace`s of kinds (`PlantSpread`:
+  density, spacing, sizes, limits by height and slope, crown radius, variants), at most `MaxPlants` = 2^20. Each square of the
+  landscape has up to 4 candidates by the kind's seed, so a larger landscape, other limits or a kind added at the end
+  leave the others where they are. A plant keeps its spacing to all before it (`PlantGrid`, 8 feet at a time) and its
+  crown out of the clearings (`outlineDistances`). Kinds of one seed have places of their own
 - CSG (`geometry/forms/csg/`): `CSGNode` is the union, intersection or difference (`CSGOperation`) of two
   `CSGOperand`s, each a solid form (owned or borrowed) with its own `TransformInfo` (`transformMatrix`,
   `geometry/transform_matrix.h`, which `ObjectGeometry` places objects with too), by ray classification (Roth 1982).
@@ -1069,7 +1108,7 @@ Sky, five objects under an image of a sky and under a physical one, became one s
   file's `alphaCutoff` is a cutout, blending one at a half. What it leaves out, it says in the log: skins, morph targets
   and animations (the mesh as it is stored), vertex colours, points and lines, other extensions. A file that needs an
   extension it doesn't know, or that doesn't read (every offset, count and index is checked), gives a mesh without
-  facets and its reason in the log. The fir of the Interior scene (157402 facets, 18 MB) loads in 0.3 s. The facets are
+  facets and its reason in the log. The Sensors scenes' fir (157402 facets, 18 MB) loads in 0.3 s. The facets are
   the vertices and their indices alone (`facetCorners`; `getFacets()` builds the corners when asked, for the form lights
   and the scene model's areas). The facets' geometry nodes are one array (`facetNodes`): a `MeshGeometryNode` is 16
   bytes, the pointer to the mesh's `MeshFacetSource` (its vertices, indices and nodes), its index its place in the

@@ -12,11 +12,17 @@
 
 namespace scenemodel
 {
-    // The meshes of data/meshes by their names (FormModel::mesh), as the resources hold them: null where one doesn't
-    // load
-    using MeshLookup = std::function<const raytracer::Mesh*(const std::string& name)>;
+    // The meshes of the forms that isMesh tells, as the resources hold them: those of data/meshes by their names
+    // (FormModel::mesh), the landscapes and the trees; null where a file doesn't load
+    using MeshLookup = std::function<const raytracer::Mesh*(const FormModel& form)>;
 
-    // The raytracer's form, its parameters brought into the range it takes; none for a mesh, which the resources hold,
+    // Whether the form is a mesh that the resources hold: a file's, a landscape or a tree
+    [[nodiscard]] bool isMesh(const FormModel& model) noexcept;
+
+    // Whether a seed generates it: a landscape or a tree, which change in place and stand by their origin
+    [[nodiscard]] bool isGenerated(const FormModel& model) noexcept;
+
+    // The raytracer's form, its parameters brought into the range it takes; none for a mesh (isMesh), and
     // for a CSG form whose operands aren't two solids (a disc, a mesh that isn't closed) or that nests too deep
     // (csgDepth), and for a CSG layer without positives or whose operands aren't finite solids (a plane too) or are too
     // many (layerOperandCount, operandBits). A CSG layer's operands each get a form of their own, as many as the copies
@@ -56,7 +62,9 @@ namespace scenemodel
     // the bottom anchor lifts it by: half its height, as forms and meshes are centered on their origin, but CSG forms
     // and layers, whose bounds are their operands', and lathes, whose bounds are their profiles'. A CSG form with an
     // intersection in it stands on the lowest point of its surface's facets (BottomDetail steps around): the bounds
-    // of an intersection are the overlap of its operands' boxes, which a lens of two spheres doesn't reach.
+    // of an intersection are the overlap of its operands' boxes, which a lens of two spheres doesn't reach. None for a
+    // landscape: it stands by its sea level, whatever the anchor (its clearings follow what stands on it, and would
+    // move it with its lowest ground), nor for a tree, whose origin is where it leaves the ground.
     [[nodiscard]] Float bottomLift(const FormModel& model, const raytracer::Form& form, const Float3& scale);
 
     // The steps around a CSG form whose facets tell where its bottom is

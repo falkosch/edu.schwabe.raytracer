@@ -4,6 +4,8 @@
 
 #include "../../partitioning/KDTreeBalancer.h"
 #include "../../partitioning/KDTreeTraverser.h"
+#include "../landscape/HeightGrid.h"
+#include "../tree/TreeFacets.h"
 #include "CutoutMask.h"
 #include "FacetSurface.h"
 #include "FacetTangents.h"
@@ -17,6 +19,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -207,6 +210,26 @@ namespace raytracer {
         const std::vector<std::array<Float4, 8>>& slabs = {}
     );
 
+    // The block of ground under a landscape's heights (generateLandscape), from as far below its lowest point as depth
+    // (above 0) up to it: 2 facets per cell with smooth normals, split along the diagonal between whose ends the heights
+    // differ less (a ridge or a valley runs along it, not across), its sides and its bottom with points of their own. A
+    // closed mesh in the grid's own coordinates, its texture coordinates once over the whole ground, v growing towards -z
+    [[nodiscard]] static std::unique_ptr<Mesh> buildLandscapeMesh(
+        const HeightGrid& ground, Float depth,
+        std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser = nullptr,
+        std::unique_ptr<const KDTreeBalancer> balancer = nullptr
+    );
+
+    // A tree's surface (treeFacets) in its own coordinates, open where its branches begin in one another and with leaves
+    // of a single sheet. Its bark is the object's own material, its leaves a material of the mesh (TreeLeavesMaterial)
+    [[nodiscard]] static std::unique_ptr<Mesh> buildTreeMesh(
+        TreeFacets facets, std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser = nullptr,
+        std::unique_ptr<const KDTreeBalancer> balancer = nullptr
+    );
+
+    // The name of the leaves' material
+    static constexpr auto TreeLeavesMaterial = "leaves";
+
     [[nodiscard]] static std::unique_ptr<Mesh> loadFromOffFile(
         const std::string &filename, bool flipNormals, std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser,
         std::unique_ptr<const KDTreeBalancer> balancer
@@ -291,8 +314,12 @@ protected:
 
     // The facets, normals and KD-tree of the vertices and facet indices; standardize centers and scales the vertices
     // first (a loaded mesh's bounds), else they stay as they are. keptFacets, where given, gets the places the facets
-    // had before those without area were removed. Then comes setSurfaces.
-    void setupMesh(bool standardize = true, std::vector<std::uint32_t> *keptFacets = nullptr);
+    // had before those without area were removed. closedByDesign: whether the facets close up, where the caller knows
+    // it and none without area is removed (the test takes a third of a large mesh's set-up). Then comes setSurfaces.
+    void setupMesh(
+        bool standardize = true, std::vector<std::uint32_t> *keptFacets = nullptr,
+        std::optional<bool> closedByDesign = std::nullopt
+    );
 
     // The set-up of what a file with texture coordinates, normals and materials told (an OBJ or a glTF file): its
     // facets, the materials they name and, where the file gives them, the tangents of their corners (the side in the

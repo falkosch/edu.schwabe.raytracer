@@ -7,6 +7,7 @@
 #include "vectorization/v_i64_4/swizzles.h"
 
 #include "vectorization/constants/masks/mask_all.h"
+#include "vectorization/functions/gather.h"
 #include "vectorization/functions/highest_lane.h"
 #include "vectorization/functions/modulo.h"
 
@@ -257,5 +258,13 @@ namespace vectorization {
 
   bool allFalse3(const v_i64_4 &v) noexcept {
     return allFalse(zeroW(v));
+  }
+
+  v_i64_4 gather(const v_i64_4::ValueType *values, const v_i64_4 &indices) noexcept {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+    return gather(values, indices.components);
+#else
+    return {{gather(values, indices.components.lo), gather(values, indices.components.hi)}};
+#endif
   }
 }

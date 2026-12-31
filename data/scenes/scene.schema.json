@@ -596,11 +596,11 @@
           "softness": {"type": "number", "minimum": 0, "maximum": 1, "default": 0, "description": "How far it thins out towards its bounds, as a share of the way to its middle, a form's of its deepest point's depth: 0 a hard edge, 1 from the middle on. No effect on an infinite form (a plane)"},
           "form": {
             "$ref": "#/$defs/form",
-            "description": "The solid it fills: a CSG form or layer, a closed mesh or any other form but the disc (a plane's is the half-space behind it). Its operands' materials have no effect",
+            "description": "The solid it fills: a CSG form or layer, a closed mesh or any other form but the disc and the tree (a plane's is the half-space behind it). Its operands' materials have no effect",
             "not": {
               "anyOf": [
-                {"const": "disc"},
-                {"type": "object", "properties": {"type": {"const": "disc"}}, "required": ["type"]}
+                {"enum": ["disc", "tree"]},
+                {"type": "object", "properties": {"type": {"enum": ["disc", "tree"]}}, "required": ["type"]}
               ]
             }
           },
@@ -1042,25 +1042,131 @@
         "placement": {"$ref": "#/$defs/placement"},
         "material": {
           "$ref": "#/$defs/material",
-          "description": "Of a mesh whose file has materials of its own (an OBJ or glTF file's), the material of the facets that name none"
+          "description": "Of a mesh whose file has materials of its own (an OBJ or glTF file's), the material of the facets that name none; a tree's bark"
         },
-        "materials": {
-          "description": "A mesh's materials of its file (an OBJ file's material library, a glTF file's own) that the scene replaces, by their names there; the others are as the file describes them",
-          "type": "object",
-          "additionalProperties": {"$ref": "#/$defs/material"}
-        },
+        "materials": {"$ref": "#/$defs/meshMaterials"},
         "textureTransform": {"$ref": "#/$defs/textureTransform"},
-        "temperature": {"$ref": "#/$defs/objectTemperature"}
+        "temperature": {"$ref": "#/$defs/objectTemperature"},
+        "plants": {"type": "array", "items": {"$ref": "#/$defs/plants"}, "description": "What grows on a landscape, in the order in which the kinds take their places"}
+      },
+      "if": {"required": ["plants"]},
+      "then": {
+        "properties": {
+          "form": {"anyOf": [{"const": "landscape"}, {"type": "object", "properties": {"type": {"const": "landscape"}}, "required": ["type"]}]}
+        }
+      }
+    },
+    "meshMaterials": {
+      "description": "A mesh's materials of its file (an OBJ file's material library, a glTF file's own) that the scene replaces, by their names there, or a tree's leaves; the others are as the file describes them",
+      "type": "object",
+      "additionalProperties": {"$ref": "#/$defs/material"}
+    },
+    "plants": {
+      "description": "A kind of plant that grows on a landscape, in its space: a seed tells where each one stands, on the ground and beside the landscape's clearings, its crown too",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["form"],
+      "properties": {
+        "name": {"type": "string"},
+        "form": {
+          "$ref": "#/$defs/form",
+          "description": "Any finite form: a tree, a mesh, a boulder",
+          "not": {
+            "anyOf": [
+              {"enum": ["plane", "landscape"]},
+              {"type": "object", "properties": {"type": {"enum": ["plane", "landscape"]}}, "required": ["type"]}
+            ]
+          }
+        },
+        "material": {"$ref": "#/$defs/material"},
+        "materials": {"$ref": "#/$defs/meshMaterials"},
+        "seed": {"type": "integer", "minimum": 0, "maximum": 1073741824, "default": 1, "description": "Other places and sizes"},
+        "variants": {"type": "integer", "minimum": 1, "maximum": 1024, "default": 3, "description": "A tree's: how many different ones grow there, by the seeds from its own on"},
+        "density": {"type": "number", "minimum": 0, "default": 0.05, "description": "How many there are per unit of area, seen from above, before the limits take some away"},
+        "spacing": {"type": "number", "minimum": 0, "default": 1, "description": "The least distance between its foot and those of its own kind and of the kinds before it in the list"},
+        "size": {
+          "description": "The least and the largest size, a factor of the form's own, or one number for both",
+          "default": [0.8, 1.2],
+          "oneOf": [
+            {"type": "number", "exclusiveMinimum": 0},
+            {"type": "array", "items": {"type": "number", "exclusiveMinimum": 0}, "minItems": 2, "maxItems": 2}
+          ]
+        },
+        "height": {
+          "description": "The lowest and the highest height above the sea at which it grows, null for no limit",
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {"type": ["number", "null"]}
+        },
+        "slope": {
+          "description": "The flattest and the steepest slope of the ground on which it grows, in degrees: 0 is level, 90 a wall",
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {"type": "number", "minimum": 0, "maximum": 90},
+          "default": [0, 45]
+        }
+      },
+      "if": {"required": ["variants"]},
+      "then": {
+        "properties": {
+          "form": {"anyOf": [{"const": "tree"}, {"type": "object", "properties": {"type": {"const": "tree"}}, "required": ["type"]}]}
+        }
+      }
+    },
+    "branchArrangement": {
+      "enum": ["around", "flat"],
+      "default": "around",
+      "description": "On all sides, each turned against the one before, or to the left and right by turns"
+    },
+    "treeBranches": {
+      "description": "One level of a tree's branches; angles in degrees, a variation tells how far a value goes to either side of it at random",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "count": {"type": "integer", "minimum": 0, "maximum": 1073741824, "default": 30, "description": "How many grow on what carries them, at most: short ones carry fewer"},
+        "perWhorl": {"type": "integer", "minimum": 1, "maximum": 1073741824, "default": 1, "description": "How many of them grow at one height, evenly around: a conifer's whorls"},
+        "arrangement": {"$ref": "#/$defs/branchArrangement"},
+        "bare": {"type": "number", "minimum": 0, "maximum": 1, "default": 0, "description": "The share of what carries them that is bare, from its base"},
+        "length": {"type": "number", "minimum": 0, "default": 0.3, "description": "Their length as a share of the length of what carries them"},
+        "lengthVariation": {"type": "number", "minimum": 0, "maximum": 1, "default": 0, "description": "How much it differs"},
+        "angle": {"type": "number", "default": 50, "description": "The angle between them and what carries them, at its base"},
+        "tipAngle": {"type": "number", "default": 50, "description": "And at its tip"},
+        "angleVariation": {"type": "number", "default": 0, "description": "Of the angles and of the turn"},
+        "turn": {"type": "number", "default": 137.5, "description": "Around: how far each is turned against the one before (each whorl against the one below)"},
+        "bend": {"type": "number", "minimum": -1, "maximum": 1, "default": 0, "description": "Up to the light (1) or down by their weight (-1)"},
+        "wobble": {"type": "number", "default": 0, "description": "How far they wander off their way at random, from base to tip"}
+      }
+    },
+    "treeLeaves": {
+      "description": "The leaves on a tree's last level of branches, on the trunk where it has none",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "shape": {"enum": ["oval", "lobed", "needle"], "default": "oval"},
+        "count": {"type": "integer", "minimum": 0, "maximum": 1073741824, "default": 34, "description": "How many grow on one branch at most; 0: bare"},
+        "share": {"type": "number", "minimum": 0, "maximum": 1, "default": 1, "description": "The share of them that is there: the others have fallen"},
+        "arrangement": {"$ref": "#/$defs/branchArrangement"},
+        "bare": {"type": "number", "minimum": 0, "maximum": 1, "default": 0.1, "description": "The share of the branch without leaves, from its base"},
+        "size": {"type": "number", "exclusiveMinimum": 0, "default": 0.18, "description": "Their length"},
+        "sizeVariation": {"type": "number", "minimum": 0, "maximum": 1, "default": 0.2, "description": "How much it differs"},
+        "width": {"type": "number", "exclusiveMinimum": 0, "default": 0.7, "description": "Their width as a share of their length"},
+        "angle": {"type": "number", "default": 50, "description": "The angle between them and their branch, in degrees"},
+        "angleVariation": {"type": "number", "default": 15, "description": "How far that goes to either side at random"},
+        "bend": {"type": "number", "minimum": -1, "maximum": 1, "default": -0.2, "description": "As the branches': -1 hangs straight down"},
+        "facing": {"type": "number", "minimum": 0, "maximum": 1, "default": 0.6, "description": "How far they turn their upper sides to the sky: 0 as they grow around the branch, 1 all of them"}
       }
     },
     "form": {
-      "description": "The unit sphere, the box from -1 to 1, the plane z = 0 facing +z, the disc of radius 1 in the plane y = 0 facing +y, the closed cylinder of radius 1 along y from -1 to 1, forms with proportions of their own (each from -1 to 1 along its longest side or its axis by default), a Boolean combination of two solids (CSG), solids without others (a CSG layer), or a mesh of data/meshes",
+      "description": "The unit sphere, the box from -1 to 1, the plane z = 0 facing +z, the disc of radius 1 in the plane y = 0 facing +y, the closed cylinder of radius 1 along y from -1 to 1, forms with proportions of their own (each from -1 to 1 along its longest side or its axis by default), a Boolean combination of two solids (CSG), solids without others (a CSG layer), a generated landscape or tree, or a mesh of data/meshes",
       "oneOf": [
         {
           "enum": [
             "sphere", "box", "plane", "disc", "cylinder", "cone", "capsule", "round-cone", "round-box",
             "rounded-cylinder", "torus", "capped-torus", "link", "pyramid", "wedge", "triangular-prism", "hexagonal-prism",
-            "octahedron", "quartic-sphere", "goursat", "lathe", "csg", "csg-layer", "tube-path"
+            "octahedron", "quartic-sphere", "goursat", "lathe", "csg", "csg-layer", "tube-path",
+            "landscape", "tree"
           ]
         },
         {
@@ -1224,6 +1330,58 @@
           }
         },
         {
+          "description": "A landscape that a seed generates: hills that rise while rivers wear them down, as a solid block around the y axis with the sea at y = 0, which the bottom anchor doesn't lift. Snow, rock and grass are its material's (layers by height and slope), its water another object",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": {"const": "landscape"},
+            "seed": {"type": "integer", "minimum": 0, "maximum": 1073741824, "default": 1, "description": "Another landscape"},
+            "size": {"$ref": "#/$defs/landscapeSides", "default": 10, "description": "The sides along x and z"},
+            "height": {"type": "number", "minimum": 0, "default": 1.5, "description": "How high the ground would rise without rivers"},
+            "featureSize": {"type": "number", "exclusiveMinimum": 0, "default": 5, "description": "How far apart the largest hills are"},
+            "roughness": {"type": "number", "minimum": 0, "maximum": 1, "default": 0.5, "description": "How strong each size of hills is, as a share of the one twice as large"},
+            "ridges": {"type": "number", "minimum": 0, "maximum": 1, "default": 0.5, "description": "How much of the ground is ridges between round valleys; 0: hills and hollows alike"},
+            "warp": {"type": "number", "minimum": 0, "default": 0.1, "description": "How far the hills are pushed about sideways, in their sizes"},
+            "edge": {"type": "number", "minimum": 0, "default": 0, "description": "Over which width the ground sinks to the sea towards the edges (an island); 0: cut off as it stands"},
+            "erosion": {"type": "number", "minimum": 0, "default": 1, "description": "How long the rivers wear the ground down times how strong they are: about 1 cuts valleys, 10 leaves low hills"},
+            "steepest": {"type": "number", "minimum": 0, "maximum": 90, "default": 40, "description": "The slope up to which the ground holds, in degrees: 30 to 45 for scree, 90 for rock that stands upright"},
+            "depth": {"type": "number", "minimum": 0, "default": 0.5, "description": "How far the block reaches below its lowest ground"},
+            "resolution": {"type": "integer", "minimum": 1, "maximum": 4096, "default": 256, "description": "The grid cells along the longer side: 512 make 0.5 million faces of 93 MB"},
+            "clearings": {"type": "array", "items": {"$ref": "#/$defs/landscapeClearing"}, "description": "Places that are kept level: building sites, roads, shores"}
+          }
+        },
+        {
+          "description": "A tree, a bush, a fern or a tuft of grass that a seed generates, standing on y = 0 around the y axis, its roots a little below. Its bark is the object's material, its leaves the one of the name leaves among its materials (green and thin without it). A broadleaf by default; angles in degrees",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": {"const": "tree"},
+            "seed": {"type": "integer", "minimum": 0, "maximum": 1073741824, "default": 1, "description": "Another tree of the kind"},
+            "height": {"type": "number", "exclusiveMinimum": 0, "default": 9, "description": "The trunk's length"},
+            "trunkRadius": {"type": "number", "exclusiveMinimum": 0, "default": 0.2, "description": "The trunk's radius at the ground, without the flare"},
+            "flare": {"type": "number", "minimum": 0, "default": 0.5, "description": "How much wider it gets at the ground, as a share of the radius"},
+            "stems": {"type": "integer", "minimum": 1, "maximum": 1073741824, "default": 1, "description": "How many trunks rise from the ground"},
+            "stemVariation": {"type": "number", "minimum": 0, "maximum": 1, "default": 0.3, "description": "How much shorter than the first the others may be"},
+            "lean": {"type": "number", "default": 0, "description": "How far they lean from upright"},
+            "leanVariation": {"type": "number", "default": 0, "description": "How far that goes to either side at random"},
+            "forks": {"type": "integer", "minimum": 0, "maximum": 24, "default": 1, "description": "How often each trunk divides in two"},
+            "forkAngle": {"type": "number", "default": 35, "description": "The angle between the two"},
+            "bend": {"type": "number", "minimum": -1, "maximum": 1, "default": 0.3, "description": "Up to the light (1: the tip points straight up) or down by the weight (-1)"},
+            "wobble": {"type": "number", "default": 25, "description": "How far it wanders off its way at random, from base to tip"},
+            "crown": {
+              "enum": ["cone", "sphere", "hemisphere", "cylinder", "tapered-cylinder", "flame", "inverse-cone", "blunt-flame"],
+              "default": "sphere",
+              "description": "How long the branches on the trunk are by their height on it"
+            },
+            "thinning": {"type": "number", "minimum": 0, "default": 1.2, "description": "How much thinner a shorter branch is: the exponent of its length's share of the length of what carries it"},
+            "branches": {"type": "array", "items": {"$ref": "#/$defs/treeBranches"}, "description": "The levels of branches, from those on the trunk to the twigs; a broadleaf's two without them"},
+            "leaves": {"$ref": "#/$defs/treeLeaves"},
+            "detail": {"type": "integer", "minimum": 1, "maximum": 512, "default": 16, "description": "The facets around and along a trunk, half as many on each level of branches after it"}
+          }
+        },
+        {
           "description": "A solid of revolution: a profile turned around the y axis, closed level to the axis where its ends aren't on it; even-odd where it crosses itself. A vase by default",
           "type": "object",
           "additionalProperties": false,
@@ -1300,12 +1458,12 @@
       "properties": {
         "form": {
           "$ref": "#/$defs/form",
-          "description": "Any form but the disc; a mesh that isn't closed doesn't compile",
+          "description": "Any form but the disc and the tree; a mesh that isn't closed doesn't compile",
           "not": {
-            "anyOf": [{"const": "disc"}, {"type": "object", "properties": {"type": {"const": "disc"}}}]
+            "anyOf": [{"enum": ["disc", "tree"]}, {"type": "object", "properties": {"type": {"enum": ["disc", "tree"]}}}]
           }
         },
-        "placement": {"$ref": "#/$defs/placement"},
+        "placement": {"$ref": "#/$defs/operandPlacement"},
         "material": {
           "$ref": "#/$defs/material",
           "description": "The material of its surface, where its form's operands don't have one of their own; without it, the material of the operand or the object around it"
@@ -1320,12 +1478,15 @@
       "properties": {
         "form": {
           "$ref": "#/$defs/form",
-          "description": "Any form but the plane and the disc; a mesh that isn't closed doesn't compile",
+          "description": "Any form but the plane, the disc and the tree; a mesh that isn't closed doesn't compile",
           "not": {
-            "anyOf": [{"enum": ["plane", "disc"]}, {"type": "object", "properties": {"type": {"enum": ["plane", "disc"]}}}]
+            "anyOf": [
+              {"enum": ["plane", "disc", "tree"]},
+              {"type": "object", "properties": {"type": {"enum": ["plane", "disc", "tree"]}}}
+            ]
           }
         },
-        "placement": {"$ref": "#/$defs/placement"},
+        "placement": {"$ref": "#/$defs/operandPlacement"},
         "material": {
           "$ref": "#/$defs/material",
           "description": "The material of its copies' surfaces, where their forms' operands don't have one of their own; without it, the material of the operand or the object around it"
@@ -1341,12 +1502,84 @@
         "spacing": {"$ref": "#/$defs/vector3", "description": "From copy to copy along x, y and z", "default": [0, 0, 0]}
       }
     },
+    "landscapeClearing": {
+      "description": "A place in a landscape that is kept level, in the landscape's own space (x to the right, z to the front), where clearings overlap at the lowest of them",
+      "oneOf": [
+        {
+          "description": "A rectangle",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["shape"],
+          "properties": {
+            "shape": {"const": "rectangle"},
+            "position": {"$ref": "#/$defs/vector2", "default": [0, 0], "description": "The middle (x, z)"},
+            "size": {"$ref": "#/$defs/landscapeSides", "default": 2, "description": "The sides along x and z before the turn"},
+            "rotation": {"type": "number", "default": 0, "description": "The turn in degrees about the y axis, as an object's"},
+            "margin": {"type": "number", "minimum": 0, "default": 0, "description": "How far the level ground reaches beyond the shape"},
+            "blend": {"type": "number", "minimum": 0, "default": 0.5, "description": "Over how much more than that it blends into the ground around it; 0 is a cliff"},
+            "height": {"type": "number", "description": "The height of the level ground above the sea; without it the mean of the ground there, for objects their lowest point"}
+          }
+        },
+        {
+          "description": "A disc",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["shape"],
+          "properties": {
+            "shape": {"const": "disc"},
+            "position": {"$ref": "#/$defs/vector2", "default": [0, 0], "description": "The middle (x, z)"},
+            "radius": {"type": "number", "exclusiveMinimum": 0, "default": 1},
+            "margin": {"type": "number", "minimum": 0, "default": 0, "description": "How far the level ground reaches beyond the shape"},
+            "blend": {"type": "number", "minimum": 0, "default": 0.5, "description": "Over how much more than that it blends into the ground around it; 0 is a cliff"},
+            "height": {"type": "number", "description": "The height of the level ground above the sea; without it the mean of the ground there, for objects their lowest point"}
+          }
+        },
+        {
+          "description": "The inside of an outline",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["shape", "points"],
+          "properties": {
+            "shape": {"const": "outline"},
+            "points": {"type": "array", "minItems": 3, "items": {"$ref": "#/$defs/vector2"}, "description": "The corners (x, z) in either order around it"},
+            "margin": {"type": "number", "minimum": 0, "default": 0, "description": "How far the level ground reaches beyond the shape"},
+            "blend": {"type": "number", "minimum": 0, "default": 0.5, "description": "Over how much more than that it blends into the ground around it; 0 is a cliff"},
+            "height": {"type": "number", "description": "The height of the level ground above the sea; without it the mean of the ground there, for objects their lowest point"}
+          }
+        },
+        {
+          "description": "Around all objects of these names together, under their lowest point; it follows them. Nothing for objects without bounds and other landscapes, and in the form of an operand, a light or a fog",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["shape", "objects"],
+          "properties": {
+            "shape": {"const": "objects"},
+            "objects": {"type": "array", "items": {"type": "string"}, "description": "The objects' names"},
+            "margin": {"type": "number", "minimum": 0, "default": 0, "description": "How far the level ground reaches beyond the shape"},
+            "blend": {"type": "number", "minimum": 0, "default": 0.5, "description": "Over how much more than that it blends into the ground around it; 0 is a cliff"},
+            "height": {"type": "number", "description": "The height of the level ground above the sea; without it the mean of the ground there, for objects their lowest point unless they stand on the ground themselves"}
+          }
+        }
+      ]
+    },
+    "landscapeSides": {
+      "description": "Two sides, or one number for both",
+      "oneOf": [
+        {"type": "number", "exclusiveMinimum": 0},
+        {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number", "exclusiveMinimum": 0}}
+      ]
+    },
     "pyramidSize": {
       "description": "The whole sides along x and z, or one number for both",
       "oneOf": [
         {"type": "number", "minimum": 0},
         {"type": "array", "items": {"type": "number", "minimum": 0}, "minItems": 2, "maxItems": 2}
       ]
+    },
+    "operandPlacement": {
+      "$ref": "#/$defs/placement",
+      "description": "A placement in the form's space, where there is no ground to stand on",
+      "properties": {"anchor": {"enum": ["center", "bottom"]}}
     },
     "placement": {
       "description": "Applied in this order: scale, rotation, translation",
@@ -1364,9 +1597,9 @@
         "rotation": {"$ref": "#/$defs/vector3", "description": "Degrees about x, y and z", "default": [0, 0, 0]},
         "translation": {"$ref": "#/$defs/vector3", "default": [0, 0, 0]},
         "anchor": {
-          "enum": ["center", "bottom"],
+          "enum": ["center", "bottom", "ground"],
           "default": "center",
-          "description": "What the translation places: the form's center, or the middle of its bottom (to stand it on a floor)"
+          "description": "What the translation places: the form's center, or the middle of its bottom (to stand it on a floor), or that as high above the ground of the scene's landscapes there as the translation's y says"
         }
       }
     },

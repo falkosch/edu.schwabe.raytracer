@@ -10,6 +10,7 @@ set(SOURCES
         src/scenemodel/FogModel_test.cpp
         src/scenemodel/FormModel_test.cpp
         src/scenemodel/FormOperandModel_test.cpp
+        src/scenemodel/LandscapeModel_test.cpp
         src/scenemodel/LayerPlaceModel_test.cpp
         src/scenemodel/LightModel_test.cpp
         src/scenemodel/MaterialModel_test.cpp
@@ -17,6 +18,7 @@ set(SOURCES
         src/scenemodel/PhotometricOpeningModel_test.cpp
         src/scenemodel/PortalModel_test.cpp
         src/scenemodel/PlacementModel_test.cpp
+        src/scenemodel/PlantsModel_test.cpp
         src/scenemodel/SolidNoiseModel_test.cpp
         src/scenemodel/SceneCompiler_test.cpp
         src/scenemodel/SpectrumShape_test.cpp
@@ -25,14 +27,17 @@ set(SOURCES
         src/scenemodel/SpotModel_test.cpp
         src/scenemodel/SpotOutlineModel_test.cpp
         src/scenemodel/TextureTransformModel_test.cpp
+        src/scenemodel/TreeModel_test.cpp
         src/scenemodel/camera_compilation_test.cpp
         src/scenemodel/celsius_test.cpp
         src/scenemodel/color_conversion_test.cpp
         src/scenemodel/droplet_heat_share_test.cpp
         src/scenemodel/form_compilation_test.cpp
         src/scenemodel/lamp_heat_test.cpp
+        src/scenemodel/landscape_compilation_test.cpp
         src/scenemodel/light_compilation_test.cpp
         src/scenemodel/mesh_materials_test.cpp
+        src/scenemodel/plants_compilation_test.cpp
         src/scenemodel/scene_file_test.cpp
         src/scenemodel/scene_json_test.cpp
         src/scenemodel/scene_schema_test.cpp
@@ -44,6 +49,8 @@ set(SOURCES
         src/scenemodel/star_orientation_test.cpp
         src/scenemodel/substance_properties_test.cpp
         src/scenemodel/sun_position_test.cpp
+        src/scenemodel/tree_compilation_test.cpp
+        src/scenemodel/tree_presets_test.cpp
         src/scenemodel/true_anomaly_test.cpp
         src/test_module.cpp
 )

@@ -211,5 +211,20 @@ namespace vectorization::test
             Assert::AreEqual(ASizeT{6}, argmin(v_i32_8{1, 5, 1, 7, 2, 3, 1, 4}), L"argmin tie", LINE_INFO());
             Assert::AreEqual(ASizeT{3}, argmax(v_i32_8{7, 5, 1, 7, 2, 3, 1, 4}), L"argmax tie", LINE_INFO());
         }
+
+        TEST_METHOD(gathersTheTablesElementsByTheirIndices)
+        {
+            alignas(YMM_ALIGNMENT) std::array<v_i32_8::ValueType, 12> table{};
+            for (ASizeT i = 0; i < table.size(); ++i)
+            {
+                table[i] = 5 - 10 * static_cast<v_i32_8::ValueType>(i);
+            }
+            const v_i32_8 indices{11, 0, 7, 7, 3, 10, 1, 5};
+            const auto actual = gather(table.data(), indices);
+            for (ASizeT lane = 0; lane < v_i32_8::SIZE; ++lane)
+            {
+                Assert::AreEqual(table[static_cast<ASizeT>(indices[lane])], actual[lane], L"lane", LINE_INFO());
+            }
+        }
     };
 }

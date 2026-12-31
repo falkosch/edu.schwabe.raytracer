@@ -74,7 +74,7 @@ namespace scenemodel
             transform.scale = fittedScale(operand.form, form, placement.scale);
             transform.rotation = placement.rotation;
             transform.translation = placement.translation;
-            if (placement.anchor == Anchor::Bottom && !form.isInfinite())
+            if (placement.anchor != Anchor::Center && !form.isInfinite())
             {
                 transform.translation +=
                     Float3(Zero<Float>(), bottomLift(operand.form, form, transform.scale), Zero<Float>());
@@ -85,7 +85,7 @@ namespace scenemodel
         // The closed mesh an operand names, null where there is none
         [[nodiscard]] const Mesh* operandMesh(const FormOperandModel& operand, const MeshLookup& meshes)
         {
-            const auto* mesh = meshes ? meshes(operand.form.mesh) : nullptr;
+            const auto* mesh = meshes ? meshes(operand.form) : nullptr;
             return mesh && mesh->isSolid() ? mesh : nullptr;
         }
 
@@ -94,7 +94,7 @@ namespace scenemodel
         compileOperand(const FormOperandModel& operand, const MeshLookup& meshes, UInt_32& nextMaterial)
         {
             const auto material = numberMaterial(operand, nextMaterial);
-            if (operand.form.kind == FormKind::Mesh)
+            if (isMesh(operand.form))
             {
                 const auto* mesh = operandMesh(operand, meshes);
                 if (!mesh)
@@ -126,8 +126,8 @@ namespace scenemodel
             const auto material = numberMaterial(operand, nextMaterial);
             // each copy's form numbers its materials alike
             const auto formMaterial = nextMaterial;
-            const auto* mesh = operand.form.kind == FormKind::Mesh ? operandMesh(operand, meshes) : nullptr;
-            if (operand.form.kind == FormKind::Mesh && !mesh)
+            const auto* mesh = isMesh(operand.form) ? operandMesh(operand, meshes) : nullptr;
+            if (isMesh(operand.form) && !mesh)
             {
                 return false;
             }
@@ -331,6 +331,10 @@ namespace scenemodel
 
     Float bottomLift(const FormModel& model, const Form& form, const Float3& scale)
     {
+        if (isGenerated(model))
+        {
+            return Zero<Float>();
+        }
         const auto& bounds = form.getBounding();
         if ((model.kind == FormKind::CSG || model.kind == FormKind::CSGLayer) && hasIntersection(form))
         {
@@ -388,6 +392,16 @@ namespace scenemodel
             }
         }
         return materials;
+    }
+
+    bool isMesh(const FormModel& model) noexcept
+    {
+        return model.kind == FormKind::Mesh || isGenerated(model);
+    }
+
+    bool isGenerated(const FormModel& model) noexcept
+    {
+        return model.kind == FormKind::Landscape || model.kind == FormKind::Tree;
     }
 
     std::unique_ptr<Form> compileForm(const FormModel& model, const MeshLookup& meshes)
@@ -474,6 +488,8 @@ namespace scenemodel
         case FormKind::TubePath:
             return compileTubePath(model);
         case FormKind::Mesh:
+        case FormKind::Landscape:
+        case FormKind::Tree:
             break;
         }
         return nullptr;

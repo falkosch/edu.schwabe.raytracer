@@ -4,6 +4,10 @@
 #include "raytracing/common/HDRImage.h"
 #include "raytracing/common/clamp_texels.h"
 #include "raytracing/common/load_coded_image.h"
+#include "raytracing/geometry/forms/landscape/generate_landscape.h"
+#include "raytracing/geometry/forms/landscape/level_clearings.h"
+#include "raytracing/geometry/forms/tree/grow_tree.h"
+#include "raytracing/geometry/forms/tree/tree_facets.h"
 #include "raytracing/geometry/forms/meshes/gltf/GltfImageName.h"
 #include "raytracing/geometry/forms/meshes/gltf/load_gltf_image.h"
 #include "raytracing/geometry/partitioning/treebalancer/ArithmeticMeanKDTreeBalancer.h"
@@ -21,7 +25,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <iterator>
 #include <ranges>
@@ -185,6 +191,15 @@ namespace raytracer
             }
         }
 
+        // Whether two landscapes have the same ground but for their clearings
+        [[nodiscard]] bool sameGround(const LandscapeParameters& a, const LandscapeParameters& b)
+        {
+            auto other = a;
+            other.clearings = b.clearings;
+            other.depth = b.depth;
+            return other == b;
+        }
+
         // The name of a .ppm texture without its extension, which the cache keys it by
         [[nodiscard]] std::string ppmNameOf(const std::string& identifier)
         {
@@ -216,7 +231,7 @@ namespace raytracer
 
     Resources::Counts Resources::counts() const noexcept
     {
-        return {meshes.size(), textures.size(), profiles.size(), gobos.size()};
+        return {meshes.size(), textures.size(), profiles.size(), gobos.size(), landscapes.size(), trees.size()};
     }
 
     void Resources::beginScene() noexcept
@@ -259,14 +274,19 @@ namespace raytracer
         std::erase_if(textures, unused);
         std::erase_if(profiles, unused);
         std::erase_if(gobos, unused);
+        const auto old = [this](const auto& kept) { return kept.scene + One<UInt_32>() < scene; };
+        std::erase_if(landscapes, old);
+        std::erase_if(trees, old);
         if (const auto after = counts(); after != before)
         {
             Log.info([before, after]
             {
                 return "Released " + std::to_string(before.meshes - after.meshes) + " meshes, "
                     + std::to_string(before.textures - after.textures) + " textures, "
-                    + std::to_string(before.profiles - after.profiles) + " profiles and "
-                    + std::to_string(before.gobos - after.gobos) + " gobos that the last two scenes don't use";
+                    + std::to_string(before.profiles - after.profiles) + " profiles, "
+                    + std::to_string(before.gobos - after.gobos) + " gobos, "
+                    + std::to_string(before.landscapes - after.landscapes) + " landscapes and "
+                    + std::to_string(before.trees - after.trees) + " trees that the last two scenes don't use";
             });
         }
     }
@@ -313,6 +333,103 @@ namespace raytracer
         return found->second.value.get();
     }
 
+    Landscape Resources::getLandscape(const LandscapeParameters& parameters)
+    {
+        const auto held = std::ranges::find(landscapes, parameters, &KeptLandscape::parameters);
+        if (held != landscapes.end())
+        {
+            held->scene = scene;
+            return held->landscape;
+        }
+        const auto start = std::chrono::steady_clock::now();
+        const auto alike = std::ranges::find_if(landscapes, [&parameters](const KeptLandscape& kept)
+        {
+            return sameGround(kept.parameters, parameters);
+        });
+        KeptLandscape made;
+        made.parameters = parameters;
+        made.ground = alike != landscapes.end()
+                          ? alike->ground
+                          : std::make_shared<const HeightGrid>(generateGround(parameters));
+        auto levelled = *made.ground;
+        made.landscape.clearingHeights = levelClearings(levelled, parameters.clearings);
+        made.landscape.lowest = levelled.lowest();
+        made.landscape.highest = levelled.highest();
+        made.mesh = Mesh::buildLandscapeMesh(
+            levelled, parameters.depth, std::make_unique<WideKDTreeTraverser<FacetIntersection>>(), meshTreeBalancer()
+        );
+        made.landscape.mesh = made.mesh;
+        made.landscape.seconds = std::chrono::duration<Float_64>(std::chrono::steady_clock::now() - start).count();
+        made.scene = scene;
+        Log.info([
+            faces = made.mesh->getFaceCount(), bytes = made.mesh->getMemory().total(), seconds = made.landscape.seconds
+        ]
+        {
+            return std::format(
+                "Landscape: {} faces, {:.1f} MB, generated in {:.3f}s", faces,
+                static_cast<Float_64>(bytes) / 1e6, seconds
+            );
+        });
+        landscapes.push_back(std::move(made));
+        return landscapes.back().landscape;
+    }
+
+    Tree Resources::getTree(const TreeParameters& parameters)
+    {
+        const auto held = std::ranges::find(trees, parameters, &KeptTree::parameters);
+        if (held != trees.end())
+        {
+            held->scene = scene;
+            return held->tree;
+        }
+        const auto start = std::chrono::steady_clock::now();
+        KeptTree made;
+        made.parameters = parameters;
+        const auto skeleton = growTree(parameters);
+        made.mesh = Mesh::buildTreeMesh(
+            treeFacets(skeleton, parameters.leaves.shape, parameters.leaves.width),
+            std::make_unique<WideKDTreeTraverser<FacetIntersection>>(), meshTreeBalancer()
+        );
+        made.tree.mesh = made.mesh;
+        for (const auto& level : skeleton.levels)
+        {
+            made.tree.branches += level.getCount();
+        }
+        made.tree.leaves = skeleton.leafCount;
+        made.tree.limited = skeleton.limited;
+        made.tree.seconds = std::chrono::duration<Float_64>(std::chrono::steady_clock::now() - start).count();
+        made.scene = scene;
+        // (without the tree itself: the log would hold its mesh for a while)
+        Log.info([
+            branches = made.tree.branches, leaves = made.tree.leaves, faces = made.mesh->getFaceCount(),
+            bytes = made.mesh->getMemory().total(), seconds = made.tree.seconds
+        ]
+        {
+            return std::format(
+                "Tree: {} branches, {} leaves, {} faces, {:.1f} MB, generated in {:.3f}s", branches, leaves, faces,
+                static_cast<Float_64>(bytes) / 1e6, seconds
+            );
+        });
+        if (made.tree.limited)
+        {
+            Log.warn([] { return "Tree: more facets than a mesh takes, some of its branches or leaves are left out"; });
+        }
+        trees.push_back(std::move(made));
+        return trees.back().tree;
+    }
+
+    void Resources::releaseGenerated()
+    {
+        // by the kept one itself: its mesh, and what it hands out
+        const auto unheld = [this](const auto& kept)
+        {
+            constexpr auto Held = 2;
+            return kept.scene == scene && kept.mesh.use_count() == Held;
+        };
+        std::erase_if(landscapes, unheld);
+        std::erase_if(trees, unheld);
+    }
+
     void Resources::setMeshTreeBalancer(std::function<std::unique_ptr<const KDTreeBalancer>()> balancerFactory)
     {
         meshTreeBalancer = std::move(balancerFactory);
@@ -322,6 +439,18 @@ namespace raytracer
             if (kept.value->getFaceCount() > Zero<ASizeT>())
             {
                 kept.value->setTreeBalancer(meshTreeBalancer());
+            }
+        }
+        for (const auto& kept : landscapes)
+        {
+            kept.mesh->setTreeBalancer(meshTreeBalancer());
+        }
+        for (const auto& kept : trees)
+        {
+            // (one of a trunk too thin for an area has no facets)
+            if (kept.mesh->getFaceCount() > Zero<ASizeT>())
+            {
+                kept.mesh->setTreeBalancer(meshTreeBalancer());
             }
         }
     }

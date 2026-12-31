@@ -1,6 +1,8 @@
 #pragma once
 
 #include "FormKind.h"
+#include "LandscapeModel.h"
+#include "TreeModel.h"
 
 #include <raytracing/geometry/forms/BoxTextureMapping.h>
 #include <raytracing/geometry/forms/csg/CSGOperation.h>
@@ -71,6 +73,12 @@ namespace scenemodel
 
         // Tube path: the points the tube runs along, in the form's space, from 2 to MaxPathPoints
         std::vector<Float3> path;
+
+        // Landscape
+        LandscapeModel landscape;
+
+        // Tree
+        TreeModel tree;
 
         // CSG: the operation, and its two operands (solids: not a disc; a mesh where it is closed), the first the one a
         // difference keeps; of CSG forms nested at most raytracer::CSGNode::MaxDepth deep

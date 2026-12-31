@@ -69,6 +69,11 @@ namespace scenemodel
             Named{SpotFilter::Passthrough, "passthrough"}, Named{SpotFilter::Honeycomb, "honeycomb"},
         };
 
+        constexpr std::array ClearingShapes{
+            Named{ClearingShape::Rectangle, "rectangle"}, Named{ClearingShape::Disc, "disc"},
+            Named{ClearingShape::Outline, "outline"}, Named{ClearingShape::Objects, "objects"},
+        };
+
         constexpr std::array FormKinds{
             Named{FormKind::Sphere, "sphere"}, Named{FormKind::Box, "box"}, Named{FormKind::Plane, "plane"},
             Named{FormKind::Disc, "disc"}, Named{FormKind::Cylinder, "cylinder"}, Named{FormKind::Cone, "cone"},
@@ -82,6 +87,23 @@ namespace scenemodel
             Named{FormKind::CSG, "csg"},
             Named{FormKind::CSGLayer, "csg-layer"},
             Named{FormKind::TubePath, "tube-path"},
+            Named{FormKind::Landscape, "landscape"},
+            Named{FormKind::Tree, "tree"},
+        };
+
+        constexpr std::array CrownShapes{
+            Named{raytracer::CrownShape::Cone, "cone"}, Named{raytracer::CrownShape::Sphere, "sphere"},
+            Named{raytracer::CrownShape::Hemisphere, "hemisphere"}, Named{raytracer::CrownShape::Cylinder, "cylinder"},
+            Named{raytracer::CrownShape::TaperedCylinder, "tapered-cylinder"},
+            Named{raytracer::CrownShape::Flame, "flame"}, Named{raytracer::CrownShape::InverseCone, "inverse-cone"},
+            Named{raytracer::CrownShape::BluntFlame, "blunt-flame"},
+        };
+        constexpr std::array BranchArrangements{
+            Named{raytracer::BranchArrangement::Around, "around"}, Named{raytracer::BranchArrangement::Flat, "flat"},
+        };
+        constexpr std::array LeafShapes{
+            Named{raytracer::LeafShape::Oval, "oval"}, Named{raytracer::LeafShape::Lobed, "lobed"},
+            Named{raytracer::LeafShape::Needle, "needle"},
         };
 
         constexpr std::array CSGOperations{
@@ -95,7 +117,8 @@ namespace scenemodel
             Named{raytracer::BoxTextureMapping::Spherical, "spherical"},
         };
 
-        constexpr std::array Anchors{Named{Anchor::Center, "center"}, Named{Anchor::Bottom, "bottom"}};
+        constexpr std::array Anchors{Named{Anchor::Center, "center"}, Named{Anchor::Bottom, "bottom"},
+                                     Named{Anchor::Ground, "ground"}};
 
         constexpr std::array MaterialTypes{
             Named{MaterialType::Matte, "matte"}, Named{MaterialType::Plastic, "plastic"},
@@ -900,6 +923,23 @@ namespace scenemodel
                 return ChannelModel::constant(color(value));
             }
 
+            // The lowest and the highest height of [lowest, highest], none for null
+            void heightLimits(const json::value& value, std::optional<Float>& lowestOut, std::optional<Float>& highestOut)
+            {
+                const auto* limits = array(value);
+                if (!limits || limits->size() != 2)
+                {
+                    fail("expected the lowest and the highest height, null for no limit");
+                    return;
+                }
+                const auto limit = [&](const json::value& each)
+                {
+                    return each.is_null() ? std::nullopt : std::optional{number(each)};
+                };
+                lowestOut = limit((*limits)[0]);
+                highestOut = limit((*limits)[1]);
+            }
+
             // A layer of a channel, with its place; the lowest one lies everywhere
             [[nodiscard]] ChannelModel layer(const json::value& value, const bool lowest)
             {
@@ -925,21 +965,7 @@ namespace scenemodel
                 }
                 field(*found, "channel", [&](const auto& v) { layer = channel(v); });
                 auto& place = layer.place;
-                field(*found, "height", [&](const auto& v)
-                {
-                    const auto* limits = array(v);
-                    if (!limits || limits->size() != 2)
-                    {
-                        fail("expected the lowest and the highest height, null for no limit");
-                        return;
-                    }
-                    const auto limit = [&](const json::value& each)
-                    {
-                        return each.is_null() ? std::nullopt : std::optional{number(each)};
-                    };
-                    place.lowest = limit((*limits)[0]);
-                    place.highest = limit((*limits)[1]);
-                });
+                field(*found, "height", [&](const auto& v) { heightLimits(v, place.lowest, place.highest); });
                 field(*found, "heightBlend", [&](const auto& v) { place.heightBlend = nonNegative(v); });
                 field(*found, "slope", [&](const auto& v)
                 {
@@ -1306,6 +1332,236 @@ namespace scenemodel
                 return points;
             }
 
+            // The sides of a rectangle above 0, or one number for both
+            Float2 positiveSides(const json::value& value)
+            {
+                const auto found = vector2(value, true);
+                if (!allTrue(found > Zero<Float2>()))
+                {
+                    fail("expected sides above 0");
+                }
+                return found;
+            }
+
+            // A landscape's clearing: the keys of its shape alone
+            [[nodiscard]] ClearingModel clearing(const json::value& value)
+            {
+                ClearingModel clearing;
+                const auto* found = object(value);
+                if (!found)
+                {
+                    return clearing;
+                }
+                if (!found->contains("shape"))
+                {
+                    fail("missing key 'shape'");
+                    return clearing;
+                }
+                field(*found, "shape", [&](const auto& v) { clearing.shape = enumeration(v, ClearingShapes); });
+                const auto required = [&](const std::string_view key)
+                {
+                    if (!found->contains(key))
+                    {
+                        fail("missing key '" + std::string{key} + "'");
+                    }
+                };
+                switch (clearing.shape)
+                {
+                case ClearingShape::Rectangle:
+                    keys(*found, {"shape", "position", "size", "rotation", "margin", "blend", "height"});
+                    break;
+                case ClearingShape::Disc:
+                    keys(*found, {"shape", "position", "radius", "margin", "blend", "height"});
+                    break;
+                case ClearingShape::Outline:
+                    keys(*found, {"shape", "points", "margin", "blend", "height"});
+                    required("points");
+                    break;
+                case ClearingShape::Objects:
+                    keys(*found, {"shape", "objects", "margin", "blend", "height"});
+                    required("objects");
+                    break;
+                }
+                field(*found, "position", [&](const auto& v) { clearing.position = vector2(v, false); });
+                field(*found, "size", [&](const auto& v) { clearing.size = positiveSides(v); });
+                field(*found, "rotation", [&](const auto& v) { clearing.rotation = number(v); });
+                field(*found, "radius", [&](const auto& v) { clearing.radius = positive(v); });
+                field(*found, "points", [&](const auto& v)
+                {
+                    const auto* points = array(v);
+                    if (points && points->size() < static_cast<ASizeT>(3))
+                    {
+                        fail("expected 3 points (x, z) at least");
+                    }
+                    else if (points)
+                    {
+                        elements(*points, [&](const auto& point) { clearing.points.push_back(vector2(point, false)); });
+                    }
+                });
+                field(*found, "objects", [&](const auto& v)
+                {
+                    if (const auto* names = array(v))
+                    {
+                        elements(*names, [&](const auto& name) { clearing.objects.push_back(string(name)); });
+                    }
+                });
+                field(*found, "margin", [&](const auto& v) { clearing.margin = nonNegative(v); });
+                field(*found, "blend", [&](const auto& v) { clearing.blend = nonNegative(v); });
+                field(*found, "height", [&](const auto& v) { clearing.height = number(v); });
+                return clearing;
+            }
+
+            [[nodiscard]] LandscapeModel landscape(const json::object& found)
+            {
+                LandscapeModel landscape;
+                keys(
+                    found, {"type", "seed", "size", "height", "featureSize", "roughness", "ridges", "warp", "edge",
+                            "erosion", "steepest", "depth", "resolution", "clearings"}
+                );
+                field(found, "seed", [&](const auto& v) { landscape.seed = integer(v, 0, LandscapeModel::MaxSeed); });
+                field(found, "size", [&](const auto& v) { landscape.size = positiveSides(v); });
+                field(found, "height", [&](const auto& v) { landscape.height = nonNegative(v); });
+                field(found, "featureSize", [&](const auto& v) { landscape.featureSize = positive(v); });
+                field(found, "roughness", [&](const auto& v)
+                {
+                    landscape.roughness = within(v, Zero<Float>(), One<Float>());
+                });
+                field(found, "ridges", [&](const auto& v) { landscape.ridges = within(v, Zero<Float>(), One<Float>()); });
+                field(found, "warp", [&](const auto& v) { landscape.warp = nonNegative(v); });
+                field(found, "edge", [&](const auto& v) { landscape.edge = nonNegative(v); });
+                field(found, "erosion", [&](const auto& v) { landscape.erosion = nonNegative(v); });
+                field(found, "steepest", [&](const auto& v)
+                {
+                    landscape.steepest = within(v, Zero<Float>(), static_cast<Float>(90));
+                });
+                field(found, "depth", [&](const auto& v) { landscape.depth = nonNegative(v); });
+                field(found, "resolution", [&](const auto& v)
+                {
+                    landscape.resolution = integer(v, 1, LandscapeModel::MaxResolution);
+                });
+                field(found, "clearings", [&](const auto& v)
+                {
+                    if (const auto* clearings = array(v))
+                    {
+                        elements(*clearings, [&](const auto& each) { landscape.clearings.push_back(clearing(each)); });
+                    }
+                });
+                return landscape;
+            }
+
+            // A level of a tree's branches
+            [[nodiscard]] TreeBranchesModel treeBranches(const json::value& value)
+            {
+                TreeBranchesModel branches;
+                const auto* found = object(value);
+                if (!found)
+                {
+                    return branches;
+                }
+                keys(*found, {"count", "perWhorl", "arrangement", "bare", "length", "lengthVariation", "angle", "tipAngle",
+                              "angleVariation", "turn", "bend", "wobble"});
+                const auto numberField = [&](const std::string_view key, Float& member)
+                {
+                    field(*found, key, [&](const auto& v) { member = number(v); });
+                };
+                const auto shareField = [&](const std::string_view key, Float& member)
+                {
+                    field(*found, key, [&](const auto& v) { member = within(v, Zero<Float>(), One<Float>()); });
+                };
+                field(*found, "count", [&](const auto& v) { branches.count = integer(v, 0, TreeModel::MaxCount); });
+                field(*found, "perWhorl", [&](const auto& v) { branches.perWhorl = integer(v, 1, TreeModel::MaxCount); });
+                field(*found, "arrangement", [&](const auto& v)
+                {
+                    branches.arrangement = enumeration(v, BranchArrangements);
+                });
+                shareField("bare", branches.bare);
+                field(*found, "length", [&](const auto& v) { branches.length = nonNegative(v); });
+                shareField("lengthVariation", branches.lengthVariation);
+                numberField("angle", branches.angle);
+                numberField("tipAngle", branches.tipAngle);
+                numberField("angleVariation", branches.angleVariation);
+                numberField("turn", branches.turn);
+                field(*found, "bend", [&](const auto& v)
+                {
+                    branches.bend = within(v, NegativeOne<Float>(), One<Float>());
+                });
+                numberField("wobble", branches.wobble);
+                return branches;
+            }
+
+            [[nodiscard]] TreeLeavesModel treeLeaves(const json::value& value)
+            {
+                TreeLeavesModel leaves;
+                const auto* found = object(value);
+                if (!found)
+                {
+                    return leaves;
+                }
+                keys(*found, {"shape", "count", "share", "arrangement", "bare", "size", "sizeVariation", "width", "angle",
+                              "angleVariation", "bend", "facing"});
+                const auto numberField = [&](const std::string_view key, Float& member)
+                {
+                    field(*found, key, [&](const auto& v) { member = number(v); });
+                };
+                const auto shareField = [&](const std::string_view key, Float& member)
+                {
+                    field(*found, key, [&](const auto& v) { member = within(v, Zero<Float>(), One<Float>()); });
+                };
+                field(*found, "shape", [&](const auto& v) { leaves.shape = enumeration(v, LeafShapes); });
+                field(*found, "count", [&](const auto& v) { leaves.count = integer(v, 0, TreeModel::MaxCount); });
+                shareField("share", leaves.share);
+                field(*found, "arrangement", [&](const auto& v) { leaves.arrangement = enumeration(v, BranchArrangements); });
+                shareField("bare", leaves.bare);
+                field(*found, "size", [&](const auto& v) { leaves.size = positive(v); });
+                shareField("sizeVariation", leaves.sizeVariation);
+                field(*found, "width", [&](const auto& v) { leaves.width = positive(v); });
+                numberField("angle", leaves.angle);
+                numberField("angleVariation", leaves.angleVariation);
+                field(*found, "bend", [&](const auto& v) { leaves.bend = within(v, NegativeOne<Float>(), One<Float>()); });
+                shareField("facing", leaves.facing);
+                return leaves;
+            }
+
+            [[nodiscard]] TreeModel tree(const json::object& found)
+            {
+                TreeModel tree;
+                keys(found, {"type", "seed", "height", "trunkRadius", "flare", "stems", "stemVariation", "lean",
+                             "leanVariation", "forks", "forkAngle", "bend", "wobble", "crown", "thinning", "branches",
+                             "leaves", "detail"});
+                const auto numberField = [&](const std::string_view key, Float& member)
+                {
+                    field(found, key, [&](const auto& v) { member = number(v); });
+                };
+                field(found, "seed", [&](const auto& v) { tree.seed = integer(v, 0, TreeModel::MaxSeed); });
+                field(found, "height", [&](const auto& v) { tree.height = positive(v); });
+                field(found, "trunkRadius", [&](const auto& v) { tree.trunkRadius = positive(v); });
+                field(found, "flare", [&](const auto& v) { tree.flare = nonNegative(v); });
+                field(found, "stems", [&](const auto& v) { tree.stems = integer(v, 1, TreeModel::MaxCount); });
+                field(found, "stemVariation", [&](const auto& v)
+                {
+                    tree.stemVariation = within(v, Zero<Float>(), One<Float>());
+                });
+                numberField("lean", tree.lean);
+                numberField("leanVariation", tree.leanVariation);
+                field(found, "forks", [&](const auto& v) { tree.forks = integer(v, 0, TreeModel::MaxForks); });
+                numberField("forkAngle", tree.forkAngle);
+                field(found, "bend", [&](const auto& v) { tree.bend = within(v, NegativeOne<Float>(), One<Float>()); });
+                numberField("wobble", tree.wobble);
+                field(found, "crown", [&](const auto& v) { tree.crown = enumeration(v, CrownShapes); });
+                field(found, "thinning", [&](const auto& v) { tree.thinning = nonNegative(v); });
+                field(found, "branches", [&](const auto& v)
+                {
+                    tree.branches.clear();
+                    if (const auto* levels = array(v))
+                    {
+                        elements(*levels, [&](const auto& each) { tree.branches.push_back(treeBranches(each)); });
+                    }
+                });
+                field(found, "leaves", [&](const auto& v) { tree.leaves = treeLeaves(v); });
+                field(found, "detail", [&](const auto& v) { tree.detail = integer(v, 1, TreeModel::MaxDetail); });
+                return tree;
+            }
+
             // The parameters of an analytic form, each left out at its kind's default
             void formParameters(const json::object& found, FormModel& form)
             {
@@ -1445,6 +1701,12 @@ namespace scenemodel
                     field(*found, "name", [&](const auto& v) { form.mesh = string(v); });
                     field(*found, "fit", [&](const auto& v) { form.fit = positive(v); });
                     break;
+                case FormKind::Landscape:
+                    form.landscape = landscape(*found);
+                    break;
+                case FormKind::Tree:
+                    form.tree = tree(*found);
+                    break;
                 case FormKind::CSG:
                     keys(*found, {"type", "operation", "operands"});
                     field(*found, "operation", [&](const auto& v)
@@ -1509,12 +1771,13 @@ namespace scenemodel
                         field(*fields, "form", [&](const auto& v)
                         {
                             operand.form = form(v);
-                            if (operand.form.kind == FormKind::Plane || operand.form.kind == FormKind::Disc)
+                            if (operand.form.kind == FormKind::Plane || operand.form.kind == FormKind::Disc
+                                || operand.form.kind == FormKind::Tree)
                             {
-                                fail("a layer's operand is a finite solid: not a plane or a disc");
+                                fail("a layer's operand is a finite solid: not a plane, a disc or a tree");
                             }
                         });
-                        field(*fields, "placement", [&](const auto& v) { operand.placement = placement(v); });
+                        field(*fields, "placement", [&](const auto& v) { operand.placement = operandPlacement(v); });
                         field(*fields, "material", [&](const auto& v) { operand.material = material(v); });
                         field(*fields, "count", [&](const auto& v)
                         {
@@ -1565,17 +1828,28 @@ namespace scenemodel
                         field(*fields, "form", [&](const auto& v)
                         {
                             operand.form = form(v);
-                            if (operand.form.kind == FormKind::Disc)
+                            if (operand.form.kind == FormKind::Disc || operand.form.kind == FormKind::Tree)
                             {
-                                fail("an operand is a solid: not a disc");
+                                fail("an operand is a solid: not a disc or a tree");
                             }
                         });
-                        field(*fields, "placement", [&](const auto& v) { operand.placement = placement(v); });
+                        field(*fields, "placement", [&](const auto& v) { operand.placement = operandPlacement(v); });
                         field(*fields, "material", [&](const auto& v) { operand.material = material(v); });
                     }
                     operands.push_back(std::move(operand));
                 });
                 return operands;
+            }
+
+            // An operand's placement: in the form's space, where there is no ground
+            [[nodiscard]] PlacementModel operandPlacement(const json::value& value)
+            {
+                auto operand = placement(value);
+                if (operand.anchor == Anchor::Ground)
+                {
+                    fail("an operand can't stand on the ground: its anchor is center or bottom");
+                }
+                return operand;
             }
 
             [[nodiscard]] PlacementModel placement(const json::value& value)
@@ -1616,6 +1890,79 @@ namespace scenemodel
                 return transform;
             }
 
+            // The materials by the names of the mesh's that they replace
+            [[nodiscard]] std::vector<MeshMaterialModel> meshMaterials(const json::value& value)
+            {
+                std::vector<MeshMaterialModel> materials;
+                if (const auto* named = object(value))
+                {
+                    for (const auto& member : *named)
+                    {
+                        Scope scope{*this, std::string{view(member.key())}};
+                        materials.push_back({std::string{view(member.key())}, material(member.value())});
+                    }
+                }
+                return materials;
+            }
+
+            // A kind of plant on a landscape
+            [[nodiscard]] PlantsModel plants(const json::value& value)
+            {
+                PlantsModel plants;
+                const auto* found = object(value);
+                if (!found)
+                {
+                    return plants;
+                }
+                keys(*found, {"name", "form", "material", "materials", "seed", "variants", "density", "spacing", "size",
+                              "height", "slope"});
+                if (!found->contains("form"))
+                {
+                    fail("missing key 'form'");
+                }
+                field(*found, "name", [&](const auto& v) { plants.name = string(v); });
+                field(*found, "form", [&](const auto& v)
+                {
+                    plants.plant.form = form(v);
+                    if (plants.plant.form.kind == FormKind::Plane || plants.plant.form.kind == FormKind::Landscape)
+                    {
+                        fail("a plant is a finite form: not a plane or a landscape");
+                    }
+                });
+                field(*found, "material", [&](const auto& v) { plants.plant.material = material(v); });
+                field(*found, "materials", [&](const auto& v) { plants.plant.meshMaterials = meshMaterials(v); });
+                field(*found, "seed", [&](const auto& v) { plants.seed = integer(v, 0, PlantsModel::MaxSeed); });
+                if (found->contains("variants") && plants.plant.form.kind != FormKind::Tree)
+                {
+                    fail("only trees have 'variants'");
+                }
+                field(*found, "variants", [&](const auto& v) { plants.variants = integer(v, 1, PlantsModel::MaxVariants); });
+                field(*found, "density", [&](const auto& v) { plants.density = nonNegative(v); });
+                field(*found, "spacing", [&](const auto& v) { plants.spacing = nonNegative(v); });
+                field(*found, "size", [&](const auto& v)
+                {
+                    const auto sizes = vector2(v, true);
+                    if (!allTrue(sizes > Zero<Float2>()) || x(sizes) > y(sizes))
+                    {
+                        fail("expected the least and the largest size, above 0");
+                    }
+                    plants.leastSize = x(sizes);
+                    plants.mostSize = y(sizes);
+                });
+                field(*found, "height", [&](const auto& v) { heightLimits(v, plants.lowest, plants.highest); });
+                field(*found, "slope", [&](const auto& v)
+                {
+                    const auto limits = vector2(v, false);
+                    if (anyTrue(limits < Zero<Float2>()) || anyTrue(limits > Float2(static_cast<Float>(90))))
+                    {
+                        fail("expected the flattest and the steepest slope in degrees, from 0 to 90");
+                    }
+                    plants.flattest = x(limits);
+                    plants.steepest = y(limits);
+                });
+                return plants;
+            }
+
             [[nodiscard]] ObjectModel sceneObject(const json::value& value)
             {
                 ObjectModel model{};
@@ -1626,7 +1973,7 @@ namespace scenemodel
                 }
                 keys(
                     *found, {"name", "description", "form", "placement", "material", "materials", "textureTransform",
-                             "temperature"}
+                             "temperature", "plants"}
                 );
                 if (!found->contains("form"))
                 {
@@ -1637,19 +1984,20 @@ namespace scenemodel
                 field(*found, "form", [&](const auto& v) { model.form = form(v); });
                 field(*found, "placement", [&](const auto& v) { model.placement = placement(v); });
                 field(*found, "material", [&](const auto& v) { model.material = material(v); });
-                field(*found, "materials", [&](const auto& v)
-                {
-                    if (const auto* named = object(v))
-                    {
-                        for (const auto& member : *named)
-                        {
-                            Scope scope{*this, std::string{view(member.key())}};
-                            model.meshMaterials.push_back({std::string{view(member.key())}, material(member.value())});
-                        }
-                    }
-                });
+                field(*found, "materials", [&](const auto& v) { model.meshMaterials = meshMaterials(v); });
                 field(*found, "textureTransform", [&](const auto& v) { model.textureTransform = textureTransform(v); });
                 field(*found, "temperature", [&](const auto& v) { model.temperature = objectTemperature(v); });
+                if (found->contains("plants") && model.form.kind != FormKind::Landscape)
+                {
+                    fail("only a landscape has 'plants'");
+                }
+                field(*found, "plants", [&](const auto& v)
+                {
+                    if (const auto* kinds = array(v))
+                    {
+                        elements(*kinds, [&](const auto& each) { model.plants.push_back(plants(each)); });
+                    }
+                });
                 return model;
             }
 
@@ -2461,9 +2809,9 @@ namespace scenemodel
                 field(*found, "form", [&](const auto& v)
                 {
                     fog.form = form(v);
-                    if (fog.form.kind == FormKind::Disc)
+                    if (fog.form.kind == FormKind::Disc || fog.form.kind == FormKind::Tree)
                     {
-                        fail("a disc can't hold fog: it has no inside");
+                        fail("a disc and a tree can't hold fog: they have no inside");
                     }
                 });
                 field(*found, "scale", [&](const auto& v)
@@ -2764,6 +3112,16 @@ namespace scenemodel
 
         [[nodiscard]] json::value channel(const ChannelModel& channel);
 
+        // Two limits of a height, null where there is none
+        [[nodiscard]] json::value heightLimits(const std::optional<Float>& lowest, const std::optional<Float>& highest)
+        {
+            const auto limit = [](const std::optional<Float>& height)
+            {
+                return height ? json::value(number(*height)) : json::value(nullptr);
+            };
+            return json::array{limit(lowest), limit(highest)};
+        }
+
         // A layer of a channel, with its place unless it is the lowest one
         [[nodiscard]] json::value layer(const ChannelModel& layer, const bool lowest)
         {
@@ -2777,11 +3135,7 @@ namespace scenemodel
             const auto defaults = LayerPlaceModel{};
             if (place.lowest || place.highest)
             {
-                const auto limit = [](const std::optional<Float>& height)
-                {
-                    return height ? json::value(number(*height)) : json::value(nullptr);
-                };
-                object["height"] = json::array{limit(place.lowest), limit(place.highest)};
+                object["height"] = heightLimits(place.lowest, place.highest);
             }
             if (place.heightBlend != defaults.heightBlend)
             {
@@ -3132,6 +3486,223 @@ namespace scenemodel
             return array;
         }
 
+        [[nodiscard]] json::value points(const std::vector<Float2>& points)
+        {
+            json::array array;
+            for (const auto& point : points)
+            {
+                array.push_back(numbers(point));
+            }
+            return array;
+        }
+
+        [[nodiscard]] json::value clearing(const ClearingModel& clearing)
+        {
+            const ClearingModel defaults;
+            json::object object;
+            object["shape"] = nameOf(ClearingShapes, clearing.shape);
+            const auto numberField = [&](const std::string_view key, const Float ClearingModel::* member)
+            {
+                if (clearing.*member != defaults.*member)
+                {
+                    object[key] = number(clearing.*member);
+                }
+            };
+            const auto placed = clearing.shape == ClearingShape::Rectangle || clearing.shape == ClearingShape::Disc;
+            if (placed && anyTrue(clearing.position != defaults.position))
+            {
+                object["position"] = numbers(clearing.position);
+            }
+            switch (clearing.shape)
+            {
+            case ClearingShape::Rectangle:
+                if (anyTrue(clearing.size != defaults.size))
+                {
+                    object["size"] = broadcastNumbers(clearing.size);
+                }
+                numberField("rotation", &ClearingModel::rotation);
+                break;
+            case ClearingShape::Disc:
+                numberField("radius", &ClearingModel::radius);
+                break;
+            case ClearingShape::Outline:
+                object["points"] = points(clearing.points);
+                break;
+            case ClearingShape::Objects:
+                {
+                    json::array names;
+                    for (const auto& name : clearing.objects)
+                    {
+                        names.push_back(text(name));
+                    }
+                    object["objects"] = std::move(names);
+                    break;
+                }
+            }
+            numberField("margin", &ClearingModel::margin);
+            numberField("blend", &ClearingModel::blend);
+            if (clearing.height)
+            {
+                object["height"] = number(*clearing.height);
+            }
+            return object;
+        }
+
+        // The landscape's parameters into its form's object: the seed always, the others where they aren't the defaults
+        void landscapeParameters(const LandscapeModel& landscape, json::object& object)
+        {
+            const LandscapeModel defaults;
+            const auto numberField = [&](const std::string_view key, const Float LandscapeModel::* member)
+            {
+                if (landscape.*member != defaults.*member)
+                {
+                    object[key] = number(landscape.*member);
+                }
+            };
+            object["seed"] = landscape.seed;
+            if (anyTrue(landscape.size != defaults.size))
+            {
+                object["size"] = broadcastNumbers(landscape.size);
+            }
+            numberField("height", &LandscapeModel::height);
+            numberField("featureSize", &LandscapeModel::featureSize);
+            numberField("roughness", &LandscapeModel::roughness);
+            numberField("ridges", &LandscapeModel::ridges);
+            numberField("warp", &LandscapeModel::warp);
+            numberField("edge", &LandscapeModel::edge);
+            numberField("erosion", &LandscapeModel::erosion);
+            numberField("steepest", &LandscapeModel::steepest);
+            numberField("depth", &LandscapeModel::depth);
+            if (landscape.resolution != defaults.resolution)
+            {
+                object["resolution"] = landscape.resolution;
+            }
+            if (!landscape.clearings.empty())
+            {
+                json::array clearings;
+                for (const auto& each : landscape.clearings)
+                {
+                    clearings.push_back(clearing(each));
+                }
+                object["clearings"] = std::move(clearings);
+            }
+        }
+
+        // Writes a struct's members where they aren't its defaults
+        template <typename Model>
+        class ChangedMembers
+        {
+        public:
+            ChangedMembers(const Model& model, json::object& object) : model(&model), object(&object)
+            {
+            }
+
+            void operator()(const std::string_view key, const Float Model::* member) const
+            {
+                if (model->*member != defaults.*member)
+                {
+                    (*object)[key] = number(model->*member);
+                }
+            }
+
+            void operator()(const std::string_view key, const int Model::* member) const
+            {
+                if (model->*member != defaults.*member)
+                {
+                    (*object)[key] = model->*member;
+                }
+            }
+
+            template <typename Value, ASizeT Count>
+            void operator()(
+                const std::string_view key, const Value Model::* member, const std::array<Named<Value>, Count>& names
+            ) const
+            {
+                if (model->*member != defaults.*member)
+                {
+                    (*object)[key] = nameOf(names, model->*member);
+                }
+            }
+
+        private:
+            const Model* model;
+            json::object* object;
+            Model defaults{};
+        };
+
+        [[nodiscard]] json::value treeBranches(const TreeBranchesModel& branches)
+        {
+            json::object object;
+            const ChangedMembers<TreeBranchesModel> write(branches, object);
+            object["count"] = branches.count;
+            write("perWhorl", &TreeBranchesModel::perWhorl);
+            write("arrangement", &TreeBranchesModel::arrangement, BranchArrangements);
+            write("bare", &TreeBranchesModel::bare);
+            write("length", &TreeBranchesModel::length);
+            write("lengthVariation", &TreeBranchesModel::lengthVariation);
+            write("angle", &TreeBranchesModel::angle);
+            write("tipAngle", &TreeBranchesModel::tipAngle);
+            write("angleVariation", &TreeBranchesModel::angleVariation);
+            write("turn", &TreeBranchesModel::turn);
+            write("bend", &TreeBranchesModel::bend);
+            write("wobble", &TreeBranchesModel::wobble);
+            return object;
+        }
+
+        [[nodiscard]] json::value treeLeaves(const TreeLeavesModel& leaves)
+        {
+            json::object object;
+            const ChangedMembers<TreeLeavesModel> write(leaves, object);
+            write("shape", &TreeLeavesModel::shape, LeafShapes);
+            write("count", &TreeLeavesModel::count);
+            write("share", &TreeLeavesModel::share);
+            write("arrangement", &TreeLeavesModel::arrangement, BranchArrangements);
+            write("bare", &TreeLeavesModel::bare);
+            write("size", &TreeLeavesModel::size);
+            write("sizeVariation", &TreeLeavesModel::sizeVariation);
+            write("width", &TreeLeavesModel::width);
+            write("angle", &TreeLeavesModel::angle);
+            write("angleVariation", &TreeLeavesModel::angleVariation);
+            write("bend", &TreeLeavesModel::bend);
+            write("facing", &TreeLeavesModel::facing);
+            return object;
+        }
+
+        // The tree's parameters into its form's object: the seed always, the others where they aren't the defaults
+        void treeParameters(const TreeModel& tree, json::object& object)
+        {
+            const TreeModel defaults;
+            const ChangedMembers<TreeModel> write(tree, object);
+            object["seed"] = tree.seed;
+            write("height", &TreeModel::height);
+            write("trunkRadius", &TreeModel::trunkRadius);
+            write("flare", &TreeModel::flare);
+            write("stems", &TreeModel::stems);
+            write("stemVariation", &TreeModel::stemVariation);
+            write("lean", &TreeModel::lean);
+            write("leanVariation", &TreeModel::leanVariation);
+            write("forks", &TreeModel::forks);
+            write("forkAngle", &TreeModel::forkAngle);
+            write("bend", &TreeModel::bend);
+            write("wobble", &TreeModel::wobble);
+            write("crown", &TreeModel::crown, CrownShapes);
+            write("thinning", &TreeModel::thinning);
+            if (tree.branches != defaults.branches)
+            {
+                json::array levels;
+                for (const auto& level : tree.branches)
+                {
+                    levels.push_back(treeBranches(level));
+                }
+                object["branches"] = std::move(levels);
+            }
+            if (tree.leaves != defaults.leaves)
+            {
+                object["leaves"] = treeLeaves(tree.leaves);
+            }
+            write("detail", &TreeModel::detail);
+        }
+
         json::value form(const FormModel& form)
         {
             if (form.kind == FormKind::Mesh)
@@ -3218,15 +3789,16 @@ namespace scenemodel
                 }
                 numberField("tubeRadius", &FormModel::tubeRadius);
                 break;
+            case FormKind::Landscape:
+                landscapeParameters(form.landscape, object);
+                break;
+            case FormKind::Tree:
+                treeParameters(form.tree, object);
+                break;
             case FormKind::Lathe:
                 if (!sameProfile(form.profile, defaults.profile))
                 {
-                    json::array points;
-                    for (const auto& point : form.profile)
-                    {
-                        points.push_back(numbers(point));
-                    }
-                    object["profile"] = std::move(points);
+                    object["profile"] = points(form.profile);
                 }
                 numberField("smoothing", &FormModel::smoothing);
                 break;
@@ -3302,6 +3874,54 @@ namespace scenemodel
             return object;
         }
 
+        [[nodiscard]] json::value meshMaterials(const std::vector<MeshMaterialModel>& materials)
+        {
+            json::object named;
+            for (const auto& [name, replacement] : materials)
+            {
+                named[name] = material(replacement);
+            }
+            return named;
+        }
+
+        // A kind of plant: its form, material, seed and density always
+        [[nodiscard]] json::value plants(const PlantsModel& plants)
+        {
+            json::object object;
+            const PlantsModel defaults;
+            const ChangedMembers<PlantsModel> write(plants, object);
+            if (!plants.name.empty())
+            {
+                object["name"] = text(plants.name);
+            }
+            object["form"] = form(plants.plant.form);
+            object["material"] = material(plants.plant.material);
+            if (!plants.plant.meshMaterials.empty())
+            {
+                object["materials"] = meshMaterials(plants.plant.meshMaterials);
+            }
+            object["seed"] = plants.seed;
+            if (plants.plant.form.kind == FormKind::Tree)
+            {
+                write("variants", &PlantsModel::variants);
+            }
+            object["density"] = number(plants.density);
+            write("spacing", &PlantsModel::spacing);
+            if (plants.leastSize != defaults.leastSize || plants.mostSize != defaults.mostSize)
+            {
+                object["size"] = broadcastNumbers(Float2(plants.leastSize, plants.mostSize));
+            }
+            if (plants.lowest || plants.highest)
+            {
+                object["height"] = heightLimits(plants.lowest, plants.highest);
+            }
+            if (plants.flattest != defaults.flattest || plants.steepest != defaults.steepest)
+            {
+                object["slope"] = json::array{number(plants.flattest), number(plants.steepest)};
+            }
+            return object;
+        }
+
         [[nodiscard]] json::value sceneObject(const ObjectModel& model)
         {
             json::object object;
@@ -3321,12 +3941,7 @@ namespace scenemodel
             object["material"] = material(model.material);
             if (!model.meshMaterials.empty())
             {
-                json::object named;
-                for (const auto& [name, replacement] : model.meshMaterials)
-                {
-                    named[name] = material(replacement);
-                }
-                object["materials"] = std::move(named);
+                object["materials"] = meshMaterials(model.meshMaterials);
             }
             if (auto transform = textureTransform(model.textureTransform); !transform.as_object().empty())
             {
@@ -3335,6 +3950,15 @@ namespace scenemodel
             if (model.temperature.pattern || model.temperature.celsius)
             {
                 object["temperature"] = temperature(model.temperature);
+            }
+            if (!model.plants.empty() && model.form.kind == FormKind::Landscape)
+            {
+                json::array kinds;
+                for (const auto& each : model.plants)
+                {
+                    kinds.push_back(plants(each));
+                }
+                object["plants"] = std::move(kinds);
             }
             return object;
         }

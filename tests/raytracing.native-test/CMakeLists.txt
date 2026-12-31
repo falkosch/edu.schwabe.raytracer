@@ -45,6 +45,16 @@ set(SOURCES
         src/raytracing/geometry/forms/csg/CSGNode_test.cpp
         src/raytracing/geometry/forms/csg/csg_facets_test.cpp
         src/raytracing/geometry/forms/csg/merge_spans_test.cpp
+        src/raytracing/geometry/forms/landscape/HeightGrid_test.cpp
+        src/raytracing/geometry/forms/landscape/LandscapeParameters_test.cpp
+        src/raytracing/geometry/forms/landscape/generate_landscape_test.cpp
+        src/raytracing/geometry/forms/landscape/landscape_mesh_test.cpp
+        src/raytracing/geometry/forms/landscape/level_clearings_test.cpp
+        src/raytracing/geometry/forms/landscape/place_plants_test.cpp
+        src/raytracing/geometry/forms/tree/crown_length_test.cpp
+        src/raytracing/geometry/forms/tree/grow_tree_test.cpp
+        src/raytracing/geometry/forms/tree/tree_kinds.cpp
+        src/raytracing/geometry/forms/tree/tree_mesh_test.cpp
         src/raytracing/geometry/forms/meshes/add_covered_parts_test.cpp
         src/raytracing/geometry/forms/meshes/cut_cube.cpp
         src/raytracing/geometry/forms/meshes/BilinearTexels_test.cpp

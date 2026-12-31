@@ -77,6 +77,89 @@ namespace scenemodel::test
             };
             form.tubeRadius = static_cast<Float>(0.05);
         });
+        add(FormKind::Landscape, [](FormModel& form)
+        {
+            // small and coarse, a clearing of each shape in it
+            auto& landscape = form.landscape;
+            landscape.seed = 7;
+            landscape.size = Float2(static_cast<Float>(4), static_cast<Float>(3));
+            landscape.height = Half<Float>();
+            landscape.featureSize = Two<Float>();
+            landscape.roughness = static_cast<Float>(0.4);
+            landscape.ridges = static_cast<Float>(0.75);
+            landscape.warp = static_cast<Float>(0.2);
+            landscape.edge = static_cast<Float>(0.4);
+            landscape.erosion = static_cast<Float>(3);
+            landscape.steepest = static_cast<Float>(35);
+            landscape.depth = static_cast<Float>(0.25);
+            landscape.resolution = 12;
+            ClearingModel yard;
+            yard.position = Float2(One<Float>(), Half<Float>());
+            yard.size = Float2(One<Float>(), Half<Float>());
+            yard.rotation = static_cast<Float>(30);
+            yard.margin = static_cast<Float>(0.1);
+            yard.blend = static_cast<Float>(0.25);
+            yard.height = static_cast<Float>(0.2);
+            ClearingModel pond;
+            pond.shape = ClearingShape::Disc;
+            pond.position = Float2(NegativeOne<Float>(), Zero<Float>());
+            pond.radius = Half<Float>();
+            ClearingModel field;
+            field.shape = ClearingShape::Outline;
+            field.points = {Float2(Zero<Float>()), Float2(One<Float>(), Zero<Float>()), Float2(One<Float>())};
+            ClearingModel house;
+            house.shape = ClearingShape::Objects;
+            house.objects = {"object"};
+            landscape.clearings = {yard, pond, field, house};
+        });
+        add(FormKind::Tree, [](FormModel& form)
+        {
+            // small and bare enough for the tests that compile it, two levels of branches unlike each other
+            auto& tree = form.tree;
+            tree.seed = 7;
+            tree.height = static_cast<Float>(3);
+            tree.trunkRadius = static_cast<Float>(0.1);
+            tree.flare = static_cast<Float>(0.25);
+            tree.stems = 2;
+            tree.stemVariation = static_cast<Float>(0.4);
+            tree.lean = static_cast<Float>(10);
+            tree.leanVariation = static_cast<Float>(5);
+            tree.forks = 2;
+            tree.forkAngle = static_cast<Float>(30);
+            tree.bend = static_cast<Float>(-0.25);
+            tree.wobble = static_cast<Float>(15);
+            tree.crown = raytracer::CrownShape::BluntFlame;
+            tree.thinning = static_cast<Float>(1.5);
+            TreeBranchesModel limbs;
+            limbs.count = 4;
+            limbs.perWhorl = 2;
+            limbs.arrangement = raytracer::BranchArrangement::Flat;
+            limbs.bare = static_cast<Float>(0.2);
+            limbs.length = Half<Float>();
+            limbs.lengthVariation = static_cast<Float>(0.1);
+            limbs.angle = static_cast<Float>(70);
+            limbs.tipAngle = static_cast<Float>(30);
+            limbs.angleVariation = static_cast<Float>(8);
+            limbs.turn = static_cast<Float>(90);
+            limbs.bend = static_cast<Float>(0.5);
+            limbs.wobble = static_cast<Float>(20);
+            TreeBranchesModel twigs;
+            twigs.count = 3;
+            tree.branches = {limbs, twigs};
+            tree.leaves.shape = raytracer::LeafShape::Lobed;
+            tree.leaves.count = 5;
+            tree.leaves.share = static_cast<Float>(0.75);
+            tree.leaves.arrangement = raytracer::BranchArrangement::Flat;
+            tree.leaves.bare = static_cast<Float>(0.3);
+            tree.leaves.size = static_cast<Float>(0.2);
+            tree.leaves.sizeVariation = static_cast<Float>(0.1);
+            tree.leaves.width = static_cast<Float>(0.9);
+            tree.leaves.angle = static_cast<Float>(40);
+            tree.leaves.angleVariation = static_cast<Float>(5);
+            tree.leaves.bend = static_cast<Float>(0.4);
+            tree.leaves.facing = static_cast<Float>(0.8);
+            tree.detail = 6;
+        });
         add(FormKind::CSG, [](FormModel& form)
         {
             // the union of a thin torus and the default CSG form, turned and placed by its bottom

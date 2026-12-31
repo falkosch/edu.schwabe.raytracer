@@ -1,7 +1,7 @@
 {
   "$schema": "scene.schema.json",
   "name": "Alien Sky",
-  "description": "Dusk on the moon of a ringed giant: a white sun and an orange one that circles it go down together, two small moons stand in other phases, the first stars come out, and a still lake shows it all once more. Orbits, sizes and the time put them all where they are: move the time or the day in the background's settings, and the suns rise and set, the rings follow, and the moons go through their phases",
+  "description": "Dusk on the moon of a ringed giant: a white sun and an orange one that circles it go down together between eroded hills, two small moons stand in other phases, the first stars come out, and a still lake shows it all once more. Orbits, sizes and the time put them all where they are: move the time or the day in the background's settings, and the suns rise and set, the rings follow, and the moons go through their phases",
   "camera": {"position": [0, 1.5, 8.5], "lookAt": [0, 1.6, 0], "fieldOfView": 78},
   "background": {
     "sky": {
@@ -81,21 +81,68 @@
   },
   "objects": [
     {
-      "name": "ground",
-      "form": "plane",
-      "placement": {"rotation": [-90, 0, 0]},
+      "name": "hills",
+      "form": {
+        "type": "landscape",
+        "seed": 6,
+        "size": [240, 240],
+        "height": 36,
+        "featureSize": 70,
+        "ridges": 0.6,
+        "warp": 0.12,
+        "edge": 30,
+        "erosion": 4,
+        "steepest": 38,
+        "depth": 2,
+        "resolution": 512,
+        "clearings": [
+          {
+            "shape": "outline",
+            "points": [
+              [-45, 8], [-14, 6.4], [0, 5.6], [15, 6.6], [50, 9], [62, -20], [45, -54], [8, -70], [-36, -60], [-54, -35]
+            ],
+            "blend": 26,
+            "height": -0.06
+          },
+          {
+            "shape": "outline",
+            "points": [
+              [-14.7, -26.5], [-18.7, -43.5], [-29.7, -57.5], [-33.6, -75.5], [-46.8, -95.5], [-53.2, -131.5],
+              [-98, -131.5], [-70, -103.5], [-62, -83.5], [-46.6, -65.5], [-38, -47.5], [-21.7, -26.5]
+            ],
+            "blend": 20,
+            "height": -0.06
+          }
+        ]
+      },
       "material": {
         "type": "matte",
         "color": {"linear-srgb": [0.24, 0.15, 0.09]},
         "heat": {"substance": "sand"},
-        "bumpHeight": 0.07,
-        "channels": {"bump": {"solidNoise": {"size": [0.45, 1.7, 0.45], "octaves": 6, "seed": 5}}}
+        "bumpHeight": 0.05,
+        "channels": {
+          "diffusion": {
+            "layers": [
+              {"channel": {"linear-srgb": [0.13, 0.095, 0.08]}},
+              {
+                "channel": {"linear-srgb": [0.16, 0.108, 0.083]},
+                "cover": 0.5,
+                "patchSize": 7,
+                "patchSoftness": 1,
+                "seed": 4
+              },
+              {"channel": {"linear-srgb": [0.24, 0.15, 0.09]}, "slope": [0, 24], "slopeBlend": 10},
+              {"channel": {"linear-srgb": [0.1, 0.065, 0.045]}, "height": [null, 0.05], "heightBlend": 0.12}
+            ]
+          },
+          "bump": {"solidNoise": {"size": [0.45, 1.7, 0.45], "octaves": 6, "seed": 5}}
+        }
       }
     },
     {
       "name": "lake",
-      "form": "disc",
-      "placement": {"scale": [95, 1, 77.2], "translation": [6, 0.004, -70]},
+      "form": "plane",
+      "placement": {"rotation": [-90, 0, 0]},
       "material": {
         "type": "plastic",
         "color": {"linear-srgb": [0, 0, 0]},

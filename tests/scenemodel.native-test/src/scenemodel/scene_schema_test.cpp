@@ -211,6 +211,24 @@ namespace scenemodel::test
                     Float2(Half<Float>(), Two<Float>()), static_cast<Float>(30),
                     Float2(static_cast<Float>(0.1), static_cast<Float>(0.2))
                 };
+                if (form.kind == FormKind::Landscape)
+                {
+                    PlantsModel trees;
+                    trees.name = "trees";
+                    trees.plant = treePreset(TreePreset::Birch);
+                    trees.seed = 4;
+                    trees.variants = 2;
+                    trees.spacing = Half<Float>();
+                    trees.leastSize = Half<Float>();
+                    trees.lowest = static_cast<Float>(0.1);
+                    trees.flattest = static_cast<Float>(5);
+                    PlantsModel stones;
+                    stones.plant.form = FormModel::of(FormKind::Sphere);
+                    stones.leastSize = static_cast<Float>(0.1);
+                    stones.mostSize = stones.leastSize;
+                    object.plants = {trees, stones};
+                    object.placement.anchor = Anchor::Ground;
+                }
                 scene.objects.push_back(object);
             }
             auto& material = scene.objects[0].material;
@@ -570,6 +588,44 @@ namespace scenemodel::test
                     R"({"lights": [{"position": [0, 0, 0]}]})",
                     R"({"lights": [{"type": "point", "radius": 1}]})",
                     R"({"lights": [{"type": "box", "faces": ["+w"]}]})",
+                    R"({"objects": [{"form": {"type": "landscape", "size": 0}}]})",
+                    R"({"objects": [{"form": {"type": "landscape", "height": -1}}]})",
+                    R"({"objects": [{"form": {"type": "landscape", "featureSize": 0}}]})",
+                    R"({"objects": [{"form": {"type": "landscape", "roughness": 2}}]})",
+                    R"({"objects": [{"form": {"type": "landscape", "steepest": 91}}]})",
+                    R"({"objects": [{"form": {"type": "landscape", "resolution": 5000}}]})",
+                    R"({"objects": [{"form": {"type": "landscape", "seed": 0.5}}]})",
+                    R"({"objects": [{"form": {"type": "landscape", "clearings": [{}]}}]})",
+                    R"({"objects": [{"form": {"type": "landscape", "clearings": [{"shape": "disc", "size": 1}]}}]})",
+                    R"({"objects": [{"form": {"type": "landscape", "clearings": [{"shape": "outline"}]}}]})",
+                    R"({"objects": [{"form": {"type": "landscape", "clearings": [{"shape": "objects"}]}}]})",
+                    R"({"objects": [{"form": {"type": "landscape", "clearings": [{"shape": "rectangle", "blend": -1}]}}]})",
+                    R"({"objects": [{"form": {"type": "tree", "height": 0}}]})",
+                    R"({"objects": [{"form": {"type": "tree", "stems": 0}}]})",
+                    R"({"objects": [{"form": {"type": "tree", "forks": 25}}]})",
+                    R"({"objects": [{"form": {"type": "tree", "crown": "round"}}]})",
+                    R"({"objects": [{"form": {"type": "tree", "branches": [{"bare": 2}]}}]})",
+                    R"({"objects": [{"form": {"type": "tree", "branches": [{"arrangement": "whorled"}]}}]})",
+                    R"({"objects": [{"form": {"type": "tree", "branches": 3}}]})",
+                    R"({"objects": [{"form": {"type": "tree", "leaves": {"shape": "heart"}}}]})",
+                    R"({"objects": [{"form": {"type": "tree", "leaves": {"size": 0}}}]})",
+                    R"({"objects": [{"form": {"type": "tree", "detail": 513}}]})",
+                    R"({"objects": [{"form": "box", "plants": []}]})",
+                    R"({"objects": [{"form": {"type": "box"}, "plants": []}]})",
+                    R"({"objects": [{"form": "landscape", "plants": [{}]}]})",
+                    R"({"objects": [{"form": "landscape", "plants": [{"form": "plane"}]}]})",
+                    R"({"objects": [{"form": "landscape", "plants": [{"form": {"type": "landscape"}}]}]})",
+                    R"({"objects": [{"form": "landscape", "plants": [{"form": "box", "variants": 2}]}]})",
+                    R"({"objects": [{"form": "landscape", "plants": [{"form": "tree", "variants": 0}]}]})",
+                    R"({"objects": [{"form": "landscape", "plants": [{"form": "tree", "size": 0}]}]})",
+                    R"({"objects": [{"form": "landscape", "plants": [{"form": "tree", "height": 2}]}]})",
+                    R"({"objects": [{"form": "landscape", "plants": [{"form": "tree", "slope": [0, 91]}]}]})",
+                    R"({"objects": [{"form": "box", "placement": {"anchor": "top"}}]})",
+                    R"({"objects": [{"form": {"type": "csg", "operands": [{"form": "box"}, {"form": "tree"}]}}]})",
+                    R"({"objects": [{"form": {"type": "csg", "operands": [{"form": "box"}, {"form": "box", "placement": {"anchor": "ground"}}]}}]})",
+                    R"({"objects": [{"form": {"type": "csg-layer", "cutouts": [{"form": {"type": "tree"}}]}}]})",
+                    R"({"objects": [{"form": {"type": "csg-layer", "cutouts": [{"form": "box", "placement": {"anchor": "ground"}}]}}]})",
+                    R"({"fog": [{"shape": "form", "form": "tree"}]})",
                     R"({"objects": [{"form": {"type": "tube-path", "points": [[0, 0, 0]]}}]})",
                     R"({"objects": [{"form": {"type": "tube-path", "points": [[0, 0, 0], [1, 2]]}}]})",
                     R"({"objects": [{"form": {"type": "tube-path", "tubeRadius": 0}}]})",

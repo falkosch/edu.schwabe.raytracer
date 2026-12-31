@@ -1,5 +1,6 @@
 #include "vectorization/v_i32_4.h"
 
+#include "vectorization/functions/gather.h"
 #include "vectorization/functions/highest_lane.h"
 
 namespace vectorization
@@ -308,5 +309,10 @@ namespace vectorization
     bool allFalse3(const v_i32_4& v) noexcept
     {
         return testAllZero3(v);
+    }
+
+    v_i32_4 gather(const v_i32_4::ValueType* values, const v_i32_4& indices) noexcept
+    {
+        return gather(values, indices.components);
     }
 }

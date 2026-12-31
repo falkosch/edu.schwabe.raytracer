@@ -22,6 +22,7 @@ set(SOURCES
         src/raytracing/SubSampleSpread.cpp
         src/raytracing/pixel_context.cpp
         src/raytracing/common/Bitmap.cpp
+        src/raytracing/common/lane_random.cpp
         src/raytracing/common/FootprintLookups.cpp
         src/raytracing/common/HDRImage.cpp
         src/raytracing/common/PassIndexMap.cpp
@@ -91,6 +92,24 @@ set(SOURCES
         src/raytracing/geometry/forms/csg/CSGOperand.cpp
         src/raytracing/geometry/forms/csg/csg_facets.cpp
         src/raytracing/geometry/forms/csg/merge_spans.cpp
+        src/raytracing/geometry/forms/landscape/HeightGrid.cpp
+        src/raytracing/geometry/forms/landscape/LandscapeParameters.cpp
+        src/raytracing/geometry/forms/landscape/LevelClearing.cpp
+        src/raytracing/geometry/forms/landscape/PlantGrid.cpp
+        src/raytracing/geometry/forms/landscape/RiverErosion.cpp
+        src/raytracing/geometry/forms/landscape/generate_landscape.cpp
+        src/raytracing/geometry/forms/landscape/level_clearings.cpp
+        src/raytracing/geometry/forms/landscape/outline_distances.cpp
+        src/raytracing/geometry/forms/landscape/place_plants.cpp
+        src/raytracing/geometry/forms/landscape/raise_relief.cpp
+        src/raytracing/geometry/forms/tree/Joint.cpp
+        src/raytracing/geometry/forms/tree/LaneVectors.cpp
+        src/raytracing/geometry/forms/tree/Sprouts.cpp
+        src/raytracing/geometry/forms/tree/TreeStems.cpp
+        src/raytracing/geometry/forms/tree/crown_length.cpp
+        src/raytracing/geometry/forms/tree/grow_tree.cpp
+        src/raytracing/geometry/forms/tree/lane_directions.cpp
+        src/raytracing/geometry/forms/tree/tree_facets.cpp
         src/raytracing/geometry/forms/meshes/BilinearTexels.cpp
         src/raytracing/geometry/forms/meshes/CutoutMask.cpp
         src/raytracing/geometry/forms/meshes/FacetSurface.cpp

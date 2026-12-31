@@ -1572,6 +1572,104 @@ namespace raytracer
         return mesh;
     }
 
+    std::unique_ptr<Mesh> Mesh::buildLandscapeMesh(
+        const HeightGrid& ground, const Float depth,
+        std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser,
+        std::unique_ptr<const KDTreeBalancer> balancer
+    )
+    {
+        const auto columns = ground.getColumns();
+        const auto rows = ground.getRows();
+        const auto cellColumns = columns - One<ASizeT>();
+        const auto cellRows = rows - One<ASizeT>();
+        const auto bottom = ground.lowest() - depth;
+        auto mesh = std::make_unique<Mesh>(std::move(traverser), std::move(balancer));
+        auto& vertices = mesh->vertices;
+        auto& indices = mesh->facetIndices;
+
+        // the ground, then the sides (a pair of points per grid point, above and below), then the bottom around its
+        // middle
+        const auto around = Two<ASizeT>() * (cellColumns + cellRows);
+        const auto sides = columns * rows;
+        const auto below = sides + Two<ASizeT>() * (around + static_cast<ASizeT>(4));
+        vertices.resize(below + around + One<ASizeT>());
+        const auto sideFacets = Two<ASizeT>() * cellColumns * cellRows;
+        indices.resize(sideFacets + static_cast<ASizeT>(3) * around);
+#pragma omp parallel for
+        for (auto j = 0; j < static_cast<int>(rows); ++j)
+        {
+            const auto row = static_cast<ASizeT>(j);
+            const auto place = row * ground.getStride();
+            const auto* const heights = ground.getHeights().data() + place;
+            for (auto i = Zero<ASizeT>(); i < columns; ++i)
+            {
+                vertices[row * columns + i] =
+                    Float4(ground.getXs()[place + i], heights[i], ground.getZs()[place + i], One<Float>());
+            }
+            if (row == cellRows)
+            {
+                continue;
+            }
+            const auto* const next = heights + ground.getStride();
+            for (auto i = Zero<ASizeT>(); i < cellColumns; ++i)
+            {
+                // counterclockwise seen from above, x to the right and z down
+                const auto first = static_cast<UInt_32>(row * columns + i);
+                const auto under = first + static_cast<UInt_32>(columns);
+                const auto falling = std::abs(heights[i] - next[i + 1]) <= std::abs(heights[i + 1] - next[i]);
+                const auto facet = Two<ASizeT>() * (row * cellColumns + i);
+                indices[facet] = UInt3(first, under, falling ? under + 1u : first + 1u);
+                indices[facet + One<ASizeT>()] =
+                    falling ? UInt3(first, under + 1u, first + 1u) : UInt3(first + 1u, under, under + 1u);
+            }
+        }
+
+        // the edge's points in turn, counterclockwise seen from above: along the front (z at its most) to the right,
+        // the right side back, the back to the left, the left side forth
+        auto vertex = sides;
+        auto facet = sideFacets;
+        auto bottomVertex = below;
+        const auto middle = static_cast<UInt_32>(below + around);
+        const auto side = [&](const ASizeT from, const std::ptrdiff_t step, const ASizeT cells)
+        {
+            for (auto k = Zero<ASizeT>(); k <= cells; ++k)
+            {
+                const auto& above = vertices[from + static_cast<ASizeT>(step * static_cast<std::ptrdiff_t>(k))];
+                const auto under = blend<false, true, false, false>(above, Float4(bottom));
+                const auto at = static_cast<UInt_32>(vertex);
+                vertices[vertex++] = above;
+                vertices[vertex++] = under;
+                if (k == cells)
+                {
+                    continue;
+                }
+                indices[facet++] = UInt3(at + 1u, at + 3u, at + 2u);
+                indices[facet++] = UInt3(at + 1u, at + 2u, at);
+                // the bottom's, seen from below
+                const auto own = static_cast<UInt_32>(bottomVertex);
+                vertices[bottomVertex++] = under;
+                indices[facet++] = UInt3(own + 1u == middle ? static_cast<UInt_32>(below) : own + 1u, own, middle);
+            }
+        };
+        const auto stride = static_cast<std::ptrdiff_t>(columns);
+        side(cellRows * columns, 1, cellColumns);
+        side(rows * columns - One<ASizeT>(), -stride, cellRows);
+        side(cellColumns, -1, cellColumns);
+        side(Zero<ASizeT>(), stride, cellRows);
+        vertices[middle] = Float4(Zero<Float>(), bottom, Zero<Float>(), One<Float>());
+
+        mesh->setupMesh(false, nullptr, true);
+        std::vector<FacetTexCoords4> texCoords;
+        const auto perSide = One<Float2>() / (ground.getSpacing()
+            * Float2(static_cast<Float>(cellColumns), static_cast<Float>(cellRows)));
+        computeTexCoordsOrtho(
+            mesh->vertices, mesh->facetIndices, Float4{x(perSide), Zero<Float>(), Zero<Float>(), Half<Float>()},
+            Float4{Zero<Float>(), Zero<Float>(), -y(perSide), Half<Float>()}, texCoords
+        );
+        mesh->setSurfaces(texCoords);
+        return mesh;
+    }
+
     std::unique_ptr<Mesh> Mesh::loadFromOffFile(
         const std::string& filename, const bool flipNormals,
         std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser,
@@ -1718,6 +1816,43 @@ namespace raytracer
             Log.warn([fn = filename, warning] { return fn + ": " + warning; });
         }
         mesh->setUpModel(filename, model.mesh, std::move(model.materials), std::move(model.tangents));
+        return mesh;
+    }
+
+    std::unique_ptr<Mesh> Mesh::buildTreeMesh(
+        TreeFacets facets, std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser,
+        std::unique_ptr<const KDTreeBalancer> balancer
+    )
+    {
+        auto mesh = std::make_unique<Mesh>(std::move(traverser), std::move(balancer));
+        mesh->vertices = std::move(facets.vertices);
+        mesh->facetIndices = std::move(facets.indices);
+        const auto facetCount = mesh->facetIndices.size();
+        std::vector<std::uint32_t> kept;
+        mesh->setupMesh(false, &kept, false);
+        // (a branch or a leaf may be too small for its facets to have an area in floating point)
+        const auto bark = static_cast<ASizeT>(
+            std::ranges::lower_bound(kept, static_cast<std::uint32_t>(facets.barkFacets)) - kept.begin()
+        );
+        if (kept.size() != facetCount)
+        {
+            for (auto index = Zero<ASizeT>(); index < kept.size(); ++index)
+            {
+                facets.texCoords[index] = facets.texCoords[kept[index]];
+            }
+            facets.texCoords.resize(kept.size());
+        }
+        mesh->setSurfaces(facets.texCoords);
+        if (bark < kept.size())
+        {
+            mesh->facetMaterials.assign(kept.size(), One<UInt_32>());
+            std::fill_n(mesh->facetMaterials.begin(), bark, Zero<UInt_32>());
+            MeshMaterial leaves;
+            leaves.name = TreeLeavesMaterial;
+            leaves.diffuse = Float3(static_cast<Float>(0.07), static_cast<Float>(0.13), static_cast<Float>(0.03));
+            leaves.translucency = static_cast<Float>(0.4);
+            mesh->materials.push_back(std::move(leaves));
+        }
         return mesh;
     }
 
@@ -2099,17 +2234,20 @@ namespace raytracer
         closed = false;
     }
 
-    void Mesh::setupMesh(const bool standardize, std::vector<std::uint32_t>* const keptFacets)
+    void Mesh::setupMesh(
+        const bool standardize, std::vector<std::uint32_t>* const keptFacets, const std::optional<bool> closedByDesign
+    )
     {
         bounding = standardize ? computeStandardMesh(vertices) : computeBounding(vertices);
-        if (const auto removed = removeDegenerateFacets(vertices, facetIndices, keptFacets))
+        const auto removed = removeDegenerateFacets(vertices, facetIndices, keptFacets);
+        if (removed > Zero<ASizeT>())
         {
             Log.warn([removed] { return "Removed " + std::to_string(removed) + " facets without area"; });
         }
         computeNormals(
             vertices, facetIndices, vertexNormals, flatNormals, smoothNormals, planeNormals, weightedNormals
         );
-        closed = isClosedSurface(vertices, facetIndices);
+        closed = closedByDesign && removed == Zero<ASizeT>() ? *closedByDesign : isClosedSurface(vertices, facetIndices);
         computeNodes(vertices, facetIndices, facetSource, facetNodes);
         buildGraph();
     }

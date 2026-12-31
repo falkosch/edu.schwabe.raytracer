@@ -44,6 +44,10 @@ namespace raytracer
         // Ni: the refraction index
         std::optional<vectorization::Float> ior;
 
+        // The share of the diffuse light that passes through to the other side of a thin surface: a generated tree's
+        // leaves, no file's
+        vectorization::Float translucency{};
+
         // d (or 1 - Tr): 1 is opaque
         vectorization::Float opacity{vectorization::One<vectorization::Float>()};
 

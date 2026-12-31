@@ -57,7 +57,13 @@ namespace raytracerui
         constexpr std::array<Option<SpotFilter>, 2> SpotFilters{
             {{SpotFilter::Passthrough, "Passthrough"}, {SpotFilter::Honeycomb, "Honeycomb"}}
         };
-        constexpr std::array<Option<FormKind>, 25> FormKinds{
+        constexpr std::array<Option<ClearingShape>, 4> ClearingShapes{
+            {{ClearingShape::Rectangle, "Rectangle"}, {ClearingShape::Disc, "Disc"},
+             {ClearingShape::Outline, "Outline"}, {ClearingShape::Objects, "Objects"}}
+        };
+        // Without the scene's objects: a CSG form's operand, a light, a fog
+        constexpr std::array PlainClearingShapes{ClearingShapes[0], ClearingShapes[1], ClearingShapes[2]};
+        constexpr std::array<Option<FormKind>, 27> FormKinds{
             {{FormKind::Sphere, "Sphere"}, {FormKind::Box, "Box"}, {FormKind::Plane, "Plane"}, {FormKind::Disc, "Disc"},
              {FormKind::Cylinder, "Cylinder"}, {FormKind::Cone, "Cone"}, {FormKind::Capsule, "Capsule"},
              {FormKind::RoundCone, "Round cone"}, {FormKind::RoundBox, "Round box"},
@@ -67,7 +73,7 @@ namespace raytracerui
              {FormKind::HexagonalPrism, "Hexagonal prism"}, {FormKind::Octahedron, "Octahedron"},
              {FormKind::QuarticSphere, "Quartic sphere"}, {FormKind::Goursat, "Goursat"}, {FormKind::Lathe, "Lathe"},
              {FormKind::TubePath, "Tube path"}, {FormKind::CSG, "CSG"}, {FormKind::CSGLayer, "CSG layer"},
-             {FormKind::Mesh, "Mesh"}}
+             {FormKind::Landscape, "Landscape"}, {FormKind::Tree, "Tree"}, {FormKind::Mesh, "Mesh"}}
         };
         // The form kinds but those left out
         template <ASizeT Count>
@@ -86,10 +92,31 @@ namespace raytracerui
         }
         // A light's forms: all but the plane
         constexpr auto LightFormKinds = FormKindsWithout(std::array{FormKind::Plane});
-        // A CSG form's operands: the solids, not the disc (a mesh only where it is closed)
-        constexpr auto OperandFormKinds = FormKindsWithout(std::array{FormKind::Disc});
+        // A CSG form's operands: the solids, not the disc and the tree (a mesh only where it is closed)
+        constexpr auto OperandFormKinds = FormKindsWithout(std::array{FormKind::Disc, FormKind::Tree});
         // A CSG layer's: the finite solids, not the plane either
-        constexpr auto LayerOperandFormKinds = FormKindsWithout(std::array{FormKind::Plane, FormKind::Disc});
+        constexpr auto LayerOperandFormKinds =
+            FormKindsWithout(std::array{FormKind::Plane, FormKind::Disc, FormKind::Tree});
+        // A plant's on a landscape: the finite ones
+        constexpr auto PlantFormKinds = FormKindsWithout(std::array{FormKind::Plane, FormKind::Landscape});
+        constexpr std::array<Option<TreePreset>, 6> TreePresets{
+            {{TreePreset::Broadleaf, "Broadleaf"}, {TreePreset::Conifer, "Conifer"}, {TreePreset::Birch, "Birch"},
+             {TreePreset::Bush, "Bush"}, {TreePreset::Fern, "Fern"}, {TreePreset::Grass, "Grass"}}
+        };
+        constexpr std::array<Option<raytracer::CrownShape>, 8> CrownShapes{
+            {{raytracer::CrownShape::Cone, "Cone"}, {raytracer::CrownShape::Sphere, "Sphere"},
+             {raytracer::CrownShape::Hemisphere, "Hemisphere"}, {raytracer::CrownShape::Cylinder, "Cylinder"},
+             {raytracer::CrownShape::TaperedCylinder, "Tapered cylinder"}, {raytracer::CrownShape::Flame, "Flame"},
+             {raytracer::CrownShape::InverseCone, "Inverse cone"},
+             {raytracer::CrownShape::BluntFlame, "Blunt flame"}}
+        };
+        constexpr std::array<Option<raytracer::BranchArrangement>, 2> BranchArrangements{
+            {{raytracer::BranchArrangement::Around, "Around"}, {raytracer::BranchArrangement::Flat, "To two sides"}}
+        };
+        constexpr std::array<Option<raytracer::LeafShape>, 3> LeafShapes{
+            {{raytracer::LeafShape::Oval, "Oval"}, {raytracer::LeafShape::Lobed, "Lobed"},
+             {raytracer::LeafShape::Needle, "Needle"}}
+        };
         constexpr std::array<Option<raytracer::CSGOperation>, 3> CSGOperations{
             {{raytracer::CSGOperation::Union, "Union"}, {raytracer::CSGOperation::Intersection, "Intersection"},
              {raytracer::CSGOperation::Difference, "Difference"}}
@@ -99,6 +126,14 @@ namespace raytracerui
         };
         constexpr std::array<Option<Anchor>, 2> Anchors{
             {{Anchor::Center, "Its center"}, {Anchor::Bottom, "Its bottom"}}
+        };
+        // Where a landscape lies in the scene
+        constexpr std::array<Option<Anchor>, 3> GroundAnchors{
+            {Anchors[0], Anchors[1], {Anchor::Ground, "Its bottom, on the ground"}}
+        };
+        // A tree stands by its foot either way
+        constexpr std::array<Option<Anchor>, 2> TreeAnchors{
+            {{Anchor::Center, "Its foot"}, {Anchor::Ground, "Its foot, on the ground"}}
         };
         constexpr std::array<Option<MaterialType>, 7> MaterialTypes{
             {{MaterialType::Matte, "Matte"}, {MaterialType::Plastic, "Plastic"}, {MaterialType::Metal, "Metal"},
@@ -743,6 +778,37 @@ namespace raytracerui
                 ImGui::TextDisabled("%s", summary.c_str());
             }
             return open;
+        }
+
+        // The nodes of a list's entries, each with a button that removes it: titleOf and summaryOf an entry's by its
+        // index, rowsOf its rows (true where they changed it)
+        template <typename Entry>
+        bool entryNodes(std::vector<Entry>& entries, const std::function<std::string(ASizeT)>& titleOf,
+                        const std::function<std::string(ASizeT)>& summaryOf, const std::function<bool(ASizeT)>& rowsOf)
+        {
+            auto changed = false;
+            std::optional<ASizeT> removed;
+            for (auto index = Zero<ASizeT>(); index < entries.size(); ++index)
+            {
+                ImGui::PushID(static_cast<int>(index));
+                if (groupNode((titleOf(index) + "###entry").c_str(), summaryOf(index)))
+                {
+                    changed |= rowsOf(index);
+                    propertyRow("");
+                    if (ImGui::Button("Remove"))
+                    {
+                        removed = index;
+                    }
+                    ImGui::TreePop();
+                }
+                ImGui::PopID();
+            }
+            if (removed)
+            {
+                entries.erase(entries.begin() + static_cast<std::ptrdiff_t>(*removed));
+                changed = true;
+            }
+            return changed;
         }
 
         // The id of a light's or object's node in its list
@@ -1540,7 +1606,7 @@ namespace raytracerui
         }
 
         // A new object of the form at the place: half a unit across, a floor through the place, a mesh fitted to half a
-        // unit
+        // unit, a landscape below it
         [[nodiscard]] ObjectModel
         newObject(const FormKind kind, const Float3& place, const std::vector<std::string>& meshes)
         {
@@ -1556,6 +1622,20 @@ namespace raytracerui
                 object.form.mesh = listedName(meshes, "teapot");
                 object.form.fit = Half<Float>();
                 object.name = object.form.mesh;
+                break;
+            case FormKind::Tree:
+                {
+                    // as high as it grows, its foot at the place
+                    auto plant = treePreset(TreePreset::Broadleaf);
+                    object.name = "tree";
+                    object.form = std::move(plant.form);
+                    object.material = std::move(plant.material);
+                    object.meshMaterials = std::move(plant.meshMaterials);
+                    break;
+                }
+            case FormKind::Landscape: object.name = "landscape";
+                // its hills below the place
+                object.placement.translation -= Float3(Zero<Float>(), object.form.landscape.height, Zero<Float>());
                 break;
             default: object.name = formName(object.form);
                 object.placement.scale = Float3(static_cast<Float>(0.25));
@@ -1744,6 +1824,512 @@ namespace raytracerui
             return changed;
         }
 
+        // The rows of a clearing's outline: its corners (x, z), each one removable while more than three are left, and a
+        // corner added halfway along the side from the last one to the first
+        bool outlineRows(std::vector<Float2>& outline)
+        {
+            constexpr ASizeT Least = 3;
+            auto changed = false;
+            std::optional<ASizeT> removed;
+            const auto removable = outline.size() > Least;
+            for (auto index = Zero<ASizeT>(); index < outline.size(); ++index)
+            {
+                auto& corner = outline[index];
+                const auto label = std::format("Corner {}", index + 1);
+                changed |= row(label.c_str(), "Its place along x and z in the landscape's space", [&]
+                {
+                    if (removable)
+                    {
+                        const auto room = ImGui::GetContentRegionAvail().x - buttonWidth("Remove")
+                            - ImGui::GetStyle().ItemSpacing.x;
+                        ImGui::SetNextItemWidth(std::max(room, 1.f));
+                    }
+                    std::array shown{static_cast<float>(x(corner)), static_cast<float>(y(corner))};
+                    const auto dragged = ImGui::DragFloat2("##value", shown.data(), 0.01f, -FLT_MAX, FLT_MAX, "%.3f");
+                    if (dragged)
+                    {
+                        corner = Float2(static_cast<Float>(shown[0]), static_cast<Float>(shown[1]));
+                    }
+                    if (removable)
+                    {
+                        ImGui::SameLine();
+                        if (ImGui::Button("Remove"))
+                        {
+                            removed = index;
+                        }
+                    }
+                    return dragged;
+                });
+            }
+            if (removed)
+            {
+                outline.erase(outline.begin() + static_cast<std::ptrdiff_t>(*removed));
+                changed = true;
+            }
+            propertyRow("");
+            if (ImGui::Button("Add corner"))
+            {
+                outline.push_back(Half<Float2>() * (outline.back() + outline.front()));
+                changed = true;
+            }
+            return changed;
+        }
+
+        // The rows of the objects that a clearing lies around, by their names: each one removable, and one added from
+        // the scene's
+        bool clearedObjectRows(std::vector<std::string>& names, const std::vector<ObjectModel>& objects)
+        {
+            auto changed = false;
+            std::optional<ASizeT> removed;
+            for (auto index = Zero<ASizeT>(); index < names.size(); ++index)
+            {
+                ImGui::PushID(static_cast<int>(index));
+                propertyRow(index == Zero<ASizeT>() ? "Objects" : "");
+                if (ImGui::Button("Remove"))
+                {
+                    removed = index;
+                }
+                ImGui::SameLine();
+                const auto there = std::ranges::find(objects, names[index], &ObjectModel::name) != objects.end();
+                if (there)
+                {
+                    ImGui::TextUnformatted(names[index].c_str());
+                }
+                else
+                {
+                    ImGui::TextColored(ErrorColor, "%s (not in the scene)", names[index].c_str());
+                }
+                ImGui::PopID();
+            }
+            if (removed)
+            {
+                names.erase(names.begin() + static_cast<std::ptrdiff_t>(*removed));
+                changed = true;
+            }
+            return row("Add object",
+                       "One of the scene's objects: the clearing lies around all of its objects together, under the "
+                       "lowest of them, and follows them. Not planes, which have no bounds, and landscapes",
+                       [&]
+                       {
+                           auto added = false;
+                           ImGui::SetNextItemWidth(-FLT_MIN);
+                           if (!ImGui::BeginCombo("##value", names.empty() ? "(none yet)" : ""))
+                           {
+                               return false;
+                           }
+                           std::vector<std::string> offered;
+                           for (const auto& object : objects)
+                           {
+                               if (!object.name.empty() && object.form.kind != FormKind::Plane
+                                   && object.form.kind != FormKind::Landscape
+                                   && std::ranges::find(names, object.name) == names.end())
+                               {
+                                   offered.push_back(object.name);
+                               }
+                           }
+                           std::ranges::sort(offered);
+                           offered.erase(std::ranges::unique(offered).begin(), offered.end());
+                           ImGuiListClipper clipper;
+                           clipper.Begin(static_cast<int>(offered.size()));
+                           while (clipper.Step())
+                           {
+                               for (auto index = clipper.DisplayStart; index < clipper.DisplayEnd; ++index)
+                               {
+                                   if (const auto& name = offered[static_cast<ASizeT>(index)];
+                                       ImGui::Selectable(name.c_str()))
+                                   {
+                                       names.push_back(name);
+                                       added = true;
+                                   }
+                               }
+                           }
+                           ImGui::EndCombo();
+                           return added;
+                       }) || changed;
+        }
+
+        // The rows of a landscape's clearing; level: the height it came to, none where it levels nothing (or before
+        // it is compiled)
+        bool clearingRows(
+            ClearingModel& clearing, const std::vector<ObjectModel>* const objects, const std::optional<Float> level
+        )
+        {
+            constexpr auto* ShapeHelp = "In the landscape's own space, x to the right and z to the front";
+            const auto ofObjects = clearing.shape == ClearingShape::Objects;
+            auto changed = objects || ofObjects ? choiceRow("Shape", clearing.shape, ClearingShapes, ShapeHelp)
+                                                : choiceRow("Shape", clearing.shape, PlainClearingShapes, ShapeHelp);
+            if (clearing.shape == ClearingShape::Outline && clearing.points.empty())
+            {
+                // the rectangle it was, for a start
+                const auto half = Half<Float2>() * clearing.size;
+                const auto across = half * Float2(One<Float>(), NegativeOne<Float>());
+                clearing.points = {
+                    clearing.position - half, clearing.position + across, clearing.position + half,
+                    clearing.position - across
+                };
+            }
+            if (clearing.shape == ClearingShape::Rectangle || clearing.shape == ClearingShape::Disc)
+            {
+                changed |= dragRow("Position", clearing.position, 0.01f, -FLT_MAX, FLT_MAX, "%.3f",
+                                   "Its middle along x and z");
+            }
+            switch (clearing.shape)
+            {
+            case ClearingShape::Rectangle:
+                if (dragRow("Size", clearing.size, 0.01f, FLT_MIN, FLT_MAX, "%.3f", "Its sides along x and z"))
+                {
+                    clearing.size = max(clearing.size, Float2(static_cast<Float>(FLT_MIN)));
+                    changed = true;
+                }
+                changed |= dragRow("Rotation (deg)", clearing.rotation, 0.5f, -360.f, 360.f, "%.1f",
+                                   "About the y axis, as an object's");
+                break;
+            case ClearingShape::Disc:
+                changed |= dragRow("Radius", clearing.radius, 0.01f, FLT_MIN, FLT_MAX, "%.3f", {},
+                                   ImGuiSliderFlags_AlwaysClamp);
+                break;
+            case ClearingShape::Outline:
+                changed |= outlineRows(clearing.points);
+                break;
+            case ClearingShape::Objects:
+                if (objects)
+                {
+                    changed |= clearedObjectRows(clearing.objects, *objects);
+                }
+                break;
+            }
+            changed |= dragRow("Margin", clearing.margin, 0.005f, 0.f, FLT_MAX, "%.3f",
+                               "How far the level ground reaches beyond the shape", ImGuiSliderFlags_AlwaysClamp);
+            changed |= dragRow("Blend", clearing.blend, 0.005f, 0.f, FLT_MAX, "%.3f",
+                               "Over how much more than the margin it blends into the ground around it; 0 is a cliff",
+                               ImGuiSliderFlags_AlwaysClamp);
+            const auto shown = level ? std::format(": {:.3f}", *level) : std::string();
+            changed |= optionalRow(
+                "Height", clearing.height, level.value_or(Zero<Float>()),
+                (ofObjects ? "the objects' lowest point" : "the mean of the ground") + shown, 0.005f, -FLT_MAX, "%.3f",
+                "The level ground's height above the landscape's sea. Where clearings overlap, the lowest counts"
+            );
+            if (ofObjects && !level)
+            {
+                noteRow("Levels nothing: none of its objects is in the scene");
+            }
+            return changed;
+        }
+
+        // The rows of what a landscape is generated from; info: what came of it (none for the forms of operands, lights
+        // and fogs), objects: the scene's, which its clearings may lie around (null for those forms)
+        bool landscapeRows(
+            LandscapeModel& landscape, const std::vector<ObjectModel>* const objects,
+            const std::optional<CompiledLandscapeInfo>& info
+        )
+        {
+            constexpr auto AlwaysClamp = ImGuiSliderFlags_AlwaysClamp;
+            auto changed = seedRow("Seed", landscape.seed, "Another landscape of the same kind");
+            if (dragRow("Size", landscape.size, 0.02f, FLT_MIN, FLT_MAX, "%.3f", "Its sides along x and z"))
+            {
+                landscape.size = max(landscape.size, Float2(static_cast<Float>(FLT_MIN)));
+                changed = true;
+            }
+            changed |= dragRow("Height", landscape.height, 0.005f, 0.f, FLT_MAX, "%.3f",
+                               "How high the ground would rise without rivers, which take their share", AlwaysClamp);
+            // a level ground has no hills
+            if (landscape.height > Zero<Float>())
+            {
+                changed |= dragRow("Hills apart", landscape.featureSize, 0.01f, FLT_MIN, FLT_MAX, "%.3f",
+                                   "How far apart the largest hills are", AlwaysClamp);
+                changed |= sliderRow("Roughness", landscape.roughness, 0.f, 1.f, "%.2f",
+                                     "How strong each size of hills is, as a share of the one twice as large: 0 the "
+                                     "largest alone");
+                changed |= sliderRow("Ridges", landscape.ridges, 0.f, 1.f, "%.2f",
+                                     "How much of the ground is ridges between round valleys; 0: hills and hollows "
+                                     "alike");
+                changed |= dragRow("Warp", landscape.warp, 0.002f, 0.f, FLT_MAX, "%.3f",
+                                   "How far the hills are pushed about sideways, in their sizes", AlwaysClamp);
+                changed |= dragRow("Shore", landscape.edge, 0.01f, 0.f, FLT_MAX, "%.3f",
+                                   "Over which width the ground sinks to the sea towards the edges: an island. 0: cut "
+                                   "off as it stands", AlwaysClamp);
+                changed |= dragRow("Erosion", landscape.erosion, 0.01f, 0.f, FLT_MAX, "%.2f",
+                                   "How long rivers wear the ground down while it rises, times how strong they are: "
+                                   "about 1 cuts valleys, 10 leaves low hills, 0 none", AlwaysClamp);
+                changed |= sliderRow("Steepest (deg)", landscape.steepest, 0.f, 90.f, "%.1f",
+                                     "The slope up to which the ground holds: 30 to 45 for scree, 90 for rock that "
+                                     "stands upright");
+                landscape.roughness = clamp(landscape.roughness, Zero<Float>(), One<Float>());
+                landscape.ridges = clamp(landscape.ridges, Zero<Float>(), One<Float>());
+                landscape.steepest = clamp(landscape.steepest, Zero<Float>(), static_cast<Float>(90));
+            }
+            changed |= dragRow("Depth", landscape.depth, 0.005f, 0.f, FLT_MAX, "%.3f",
+                               "How far the block reaches below its lowest ground", AlwaysClamp);
+            changed |= row("Resolution",
+                           "The grid cells along its longer side: a square of 256 has 0.13 million faces, one of 1024 2.1 "
+                           "million, and gigabytes from 3000 on",
+                           [&]
+                           {
+                               return ImGui::DragInt("##value", &landscape.resolution, 1.f, 1,
+                                                     LandscapeModel::MaxResolution, "%d", AlwaysClamp);
+                           });
+            if (info)
+            {
+                propertyRow("Ground", "Its lowest and highest point above the sea, after the rivers and the clearings");
+                ImGui::TextDisabled("%.3f to %.3f", static_cast<double>(info->lowest),
+                                    static_cast<double>(info->highest));
+                propertyRow("Generated", "How long it took the last time, with its KD-tree, and what it takes");
+                ImGui::TextDisabled("in %.0f ms, %.1f MB", 1e3 * info->seconds,
+                                    static_cast<double>(info->bytes) / 1e6);
+            }
+
+            ImGui::PushID("Clearings");
+            auto& clearings = landscape.clearings;
+            if (groupNode(std::format("Clearings ({})###list", clearings.size()).c_str(), "",
+                          ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                std::optional<ASizeT> removed;
+                for (auto index = Zero<ASizeT>(); index < clearings.size(); ++index)
+                {
+                    auto& clearing = clearings[index];
+                    ImGui::PushID(static_cast<int>(index));
+                    if (groupNode(std::format("Clearing {}###clearing", index + 1).c_str(),
+                                  nameOf(ClearingShapes, clearing.shape), ImGuiTreeNodeFlags_DefaultOpen))
+                    {
+                        const auto level = info && index < info->clearingHeights.size() ? info->clearingHeights[index]
+                                                                                        : std::nullopt;
+                        changed |= clearingRows(clearing, objects, level);
+                        propertyRow("");
+                        if (ImGui::Button("Remove"))
+                        {
+                            removed = index;
+                        }
+                        ImGui::TreePop();
+                    }
+                    ImGui::PopID();
+                }
+                if (removed)
+                {
+                    clearings.erase(clearings.begin() + static_cast<std::ptrdiff_t>(*removed));
+                    changed = true;
+                }
+                propertyRow("", "A place that is kept level: a building site, a road, the shore of a lake");
+                if (ImGui::Button("Add clearing"))
+                {
+                    clearings.emplace_back();
+                    changed = true;
+                }
+                ImGui::TreePop();
+            }
+            ImGui::PopID();
+            return changed;
+        }
+
+        // A whole number of at least least, typed or dragged
+        bool countRow(const char* label, int& count, const int least, const int most, const std::string& help)
+        {
+            return row(label, help, [&]
+            {
+                return ImGui::DragInt("##value", &count, 0.2f, least, most, "%d", ImGuiSliderFlags_AlwaysClamp);
+            });
+        }
+
+        // A share from 0 to 1, or a bend from -1 to 1 (least)
+        bool shareRow(const char* label, Float& share, const std::string& help, const float least = 0.f)
+        {
+            const auto changed = sliderRow(label, share, least, 1.f, "%.2f", help);
+            share = clamp(share, static_cast<Float>(least), One<Float>());
+            return changed;
+        }
+
+        bool degreesRow(const char* label, Float& angle, const std::string& help)
+        {
+            return dragRow(label, angle, 0.2f, -FLT_MAX, FLT_MAX, "%.1f", help);
+        }
+
+        // The rows of one level of a tree's branches
+        bool treeBranchesRows(TreeBranchesModel& branches)
+        {
+            auto changed = countRow("Count", branches.count, 0, TreeModel::MaxCount,
+                                    "How many grow on what carries them, at most: short ones carry fewer");
+            changed |= countRow("Per whorl", branches.perWhorl, 1, TreeModel::MaxCount,
+                                "How many of them grow at one height, evenly around: a conifer's whorls");
+            changed |= choiceRow("Arrangement", branches.arrangement, BranchArrangements,
+                                 "On all sides, each turned against the one before, or to the left and right by turns");
+            if (branches.arrangement == raytracer::BranchArrangement::Around)
+            {
+                changed |= degreesRow("Turn (deg)", branches.turn,
+                                      "How far each one (each whorl) is turned against the one before");
+            }
+            changed |= shareRow("Bare", branches.bare, "The share of what carries them without any, from its base");
+            changed |= dragRow("Length", branches.length, 0.002f, 0.f, FLT_MAX, "%.3f",
+                               "As a share of the length of what carries them", ImGuiSliderFlags_AlwaysClamp);
+            changed |= shareRow("Length, varied", branches.lengthVariation, "How much it differs, to either side");
+            changed |= degreesRow("Angle (deg)", branches.angle, "Between them and what carries them, at its base");
+            changed |= degreesRow("Angle at the tip", branches.tipAngle, "The same at its tip, in degrees");
+            changed |= degreesRow("Angles, varied", branches.angleVariation,
+                                  "How far the angles and the turn differ, to either side in degrees");
+            changed |= shareRow("Bend", branches.bend, "Up to the light (1) or down by their weight (-1)", -1.f);
+            changed |= degreesRow("Wobble (deg)", branches.wobble, "How far they wander off their way");
+            return changed;
+        }
+
+        bool treeLeavesRows(TreeLeavesModel& leaves)
+        {
+            auto changed = countRow("Count", leaves.count, 0, TreeModel::MaxCount,
+                                    "How many grow on one twig at most; 0: none");
+            if (leaves.count == 0)
+            {
+                return changed;
+            }
+            changed |= shareRow("Share", leaves.share, "How many of them are there: 1 in summer, 0 in winter");
+            if (!(leaves.share > Zero<Float>()))
+            {
+                return changed;
+            }
+            changed |= choiceRow("Shape", leaves.shape, LeafShapes);
+            if (dragRow("Length", leaves.size, 0.001f, FLT_MIN, FLT_MAX, "%.4f"))
+            {
+                leaves.size = max(leaves.size, static_cast<Float>(FLT_MIN));
+                changed = true;
+            }
+            changed |= shareRow("Length, varied", leaves.sizeVariation, "How much it differs, to either side");
+            changed |= dragRow("Width", leaves.width, 0.002f, FLT_MIN, FLT_MAX, "%.3f", "As a share of their length",
+                               ImGuiSliderFlags_AlwaysClamp);
+            changed |= choiceRow("Arrangement", leaves.arrangement, BranchArrangements,
+                                 "On all sides of the twig, or to the left and right by turns");
+            changed |= shareRow("Bare", leaves.bare, "The share of the twig without leaves, from its base");
+            changed |= degreesRow("Angle (deg)", leaves.angle, "Between them and their twig");
+            changed |= degreesRow("Angle, varied", leaves.angleVariation, "How far it differs, to either side");
+            changed |= shareRow("Bend", leaves.bend, "Up to the light (1) or down by their weight (-1)", -1.f);
+            changed |= shareRow("Facing the sky", leaves.facing,
+                                "How far they turn their upper sides up: 0 as they grow around the twig, 1 all of them");
+            return changed;
+        }
+
+        // The preset that the tree is, whatever its seed; none for one of its own
+        [[nodiscard]] std::optional<TreePreset> presetOf(const TreeModel& tree)
+        {
+            for (const auto& [preset, name] : TreePresets)
+            {
+                auto plain = treePreset(preset).form.tree;
+                plain.seed = tree.seed;
+                if (plain == tree)
+                {
+                    return preset;
+                }
+            }
+            return std::nullopt;
+        }
+
+        // The rows of what a tree is grown from; info: what came of it (none for the forms of lights and plants), take
+        // gets the bark and the leaves of a kind that was picked
+        bool treeRows(
+            TreeModel& tree, const std::optional<CompiledTreeInfo>& info,
+            const std::function<void(const PlantModel&)>& take
+        )
+        {
+            constexpr auto AlwaysClamp = ImGuiSliderFlags_AlwaysClamp;
+            const auto preset = presetOf(tree);
+            auto changed = row(
+                "Kind of tree",
+                take ? "Takes this kind's shape, bark and leaves in place of its own; the seed stays"
+                     : "Takes this kind's shape in place of its own; the seed stays",
+                [&]
+                {
+                    auto picked = false;
+                    ImGui::SetNextItemWidth(-FLT_MIN);
+                    if (ImGui::BeginCombo("##value", preset ? nameOf(TreePresets, *preset) : "Its own"))
+                    {
+                        for (const auto& [each, name] : TreePresets)
+                        {
+                            if (ImGui::Selectable(name, preset == each))
+                            {
+                                const auto plant = treePreset(each);
+                                const auto seed = tree.seed;
+                                tree = plant.form.tree;
+                                tree.seed = seed;
+                                if (take)
+                                {
+                                    take(plant);
+                                }
+                                picked = true;
+                            }
+                        }
+                        ImGui::EndCombo();
+                    }
+                    return picked;
+                }
+            );
+            changed |= seedRow("Seed", tree.seed, "Another tree of the same kind");
+            changed |= dragRow("Height", tree.height, 0.01f, FLT_MIN, FLT_MAX, "%.3f", "Its trunk's length", AlwaysClamp);
+            changed |= dragRow("Trunk radius", tree.trunkRadius, 0.001f, FLT_MIN, FLT_MAX, "%.4f",
+                               "At the ground, without the flare", AlwaysClamp);
+            changed |= dragRow("Flare", tree.flare, 0.005f, 0.f, FLT_MAX, "%.2f",
+                               "How much wider the trunk gets at the ground, as a share of its radius", AlwaysClamp);
+            changed |= countRow("Trunks", tree.stems, 1, TreeModel::MaxCount, "How many rise from the ground");
+            if (tree.stems > 1)
+            {
+                changed |= shareRow("Shorter ones", tree.stemVariation,
+                                    "How much shorter than the first trunk the others may be");
+            }
+            changed |= degreesRow("Lean (deg)", tree.lean, "How far its trunks lean from upright");
+            changed |= degreesRow("Lean, varied", tree.leanVariation, "How far that differs, to either side");
+            changed |= countRow("Forks", tree.forks, 0, TreeModel::MaxForks, "How often each trunk divides in two");
+            if (tree.forks > 0)
+            {
+                changed |= degreesRow("Fork angle (deg)", tree.forkAngle, "Between the two");
+            }
+            changed |= shareRow("Bend", tree.bend, "Of the trunk: up to the light (1) or down by the weight (-1)", -1.f);
+            changed |= degreesRow("Wobble (deg)", tree.wobble, "How far the trunk wanders off its way");
+            if (!tree.branches.empty())
+            {
+                changed |= choiceRow("Crown", tree.crown, CrownShapes,
+                                     "How long the branches on the trunk are by their height on it");
+                changed |= dragRow("Thinning", tree.thinning, 0.005f, 0.f, FLT_MAX, "%.2f",
+                                   "How much thinner a shorter branch is: the exponent of its length's share of the "
+                                   "length of what carries it", AlwaysClamp);
+            }
+            changed |= countRow("Detail", tree.detail, 1, TreeModel::MaxDetail,
+                                "The facets around and along a trunk, half as many on each level of branches after it");
+
+            ImGui::PushID("Branches");
+            if (groupNode(std::format("Branches ({})###list", tree.branches.size()).c_str(), ""))
+            {
+                changed |= entryNodes<TreeBranchesModel>(
+                    tree.branches,
+                    [&](const ASizeT index)
+                    {
+                        return index == Zero<ASizeT>() ? std::string("On the trunk") : std::format("On level {}", index);
+                    },
+                    [&](const ASizeT index) { return std::format("up to {}", tree.branches[index].count); },
+                    [&](const ASizeT index) { return treeBranchesRows(tree.branches[index]); }
+                );
+                propertyRow("", "Smaller branches on the last ones; the leaves move on to them");
+                if (ImGui::Button("Add level"))
+                {
+                    tree.branches.emplace_back();
+                    changed = true;
+                }
+                ImGui::TreePop();
+            }
+            ImGui::PopID();
+            if (groupNode("Leaves", tree.leaves.count > 0 ? nameOf(LeafShapes, tree.leaves.shape) : "none"))
+            {
+                changed |= treeLeavesRows(tree.leaves);
+                ImGui::TreePop();
+            }
+            if (info)
+            {
+                propertyRow("Grown", "How long it took the last time, with its KD-tree, and what it takes");
+                ImGui::TextDisabled("in %.0f ms, %.1f MB", 1e3 * info->seconds, static_cast<double>(info->bytes) / 1e6);
+                propertyRow("Parts", "Its trunks and branches, and its leaves");
+                ImGui::TextDisabled("%zu branches, %zu leaves", static_cast<size_t>(info->branches),
+                                    static_cast<size_t>(info->leaves));
+                if (info->limited)
+                {
+                    noteRow(std::format("More than {} faces: some of its parts are left out",
+                                        raytracer::TreeParameters::MaxFacets), &ErrorColor);
+                }
+            }
+            return changed;
+        }
+
         // The rows of an analytic form's proportions, of a CSG form's operation and operands, of a CSG layer's
         // positives and cutouts (meshes: the names of data/meshes, for operands)
         // The rows of the form's proportions; a CSG form's operands with their materials, theirs starting from the
@@ -1850,7 +2436,7 @@ namespace raytracerui
                                       formName(operand.form), ImGuiTreeNodeFlags_DefaultOpen))
                         {
                             changed |= operandRows(operand, OperandFormKinds,
-                                                   "A solid: not a disc; a mesh only where it is closed", meshes,
+                                                   "A solid: not a disc or a tree; a mesh only where it is closed", meshes,
                                                    materialRows, around);
                             ImGui::TreePop();
                         }
@@ -1880,6 +2466,23 @@ namespace raytracerui
             }
         }
 
+        // The landscapes' clearings around an object go on naming it by its new name, where no other object has the
+        // former one
+        void renameInClearings(std::vector<ObjectModel>& objects, const std::string& former, const std::string& name)
+        {
+            if (former.empty() || std::ranges::find(objects, former, &ObjectModel::name) != objects.end())
+            {
+                return;
+            }
+            for (auto& object : objects)
+            {
+                for (auto& clearing : object.form.landscape.clearings)
+                {
+                    std::ranges::replace(clearing.objects, former, name);
+                }
+            }
+        }
+
         // Keeps each scale away from 0 (with its sign)
         void keepScale(Float3& scale) noexcept
         {
@@ -1887,8 +2490,9 @@ namespace raytracerui
             scale = select(abs(scale) < Float3(MinScale), minimum, scale);
         }
 
-        // The rows of an object's or an operand's placement
-        bool placementRows(PlacementModel& placement)
+        // The rows of an object's or an operand's placement; a landscape stands by its sea, whatever its anchor. ground:
+        // the scene has a landscape to stand on
+        bool placementRows(PlacementModel& placement, const FormModel& form, const bool ground)
         {
             auto changed = false;
             if (dragRow("Scale", placement.scale, 0.005f, -FLT_MAX, FLT_MAX, "%.3f"))
@@ -1899,9 +2503,33 @@ namespace raytracerui
             changed |= dragRow("Rotation (deg)", placement.rotation, 0.5f, -360.f, 360.f, "%.1f",
                                "About x, then y, then z");
             changed |= dragRow("Translation", placement.translation, 0.01f, -FLT_MAX, FLT_MAX, "%.3f");
-            changed |= choiceRow("Placed by", placement.anchor, Anchors,
-                                 "What the translation places: the object's center, or its bottom (it stands there)");
-            return changed;
+            if (form.kind == FormKind::Landscape)
+            {
+                return changed;
+            }
+            // (one that stands on the ground shows it where there is none any more, too)
+            const auto grounded = ground || placement.anchor == Anchor::Ground;
+            constexpr auto* GroundHelp = "What the translation places: the object's center, its bottom (it stands there), "
+                                         "or its bottom as high above the landscape's ground there as y says, "
+                                         "whatever the landscape's seed";
+            if (form.kind == FormKind::Tree)
+            {
+                if (grounded)
+                {
+                    auto shown = placement.anchor == Anchor::Ground ? Anchor::Ground : Anchor::Center;
+                    if (choiceRow("Placed by", shown, TreeAnchors, GroundHelp))
+                    {
+                        placement.anchor = shown;
+                        changed = true;
+                    }
+                }
+                return changed;
+            }
+            return (grounded ? choiceRow("Placed by", placement.anchor, GroundAnchors, GroundHelp)
+                             : choiceRow("Placed by", placement.anchor, Anchors,
+                                         "What the translation places: the object's center, or its bottom (it stands "
+                                         "there)"))
+                || changed;
         }
 
         // The rows of a CSG form's operand: its form of those kinds (a CSG form's operands in turn) and its placement
@@ -1932,9 +2560,13 @@ namespace raytracerui
             {
                 changed |= meshRows(form, meshes);
             }
+            if (form.kind == FormKind::Landscape)
+            {
+                changed |= landscapeRows(form.landscape, nullptr, std::nullopt);
+            }
             if (groupNode("Placement", "", ImGuiTreeNodeFlags_DefaultOpen))
             {
-                changed |= placementRows(placement);
+                changed |= placementRows(placement, form, false);
                 ImGui::TreePop();
             }
             // (a light's and a fog's form have no materials)
@@ -1990,7 +2622,8 @@ namespace raytracerui
                                   layerOperandSummary(operand), ImGuiTreeNodeFlags_DefaultOpen))
                     {
                         changed |= operandRows(operand, LayerOperandFormKinds,
-                                               "A finite solid: not a plane or a disc; a mesh only where it is closed",
+                                               "A finite solid: not a plane, a disc or a tree; a mesh only where it is "
+                                               "closed",
                                                meshes, materialRows, around);
                         changed |= row("Count", "The copies along x, y and z, around where the placement puts it",
                                        [&]
@@ -2332,37 +2965,6 @@ namespace raytracerui
                 ImGui::TextUnformatted(std::format("{:.3g} deg", Two<Float>() * place.angularRadius).c_str());
             }
             ImGui::TreePop();
-            return changed;
-        }
-
-        // The nodes of a list's entries, each with a button that removes it: titleOf and summaryOf an entry's by its
-        // index, rowsOf its rows (true where they changed it)
-        template <typename Entry>
-        bool entryNodes(std::vector<Entry>& entries, const std::function<std::string(ASizeT)>& titleOf,
-                        const std::function<std::string(ASizeT)>& summaryOf, const std::function<bool(ASizeT)>& rowsOf)
-        {
-            auto changed = false;
-            std::optional<ASizeT> removed;
-            for (auto index = Zero<ASizeT>(); index < entries.size(); ++index)
-            {
-                ImGui::PushID(static_cast<int>(index));
-                if (groupNode((titleOf(index) + "###entry").c_str(), summaryOf(index)))
-                {
-                    changed |= rowsOf(index);
-                    propertyRow("");
-                    if (ImGui::Button("Remove"))
-                    {
-                        removed = index;
-                    }
-                    ImGui::TreePop();
-                }
-                ImGui::PopID();
-            }
-            if (removed)
-            {
-                entries.erase(entries.begin() + static_cast<std::ptrdiff_t>(*removed));
-                changed = true;
-            }
             return changed;
         }
 
@@ -3571,28 +4173,35 @@ namespace raytracerui
     }
 
     bool SceneExplorer::drawForm(
-        FormModel& form, const FormUse use, const CompiledObjectInfo& info, const MaterialModel& around
+        FormModel& form, const FormUse use, const CompiledObjectInfo& info, const MaterialModel& around,
+        const std::vector<ObjectModel>* const objects, const TakePlant& takePlant
     ) const
     {
         if (!groupNode("Form", formName(form), ImGuiTreeNodeFlags_DefaultOpen))
         {
             return false;
         }
-        const auto ofObject = use == FormUse::Object;
+        // (with materials of its own)
+        const auto ofObject = use == FormUse::Object || use == FormUse::Plant;
         auto changed = use == FormUse::Light
             ? choiceRow("Kind", form.kind, LightFormKinds, "A disc glows from its front: +y before the rotation")
             : use == FormUse::Fog
             ? choiceRow("Kind", form.kind, OperandFormKinds,
                         "The solid the fog fills: all behind a plane, a mesh only where it is closed (the log tells)")
+            : use == FormUse::Plant
+            ? choiceRow("Kind", form.kind, PlantFormKinds, "A tree, a mesh, a boulder: any finite form")
             : choiceRow("Kind", form.kind, FormKinds);
         if (changed)
         {
-            // the new kind's proportions; the box's mapping, the mesh and a CSG form's operands (a layer's cutouts)
-            // are kept for when it is one again, a CSG node's two operands and a layer's cutouts only for their kind
+            // the new kind's proportions; the box's mapping, the mesh, the landscape, the tree and a CSG form's operands
+            // (a layer's cutouts) are kept for when it is one again, a CSG node's two operands and a layer's cutouts only
+            // for their kind
             auto changedForm = FormModel::of(form.kind);
             changedForm.boxMapping = form.boxMapping;
             changedForm.mesh = form.mesh;
             changedForm.fit = form.fit;
+            changedForm.landscape = form.landscape;
+            changedForm.tree = form.tree;
             const auto keptNode = form.operands.size() == Two<ASizeT>() && form.cutouts.empty();
             const auto keptLayer = !form.cutouts.empty();
             if (form.kind == FormKind::CSG ? keptNode : form.kind == FormKind::CSGLayer ? keptLayer
@@ -3626,6 +4235,14 @@ namespace raytracerui
         {
             changed |= meshRows(form, meshes);
         }
+        if (form.kind == FormKind::Landscape)
+        {
+            changed |= landscapeRows(form.landscape, objects, info.landscape);
+        }
+        if (form.kind == FormKind::Tree)
+        {
+            changed |= treeRows(form.tree, info.tree, takePlant);
+        }
         if (info.compiled)
         {
             if (info.faces > Zero<ASizeT>())
@@ -3651,7 +4268,7 @@ namespace raytracerui
 
     bool SceneExplorer::drawObject(SceneSession& session, const ASizeT index) const
     {
-        auto& [name, description, form, placement, material, meshMaterials, transform, temperature] =
+        auto& [name, description, form, placement, material, meshMaterials, transform, temperature, plants] =
             session.edit().objects[index];
         // one object's, not a copy of all (10000 in the Procedural scene, for each open node and frame). An object
         // added since the model was compiled last has none yet (not compiled, as one whose mesh is missing): only the
@@ -3659,35 +4276,218 @@ namespace raytracerui
         const auto info = session.objectInfo(index);
         const auto layoutCompiled = session.compiledLayout() == session.layout();
 
+        const auto formerName = name;
         auto changed = nameRow(name, "Enter renames the object");
+        if (name != formerName)
+        {
+            renameInClearings(session.edit().objects, formerName, name);
+        }
         notesRow(session, description, "Saved with the scene, shown as the object's tooltip");
         if (layoutCompiled && !info.compiled)
         {
             noteRow("Not in the scene: its mesh wasn't found (see the log)", &ErrorColor);
         }
 
-        changed |= drawForm(form, FormUse::Object, info, material);
+        changed |= drawForm(form, FormUse::Object, info, material, &session.edit().objects, [&](const PlantModel& plant)
+        {
+            material = plant.material;
+            meshMaterials = plant.meshMaterials;
+        });
+        if (form.kind == FormKind::Landscape)
+        {
+            changed |= drawPlants(plants, form.landscape, info.landscape);
+        }
 
         if (groupNode("Placement", "", ImGuiTreeNodeFlags_DefaultOpen))
         {
-            changed |= placementRows(placement);
+            const auto ground = std::ranges::any_of(session.model().objects, [](const ObjectModel& object)
+            {
+                return object.form.kind == FormKind::Landscape;
+            });
+            changed |= placementRows(placement, form, ground);
             noteRow("Object mode (2): right-drag moves it along z, left-drag scales it");
             ImGui::TreePop();
         }
 
-        // a mesh whose file has materials: those by their names, each as the file describes it or replaced
-        const auto& fileMaterials = info.meshMaterials;
-        const auto ofFile = form.kind == FormKind::Mesh && !fileMaterials.empty();
         if (groupNode("Material", nameOf(MaterialTypes, material.type), ImGuiTreeNodeFlags_DefaultOpen))
         {
-            if (ofFile)
+            if (form.kind == FormKind::Mesh && !info.meshMaterials.empty())
             {
                 noteRow("Of the facets that name none of the file's materials");
+            }
+            if (form.kind == FormKind::Tree)
+            {
+                noteRow("Of its bark");
             }
             changed |= drawMaterial(material);
             ImGui::TreePop();
         }
-        if (ofFile
+        changed |= drawMeshMaterials(form, meshMaterials, info.meshMaterials, info.meshMaps);
+
+        changed |= drawTemperature(temperature);
+
+        ImGui::SetNextItemOpen(transform != TextureTransformModel{}, ImGuiCond_Once);
+        if (groupNode("Texture transform", ""))
+        {
+            changed |= dragRow("Scale", transform.scale, 0.01f, -FLT_MAX, FLT_MAX, "%.3f");
+            changed |= dragRow("Rotation", transform.rotation, 0.5f, -360.f, 360.f, "%.1f deg");
+            changed |= dragRow("Translation", transform.translation, 0.005f, -FLT_MAX, FLT_MAX, "%.3f");
+            ImGui::TreePop();
+        }
+
+        if (changed)
+        {
+            session.commit();
+        }
+        return changed;
+    }
+
+    bool SceneExplorer::drawPlants(
+        std::vector<PlantsModel>& plants, const LandscapeModel& landscape,
+        const std::optional<CompiledLandscapeInfo>& info
+    ) const
+    {
+        auto changed = false;
+        ImGui::PushID("Plants");
+        if (groupNode(std::format("Plants ({})###list", plants.size()).c_str(), "", ImGuiTreeNodeFlags_DefaultOpen))
+        {
+            const auto infoOf = [&](const ASizeT index)
+            {
+                return info && index < info->plants.size() ? info->plants[index] : CompiledPlantsInfo{};
+            };
+            changed |= entryNodes<PlantsModel>(
+                plants,
+                [&](const ASizeT index)
+                {
+                    return plants[index].name.empty() ? formName(plants[index].plant.form) : plants[index].name;
+                },
+                [&](const ASizeT index) { return std::to_string(infoOf(index).count); },
+                [&](const ASizeT index) { return drawPlantRows(plants[index], infoOf(index)); }
+            );
+            if (info && !plants.empty())
+            {
+                propertyRow("Placed", "How long it took the last time to find the places of all of them");
+                ImGui::TextDisabled("in %.0f ms", 1e3 * info->plantSeconds);
+            }
+            propertyRow("", "Trees, bushes, stones: any finite form, many times over its ground, beside its clearings. "
+                            "Each kind keeps its distance from those before it in the list");
+            if (ImGui::Button("Add plants"))
+            {
+                // trees that suit the landscape's size, their crowns over about a third of it
+                auto& added = plants.emplace_back();
+                added.plant = treePreset(TreePreset::Broadleaf);
+                added.name = std::format("trees {}", plants.size());
+                const auto height = static_cast<Float>(0.05) * min(x(landscape.size), y(landscape.size));
+                const auto crown = static_cast<Float>(0.4) * height;
+                const auto size = height / added.plant.form.tree.height;
+                added.leastSize = static_cast<Float>(0.7) * size;
+                added.mostSize = static_cast<Float>(1.3) * size;
+                added.spacing = crown;
+                added.density = static_cast<Float>(0.1) / (crown * crown);
+                changed = true;
+            }
+            ImGui::TreePop();
+        }
+        ImGui::PopID();
+        return changed;
+    }
+
+    bool SceneExplorer::drawPlantRows(PlantsModel& model, const CompiledPlantsInfo& info) const
+    {
+        constexpr auto AlwaysClamp = ImGuiSliderFlags_AlwaysClamp;
+        auto& [form, material, meshMaterials] = model.plant;
+        auto changed = nameRow(model.name, "");
+        changed |= seedRow("Seed", model.seed, "Other places, sizes and turns");
+        changed |= dragRow("Density", model.density, 0.002f, 0.f, FLT_MAX, "%.4f",
+                           "How many there are per unit of area, seen from above, before the limits below take some away",
+                           AlwaysClamp);
+        changed |= dragRow("Spacing", model.spacing, 0.005f, 0.f, FLT_MAX, "%.3f",
+                           "The least distance between two of them, and to the plants before them in the list", AlwaysClamp);
+        Float2 sizes(model.leastSize, model.mostSize);
+        if (dragRow("Size", sizes, 0.002f, FLT_MIN, FLT_MAX, "%.4f", "From the least to the most, times the form's own",
+                    AlwaysClamp))
+        {
+            // the one that was dragged takes the other one along
+            const auto least = x(sizes) != model.leastSize;
+            model.leastSize = max(least ? x(sizes) : min(x(sizes), y(sizes)), static_cast<Float>(FLT_MIN));
+            model.mostSize = max(least ? max(x(sizes), y(sizes)) : y(sizes), model.leastSize);
+            changed = true;
+        }
+        if (form.kind == FormKind::Tree)
+        {
+            changed |= countRow("Variants", model.variants, 1, PlantsModel::MaxVariants,
+                                "How many different ones grow there, by the seeds from its own on: each takes the memory "
+                                "of a tree, whatever the number of plants");
+        }
+        changed |= optionalRow("From height", model.lowest, Zero<Float>(), "no limit", 0.005f, -FLT_MAX, "%.3f",
+                               "The ground's least height above the landscape's sea where they grow");
+        changed |= optionalRow("Up to height", model.highest, One<Float>(), "no limit", 0.005f, -FLT_MAX, "%.3f",
+                               "The ground's largest height above the landscape's sea where they grow");
+        const auto slopeRow = [&](const char* const label, Float& slope, const std::string& help)
+        {
+            const auto edited = sliderRow(label, slope, 0.f, 90.f, "%.1f", help);
+            slope = clamp(slope, Zero<Float>(), static_cast<Float>(90));
+            return edited;
+        };
+        changed |= slopeRow("From slope (deg)", model.flattest, "The ground's least slope where they grow: 0 is level");
+        changed |= slopeRow("Up to slope (deg)", model.steepest, "The ground's largest slope where they grow");
+        propertyRow("Plants", "How many of them stand there, and what their meshes take");
+        if (info.bytes > Zero<ASizeT>())
+        {
+            ImGui::TextDisabled("%zu, %.1f MB", static_cast<size_t>(info.count), static_cast<double>(info.bytes) / 1e6);
+        }
+        else
+        {
+            ImGui::TextDisabled("%zu", static_cast<size_t>(info.count));
+        }
+        // (its forms' own infos aren't kept)
+        changed |= drawForm(form, FormUse::Plant, CompiledObjectInfo{}, material, nullptr, [&](const PlantModel& plant)
+        {
+            material = plant.material;
+            meshMaterials = plant.meshMaterials;
+        });
+        if (groupNode("Material", nameOf(MaterialTypes, material.type)))
+        {
+            changed |= drawMaterial(material);
+            ImGui::TreePop();
+        }
+        return drawMeshMaterials(form, meshMaterials, info.meshMaterials, {}) || changed;
+    }
+
+    bool SceneExplorer::drawMeshMaterials(
+        const FormModel& form, std::vector<MeshMaterialModel>& meshMaterials,
+        const std::vector<MeshMaterialModel>& fileMaterials, const std::vector<MeshMapsInfo>& meshMaps
+    ) const
+    {
+        auto changed = false;
+        if (form.kind == FormKind::Tree)
+        {
+            const auto leaves = std::ranges::find(fileMaterials, TreeModel::LeavesMaterial, &MeshMaterialModel::name);
+            const auto own = std::ranges::find(meshMaterials, TreeModel::LeavesMaterial, &MeshMaterialModel::name);
+            if (leaves == fileMaterials.end())
+            {
+                return false;
+            }
+            // the tree's own until it is edited
+            auto material = own != meshMaterials.end() ? own->material : leaves->material;
+            if (groupNode("Leaves' material", nameOf(MaterialTypes, material.type)))
+            {
+                changed |= drawMaterial(material);
+                changed |= drawPartTemperature(material);
+                ImGui::TreePop();
+            }
+            if (changed && own != meshMaterials.end())
+            {
+                own->material = std::move(material);
+            }
+            else if (changed)
+            {
+                meshMaterials.push_back({TreeModel::LeavesMaterial, std::move(material)});
+            }
+            return changed;
+        }
+        // a mesh whose file has materials: those by their names, each as the file describes it or replaced
+        if (form.kind == FormKind::Mesh && !fileMaterials.empty()
             && groupNode("File's materials", std::to_string(fileMaterials.size()), ImGuiTreeNodeFlags_DefaultOpen))
         {
             for (const auto& fileMaterial : fileMaterials)
@@ -3732,9 +4532,9 @@ namespace raytracerui
                 }
                 // the mesh's own maps, whatever the material
                 if (const auto fileIndex = static_cast<ASizeT>(&fileMaterial - fileMaterials.data());
-                    fileIndex < info.meshMaps.size())
+                    fileIndex < meshMaps.size())
                 {
-                    const auto& maps = info.meshMaps[fileIndex];
+                    const auto& maps = meshMaps[fileIndex];
                     if (!maps.cutout.empty())
                     {
                         noteRow("Cut out by " + maps.cutout + " (the mesh's shape)");
@@ -3747,22 +4547,6 @@ namespace raytracerui
                 ImGui::TreePop();
             }
             ImGui::TreePop();
-        }
-
-        changed |= drawTemperature(temperature);
-
-        ImGui::SetNextItemOpen(transform != TextureTransformModel{}, ImGuiCond_Once);
-        if (groupNode("Texture transform", ""))
-        {
-            changed |= dragRow("Scale", transform.scale, 0.01f, -FLT_MAX, FLT_MAX, "%.3f");
-            changed |= dragRow("Rotation", transform.rotation, 0.5f, -360.f, 360.f, "%.1f deg");
-            changed |= dragRow("Translation", transform.translation, 0.005f, -FLT_MAX, FLT_MAX, "%.3f");
-            ImGui::TreePop();
-        }
-
-        if (changed)
-        {
-            session.commit();
         }
         return changed;
     }

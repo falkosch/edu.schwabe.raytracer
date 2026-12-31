@@ -151,6 +151,11 @@ namespace scenemodel
                 model.channelOverride(MaterialChannel::Emittance) = meshImage(material.emissionTexture, false);
             }
         }
+        else if (material.translucency > Zero<Float>())
+        {
+            model.type = MaterialType::Translucent;
+            model.translucency = min(material.translucency, One<Float>());
+        }
         else if (transmits)
         {
             model.type = MaterialType::Dielectric;

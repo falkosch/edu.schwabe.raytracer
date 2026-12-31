@@ -467,7 +467,7 @@ namespace raytracer::test {
         return resources.counts();
       };
       const auto held = [&](const ASizeT files) {
-        return Resources::Counts{builtIn.meshes + files, files, 0, 0};
+        return Resources::Counts{builtIn.meshes + files, files, 0, 0, 0};
       };
       Assert::IsTrue(build({"a"}, true) == held(1), L"the first scene's", LINE_INFO());
       const auto* const first = resources.getMesh("a");
@@ -480,6 +480,72 @@ namespace raytracer::test {
       Assert::IsTrue(build({}, true) == held(1), L"an empty scene keeps the one before", LINE_INFO());
       Assert::IsTrue(build({}, true) == held(0), L"and then nothing but the built-in meshes", LINE_INFO());
       Assert::IsTrue(resources.getMesh("cube")->getFaceCount() > ASizeT{0}, L"which stay", LINE_INFO());
+    }
+
+    TEST_METHOD(landscapesAreGeneratedOnceByTheirParameters) {
+      Resources resources;
+      LandscapeParameters parameters;
+      parameters.resolution = 24;
+      const auto first = resources.getLandscape(parameters);
+      Assert::IsTrue(first.mesh->isClosed(), L"a block", LINE_INFO());
+      Assert::IsTrue(first.seconds > 0.0, L"its time", LINE_INFO());
+      Assert::IsTrue(first.mesh == resources.getLandscape(parameters).mesh, L"the same", LINE_INFO());
+
+      // another clearing changes the ground it had
+      auto levelled = parameters;
+      levelled.clearings = {{.outline = {NegativeOne<Float2>(), Float2(One<Float>(), NegativeOne<Float>()),
+                                         One<Float2>()},
+                             .height = static_cast<Float>(9)}};
+      const auto second = resources.getLandscape(levelled);
+      Assert::IsFalse(first.mesh == second.mesh, L"another", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(9), y(second.mesh->getBounding().maximum), static_cast<Float>(1e-5),
+                       L"levelled", LINE_INFO());
+      Assert::AreEqual(ASizeT{2}, resources.counts().landscapes, L"both", LINE_INFO());
+    }
+
+    TEST_METHOD(treesGrowOnceByTheirParameters) {
+      Resources resources;
+      TreeParameters parameters;
+      parameters.levels.emplace_back();
+      const auto first = resources.getTree(parameters);
+      Assert::IsTrue(first.mesh->getFaceCount() > Zero<ASizeT>(), L"grown", LINE_INFO());
+      Assert::IsTrue(first.leaves > Zero<ASizeT>() && first.branches > One<ASizeT>(), L"its parts", LINE_INFO());
+      Assert::IsTrue(first.mesh == resources.getTree(parameters).mesh, L"the same", LINE_INFO());
+      parameters.levels[0].count = 5;
+      const auto second = resources.getTree(parameters);
+      Assert::IsTrue(first.mesh != second.mesh, L"another", LINE_INFO());
+      Assert::AreEqual(ASizeT{2}, resources.counts().trees, L"both", LINE_INFO());
+      ++parameters.seed;
+      Assert::IsNotNull(resources.getTree(parameters).mesh.get(), L"dropped", LINE_INFO());
+      resources.releaseGenerated();
+      Assert::AreEqual(ASizeT{2}, resources.counts().trees, L"those that are held", LINE_INFO());
+    }
+
+    TEST_METHOD(releasesTheLandscapesThatNobodyHolds) {
+      Resources resources;
+      LandscapeParameters parameters;
+      parameters.resolution = 8;
+      auto held = resources.getLandscape(parameters);
+      parameters.seed = 2;
+      Assert::IsNotNull(resources.getLandscape(parameters).mesh.get(), L"dropped", LINE_INFO());
+      resources.releaseGenerated();
+      Assert::AreEqual(ASizeT{1}, resources.counts().landscapes, L"an edit's one goes", LINE_INFO());
+
+      // a scene's landscapes stay for the way back to it, as its files do
+      const auto openAnother = [&] {
+        resources.beginScene();
+        resources.startBuild();
+        resources.finishBuild();
+        resources.releaseGenerated();
+        return resources.counts().landscapes;
+      };
+      const auto* const mesh = held.mesh.get();
+      held.mesh = nullptr;
+      Assert::AreEqual(ASizeT{1}, openAnother(), L"one scene on", LINE_INFO());
+      parameters.seed = 1;
+      Assert::IsTrue(mesh == resources.getLandscape(parameters).mesh.get(), L"not generated again", LINE_INFO());
+      Assert::AreEqual(ASizeT{1}, openAnother(), L"one scene on", LINE_INFO());
+      Assert::AreEqual(ASizeT{0}, openAnother(), L"two scenes on", LINE_INFO());
     }
 
     // A mesh that didn't load stays an empty mesh for its scene, and is tried again by the build after the next

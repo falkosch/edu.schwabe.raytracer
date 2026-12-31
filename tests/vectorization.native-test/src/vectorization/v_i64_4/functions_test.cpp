@@ -180,5 +180,17 @@ namespace vectorization::test {
       Assert::AreEqual(ASizeT{1}, argmin3(v_i64_4{1LL, 1LL, 5LL, 0LL}), L"argmin3 tie", LINE_INFO());
       Assert::AreEqual(ASizeT{2}, argmax3(v_i64_4{5LL, 1LL, 5LL, 9LL}), L"argmax3 tie", LINE_INFO());
     }
+
+    TEST_METHOD(gathersTheTablesElementsByTheirIndices) {
+      alignas(YMM_ALIGNMENT) std::array<v_i64_4::ValueType, 12> table{};
+      for (ASizeT i = 0; i < table.size(); ++i) {
+        table[i] = 5 - 10 * static_cast<v_i64_4::ValueType>(i);
+      }
+      const v_i64_4 indices{11, 0, 7, 7};
+      const auto actual = gather(table.data(), indices);
+      for (ASizeT lane = 0; lane < v_i64_4::SIZE; ++lane) {
+        Assert::AreEqual(table[static_cast<ASizeT>(indices[lane])], actual[lane], L"lane", LINE_INFO());
+      }
+    }
   };
 }

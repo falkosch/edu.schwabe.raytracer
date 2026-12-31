@@ -323,5 +323,20 @@ namespace vectorization::test
             Assert::IsTrue(allFalse3(v_i32_4{0, 0, 0, 99}), L"W should be ignored", LINE_INFO());
             Assert::IsFalse(allFalse3(v_i32_4{0, 1, 0, 0}), L"Y is nonzero", LINE_INFO());
         }
+
+        TEST_METHOD(gathersTheTablesElementsByTheirIndices)
+        {
+            alignas(YMM_ALIGNMENT) std::array<v_i32_4::ValueType, 12> table{};
+            for (ASizeT i = 0; i < table.size(); ++i)
+            {
+                table[i] = 5 - 10 * static_cast<v_i32_4::ValueType>(i);
+            }
+            const v_i32_4 indices{11, 0, 7, 7};
+            const auto actual = gather(table.data(), indices);
+            for (ASizeT lane = 0; lane < v_i32_4::SIZE; ++lane)
+            {
+                Assert::AreEqual(table[static_cast<ASizeT>(indices[lane])], actual[lane], L"lane", LINE_INFO());
+            }
+        }
     };
 }

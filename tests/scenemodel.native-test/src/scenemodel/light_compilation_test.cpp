@@ -698,9 +698,10 @@ namespace scenemodel::test
                 auto model = light(LightType::Form);
                 model.form = form;
                 const auto info = compileLight(model);
-                // (nor a CSG form whose operands name meshes, without the meshes)
+                // (nor a landscape, a tree or a CSG form whose operands name meshes, without the meshes)
                 const auto plane =
-                    form.kind == FormKind::Plane || (form.kind != FormKind::Mesh && namesMesh(form));
+                    form.kind == FormKind::Plane || isGenerated(form)
+                    || (form.kind != FormKind::Mesh && namesMesh(form));
                 Assert::AreEqual(!plane, info.isForm(), L"its form", LINE_INFO());
                 Assert::AreEqual(!plane, rgbLuminance(info.emittance.rgb()) > Zero<Float>(), L"its light", LINE_INFO());
                 Assert::AreEqual(
@@ -714,9 +715,9 @@ namespace scenemodel::test
         TEST_METHOD(csgFormLightsTakeTheMeshesTheirOperandsName)
         {
             const auto cube = raytracer::Mesh::buildCubeMesh();
-            const MeshLookup meshes = [&cube](const std::string& name)
+            const MeshLookup meshes = [&cube](const FormModel& form)
             {
-                return name == "cube" ? cube.get() : nullptr;
+                return form.mesh == "cube" ? cube.get() : nullptr;
             };
             // a cube with a ball on a corner
             auto model = light(LightType::Form);

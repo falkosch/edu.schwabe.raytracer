@@ -271,7 +271,8 @@ namespace raytracerui::test
                      FormKind::RoundedCylinder, FormKind::Torus, FormKind::CappedTorus, FormKind::Link,
                      FormKind::Pyramid, FormKind::Wedge, FormKind::TriangularPrism, FormKind::HexagonalPrism,
                      FormKind::Octahedron, FormKind::QuarticSphere, FormKind::Goursat, FormKind::Lathe, FormKind::Mesh,
-                     FormKind::CSG, FormKind::CSGLayer, FormKind::TubePath
+                     FormKind::CSG, FormKind::CSGLayer, FormKind::TubePath, FormKind::Landscape,
+                     FormKind::Tree
                  })
             {
                 if (kind != FormKind::Plane)
@@ -280,6 +281,9 @@ namespace raytracerui::test
                     light.type = LightType::Form;
                     light.form = FormModel::of(kind);
                     light.form.mesh = kind == FormKind::Mesh ? "box_frame" : "";
+                    // (each rebuild makes the tree of its facets anew)
+                    light.form.landscape.resolution = 16;
+                    light.form.tree.branches.resize(1);
                     session.addLight(light);
                     frames.draw(explorer, session);
                     Assert::IsTrue(
@@ -289,6 +293,8 @@ namespace raytracerui::test
                 ObjectModel object;
                 object.form = FormModel::of(kind);
                 object.form.mesh = kind == FormKind::Mesh ? "teapot" : "";
+                object.form.landscape.resolution = 32;
+                object.form.tree.branches.resize(1);
                 object.material.type = MaterialType::Dielectric;
                 object.material.channelOverride(MaterialChannel::Roughness) = ChannelModel::product({
                     ChannelModel::noiseOf(NoiseKind::Simplex, 3), ChannelModel::image("marble"),
@@ -1331,6 +1337,293 @@ namespace raytracerui::test
                 ctx->ItemClick(ctx->GetID("Material/Channels/Diffusion/$$0/Below/Remove layer", node));
                 IM_CHECK(layers().size() == 2 && layers()[0].place == LayerPlaceModel{});
                 IM_CHECK(session.objectInfo(index).compiled);
+            });
+            Assert::IsTrue(failure.empty(), failure.c_str(), LINE_INFO());
+        }
+
+        // A landscape: what it is generated from within its ranges, its clearings by their shapes and the objects they
+        // lie around, which they go on naming after a rename; no anchor, as it stands by its sea
+        TEST_METHOD(editsALandscapeThroughItsWidgets)
+        {
+            enterDataDirectory();
+            ImGuiFrames frames;
+            SceneExplorer explorer{nullptr};
+            CountedSession counted;
+            auto& session = counted.session;
+            session.open(sceneCatalog()[0], 0, true);
+            ObjectModel hut;
+            hut.name = "hut";
+            hut.form.kind = FormKind::Box;
+            session.addObject(hut);
+            const auto hutIndex = session.model().objects.size() - 1;
+            ObjectModel hills;
+            hills.name = "hills";
+            hills.form = FormModel::of(FormKind::Landscape);
+            hills.form.landscape.resolution = 32;
+            session.addObject(hills);
+            const auto index = session.model().objects.size() - 1;
+            PanelDriver driver{explorer, session};
+
+            const auto failure = driver.run("a landscape", [&](ImGuiTestContext* ctx)
+            {
+                const auto landscape = [&]() -> const LandscapeModel&
+                {
+                    return session.model().objects[index].form.landscape;
+                };
+                ctx->SetRef("Scene (F5)");
+                ctx->ItemClick("**/hills");
+                const auto node = ctx->ItemInfo("**/hills").ID;
+                IM_CHECK(node != 0);
+                const auto shows = [&](const char* const row)
+                {
+                    return ctx->ItemInfo(ctx->GetID(row, node), ImGuiTestOpFlags_NoError).ID != 0;
+                };
+                const auto form = [&](const std::string& row) { return ctx->GetID(("Form/" + row).c_str(), node); };
+
+                IM_CHECK(shows("Placement/Scale/##value/$$0") && !shows("Placement/Placed by/##value"));
+                const auto seed = landscape().seed;
+                ctx->ItemClick(form("Seed/Another"));
+                IM_CHECK(landscape().seed != seed);
+                ctx->ItemInputValue(form("Size/##value/$$0"), -4.f);
+                IM_CHECK(x(landscape().size) > Zero<Float>());
+                ctx->ItemInputValue(form("Size/##value/$$0"), 8.f);
+                ctx->ItemInputValue(form("Roughness/##value"), 7.f);
+                IM_CHECK(landscape().roughness == One<Float>());
+                ctx->ItemInputValue(form("Steepest (deg)/##value"), 120.f);
+                IM_CHECK(landscape().steepest == static_cast<Float>(90));
+                ctx->ItemInputValue(form("Erosion/##value"), 250.f);
+                IM_CHECK(landscape().erosion == static_cast<Float>(250));
+                ctx->ItemInputValue(form("Erosion/##value"), 0.f);
+                // (a strip of one row of cells: a square of as many takes gigabytes)
+                ctx->ItemInputValue(form("Size/##value/$$1"), 0.001f);
+                ctx->ItemInputValue(form("Resolution/##value"), 100000);
+                IM_CHECK(landscape().resolution == LandscapeModel::MaxResolution);
+                ctx->ItemInputValue(form("Resolution/##value"), 32);
+                ctx->ItemInputValue(form("Size/##value/$$1"), 10.f);
+                // a level ground has no hills to shape
+                ctx->ItemInputValue(form("Height/##value"), 0.f);
+                IM_CHECK(!shows("Form/Erosion/##value") && !shows("Form/Ridges/##value"));
+                ctx->ItemInputValue(form("Height/##value"), 2.f);
+                IM_CHECK(shows("Form/Erosion/##value"));
+
+                const auto clearing = [&]() -> const ClearingModel& { return landscape().clearings.front(); };
+                ctx->ItemClick(form("Clearings/###list/Add clearing"));
+                IM_CHECK(landscape().clearings.size() == 1);
+                const auto list = std::string{"Clearings/###list/$$0/###clearing/"};
+                const auto row = [&](const std::string& name) { return form(list + name); };
+                const auto showsRow = [&](const std::string& name) { return shows(("Form/" + list + name).c_str()); };
+                const auto choose = [&](const char* const shape)
+                {
+                    ctx->ItemClick(row("Shape/##value"));
+                    ctx->ItemClick((std::string{"//$FOCUSED/"} + shape).c_str());
+                };
+                IM_CHECK(showsRow("Rotation (deg)/##value") && !showsRow("Radius/##value"));
+                ctx->ItemClick(row("Height/##given"));
+                IM_CHECK(clearing().height.has_value());
+                ctx->ItemInputValue(row("Height/##value"), -0.5f);
+                IM_CHECK(clearing().height == static_cast<Float>(-0.5));
+                ctx->ItemClick(row("Height/##given"));
+                IM_CHECK(!clearing().height);
+                choose("Disc");
+                IM_CHECK(!showsRow("Rotation (deg)/##value") && showsRow("Radius/##value"));
+                // a rectangle's corners to begin with, never fewer than three
+                choose("Outline");
+                IM_CHECK(clearing().points.size() == 4);
+                ctx->ItemClick(row("Corner 4/Remove"));
+                IM_CHECK(clearing().points.size() == 3 && !showsRow("Corner 3/Remove"));
+                ctx->ItemClick(row("Add corner"));
+                IM_CHECK(clearing().points.size() == 4);
+                choose("Objects");
+                ctx->ItemClick(row("Add object/##value"));
+                ctx->ItemClick("//$FOCUSED/hut");
+                IM_CHECK(clearing().objects == std::vector<std::string>{"hut"});
+                const auto info = session.objectInfo(index);
+                IM_CHECK(info.compiled && info.landscape && info.landscape->clearingHeights.front());
+
+                ctx->ItemClick("**/hut");
+                const auto hutNode = ctx->ItemInfo("**/hut").ID;
+                ctx->ItemInput(ctx->GetID("Name/##value", hutNode));
+                ctx->KeyCharsReplaceEnter("cabin");
+                IM_CHECK(session.model().objects[hutIndex].name == "cabin");
+                IM_CHECK(clearing().objects == std::vector<std::string>{"cabin"});
+
+                ctx->ItemClick(row("Remove"));
+                IM_CHECK(landscape().clearings.empty());
+            });
+            Assert::IsTrue(failure.empty(), failure.c_str(), LINE_INFO());
+        }
+
+        // A tree: a kind takes its shape, bark and leaves, what has no effect hides, typed values stay in their ranges,
+        // its leaves have a material of their own once it is edited; on the ground where there is a landscape
+        TEST_METHOD(editsATreeThroughItsWidgets)
+        {
+            enterDataDirectory();
+            ImGuiFrames frames;
+            SceneExplorer explorer{nullptr};
+            CountedSession counted;
+            auto& session = counted.session;
+            session.open(sceneCatalog()[0], 0, true);
+            ObjectModel sapling;
+            sapling.name = "sapling";
+            sapling.form = FormModel::of(FormKind::Tree);
+            session.addObject(sapling);
+            const auto index = session.model().objects.size() - 1;
+            PanelDriver driver{explorer, session};
+
+            const auto failure = driver.run("a tree", [&](ImGuiTestContext* ctx)
+            {
+                const auto object = [&]() -> const ObjectModel& { return session.model().objects[index]; };
+                const auto tree = [&]() -> const TreeModel& { return object().form.tree; };
+                ctx->SetRef("Scene (F5)");
+                ctx->ItemClick("**/sapling");
+                const auto node = ctx->ItemInfo("**/sapling").ID;
+                IM_CHECK(node != 0);
+                const auto shows = [&](const char* const row)
+                {
+                    return ctx->ItemInfo(ctx->GetID(row, node), ImGuiTestOpFlags_NoError).ID != 0;
+                };
+                const auto form = [&](const std::string& row) { return ctx->GetID(("Form/" + row).c_str(), node); };
+
+                // no landscape to stand on
+                IM_CHECK(shows("Placement/Scale/##value/$$0") && !shows("Placement/Placed by/##value"));
+                ctx->ItemInputValue(form("Seed/##value"), 5);
+                ctx->ItemClick(form("Kind of tree/##value"));
+                ctx->ItemClick("//$FOCUSED/Bush");
+                const auto bush = treePreset(TreePreset::Bush);
+                IM_CHECK(tree().seed == 5 && tree().stems == bush.form.tree.stems);
+                IM_CHECK(object().material == bush.material && object().meshMaterials == bush.meshMaterials);
+                const auto info = session.objectInfo(index);
+                IM_CHECK(info.compiled && info.tree && info.tree->leaves > 0);
+
+                IM_CHECK(shows("Form/Shorter ones/##value"));
+                ctx->ItemInputValue(form("Trunks/##value"), 0);
+                IM_CHECK(tree().stems == 1 && !shows("Form/Shorter ones/##value"));
+                IM_CHECK(!shows("Form/Fork angle (deg)/##value"));
+                ctx->ItemInputValue(form("Forks/##value"), 2);
+                IM_CHECK(tree().forks == 2 && shows("Form/Fork angle (deg)/##value"));
+                ctx->ItemInputValue(form("Bend/##value"), -3.f);
+                IM_CHECK(tree().bend == NegativeOne<Float>());
+
+                ctx->ItemClick(form("Branches/###list"));
+                ctx->ItemClick(form("Branches/###list/$$0/###entry"));
+                const auto level = std::string{"Branches/###list/$$0/###entry/"};
+                IM_CHECK(shows(("Form/" + level + "Turn (deg)/##value").c_str()));
+                ctx->ItemClick(form(level + "Arrangement/##value"));
+                ctx->ItemClick("//$FOCUSED/To two sides");
+                (ctx->Yield)(2);
+                IM_CHECK(tree().branches[0].arrangement == raytracer::BranchArrangement::Flat);
+                IM_CHECK(!shows(("Form/" + level + "Turn (deg)/##value").c_str()));
+                ctx->ItemClick(form("Branches/###list/Add level"));
+                IM_CHECK(tree().branches.size() == 2);
+                ctx->ItemClick(form(level + "Remove"));
+                IM_CHECK(tree().branches.size() == 1);
+                ctx->ItemClick(form(level + "Remove"));
+                IM_CHECK(tree().branches.empty() && !shows("Form/Crown/##value"));
+
+                ctx->ItemClick(form("Leaves"));
+                ctx->ItemInputValue(form("Leaves/Share/##value"), 2.f);
+                IM_CHECK(tree().leaves.share == One<Float>());
+                ctx->ItemInputValue(form("Leaves/Count/##value"), 0);
+                IM_CHECK(tree().leaves.count == 0 && !shows("Form/Leaves/Shape/##value"));
+                IM_CHECK(!shows("Leaves' material"));
+                ctx->ItemInputValue(form("Leaves/Count/##value"), 12);
+                (ctx->Yield)(2);
+                ctx->ItemClick(ctx->GetID("Leaves' material", node));
+                ctx->ItemInputValue(ctx->GetID("Leaves' material/Translucency/##value", node), 0.25f);
+                IM_CHECK(object().meshMaterials.size() == 1);
+                IM_CHECK(object().meshMaterials[0].material.translucency == static_cast<Float>(0.25));
+
+                // with a landscape it may stand on the ground
+                ctx->ItemClick("Add object");
+                ctx->ItemClick("//$FOCUSED/Landscape");
+                ctx->ItemClick("**/sapling");
+                ctx->ItemClick(ctx->GetID("Placement/Placed by/##value", node));
+                ctx->ItemClick("//$FOCUSED/Its foot, on the ground");
+                IM_CHECK(object().placement.anchor == Anchor::Ground);
+            });
+            Assert::IsTrue(failure.empty(), failure.c_str(), LINE_INFO());
+        }
+
+        // The plants on a landscape: trees that suit its size to begin with, their places, limits and variants, stones
+        // in their place
+        TEST_METHOD(editsALandscapesPlantsThroughTheirWidgets)
+        {
+            enterDataDirectory();
+            ImGuiFrames frames;
+            SceneExplorer explorer{nullptr};
+            CountedSession counted;
+            auto& session = counted.session;
+            session.open(sceneCatalog()[0], 0, true);
+            ObjectModel hills;
+            hills.name = "hills";
+            hills.form = FormModel::of(FormKind::Landscape);
+            hills.form.landscape.resolution = 32;
+            session.addObject(hills);
+            const auto index = session.model().objects.size() - 1;
+            PanelDriver driver{explorer, session};
+
+            const auto failure = driver.run("plants", [&](ImGuiTestContext* ctx)
+            {
+                const auto kinds = [&]() -> const std::vector<PlantsModel>&
+                {
+                    return session.model().objects[index].plants;
+                };
+                const auto count = [&]
+                {
+                    const auto info = session.objectInfo(index);
+                    return info.landscape && !info.landscape->plants.empty() ? info.landscape->plants[0].count
+                                                                             : Zero<ASizeT>();
+                };
+                ctx->SetRef("Scene (F5)");
+                ctx->ItemClick("**/hills");
+                const auto node = ctx->ItemInfo("**/hills").ID;
+                IM_CHECK(node != 0);
+                ctx->ItemClick(ctx->GetID("Plants/###list/Add plants", node));
+                IM_CHECK(kinds().size() == 1 && kinds()[0].plant.form.kind == FormKind::Tree);
+                IM_CHECK(count() > ASizeT{50} && count() < ASizeT{1000});
+                ctx->ItemClick(ctx->GetID("Plants/###list/$$0/###entry", node));
+                const auto list = std::string{"Plants/###list/$$0/###entry/"};
+                const auto row = [&](const std::string& name) { return ctx->GetID((list + name).c_str(), node); };
+                const auto shows = [&](const std::string& name)
+                {
+                    return ctx->ItemInfo(row(name), ImGuiTestOpFlags_NoError).ID != 0;
+                };
+
+                const auto before = count();
+                ctx->ItemInputValue(row("Density/##value"), static_cast<float>(kinds()[0].density) * 2.f);
+                IM_CHECK(count() > before);
+                ctx->ItemInputValue(row("Density/##value"), -1.f);
+                IM_CHECK(kinds()[0].density == Zero<Float>() && count() == Zero<ASizeT>());
+                ctx->ItemInputValue(row("Density/##value"), 2.f);
+                // the least size takes the largest along, and the other way round
+                ctx->ItemInputValue(row("Size/##value/$$0"), 0.2f);
+                IM_CHECK(kinds()[0].leastSize == static_cast<Float>(0.2f) && kinds()[0].mostSize >= kinds()[0].leastSize);
+                ctx->ItemInputValue(row("Size/##value/$$1"), 0.05f);
+                IM_CHECK(kinds()[0].mostSize == static_cast<Float>(0.05f) && kinds()[0].leastSize == kinds()[0].mostSize);
+                ctx->ItemInputValue(row("Variants/##value"), 0);
+                IM_CHECK(kinds()[0].variants == 1);
+                ctx->ItemClick(row("From height/##given"));
+                IM_CHECK(kinds()[0].lowest == Zero<Float>());
+                ctx->ItemInputValue(row("From height/##value"), 100.f);
+                IM_CHECK(count() == Zero<ASizeT>());
+                ctx->ItemClick(row("From height/##given"));
+                IM_CHECK(!kinds()[0].lowest && count() > Zero<ASizeT>());
+                ctx->ItemInputValue(row("Up to slope (deg)/##value"), 100.f);
+                IM_CHECK(kinds()[0].steepest == static_cast<Float>(90));
+
+                // another kind of tree with its bark and leaves, then stones
+                ctx->ItemClick(row("Form/Kind of tree/##value"));
+                ctx->ItemClick("//$FOCUSED/Conifer");
+                const auto conifer = treePreset(TreePreset::Conifer);
+                IM_CHECK(kinds()[0].plant.form == conifer.form && kinds()[0].plant.material == conifer.material);
+                IM_CHECK(kinds()[0].plant.meshMaterials == conifer.meshMaterials && shows("Leaves' material"));
+                ctx->ItemClick(row("Form/Kind/##value"));
+                ctx->ItemClick("//$FOCUSED/Round box");
+                IM_CHECK(kinds()[0].plant.form.kind == FormKind::RoundBox && !shows("Variants/##value"));
+                IM_CHECK(count() > Zero<ASizeT>() && !shows("Leaves' material"));
+
+                ctx->ItemClick(row("Remove"));
+                IM_CHECK(kinds().empty());
             });
             Assert::IsTrue(failure.empty(), failure.c_str(), LINE_INFO());
         }

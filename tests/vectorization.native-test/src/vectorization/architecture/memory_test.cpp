@@ -54,6 +54,19 @@ namespace vectorization::test {
       testAlignedAllocation(Alignments::XMM);
     }
 
+    // An array of scalars for whole vectors, whatever its length
+    TEST_METHOD(allocatorKeepsTheLeastAlignment) {
+      static_assert(AlignedAllocator<Float>::elementAlignment() == alignof(Float));
+      static_assert(AlignedAllocator<Float, YMM_ALIGNMENT>::elementAlignment() == YMM_ALIGNMENT);
+      static_assert(AlignedAllocator<Float8, 1>::elementAlignment() == alignof(Float8));
+      std::vector<std::vector<Float, AlignedAllocator<Float, YMM_ALIGNMENT>>> kept;
+      for (std::size_t length = 1; length <= 64; ++length) {
+        kept.emplace_back(length);
+        const auto address = reinterpret_cast<std::size_t>(kept.back().data());
+        Assert::AreEqual(std::size_t{0}, address % YMM_ALIGNMENT, L"aligned as a vector", LINE_INFO());
+      }
+    }
+
     TEST_METHOD(alignedAllocWithSizeAndYMMAlignment) {
       testAlignedAllocation(Alignments::YMM);
     }

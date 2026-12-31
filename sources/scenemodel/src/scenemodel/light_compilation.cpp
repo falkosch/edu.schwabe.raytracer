@@ -41,7 +41,7 @@ namespace scenemodel
         [[nodiscard]] std::shared_ptr<const raytracer::Form>
         lightForm(const LightModel& light, const raytracer::Mesh* const mesh, const MeshLookup& meshes)
         {
-            if (light.form.kind == FormKind::Mesh)
+            if (isMesh(light.form))
             {
                 return {std::shared_ptr<const raytracer::Form>(), mesh};
             }
@@ -85,7 +85,7 @@ namespace scenemodel
             {
                 return areaLuminance(light, geometry->emittingArea);
             }
-            return light.form.kind == FormKind::Mesh && mesh
+            return isMesh(light.form) && mesh
                        ? areaLuminance(light, placedArea(mesh->getCoveredFacets(), formMatrix(light, *mesh)))
                        : Zero<Float>();
         }

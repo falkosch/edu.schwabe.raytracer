@@ -164,6 +164,10 @@ namespace scenemodel::test
             }
             Assert::IsTrue(compileForm(FormModel::of(FormKind::Plane))->isInfinite(), L"the plane", LINE_INFO());
             Assert::IsTrue(compileForm(FormModel::of(FormKind::Mesh)) == nullptr, L"meshes are loaded", LINE_INFO());
+            Assert::IsTrue(
+                compileForm(FormModel::of(FormKind::Landscape)) == nullptr, L"landscapes generated", LINE_INFO()
+            );
+            Assert::IsTrue(compileForm(FormModel::of(FormKind::Tree)) == nullptr, L"trees grown", LINE_INFO());
         }
 
         TEST_METHOD(parametersReachTheForms)
@@ -468,9 +472,10 @@ namespace scenemodel::test
             const auto square = raytracer::Mesh::buildPlaneMesh();
             Assert::IsTrue(cube->isClosed(), L"the cube is closed", LINE_INFO());
             Assert::IsFalse(square->isClosed(), L"the square isn't", LINE_INFO());
-            const MeshLookup meshes = [&](const std::string& name) -> const raytracer::Mesh*
+            const MeshLookup meshes = [&](const FormModel& form) -> const raytracer::Mesh*
             {
-                return name == "cube" ? cube.get() : name == "square" ? square.get() : nullptr;
+                return form.kind == FormKind::Landscape || form.mesh == "cube" ? cube.get()
+                    : form.mesh == "square" ? square.get() : nullptr;
             };
 
             // the death star with the cube fitted to 3 across instead of its sphere: a difference has the first
@@ -492,6 +497,14 @@ namespace scenemodel::test
             Assert::IsNull(compileForm(model, meshes).get(), L"an open mesh", LINE_INFO());
             model.operands[0].form.mesh = "missing";
             Assert::IsNull(compileForm(model, meshes).get(), L"a mesh that doesn't load", LINE_INFO());
+
+            // a landscape is a mesh as well
+            model.operands[0].form = FormModel::of(FormKind::Landscape);
+            const auto landscape = compileForm(model, meshes);
+            Assert::IsTrue(
+                &dynamic_cast<const raytracer::CSGNode&>(*landscape).getFirst().getForm() == cube.get(), L"a landscape",
+                LINE_INFO()
+            );
 
             // the perforated plate's holes as cubes of 0.3, all copies of the one mesh
             auto layer = FormModel::of(FormKind::CSGLayer);

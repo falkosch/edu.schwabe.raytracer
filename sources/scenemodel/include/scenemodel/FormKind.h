@@ -81,5 +81,11 @@ namespace scenemodel
         // A tube along a path: a polyline of points with a radius, round at its ends and its bends (capsules between
         // the points): neon letters and signs, wires, handrails
         TubePath,
+
+        // A landscape that a seed generates: hills and valleys worn by rivers, as a solid block with the sea at y = 0
+        Landscape,
+
+        // A tree, a bush, a fern or a tuft of grass that a seed generates, standing on y = 0
+        Tree,
     };
 }

@@ -225,5 +225,17 @@ namespace vectorization::test {
       Assert::IsTrue(anyTrue(One<v_i64_8>()) && anyFalse(One<v_i64_8>()), L"some bits", LINE_INFO());
       Assert::IsFalse(allTrue(One<v_i64_8>()) || allFalse(One<v_i64_8>()), L"not all bits", LINE_INFO());
     }
+
+    TEST_METHOD(gathersTheTablesElementsByTheirIndices) {
+      alignas(YMM_ALIGNMENT) std::array<v_i64_8::ValueType, 12> table{};
+      for (ASizeT i = 0; i < table.size(); ++i) {
+        table[i] = 5 - 10 * static_cast<v_i64_8::ValueType>(i);
+      }
+      const v_i64_8 indices{11, 0, 7, 7, 3, 10, 1, 5};
+      const auto actual = gather(table.data(), indices);
+      for (ASizeT lane = 0; lane < v_i64_8::SIZE; ++lane) {
+        Assert::AreEqual(table[static_cast<ASizeT>(indices[lane])], actual[lane], L"lane", LINE_INFO());
+      }
+    }
   };
 }

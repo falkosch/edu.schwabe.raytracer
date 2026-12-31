@@ -26,5 +26,15 @@ namespace scenemodel::test
             span.temperature.span += One<Float>();
             Assert::IsTrue(span != given, L"another span", LINE_INFO());
         }
+
+        TEST_METHOD(differsByItsPlants)
+        {
+            ObjectModel wooded;
+            wooded.plants.emplace_back();
+            Assert::IsTrue(wooded != ObjectModel{}, L"plants", LINE_INFO());
+            auto denser = wooded;
+            denser.plants[0].density += One<Float>();
+            Assert::IsTrue(denser != wooded, L"more of them", LINE_INFO());
+        }
     };
 }

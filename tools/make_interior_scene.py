@@ -1,5 +1,5 @@
 # Writes the Interior scene (data/scenes/interior.json): a dark living room with a glass front to a conifer forest.
-# Its textures come from make_interior_textures.py, its furniture and its firs from make_interior_models.py.
+# Its textures come from make_interior_textures.py, its furniture from make_interior_models.py; the forest is generated.
 #
 #   python tools/make_interior_scene.py data/scenes/interior.json
 import json, math, random, sys
@@ -144,59 +144,61 @@ for i in range(5):
 lights.append({"name": "wall wash", "description": "A strip along the top of the tiled wall, grazing it: the tiles' shadows", "type": "tube",
                "position": [2.65, H - 0.05, -2.62], "rotation": [0, 0, 90], "radius": 0.008, "length": 2.6, "color": {"blackbody": 3000}, "brightness": 1.6})
 
-# --- outside: ground and conifers
-objects.append({"name": "ground", "form": "plane", "placement": {"rotation": [-90, 0, 0], "translation": [0, -0.6, 0]}, "material": matte((0.2, 0.25, 0.16))})
-def conifer(x, z, height, bare=None):
-    # a fir (a sapling's model, slender as a grown tree's crown) on a bare trunk
-    bare = bare or (random.uniform(0.02, 0.1) if random.random() < 0.7 else random.uniform(0.2, 0.4))
-    crown = height * (1 - bare); base = height * bare
-    slender = random.uniform(0.45, 0.62) * (1.4 if height < 7 else 1)
-    # haze: the farther, the paler (no fog in the renderer); near trees keep their file's materials
-    d = math.hypot(x + 2, z + 1); haze = min(0.75, max(0, (d - 10) / 40))
-    g = random.uniform(0.7, 1.2); green = (0.025 * g, 0.06 * g, 0.032 * g); bark = (0.045, 0.032, 0.025); pale = (0.3, 0.38, 0.37)
-    mix = lambda c: tuple(round(u + (v - u) * haze, 4) for u, v in zip(c, pale))
-    fir = {"name": "conifer", "form": {"type": "mesh", "name": "fir_sapling.obj", "fit": round(crown, 2)},
-           "placement": {"scale": [round(slender, 3), 1, round(slender, 3)], "rotation": [0, random.randint(0, 359), 0],
-                         "translation": [round(x, 2), round(-0.6 + base, 2), round(z, 2)], "anchor": "bottom"},
-           "material": matte(mix(green))}
-    if haze > 0.2: fir["materials"] = {"fir_sapling_twigs": matte(mix(green)), "fir_sapling_branches": matte(mix(bark))}
-    objects.append(fir)
-    th = base + crown * 0.5
-    objects.append({"name": "trunk", "form": "cylinder",
-                    "placement": {"scale": [height * 0.008, th / 2, height * 0.008],
-                    "translation": [round(x, 2), -0.6 + th / 2, round(z, 2)]}, "material": matte(mix(bark))})
-placed = []
-def scatter(count, xr, zr):
-    n = 0
-    while n < count:
-        x = random.uniform(*xr); z = random.uniform(*zr)
-        if x > -W - 3.5 and z > ZB - 3.5: continue
-        if any((x - u) ** 2 + (z - v) ** 2 < 2.5 for u, v in placed): continue
-        placed.append((x, z)); conifer(x, z, random.uniform(8, 17)); n += 1
-scatter(110, (-45, -7.5), (-30, 9)); scatter(110, (-20, 8), (-45, -6.5))
-for _ in range(40):
-    x, z = random.choice(placed); conifer(x + random.uniform(-2, 2), z + random.uniform(-2, 2), random.uniform(2.5, 6), 0.08)
-# the undergrowth before the glass, in the files' materials (a random sequence of its own: the forest stays as it is)
-under = random.Random(5); grown = []
-def undergrowth(name, mesh, count, apart, scales, far):
-    # up to far metres from the glass, not in a trunk nor in one another
-    n = 0
-    while n < count:
-        out = 0.7 + (far - 0.7) * under.random() ** 1.5
-        x, z = (-W - out, under.uniform(-7, 4.5)) if under.random() < 0.6 else (under.uniform(-8, 1.3), ZB - 0.4 - out)
-        if any((x - u) ** 2 + (z - v) ** 2 < 0.3 for u, v in placed): continue
-        if any((x - u) ** 2 + (z - v) ** 2 < max(apart, a) ** 2 for u, v, a in grown): continue
-        grown.append((x, z, apart)); n += 1
-        model(name, mesh, (round(x, 2), -0.62, round(z, 2)), under.randint(0, 359), round(under.uniform(*scales), 2))
-undergrowth("shrub", "shrub_02", 12, 1.3, (0.5, 0.85), 7)
-undergrowth("young pine", "pine_sapling_small", 14, 0.8, (0.8, 1.7), 8)
-undergrowth("fern", "fern_02", 45, 0.55, (0.8, 1.5), 6)
+# --- outside: a forest that a seed generates, on a landscape that keeps the room's place level, 0.6 under its floor
+def kind(name, form, bark, bump, leaves, translucency, density, spacing, size, variants=3, **limits):
+    return {"name": name, "form": {"type": "tree", **form},
+            "material": {**matte(bark), "bumpHeight": bump[0], "channels": {"bump": {"solidNoise": {"size": bump[1], "shape": "ridged"}}}},
+            "materials": {"leaves": {"type": "translucent", "color": lin(*leaves), "translucency": translucency}},
+            "variants": variants, "density": density, "spacing": spacing, "size": size, **limits}
+def conifer(height, bare, length):
+    # whorls of boughs with flat sprays of twigs
+    return {"height": height, "trunkRadius": round(height * 0.0125, 3), "forks": 0, "bend": 0, "wobble": 3, "crown": "cone",
+            "branches": [{"count": 100, "perWhorl": 5, "bare": bare, "length": length, "lengthVariation": 0.15, "angle": 105, "tipAngle": 35,
+                          "angleVariation": 8, "turn": 40, "bend": 0.15, "wobble": 12},
+                         {"count": 26, "arrangement": "flat", "bare": 0.1, "length": 0.42, "lengthVariation": 0.1, "angle": 55, "tipAngle": 45,
+                          "angleVariation": 8, "bend": -0.1, "wobble": 10}],
+            "leaves": {"shape": "needle", "count": 90, "bare": 0, "size": 0.1, "width": 0.16, "bend": 0, "facing": 0}}
+needles, brown = (0.05, 0.115, 0.045), (0.12, 0.075, 0.05)
+plants = [
+    kind("pines", conifer(15, 0.6, 0.12), (0.11, 0.085, 0.065), (0.02, [0.06, 0.2, 0.06]), (0.06, 0.12, 0.05), 0.2, 0.06, 1.8, [0.75, 1.2]),
+    kind("firs", conifer(12, 0.1, 0.19), brown, (0.02, [0.05, 0.15, 0.05]), needles, 0.2, 0.015, 2, [0.7, 1.3]),
+    kind("young firs", conifer(12, 0.04, 0.27), brown, (0.02, [0.05, 0.15, 0.05]), needles, 0.2, 0.05, 1.2, [0.12, 0.4], 2),
+    kind("shrubs", {"height": 1.6, "trunkRadius": 0.018, "stems": 14, "lean": 28, "leanVariation": 20, "forks": 0, "bend": 0.2, "wobble": 35,
+                    "crown": "hemisphere", "branches": [{"count": 16, "bare": 0.15, "length": 0.35, "lengthVariation": 0.25, "tipAngle": 35,
+                                                         "angleVariation": 15, "bend": 0.2, "wobble": 30}],
+                    "leaves": {"count": 26, "bare": 0, "size": 0.07, "bend": 0}},
+         (0.14, 0.1, 0.07), (0.003, [0.01, 0.06, 0.01]), (0.1, 0.2, 0.05), 0.4, 0.08, 1.2, [0.6, 1.1]),
+    kind("ferns", {"height": 0.9, "trunkRadius": 0.004, "flare": 1, "stems": 14, "lean": 38, "leanVariation": 12, "forks": 0, "bend": -0.45,
+                   "wobble": 8, "crown": "flame",
+                   "branches": [{"count": 56, "perWhorl": 2, "arrangement": "flat", "bare": 0.15, "length": 0.2, "lengthVariation": 0.05,
+                                 "angle": 75, "angleVariation": 3, "bend": -0.05}],
+                   "leaves": {"count": 16, "arrangement": "flat", "bare": 0, "size": 0.022, "width": 0.5, "angle": 65, "angleVariation": 5,
+                              "bend": 0, "facing": 0}, "detail": 8},
+         (0.1, 0.13, 0.04), (0, 0.1), (0.13, 0.27, 0.05), 0.45, 0.9, 0.6, [0.7, 1.4]),
+]
+side = 70; middle = (-16, -16)
+objects.append({"name": "forest", "description": "Another seed gives another forest, beside the room as well",
+                "form": {"type": "landscape", "seed": 5, "size": [side, side], "height": 2.5, "featureSize": 60, "ridges": 0.2, "erosion": 0.5,
+                         "steepest": 30, "resolution": 256,
+                         "clearings": [{"shape": "rectangle", "position": [-0.05 - middle[0], 1.05 - middle[1]], "size": [2 * W + 0.9, ZF - ZB + 0.9],
+                                        "margin": 0.6, "blend": 20, "height": 0}]},
+                "placement": {"translation": [middle[0], -0.6, middle[1]]},
+                "material": {"type": "matte", "color": lin(0.1, 0.075, 0.045), "bumpHeight": 0.03,
+                             "channels": {"diffusion": {"layers": [{"channel": lin(0.1, 0.075, 0.045)},
+                                                                   {"channel": lin(0.07, 0.11, 0.03), "slope": [0, 20], "slopeBlend": 8, "cover": 0.75,
+                                                                    "patchSize": 1.6, "patchSoftness": 0.4}]},
+                                          "bump": {"solidNoise": {"size": 0.25}}}},
+                "plants": plants})
+# the haze in it, outside the glass only: before the left wall and behind the back wall
+def haze(name, x0, x1, z0, z1):
+    return {"name": name, "distance": 220, "shape": "box", "position": [(x0 + x1) / 2, 14, (z0 + z1) / 2], "size": [x1 - x0, 30, z1 - z0]}
+fog = [haze("haze to the left", -52, -W - 0.4, -52, 20), haze("haze behind", -W - 0.4, 20, -52, ZB - 0.6)]
 
 scene = {"$schema": "scene.schema.json", "name": "Interior",
          "description": "A dark living room in the woods: a glass front to a conifer forest with ferns and shrubs under a hazy sky, weathered boards over an open fire, a long black bench, polished black marble, grey sofas on a rug. Lit by the sky through the glass (most of the environment's directions end at the walls and the ceiling), the fire, a floor lamp and five downlights in a ceiling slot",
          "camera": {"position": [0.55, 1.55, 5.1], "lookAt": [-0.4, 1.05, -2.5], "fieldOfView": 68},
          "background": {"sky": {"latitude": 50, "day": 200, "time": 12.5, "turbidity": 8, "brightness": 22, "ground": lin(0.2, 0.25, 0.16)},
                         "portals": portals},
-         "lights": lights, "objects": objects}
+         "lights": lights, "objects": objects, "fog": fog}
 json.dump(scene, open(sys.argv[1], "w", encoding="utf-8", newline="\n"), indent=2)
 print(len(objects), "objects", len(lights), "lights")

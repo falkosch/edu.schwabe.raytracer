@@ -64,4 +64,7 @@ namespace vectorization {
   [[nodiscard]] bool anyFalse(const v_i64_8 &v) noexcept;
   [[nodiscard]] bool allTrue(const v_i64_8 &v) noexcept;
   [[nodiscard]] bool allFalse(const v_i64_8 &v) noexcept;
+
+  // values[indices[i]] in lane i: a table read by an index per lane (each an element of the array)
+  v_i64_8 gather(const v_i64_8::ValueType *values, const v_i64_8 &indices) noexcept;
 }

@@ -91,18 +91,23 @@ MessageLoopBasedUI (abstract, Windows message loop)
   points dragged, added and removed) and smoothing, a CSG form's operation and its operands' forms (closed meshes among
   them, the bunny to start with), placements and own materials (ticked, one starts from the material around it), a CSG
   layer's positives and cutouts, each with its form, placement, material and grid (count and spacing per axis), added
-  and removed, faces and bounds from `SceneCompiler::objectInfos`), placement, material (type, parameters: an emissive
-  one's brightness, a translucent one's translucency, a dielectric's dispersion (none, by its Abbe number or a named
-  glass: the glass's index and Abbe number as readouts in place of the index's and the Abbe number's drags; with an Abbe
-  number, each of the two drags bounded by the other where Cauchy's law keeps every visible index above 0, typed values
-  clamped too), its film's thickness in nanometres and, with one, the film's index and channel, its absorption colour
-  (`colorRows`) and distance, its cloudiness with its colour above 0, the scattering distance and tint (`colorRows`),
-  the scattering method where it scatters and the anisotropy with a random walk; sliders span a parameter's whole valid
-  range, and a row that can't have an effect is hidden: the roughness without a specular lobe, the anisotropy with the
-  profile, the absorption distance of a white absorption colour, the scattering tint without a scattering distance;
-  the *Bump height* (0: none) and with one the *Bump* channel, a solid noise until it is overridden; channel overrides
-  down to the factors of products, with the images of `data/textures`, a *Solid noise* (its size per axis, shape,
-  octaves, detail and seed), and to *Layers by place*, listed from the top as
+  and removed, a landscape's seed, sides, hills, erosion and resolution with its lowest and highest point, its time and
+  memory as readouts, and its clearings by their shapes, the objects among them picked by name (renaming an object
+  renames it there), and its plants ("Plants": each kind's seed, density, spacing, sizes, variants, limits by height and
+  slope, form, material and leaves' material, with how many stand there), a tree's kind (`TreePreset`: takes the shape,
+  the bark and the leaves, keeps the seed), seed, trunk, crown, levels of branches and leaves with its time, memory and
+  parts as readouts, its leaves' material beside its own ("Leaves' material": the tree's until it is edited), faces and bounds from `SceneCompiler::objectInfos`), placement, material (type, parameters: an
+  emissive one's brightness, a translucent one's translucency, a dielectric's dispersion (none, by its Abbe number or a
+  named glass: the glass's index and Abbe number as readouts in place of the index's and the Abbe number's drags; with
+  an Abbe number, each of the two drags bounded by the other where Cauchy's law keeps every visible index above 0, typed
+  values clamped too), its film's thickness in nanometres and, with one, the film's index and channel, its absorption
+  colour (`colorRows`) and distance, its cloudiness with its colour above 0, the scattering distance and tint
+  (`colorRows`), the scattering method where it scatters and the anisotropy with a random walk; sliders span a
+  parameter's whole valid range, and a row that can't have an effect is hidden: the roughness without a specular lobe,
+  the anisotropy with the profile, the absorption distance of a white absorption colour, the scattering tint without a
+  scattering distance; the *Bump height* (0: none) and with one the *Bump* channel, a solid noise until it is
+  overridden; channel overrides down to the factors of products, with the images of `data/textures`, a *Solid noise*
+  (its size per axis, shape, octaves, detail and seed), and to *Layers by place*, listed from the top as
   they lie: each with its channel and, above the lowest, the heights and slopes it lies between, their blends, its cover
   and patches, *Raise* and *Remove layer*; *Add layer* puts one on top; *Beyond the visible*, its level
   in the near infrared and the ultraviolet or a measured spectrum, and with a thermal camera its substance and
@@ -233,23 +238,22 @@ and glass under an image of a sky became today's Outdoors; Procedural was a grid
   `station_kit.py`, the rooms are `station_control_room.py`, `station_lab.py` and `station_storage.py`: each builds its
   mesh and images in its own frame and tells its lights and glasses
 - `interior` (`scenes/interior.json`) -- a dark living room in the woods: a glass front (panes of glass along the left
-  wall and the back wall's left part) to a forest of 260 firs (one OBJ mesh of 157402 facets that they share, each on a
-  bare trunk, slender, turned and scaled; the far ones in plain paler colours in place of fog, the near ones in their
-  file's materials) with 45 ferns, 12 shrubs and 14 young pines before the glass (leaves and needles as cards, cut out)
-  under a hazy physical sky, weathered boards hanging over an open fire (emissive lathe flames over a
-  tube light), a long black bench with a television, a wall of boards and dark tiles under a grazing strip, a table of
+  wall and the back wall's left part) to a forest that a seed generates (a landscape of 70 x 70 whose clearing keeps the
+  room's place level, with 3157 plants on it: pines, firs, young firs, shrubs and ferns, of 14 trees in all, 0.36 GB)
+  in a thin haze (two fog boxes outside the glass) under a hazy physical sky, weathered boards hanging over an open fire
+  (emissive lathe flames over a tube light), a long black bench with a television, a wall of boards and dark tiles under a grazing strip, a table of
   polished black marble, two leather sofas, two armchairs, an ottoman, pillows, a side table, two vases and a potted
   plant (OBJ models of Poly Haven, CC0, in their files' materials and images) on a rug, a floor lamp (a spot with a
-  brass-lined housing on a tripod) and five downlights (photometric, with openings) in a ceiling slot. 676 objects, 8
+  brass-lined housing on a tripod) and five downlights (photometric, with openings) in a ceiling slot. 85 objects, 8
   lights, written by `tools/make_interior_scene.py`; its textures (`wood_planks`, `wood_floor_dark`, `marble_black`,
   `rug_grey`: `tools/make_interior_textures.py`) and models (`tools/make_interior_models.py`, in Blender) are in
   `data/`. The test scene for portals: the sky comes in through the glass alone, and the background has two, the left
   wall's glass and the back wall's left part. They lower the noise of the sky's light on the floor and the walls by the
   glass (the floor's 21 % to 16.5 % in the denoised preview) for 13 % more CPU time (their shadow rays pass the glass
-  into the forest), and 3 % more for their tables of the sky's brightness, which gain nothing here (firs hide the sky).
-  3.7 s as a preview (83 s CPU), 68 s as a full render; its noise between two seeds is 38 % in undenoised previews and
-  16 % denoised (the former Clear Sky scene, in the open: 1.75 % and 0.4 %), the sky's light and the flames', which only
-  diffuse rays find, and the firs' needles, finer than a pixel
+  into the forest), and 3 % more for their tables of the sky's brightness, which gain nothing here (trees hide the sky).
+  These numbers are of its former forest, 260 firs of one OBJ mesh on a plane; with this one it takes 6.1 s for 4.8 s
+  as a preview (160 s CPU for 130 s), 107 s for 89 s as a full render, at the same noise: the sky's light and the
+  flames', which only diffuse rays find, and the needles, finer than a pixel
 - `halloween` (`scenes/halloween.json`) -- a Cornell box on Halloween night: a china bunny on a thin pedestal, bound by
   two taut loops of links around its body with a padlock, chained to the walls and to an iron ball, picked out by narrow
   spots; a neon sign (one mesh light), candles and a lantern (round cones as flames), a jack-o'-lantern lit from inside,
@@ -394,13 +398,15 @@ and glass under an image of a sky became today's Outdoors; Procedural was a grid
 - `alien-sky` (`scenes/alien-sky.json`) -- everything a sky can show in one view: dusk on the moon of a ringed gas
   giant, with a white sun (7500 K) and an orange one (3700 K) that circles it, both just above the horizon on the left,
   the giant 14 degrees wide with rings of 33, two small moons in other phases, the first stars; standing stones and a
-  slab in a still lake on a plane of sand, to become a generated landscape; the stones weathered, with bumps and
-  paler patches, sand on their ledges and at their feet, the sand with ripples. The lake shows all of it once more: it
-  begins in front of the camera and ends 140 m behind the stones. Its water is black, without any diffuse colour, so
-  that the preview's denoiser follows what it mirrors (`PixelFeatures`; a trace of blue smeared the suns). The orbits
+  slab in a still lake between hills, a landscape of 240 x 240 that a seed generates (512 x 512 cells, eroded: 0.4 s to
+  load), with two clearings for the lake's bed, on which the stones stand: the lake itself and an arm of it towards the
+  suns, which go down in the gap. Sand lies on the hills' level parts, bare rock on their slopes, by layers; the stones
+  are weathered, with bumps and paler patches, sand on their ledges and at their feet, the sand with ripples. The lake
+  shows all of it once more: a plane at the height 0 through the hills. Its water is black, without any diffuse colour,
+  so that the preview's denoiser follows what it mirrors (`PixelFeatures`; a trace of blue smeared the suns). The orbits
   put them there at day 262, 17:41 (45 degrees south, axial tilt 28): an hour later the suns are down and the stars are
   out, two hours later the giant stands on the horizon. The layers' brightnesses are a photographer's: the moons 12,
-  the giant 2, the stars 5e5, under an exposure of 4. 0.25 s as a preview
+  the giant 2, the stars 5e5, under an exposure of 4. 0.5 s as a preview
 - `fog-shapes` (`scenes/fog-shapes.json`) -- fogs in the shape of solids, each with a light and an object of its own: a
   box without a ball (a CSG form) with a solid ball in the hollow, whose shadow falls into the fog; a ghost (a closed
   mesh) with an ember inside; a ring with a thin beam through its hole and a rod through it; a pierced cube (a CSG

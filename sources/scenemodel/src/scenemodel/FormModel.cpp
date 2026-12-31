@@ -62,19 +62,19 @@ namespace scenemodel
         {
             // the bindings name every member: a new one doesn't compile until it is compared here
             const auto& [kind, boxMapping, mesh, fit, bottomRadius, topRadius, radius, rounding, size, tubeRadius,
-                         angle, width, hollowness, bottomSize, topSize, profile, smoothing, path, operation,
-                         operands, cutouts] = a;
+                         angle, width, hollowness, bottomSize, topSize, profile, smoothing, path, landscape,
+                         tree, operation, operands, cutouts] = a;
             const auto& [otherKind, otherBoxMapping, otherMesh, otherFit, otherBottomRadius, otherTopRadius,
                          otherRadius, otherRounding, otherSize, otherTubeRadius, otherAngle, otherWidth,
                          otherHollowness, otherBottomSize, otherTopSize, otherProfile, otherSmoothing, otherPath,
-                         otherOperation, otherOperands, otherCutouts] = b;
+                         otherLandscape, otherTree, otherOperation, otherOperands, otherCutouts] = b;
             return kind == otherKind && boxMapping == otherBoxMapping && mesh == otherMesh && fit == otherFit
                 && bottomRadius == otherBottomRadius && topRadius == otherTopRadius && radius == otherRadius
                 && rounding == otherRounding && allTrue(size == otherSize) && tubeRadius == otherTubeRadius
                 && angle == otherAngle && width == otherWidth && allTrue(bottomSize == otherBottomSize)
                 && allTrue(topSize == otherTopSize) && hollowness == otherHollowness
                 && sameProfile(profile, otherProfile) && smoothing == otherSmoothing && samePath(path, otherPath)
-                && operation == otherOperation
+                && landscape == otherLandscape && tree == otherTree && operation == otherOperation
                 && operands == otherOperands && cutouts == otherCutouts;
         }
     }

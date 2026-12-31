@@ -1,6 +1,9 @@
 #pragma once
 
 #include "CompiledFogForm.h"
+#include "CompiledLandscape.h"
+#include "CompiledPlants.h"
+#include "CompiledTree.h"
 #include "CompiledObjectInfo.h"
 #include "CompiledSky.h"
 #include "GlowingForm.h"
@@ -158,6 +161,15 @@ namespace scenemodel
         // The fogs' forms
         std::vector<CompiledFogForm> fogForms;
 
+        // The objects' landscapes, and the generated meshes that the lights' forms and the CSG forms' operands borrow until the next
+        // rebuild (kept as they are looked up)
+        std::vector<CompiledLandscape> landscapes;
+        mutable std::vector<std::shared_ptr<const raytracer::Mesh>> borrowedMeshes;
+
+        // The objects' trees, and the plants on their landscapes, whose objects are the last of the raytracer's scene
+        std::vector<CompiledTree> trees;
+        std::vector<CompiledPlants> plants;
+
         // By the model's objects: the light that a scene's fog takes from those that glow (raytracer::objectGlows);
         // empty without fog
         std::vector<raytracer::SceneShader::GlowList> objectGlows;
@@ -206,17 +218,78 @@ namespace scenemodel
         // Updates the light in place
         [[nodiscard]] LightUpdate updateLight(ASizeT index, const LightModel& previous, const LightModel& light);
 
-        // The object of its form, placed: setMaterial and setTextureTransform shade it
-        [[nodiscard]] std::unique_ptr<raytracer::SceneObject> createObject(const ObjectModel& model) const;
+        // The object of its form, placed: setMaterial and setTextureTransform shade it. A landscape after the objects
+        // that its clearings lie around
+        [[nodiscard]] std::unique_ptr<raytracer::SceneObject> createObject(const SceneModel& wholeModel, ASizeT index);
+
+        // What the landscape of the model's object of that index is generated from, its clearings around other objects
+        // where those stand now. warn: with a warning in the log for each name without an object
+        [[nodiscard]] raytracer::LandscapeParameters
+        landscapeParameters(const SceneModel& model, ASizeT index, bool warn) const;
+
+        // Generates the landscapes anew that differ now, by their own parameters or as an object in one of their
+        // clearings moved, and adds what they changed to updateInPlace's lists; whether one of them scatters
+        [[nodiscard]] bool updateLandscapes(
+            const SceneModel& model, std::vector<ASizeT>& changedOut, std::vector<raytracer::SceneObject*>& movedOut
+        );
+
+        // Grows the trees anew that differ now, and adds them to updateInPlace's lists; whether one of them scatters
+        [[nodiscard]] bool updateTrees(
+            const SceneModel& model, std::vector<ASizeT>& changedOut, std::vector<raytracer::SceneObject*>& movedOut
+        );
+
+        // The height of the landscapes' ground in the scene under or above a point of it, 0 where there is none; and
+        // that of the object's ground, 0 for one that doesn't stand on it (Anchor::Ground)
+        [[nodiscard]] Float groundHeight(Float x, Float z) const noexcept;
+        [[nodiscard]] Float groundUnder(const ObjectModel& object) const noexcept;
+
+        // Puts the objects that stand on the ground where it is now, and adds those that it moved to updateInPlace's
+        // lists
+        void placeOnGround(
+            const SceneModel& model, std::vector<ASizeT>& changedOut, std::vector<raytracer::SceneObject*>& movedOut
+        );
+
+        // Finds the places of the plants on the object's landscape, with their forms; none for an object without
+        [[nodiscard]] std::optional<CompiledPlants> placedPlants(const ObjectModel& object, ASizeT index) const;
+
+        // Adds the plants' objects to the scene, after all others; and takes them all away again
+        void plantObjects(const SceneModel& model, CompiledPlants& planted);
+        void removePlants();
+
+        // Gives the plants of a kind their material
+        void shadePlants(const PlantsModel& model, CompiledPlants& planted, ASizeT kind);
+
+        // Brings the plants to the model and to the landscapes as they are now, and adds what changed to
+        // updateInPlace's lists; whether the scene has other objects than before (its graph needs a build)
+        [[nodiscard]] bool updatePlants(
+            const SceneModel& model, std::vector<ASizeT>& changedOut, std::vector<raytracer::SceneObject*>& movedOut
+        );
+
+        // The form as something that others borrow, with the meshes it borrows itself; null where it doesn't compile or
+        // its file is missing
+        [[nodiscard]] std::shared_ptr<const raytracer::Form> sharedForm(const FormModel& model) const;
+
+        // The resources' mesh of the form (isMesh): a generated one's among the holder's, which keeps it
+        [[nodiscard]] const raytracer::Mesh*
+        meshOf(const FormModel& form, std::vector<std::shared_ptr<const raytracer::Mesh>>& holder) const;
+
+        // Compiles a material, the numbered ones and a temperature into the object's shaders: what they sample without
+        // owning it goes to inner, the indices of the colour spectra that they take to held
+        void shade(
+            raytracer::SceneObject& target, const MaterialModel& material, const std::vector<MaterialModel>& numbered,
+            const TemperatureModel& temperature, std::vector<std::unique_ptr<const MaterialShader>>& inner,
+            std::vector<UInt_32>& held
+        );
 
         // Compiles the object's material and its numbered materials into the shaders of the model's object of that
         // index
         void setMaterial(ASizeT index, const ObjectModel& object);
 
         // The materials the object's hits name from 1 (raytracer::FacetIntersection::material): its CSG form's operand
-        // materials (operandMaterials), or its mesh's materials (meshMaterials: its file's, but those the object
-        // replaces)
-        [[nodiscard]] std::vector<MaterialModel> numberedMaterials(const ObjectModel& object) const;
+        // materials (operandMaterials), or its mesh's materials (meshMaterials: its file's or a tree's leaves', but those
+        // the object replaces)
+        [[nodiscard]] std::vector<MaterialModel>
+        numberedMaterials(const FormModel& form, const std::vector<MeshMaterialModel>& replacements) const;
 
         // The material's channels; the shaders they sample without owning them go to inner
         [[nodiscard]] raytracer::ObjectShader::Material
@@ -245,7 +318,7 @@ namespace scenemodel
         // The mesh of a form light's form, or none: for its other forms and lights, and where the file isn't there
         [[nodiscard]] const raytracer::Mesh* lightMesh(const LightModel& light) const;
 
-        // The resources' meshes by their names, for the CSG forms' operands
+        // The resources' meshes for the CSG forms' operands, the landscapes among them kept until the next rebuild
         [[nodiscard]] MeshLookup meshLookup() const;
 
         // The form that glows for a form light whose CSG form is no light's shape (the compiled light has none), with
@@ -345,6 +418,9 @@ namespace scenemodel
         void holdSpectra(std::vector<UInt_32>& holder, std::vector<UInt_32> held);
 
         [[nodiscard]] std::shared_ptr<const raytracer::NoiseGenerator> noiseGenerator(NoiseKind kind, int seed);
+
+        // What the scene knows of the model's object of that index
+        [[nodiscard]] CompiledObjectInfo compiledInfo(ASizeT index) const;
 
         // What the scene knows of the objects for the UI: of all of them, or of those that changed, and of all lights
         void publishInfos();
