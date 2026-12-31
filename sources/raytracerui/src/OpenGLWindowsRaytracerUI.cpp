@@ -518,7 +518,8 @@ namespace raytracerui
                 // dispersion: the most rays a refraction splits into by wavelength, up to one per wavelength (1: one
                 // ray by their mean index)
                 auto dispersionRays = static_cast<int>(std::clamp<ASizeT>(parameters.dispersionRays, 1, 8));
-                if (ImGui::SliderInt("Dispersion Rays", &dispersionRays, 1, 8, "%d", ImGuiSliderFlags_AlwaysClamp))
+                if (ImGui::SliderInt("Dispersion Rays", &dispersionRays, 1, 8,
+                                     dispersionRays == 1 ? "%d (no split)" : "%d", ImGuiSliderFlags_AlwaysClamp))
                 {
                     parameters.dispersionRays = static_cast<ASizeT>(dispersionRays);
                     changed = true;
