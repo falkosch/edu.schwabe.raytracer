@@ -473,6 +473,10 @@
           "metal": "iron",
           "roughness": 0.3
         }
+      },
+      "temperature": {
+        "value": 20,
+        "conductance": 0.3
       }
     },
     {
@@ -964,6 +968,10 @@
           "metal": "iron",
           "roughness": 0.3
         }
+      },
+      "temperature": {
+        "value": 20,
+        "conductance": 0.3
       }
     },
     {
@@ -1040,6 +1048,10 @@
           "metal": "aluminium",
           "roughness": 0.2
         }
+      },
+      "temperature": {
+        "value": 20,
+        "conductance": 0.3
       }
     },
     {
@@ -2006,6 +2018,10 @@
           "metal": "iron",
           "roughness": 0.3
         }
+      },
+      "temperature": {
+        "value": 20,
+        "conductance": 0.3
       }
     },
     {

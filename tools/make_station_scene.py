@@ -36,10 +36,11 @@ def model(name, file, material=None, frame=np.eye(4), **extra):
     turn = euler(frame) if not np.allclose(frame[:3, :3], np.eye(3)) else None
     return add(name, {"type": "mesh", "name": "station_%s.obj" % file, "fit": round(float((hi - lo).max()), 5)}, material or matte((0.5, 0.5, 0.5)), at(frame, *((lo + hi) / 2)), None, turn, **extra)
 ALUMINIUM = {"alu": metal("aluminium", 0.26), "screw": metal("iron", 0.3)}
+INSULATED = {"value": 20, "conductance": 0.3}      # to a thermal camera: the blankets behind the walls, or the cold of space comes through
 glass = {"type": "dielectric", "roughness": 0, "ior": 1.52, "film": {"ior": 1.38, "thickness": 105}}
 
 # --- the station
-model("station", "interior", materials=ALUMINIUM, description="White panels on dark frames, a rubber bellows where the corridor bends, windows, three open hatches and a closed one")
+model("station", "interior", materials=ALUMINIUM, temperature=INSULATED, description="White panels on dark frames, a rubber bellows where the corridor bends, windows, three open hatches and a closed one")
 cu, cy, *_ = station.WINDOW
 EYE = np.array([0.74, 1.12, 1.0])
 sun = station.SUN
@@ -59,7 +60,7 @@ for k, (x, y, z, r) in enumerate(((0.16, 1.33, -1.1, 0.034), (0.1, 1.26, -1.2, 0
 
 # --- the rooms: each a mesh, its lights and objects in the room's frame
 for title, room, build in (("control room", station.CONTROL_ROOM, station.station_control_room), ("laboratory", station.LAB, station.station_lab), ("storage room", station.STORAGE, station.station_storage)):
-    model(title, build.__name__[len("station_"):], None, room, materials={**ALUMINIUM, **getattr(build, "MEASURED", {})}, description=build.__doc__ or title)
+    model(title, build.__name__[len("station_"):], None, room, materials={**ALUMINIUM, **getattr(build, "MEASURED", {})}, temperature=INSULATED, description=build.__doc__ or title)
     for thing in (build.things() if hasattr(build, "things") else []):
         thing = dict(thing); f = room @ thing.pop("frame"); add(thing.pop("name"), thing.pop("form"), thing.pop("material"), f[:3, 3], thing.pop("scale", None), euler(f), **thing)
     for light in (build.lights() if hasattr(build, "lights") else []):
