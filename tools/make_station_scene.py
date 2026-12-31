@@ -1,5 +1,5 @@
 # Writes the Space Station scene (data/scenes/space-station.json): a corridor above the night side of the Earth, the sun
-# through its window, half of its lamps off, red beacons at its far end, and behind three hatches a control room, a
+# through its window, the stars in its skylights, half of its lamps off, red beacons at its far end, and behind three hatches a control room, a
 # laboratory and a storage room. Its models come from make_station_models.py (which also tells the measures), its images
 # from make_station_textures.py and the rooms (station_control_room.py, station_lab.py, station_storage.py: each tells its
 # lights and the objects that aren't in its mesh too). Needs numpy, and Pillow for the rooms.
@@ -39,11 +39,15 @@ ALUMINIUM = {"alu": metal("aluminium", 0.26), "screw": metal("iron", 0.3)}
 glass = {"type": "dielectric", "roughness": 0, "ior": 1.52, "film": {"ior": 1.38, "thickness": 105}}
 
 # --- the station
-model("station", "interior", materials=ALUMINIUM, description="White panels on dark frames, a rubber bellows where the corridor bends, a window, three open hatches and a closed one")
+model("station", "interior", materials=ALUMINIUM, description="White panels on dark frames, a rubber bellows where the corridor bends, windows, three open hatches and a closed one")
 cu, cy, *_ = station.WINDOW
 EYE = np.array([0.74, 1.12, 1.0])
 sun = station.SUN
 model("window pane", "pane", glass, station.moved(-station.W - 0.318, cy, -cu) @ station.turned((0, 1, 0), 90), materials={"glass": glass}, description="Coated glass: a thin film, whose interference colours its reflections")
+model("side window's pane", "side_pane", glass, station.window_frame(station.SIDE_WINDOW, 1) @ station.moved(0, 0, -0.318), materials={"glass": glass}, description="Away from the sun: the stars")
+for strip, kind in station.ROOF.items():
+    title = {station.HIGH_LEFT: "left skylight's pane", station.CEILING: "skylight's pane", station.HIGH_RIGHT: "right skylight's pane"}[strip]
+    model(title, kind + "_pane", glass, station.skylight_frame(strip) @ station.moved(0, 0, station.PANE_AT), materials={"glass": glass})
 x, y, *_ = station.station_control_room.WINDOW
 model("control room's window pane", "control_pane", glass, station.CONTROL_ROOM @ station.moved(x, y, station.ROOM_END - 0.235), materials={"glass": glass})
 model("cables", "cables", materials=ALUMINIUM)
@@ -82,9 +86,9 @@ lights.append({"name": "sun", "description": "Through the window: hard patches o
 
 # --- the lamps along the ceiling's edges: half of them are off
 ON = {("A", 0, "right"): 0.7, ("A", 2, "left"): 1.1, ("B", 0, "left"): 0.5}
-station.corridor(station.Model()); counts = {}
-for leg, side, a, b in station.LAMPS:
-    bay = counts.get((leg, side), 0); counts[leg, side] = bay + 1; frame = station.LEG_A if leg == "A" else station.LEG_B
+station.corridor(station.Model())
+for leg, bay, side, a, b in station.LAMPS:
+    frame = station.LEG_A if leg == "A" else station.LEG_B
     f = station.on_strip(frame, station.HIGH_LEFT if side == "left" else station.HIGH_RIGHT); place = at(f, station.length_of(station.HIGH_LEFT) / 2, (a + b) / 2, 0.002)
     turn = euler(f); name = "lamp %s%d %s" % (leg, bay + 1, side)
     if ON.get((leg, bay, side)):
@@ -106,10 +110,11 @@ arm = {"type": "tube-path", "points": [rounded(p) for p in ((1.2, 1.02, -2.62), 
 add("screen's arm", arm, metal("aluminium", 0.3))
 
 scene = {"$schema": "scene.schema.json", "name": "Space Station",
-         "description": "A station above the Earth's night side: the low sun through the window, half of the lamps off, a panel open and its cables adrift, red beacons at the end, and nobody there. Behind three open hatches a control room, a laboratory and a storage room, all of it in a closed hull with a docking ring and a truss to its solar arrays. The window's coated glass, measured metals, screens as lights, glasses with coloured liquids, mirrored hulls, a haze that shows the beams, and the planet's air as a shell of blue fog",
+         "description": "A station above the Earth's night side: the low sun through the window, the galaxy in three skylights and a window on the other side, half of the lamps off, a panel open and its cables adrift, red beacons at the end, and nobody there. Behind three open hatches a control room, a laboratory and a storage room, all of it in a closed hull with a docking ring and a truss to its solar arrays. The window's coated glass, measured metals, screens as lights, glasses with coloured liquids, mirrored hulls, a haze that shows the beams, and the planet's air as a shell of blue fog",
          "camera": {"position": rounded(EYE), "lookAt": [-0.86, 1.14, -2.4], "fieldOfView": 72},
-         # space: generated stars, which take no shadow rays; the place and the time turn their band into the window
-         "background": {"sky": {"air": False, "latitude": -60, "time": 2, "sun": {"brightness": 0}, "stars": {"seed": 4, "brightness": 1e6}}},
+         # space: generated stars, which take no shadow rays; the place and the time lay their band, the galaxy, along all of
+         # leg A's windows: from the large one over the skylights, where its middle is, to the one in the right wall
+         "background": {"sky": {"air": False, "latitude": -25, "time": 4.5, "north": 90, "sun": {"brightness": 0}, "stars": {"seed": 4, "brightness": 3e6}}},
          "fog": [{"name": "haze", "distance": 70, "anisotropy": 0.4, "shape": "box", "position": [0, 1.2, -1.7], "size": [2.4, 2.4, 6.6]},
                  {"name": "smoke", "distance": 30, "anisotropy": 0.3, "shape": "box", "position": rounded(at(station.LEG_B, 0, 1.2, -2.05)), "rotation": rounded(euler(station.LEG_B)), "size": [2.4, 2.4, 4.3]},
                  {"name": "the planet's air", "distance": 500, "color": lin(0.25, 0.5, 1.0), "shape": "ellipsoid", "position": planet, "size": 2 * RADIUS * 1.022, "softness": 0.02}],

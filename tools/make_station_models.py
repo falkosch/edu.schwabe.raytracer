@@ -1,5 +1,5 @@
 # Writes the Space Station scene's models (data/meshes/station_*.obj with station.mtl): the corridor's panels and frames,
-# its window, the hatch, the handrails, the cables and tools, and the wing outside with its solar arrays. Needs numpy.
+# its windows, the hatch, the handrails, the cables and tools, and the wing outside with its solar arrays. Needs numpy.
 #
 #   python tools/make_station_models.py data
 #
@@ -16,6 +16,9 @@ TURN = 28                                   # degrees between the legs
 A_BAYS = [(-1.7, 0.0), (0.0, 1.9), (1.9, 3.4), (3.4, 4.9)]
 B_BAYS = [(0.0, 1.4), (1.4, 2.8), (2.8, 4.2)]
 WINDOW = (0.95, 1.2, 1.68, 1.24, 0.34)        # its middle (along leg A, up), its size (along, up), the corners' radius
+SIDE_WINDOW = (-0.85, 1.2, 1.36, 1.24, 0.34)  # another in the right wall, beside the camera, away from the sun: the stars and the planet's edge
+SKYLIGHTS = {"slope": (0.46, 1.1, 0.16), "roof": (1.0, 1.1, 0.24)}      # those above, for the stars: across the wall, along the leg, the corners' radius
+SKYLIGHT_AT, FLARE = 0.95, (0.36, 0.62)      # their middle along leg A; how much wider their black hoods are at the hull, so that one sees out aslant
 HATCH_R = 0.57                               # the hatches' openings
 
 # --- the legs' frames: x to the right, y up, z back to the camera (so a place along the leg is -z)
@@ -38,14 +41,16 @@ _root, _tip = 40 * direction(39, 13.5), 58 * direction(58, 11); _x = unit(_tip -
 
 random.seed(5)
 OPENING = (0.0, 0.7, 2.62, 3.36)            # the open panel on leg A's left wall: from its top down, along the leg
-LAMPS = []                                  # the lamps' places: (leg, side, from, to)
+LAMPS = []                                  # the lamps' places: (leg, bay, side, from, to)
+ROOF = {HIGH_LEFT: "slope", CEILING: "roof", HIGH_RIGHT: "slope"}       # the skylights' sides, all in leg A's second bay
+WINDOWS = {("A", 1, LEFT), ("A", 0, RIGHT)} | {("A", 1, strip) for strip in ROOF}
 def corridor(m):
     def backing(leg, strip, v0, v1, u0, u1): m.quad([(v0, u0, -0.05), (v1, u0, -0.05), (v1, u1, -0.05), (v0, u1, -0.05)], "dark", on_strip(leg, strip))
     for leg, bays, name in ((LEG_A, A_BAYS, "A"), (LEG_B, B_BAYS, "B")):
         for b, (u0, u1) in enumerate(bays):
             inner0, inner1 = u0 + 0.045, u1 - 0.045; middle = (u0 + u1) / 2
             for strip in range(8):
-                l = length_of(strip); window = name == "A" and b == 1 and strip == LEFT; opening = name == "A" and b == 2 and strip == LEFT
+                l = length_of(strip); window = (name, b, strip) in WINDOWS; opening = name == "A" and b == 2 and strip == LEFT
                 if window: continue
                 if (name, b, strip) in HATCHES:
                     room, build = HATCHES[name, b, strip]; f = hatch_frame(room); wide = (u1 - u0) / 2; plate = lambda x, y: [(-x, C + y), (x, C + y), (x, H - C - y), (-x, H - C - y)]
@@ -68,7 +73,7 @@ def corridor(m):
                     m.box((0.011, a[1], -0.03), (a[0], z[1], 0), 0.006, "lacquer", f); m.box((z[0], a[1], -0.03), (l - 0.011, z[1], 0), 0.006, "lacquer", f)
                     m.quad([(a[0], a[1], -0.046), (z[0], a[1], -0.046), (z[0], z[1], -0.046), (a[0], z[1], -0.046)], "tray", f)
                     for y in (a[1] + 0.025, z[1] - 0.025): m.box((l / 2 - 0.05, y - 0.025, -0.045), (l / 2 + 0.05, y + 0.025, 0.03), 0.008, "frame", f)
-                    LAMPS.append((name, "left" if strip == HIGH_LEFT else "right", a[1] + 0.05, z[1] - 0.05))
+                    LAMPS.append((name, b, "left" if strip == HIGH_LEFT else "right", a[1] + 0.05, z[1] - 0.05))
                 elif strip in (LEFT, RIGHT):
                     kinds = ("handle", "plain", "raised", "vent"); k = b * 2 + (strip == RIGHT) + (name == "B") * 3
                     half = (u1 - u0) > 1.45
@@ -115,35 +120,60 @@ def corridor(m):
         rings.append([p + unit((p - c) * (1, 1, 1)) * depth for p in q])
     m.loft(rings, "rubber")
 
-def window(m):
-    """seen along +x of its frame's z: the plate in the wall, the deep reveal, the metal ring with its bolts, the seal"""
-    cu, cy, wide, high, radius = WINDOW; frame = matrix((0, 0, -1), (0, 1, 0), (1, 0, 0), (-W, cy, -cu)); u0, u1 = A_BAYS[1]     # x along the leg, y up, z into the corridor
+def bolts(m, line, count, z, frame, r):
+    """evenly along the closed line"""
+    total = 0; at = []; points = line + line[:1]
+    lengths = [math.dist(p, q) for p, q in zip(points, points[1:])]; step = sum(lengths) / count
+    for p, q, l in zip(points, points[1:], lengths):
+        while len(at) < count and total + l >= len(at) * step: t = (len(at) * step - total) / l if l else 0; at.append((p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t))
+        total += l
+    for x, y in at: screw(m, x, y, z, frame, r)
+
+def backed(m, opening, wall, frame):
+    """black behind the gaps around a window's plate"""
+    m.loft([[(x, y, -0.05) for x, y in to_rectangle(opening, wall[0] + 0.07, wall[1] + 0.07)], [(x * 1.02, y * 1.02, -0.05) for x, y in opening]], "dark", frame)
+
+def window_frame(place, side):
+    """in the wall, its origin the window's middle: x along the leg, y up, z into the corridor"""
+    cu, cy, *_ = place; return matrix((0, 0, side), (0, 1, 0), (-side, 0, 0), (side * W, cy, -cu))
+def window(m, place=WINDOW, side=-1, bay=1):
+    """in the left (side -1) or the right wall: the plate in it, the deep reveal, the metal ring with its bolts, the seal"""
+    cu, cy, wide, high, radius = place; frame = window_frame(place, side); u0, u1 = A_BAYS[bay]
     wall = (u1 - u0 - 0.07, H - 2 * C - 0.012)
     def ring(w, h, r, z): return [(x, y, z) for x, y in rounded_outline(w, h, r)]
     inner = rounded_outline(wide, high, radius); outer = [(x, y, 0) for x, y in to_rectangle(inner, *wall)]
     # the plate, its edge rolled into the reveal
     rings = [[(x, y, -0.05) for x, y, _ in outer], outer, ring(wide + 0.03, high + 0.03, radius + 0.015, 0), ring(wide + 0.009, high + 0.009, radius + 0.004, -0.004), ring(wide, high, radius, -0.015),
              ring(wide - 0.09, high - 0.09, radius - 0.03, -0.27)]
-    m.loft(rings, "lacquer", frame @ np.diag([-1, 1, 1, 1.0]))
+    m.loft(rings, "lacquer", frame @ np.diag([-1, 1, 1, 1.0])); backed(m, inner, wall, frame)
     flip = frame @ np.diag([-1, 1, 1, 1.0]); w, h, r = wide - 0.09, high - 0.09, radius - 0.03
     m.loft([ring(w, h, r, -0.262), ring(w - 0.004, h - 0.004, r, -0.256), ring(w - 0.08, h - 0.08, r - 0.032, -0.256), ring(w - 0.088, h - 0.088, r - 0.036, -0.262), ring(w - 0.088, h - 0.088, r - 0.036, -0.30)], "alu", flip)
     m.loft([ring(w - 0.086, h - 0.086, r - 0.036, -0.28), ring(w - 0.092, h - 0.092, r - 0.038, -0.272), ring(w - 0.11, h - 0.11, r - 0.046, -0.272), ring(w - 0.117, h - 0.117, r - 0.049, -0.28), ring(w - 0.117, h - 0.117, r - 0.049, -0.36)], "rubber", flip)
     # the outer frame, seen through the glass
     m.loft([ring(w - 0.105, h - 0.105, r - 0.045, -0.36), ring(w - 0.105, h - 0.105, r - 0.045, -0.43), ring(w + 0.2, h + 0.2, r + 0.05, -0.43)], "alu", flip)
     m.loft([ring(w - 0.107, h - 0.107, r - 0.046, -0.3), ring(w - 0.107, h - 0.107, r - 0.046, -0.362)], "dark", flip)          # from the frame to the pane: no way around it
-    line = rounded_outline(w - 0.042, h - 0.042, r - 0.018, 24); total = 0; at = []; count = 44; points = line + line[:1]
-    lengths = [math.dist(p, q) for p, q in zip(points, points[1:])]; step = sum(lengths) / count
-    for p, q, l in zip(points, points[1:], lengths):
-        while len(at) < count and total + l >= len(at) * step: t = (len(at) * step - total) / l if l else 0; at.append((p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t))
-        total += l
-    for x, y in at: screw(m, x, y, -0.256, frame, 0.0095)
+    bolts(m, rounded_outline(w - 0.042, h - 0.042, r - 0.018, 24), 44, -0.256, frame, 0.0095)
+
+PANE_AT = -0.052                            # the skylights' panes lie close to the wall: what is outside shows aslant too
+def skylight_frame(strip): return on_strip(LEG_A, strip) @ moved(length_of(strip) / 2, SKYLIGHT_AT, 0)      # x across the wall, y along the leg, z into the corridor
+def skylight(m, strip):
+    """a window above: the plate, the metal ring with its bolts, the seal, and outside the pane a black hood that widens to the hull"""
+    wide, long, radius = SKYLIGHTS[ROOF[strip]]; f = skylight_frame(strip); u0, u1 = A_BAYS[1]
+    def ring(by, z, more=(0, 0)): return [(x, y, z) for x, y in rounded_outline(wide + 2 * by + more[0], long + 2 * by + more[1], radius + by)]
+    opening = rounded_outline(wide, long, radius); wall = (length_of(strip) - 0.012, u1 - u0 - 0.07); outer = to_rectangle(opening, *wall); backed(m, opening, wall, f)
+    m.loft([[(x, y, -0.05) for x, y in outer], [(x, y, 0) for x, y in outer], ring(0.03, 0)], "lacquer", f)
+    m.loft([ring(0.044, -0.002), ring(0.044, 0.008), ring(0.04, 0.012), ring(0.012, 0.012), ring(0.008, 0.008), ring(0.008, -0.03)], "alu", f)
+    m.loft([ring(0.009, -0.012), ring(0.005, -0.006), ring(-0.004, -0.006), ring(-0.008, -0.012), ring(-0.008, PANE_AT - 0.012)], "rubber", f)
+    hood = [ring(-0.006, PANE_AT - 0.011), ring(-0.006, PANE_AT - 0.03), ring(-0.006, -THICK - 0.02, FLARE)]; m.loft(hood, "frame", f)
+    m.loft([[(x * 1.01, y * 1.01, z) for x, y, z in o] for o in hood][::-1], "dark", f)              # its outer side: seen through no gap
+    bolts(m, [(x, y) for x, y, _ in ring(0.026, 0)], 24 if ROOF[strip] == "slope" else 32, 0.012, f, 0.007)
 
 def pane(wide=WINDOW[2] - 0.195, high=WINDOW[3] - 0.195, radius=WINDOW[4] - 0.075):
     m = Model(); o = rounded_outline(wide, high, radius)
     m.loft([[(x, y, z) for x, y in o] for z in (-0.009, 0.009)], "glass", None, caps=True); return m
 
 RAILS = [(LEG_A, LEFT, "u", 1.33, 0.35, 1.55), (LEG_A, LEFT, "v", 2.08, 0.75, 1.32), (LEG_A, LEFT, "v", 3.5, 0.12, 0.66), (LEG_A, LEFT, "v", 4.72, 0.2, 1.2), (LEG_A, RIGHT, "v", 1.62, 0.2, 1.2), (LEG_A, RIGHT, "v", 3.2, 0.2, 1.2),
-         (LEG_A, RIGHT, "v", 4.7, 0.2, 1.2), (LEG_B, LEFT, "v", 2.62, 0.25, 1.15), (LEG_B, RIGHT, "v", 1.25, 0.25, 1.15), (LEG_A, CEILING, "v", 0.35, 0.2, 1.2), (LEG_A, CEILING, "v", 2.65, 0.2, 1.2),
+         (LEG_A, RIGHT, "v", 4.7, 0.2, 1.2), (LEG_B, LEFT, "v", 2.62, 0.25, 1.15), (LEG_B, RIGHT, "v", 1.25, 0.25, 1.15), (LEG_A, RIGHT, "u", 0.07, -1.45, -0.25), (LEG_A, CEILING, "v", 0.17, 0.2, 1.2), (LEG_A, CEILING, "v", 2.65, 0.2, 1.2),
          (LEG_A, CEILING, "v", 4.15, 0.2, 1.2), (LEG_B, CEILING, "v", 0.7, 0.2, 1.2), (LEG_B, CEILING, "v", 2.1, 0.2, 1.2), (LEG_A, FLOOR, "u", 0.16, 1.98, 3.32), (LEG_A, FLOOR, "u", 0.16, 3.48, 4.8)]
 def rails(m):
     for leg, strip, way, at, a, b in RAILS:
@@ -198,13 +228,19 @@ def cap(m, frame, section, by, u, material="hull", hole=None, ahead=True):
         else: m.loft([around(outer, HATCH_HEIGHT, z, hole=hole), [(x, y, z) for x, y in hole]][::-way], mat, frame @ moved(0, HATCH_HEIGHT, 0))
 def hull():
     m = Model(); random.seed(11); opening = [(x, y) for x, y, _ in circle(HATCH_R + 0.03, 0)]; back, front = -A_BAYS[0][0], A_BAYS[-1][1]; end = B_BAYS[-1][1]
-    # leg A, its window's opening and frame, the airlock's docking ring
-    cu, cy, wide, high, radius = WINDOW; w, h, r = wide - 0.09, high - 0.09, radius - 0.03; turn = lambda o: [(-y, x) for x, y in o]
-    shell(m, LEG_A, SECTION, THICK, -back - 0.16, front + 0.02, [(LEFT, cu, 0.96, turn(rounded_outline(w + 0.1, h + 0.1, r)))])
-    plates(m, LEG_A, SECTION, THICK, -back, front, (LEFT,)); f = on_strip(LEG_A, LEFT, grown(SECTION, THICK)); l = length_of(LEFT, grown(SECTION, THICK))
-    for a, b in ((-back, cu - 0.98), (cu + 0.98, 3.45), (3.47, front)): m.box((0.02, a + 0.015, -0.03), (l - 0.02, b - 0.015, 0.02), 0.014, "hull", f, 1)
-    g = f @ moved(l / 2, cu, 0); ring = lambda a, z: [(x, y, z) for x, y in turn(rounded_outline(w + a, h + a, r + a / 4))]
-    m.loft([ring(0.24, 0.0), ring(0.24, -0.035), ring(0.22, -0.045), ring(-0.09, -0.045), ring(-0.1, -0.035), ring(-0.1, 0.0)][::-1], "alu", g)
+    # leg A, its windows' openings and frames, the airlock's docking ring
+    turn = lambda o: [(-y, x) for x, y in o]; holes = []; frames = []; outside = grown(SECTION, THICK)
+    for strip, (cu, cy, wide, high, radius), half, rows in ((LEFT, WINDOW, 0.96, ((-back, WINDOW[0] - 0.98), (WINDOW[0] + 0.98, 3.45), (3.47, front))), (RIGHT, SIDE_WINDOW, 0.8, ((0, 1.65), (1.67, 3.3), (3.32, front)))):
+        w, h, r = wide - 0.09, high - 0.09, radius - 0.03; holes.append((strip, cu, half, turn(rounded_outline(w + 0.1, h + 0.1, r))))
+        frames.append((strip, cu, rows, lambda a, w=w, h=h, r=r: turn(rounded_outline(w + a, h + a, r + a / 4)), (0.24, 0.22, -0.09, -0.1)))
+    for strip, kind in ROOF.items():
+        (w, h, r), (fx, fy) = SKYLIGHTS[kind], FLARE; w += fx; h += fy; holes.append((strip, SKYLIGHT_AT, 0.94, rounded_outline(w + 0.06, h + 0.06, r + 0.03)))
+        frames.append((strip, SKYLIGHT_AT, ((-back, SKYLIGHT_AT - 0.96), (SKYLIGHT_AT + 0.96, 3.45), (3.47, front)), lambda a, w=w, h=h, r=r: rounded_outline(w + a, h + a, r + a / 2), (0.15, 0.13, 0.0, -0.012)))
+    shell(m, LEG_A, SECTION, THICK, -back - 0.16, front + 0.02, holes); plates(m, LEG_A, SECTION, THICK, -back, front, [hole[0] for hole in holes])
+    for strip, cu, rows, outline, (a, b, c, d) in frames:
+        f = on_strip(LEG_A, strip, outside); l = length_of(strip, outside); ring = lambda by, z: [(x, y, z) for x, y in outline(by)]
+        for u0, u1 in rows: m.box((0.02, u0 + 0.015, -0.03), (l - 0.02, u1 - 0.015, 0.02), 0.014, "hull", f, 1)
+        m.loft([ring(a, 0.0), ring(a, -0.035), ring(b, -0.045), ring(c, -0.045), ring(d, -0.035), ring(d, 0.0)][::-1], "alu", f @ moved(l / 2, cu, 0))
     for u in (-back - 0.1, 1.95, front - 0.06): band(m, LEG_A, SECTION, THICK, THICK + 0.05, u - 0.05, u + 0.05)
     cap(m, LEG_A, SECTION, THICK, -back - 0.16, ahead=False); cap(m, LEG_A, SECTION, THICK, front + 0.02, hole=[(x, y - HATCH_HEIGHT) for x, y, _ in around(grown(SECTION, 0.1), 0, 0)])
     d = hatch_frame(AIRLOCK) @ turned((0, 1, 0), 180) @ moved(0, 0, 0.16)
@@ -225,9 +261,9 @@ def hull():
         x, y, w, h, r = window; hole = [(x + a, y - HATCH_HEIGHT + b) for a, b in rounded_outline(w + 0.12, h + 0.12, r + 0.04, 15)]; cap(m, room, ROOM, THIN, far, hole=hole)
         ring = lambda a, z: [(x + p, y + q, z) for p, q in rounded_outline(w + a, h + a, r + a / 4, 15)]; z = ROOM_END - 0.27
         m.loft([ring(0.3, -far + 0.01), ring(0.26, z), ring(0.008, z), ring(0.008, z + 0.05)][::-1], "alu", room); m.loft([ring(0.14, -far + 0.03), ring(0.14, z + 0.015), ring(0.0, z + 0.015)], "dark", room)
-    # masts and a dish on leg A's back
-    top = LEG_A @ moved(0, H + THICK, 0.6); m.rod((0.3, 0, 0), (0.3, 1.5, 0), 0.03, "truss", top, 10); m.rod((-0.35, 0, -0.9), (-0.35, 0.6, -0.9), 0.045, "truss", top, 10)
-    m.lathe([(1e-4, 0), (0.2, 0.025), (0.4, 0.1), (0.52, 0.18), (0.53, 0.17), (0.4, 0.08), (0.2, 0.004), (1e-4, -0.02)][::-1], "hull", top @ moved(-0.35, 0.72, -0.9) @ turned((1, 0, 0.4), -60), 40)
+    # masts and a dish on leg A's back, behind the skylights
+    top = LEG_A @ moved(0, H + THICK, 0.6); m.rod((0.3, 0, 0), (0.3, 1.5, 0), 0.03, "truss", top, 10); m.rod((-0.35, 0, 0.5), (-0.35, 0.6, 0.5), 0.045, "truss", top, 10)
+    m.lathe([(1e-4, 0), (0.2, 0.025), (0.4, 0.1), (0.52, 0.18), (0.53, 0.17), (0.4, 0.08), (0.2, 0.004), (1e-4, -0.02)][::-1], "hull", top @ moved(-0.35, 0.72, 0.5) @ turned((1, 0, 0.4), -60), 40)
     return m
 
 def truss():
@@ -247,6 +283,8 @@ def interior():
     """in one mesh: rays cross one tree then, not those of several models that lie within each other"""
     m = Model()
     for part in (corridor, window, rails, bulkheads): part(m)
+    window(m, SIDE_WINDOW, 1, 0)
+    for strip in ROOF: skylight(m, strip)
     return m
 
 def cables():
@@ -319,8 +357,10 @@ if __name__ == "__main__":
         materials.update(getattr(build, "MATERIALS", {})); m = Model(); build.room(m); m.write(DATA, build.__name__, build.__doc__ or "A room of the station")
         if hasattr(build, "images"): build.images(DATA + "/textures")
     open(DATA + "/meshes/station.mtl", "w", newline="\n").write(material_text(materials))
-    for make, about in ((interior, "A space station's corridor, bent once, with a window, hatches into its rooms and one panel open"), (pane, "Its window's pane, around the origin"),
+    for make, about in ((interior, "A space station's corridor, bent once, with windows, hatches into its rooms and one panel open"), (pane, "Its window's pane, around the origin"),
                         (cables, "Cables that float out of its open panel"), (wrench, "A wrench, around the origin"), (wing, "The station's truss with solar arrays"), (truss, "The truss from the station to its wing")):
         make().write(DATA, "station_" + make.__name__, about)
     hull().write(DATA, "station_hull", "The station's pressure hull with its blankets", 40)
+    pane(SIDE_WINDOW[2] - 0.195, SIDE_WINDOW[3] - 0.195, SIDE_WINDOW[4] - 0.075).write(DATA, "station_side_pane", "The pane of the window in the right wall, around the origin")
+    for kind, (w, h, r) in SKYLIGHTS.items(): pane(w - 0.004, h - 0.004, r - 0.002).write(DATA, "station_%s_pane" % kind, "A skylight's pane, around the origin")
     x, y, w, h, r = station_control_room.WINDOW; pane(w + 0.012, h + 0.012, r + 0.006).write(DATA, "station_control_pane", "The control room's window pane, around the origin")

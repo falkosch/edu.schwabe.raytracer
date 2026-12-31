@@ -1,7 +1,7 @@
 {
   "$schema": "scene.schema.json",
   "name": "Space Station",
-  "description": "A station above the Earth's night side: the low sun through the window, half of the lamps off, a panel open and its cables adrift, red beacons at the end, and nobody there. Behind three open hatches a control room, a laboratory and a storage room, all of it in a closed hull with a docking ring and a truss to its solar arrays. The window's coated glass, measured metals, screens as lights, glasses with coloured liquids, mirrored hulls, a haze that shows the beams, and the planet's air as a shell of blue fog",
+  "description": "A station above the Earth's night side: the low sun through the window, the galaxy in three skylights and a window on the other side, half of the lamps off, a panel open and its cables adrift, red beacons at the end, and nobody there. Behind three open hatches a control room, a laboratory and a storage room, all of it in a closed hull with a docking ring and a truss to its solar arrays. The window's coated glass, measured metals, screens as lights, glasses with coloured liquids, mirrored hulls, a haze that shows the beams, and the planet's air as a shell of blue fog",
   "camera": {
     "position": [
       0.74,
@@ -18,14 +18,15 @@
   "background": {
     "sky": {
       "air": false,
-      "latitude": -60,
-      "time": 2,
+      "latitude": -25,
+      "time": 4.5,
+      "north": 90,
       "sun": {
         "brightness": 0
       },
       "stars": {
         "seed": 4,
-        "brightness": 1000000.0
+        "brightness": 3000000.0
       }
     }
   },
@@ -435,7 +436,7 @@
   "objects": [
     {
       "name": "station",
-      "description": "White panels on dark frames, a rubber bellows where the corridor bends, a window, three open hatches and a closed one",
+      "description": "White panels on dark frames, a rubber bellows where the corridor bends, windows, three open hatches and a closed one",
       "form": {
         "type": "mesh",
         "name": "station_interior.obj",
@@ -444,7 +445,7 @@
       "placement": {
         "translation": [
           0.7297,
-          1.2,
+          1.3847,
           -4.3885
         ]
       },
@@ -488,6 +489,167 @@
         "translation": [
           -1.518,
           1.2,
+          -0.95
+        ]
+      },
+      "material": {
+        "type": "dielectric",
+        "roughness": 0,
+        "ior": 1.52,
+        "film": {
+          "ior": 1.38,
+          "thickness": 105
+        }
+      },
+      "materials": {
+        "glass": {
+          "type": "dielectric",
+          "roughness": 0,
+          "ior": 1.52,
+          "film": {
+            "ior": 1.38,
+            "thickness": 105
+          }
+        }
+      }
+    },
+    {
+      "name": "side window's pane",
+      "description": "Away from the sun: the stars",
+      "form": {
+        "type": "mesh",
+        "name": "station_side_pane.obj",
+        "fit": 1.165
+      },
+      "placement": {
+        "rotation": [
+          0.0,
+          -90.0,
+          0.0
+        ],
+        "translation": [
+          1.518,
+          1.2,
+          0.85
+        ]
+      },
+      "material": {
+        "type": "dielectric",
+        "roughness": 0,
+        "ior": 1.52,
+        "film": {
+          "ior": 1.38,
+          "thickness": 105
+        }
+      },
+      "materials": {
+        "glass": {
+          "type": "dielectric",
+          "roughness": 0,
+          "ior": 1.52,
+          "film": {
+            "ior": 1.38,
+            "thickness": 105
+          }
+        }
+      }
+    },
+    {
+      "name": "left skylight's pane",
+      "form": {
+        "type": "mesh",
+        "name": "station_slope_pane.obj",
+        "fit": 1.096
+      },
+      "placement": {
+        "rotation": [
+          -90.0,
+          0.0,
+          -135.0
+        ],
+        "translation": [
+          -0.9868,
+          2.1868,
+          -0.95
+        ]
+      },
+      "material": {
+        "type": "dielectric",
+        "roughness": 0,
+        "ior": 1.52,
+        "film": {
+          "ior": 1.38,
+          "thickness": 105
+        }
+      },
+      "materials": {
+        "glass": {
+          "type": "dielectric",
+          "roughness": 0,
+          "ior": 1.52,
+          "film": {
+            "ior": 1.38,
+            "thickness": 105
+          }
+        }
+      }
+    },
+    {
+      "name": "skylight's pane",
+      "form": {
+        "type": "mesh",
+        "name": "station_roof_pane.obj",
+        "fit": 1.096
+      },
+      "placement": {
+        "rotation": [
+          -90.0,
+          0.0,
+          180.0
+        ],
+        "translation": [
+          0.0,
+          2.452,
+          -0.95
+        ]
+      },
+      "material": {
+        "type": "dielectric",
+        "roughness": 0,
+        "ior": 1.52,
+        "film": {
+          "ior": 1.38,
+          "thickness": 105
+        }
+      },
+      "materials": {
+        "glass": {
+          "type": "dielectric",
+          "roughness": 0,
+          "ior": 1.52,
+          "film": {
+            "ior": 1.38,
+            "thickness": 105
+          }
+        }
+      }
+    },
+    {
+      "name": "right skylight's pane",
+      "form": {
+        "type": "mesh",
+        "name": "station_slope_pane.obj",
+        "fit": 1.096
+      },
+      "placement": {
+        "rotation": [
+          -90.0,
+          0.0,
+          135.0
+        ],
+        "translation": [
+          0.9868,
+          2.1868,
           -0.95
         ]
       },
@@ -2010,72 +2172,6 @@
           -0.9486,
           2.1486,
           0.85
-        ]
-      },
-      "material": {
-        "type": "plastic",
-        "color": {
-          "linear-srgb": [
-            0.55,
-            0.56,
-            0.55
-          ]
-        },
-        "specular": 0.04,
-        "roughness": 0.15
-      }
-    },
-    {
-      "name": "lamp A2 right, off",
-      "form": "cylinder",
-      "placement": {
-        "scale": [
-          0.018,
-          0.3,
-          0.018
-        ],
-        "rotation": [
-          -90.0,
-          0.0,
-          135.0
-        ],
-        "translation": [
-          0.9486,
-          2.1486,
-          -0.95
-        ]
-      },
-      "material": {
-        "type": "plastic",
-        "color": {
-          "linear-srgb": [
-            0.55,
-            0.56,
-            0.55
-          ]
-        },
-        "specular": 0.04,
-        "roughness": 0.15
-      }
-    },
-    {
-      "name": "lamp A2 left, off",
-      "form": "cylinder",
-      "placement": {
-        "scale": [
-          0.018,
-          0.3,
-          0.018
-        ],
-        "rotation": [
-          -90.0,
-          0.0,
-          -135.0
-        ],
-        "translation": [
-          -0.9486,
-          2.1486,
-          -0.95
         ]
       },
       "material": {
