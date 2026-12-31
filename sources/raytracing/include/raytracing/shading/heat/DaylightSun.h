@@ -14,5 +14,7 @@ namespace raytracer
         // The unit direction towards it and its irradiance on a surface facing it (0 below the horizon)
         Float4 direction{Zero<Float4>()};
         spectral::Spectrum irradiance{spectral::Spectrum::zero()};
+        // How much of it passes the clouds on average
+        Float passed{One<Float>()};
     };
 }

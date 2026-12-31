@@ -239,7 +239,7 @@ namespace raytracer
         return MergeCosts + BlockCosts * static_cast<Float>(geometry.blocks.size());
     }
 
-    SurfaceDifferentials Lathe::differentialsAt(const RayCast&, const FacetIntersection& hit) const noexcept
+    Lathe::ProfilePlace Lathe::placeOf(const FacetIntersection& hit) const noexcept
     {
         const auto radial = hit.msVertex * Across;
         const auto radius = length3(radial);
@@ -247,8 +247,7 @@ namespace raytracer
         const auto place = Float2(radius, y(hit.msVertex));
         const auto normal = Float2(dot3(hit.msSurfaceNormal, outwards), y(hit.msSurfaceNormal));
 
-        // The segment there: the nearest one with the hit's normal, or its opposite where the profile crosses itself
-        // (the hit's record doesn't name it: up to MaxPoints segments, once per hit)
+        // (the hit's record doesn't name the segment: up to MaxPoints of them, once per hit)
         constexpr auto SameNormal = static_cast<Float>(0.999);
         const Segment* segment = nullptr;
         auto share = Zero<Float>();
@@ -271,10 +270,47 @@ namespace raytracer
                 share = along;
             }
         }
+        return {outwards, place, segment, share, segment && dot(normal, segment->normal) < Zero<Float>()};
+    }
+
+    bool Lathe::smoothPointAt(const FacetIntersection& hit, SmoothPoint& pointOut) const noexcept
+    {
+        const auto [outwards, place, segment, share, reversed] = placeOf(hit);
+        // (a segment without smoothing keeps its own normal at both ends)
+        if (!segment
+            || (allTrue(segment->fromNormal == segment->normal) && allTrue(segment->toNormal == segment->normal)))
+        {
+            return false;
+        }
+        // as Mesh::smoothPointAt has it, with the segment's two ends for a facet's corners: around the axis the
+        // surface is round
+        const auto side = Float2(reversed ? NegativeOne<Float>() : One<Float>());
+        const auto fromNormal = segment->fromNormal * side;
+        const auto toNormal = segment->toNormal * side;
+        const auto fromDepth = max(-dot(place - segment->from, fromNormal), Zero<Float>()) * (One<Float>() - share);
+        const auto toDepth = max(-dot(place - segment->to, toNormal), Zero<Float>()) * share;
+        if (!(fromDepth + toDepth > Zero<Float>()))
+        {
+            return false;
+        }
+        const auto inSpace = [&outwards](const Float2& inProfile)
+        {
+            return multiplyAdd(outwards, Float4(x(inProfile)), OneY<Float4>() * Float4(y(inProfile)));
+        };
+        pointOut.msVertex = hit.msVertex
+            + Half<Float4>() * inSpace(fromNormal * Float2(fromDepth) + toNormal * Float2(toDepth));
+        pointOut.normal = normalize3(inSpace(mix(fromNormal, toNormal, Float2(share))));
+        return true;
+    }
+
+    SurfaceDifferentials Lathe::differentialsAt(const RayCast&, const FacetIntersection& hit) const noexcept
+    {
+        const auto [outwards, place, segment, share, reversed] = placeOf(hit);
         if (!segment)
         {
             return {};
         }
+        const auto radius = x(place);
 
         // v along the segment, by the profile's whole length; the normal turns around the axis and along the segment
         // by its smoothed normals, both the other way where the surface is seen as its other side
@@ -287,7 +323,7 @@ namespace raytracer
         return {
             aroundAxisGradient(hit.msVertex),
             multiplyAdd(outwards, Float4(x(direction)), OneY<Float4>() * Float4(y(direction))) * perProfile,
-            dot(normal, segment->normal) < Zero<Float>() ? -curvature : curvature
+            reversed ? -curvature : curvature
         };
     }
 }

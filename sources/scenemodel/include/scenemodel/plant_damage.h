@@ -24,7 +24,8 @@ namespace scenemodel
     // What became of each of the plants that a landscape's kinds put on its ground: which trees have died, and how long
     // ago, and what a storm did to them. Those that it felled are turned to where they lie, and their trunks added to
     // what stands (standingTrunks). crownRadii: per kind, one of the size 1. The damages come in steps, so that many
-    // trees share one's mesh, and each with a seed of its own
+    // trees share one's mesh, and each with a seed of its own. A storm meets those first that stand upwind, and more of
+    // it those at the wood's edges and behind gaps, the ones it tears itself too (WoodShelter)
     [[nodiscard]] std::vector<PlantFate> damagePlants(
         std::span<const PlantsModel> kinds, const StormModel& storm, const raytracer::Mesh& ground,
         const raytracer::LandscapeParameters& landscape, std::span<const Float> crownRadii,

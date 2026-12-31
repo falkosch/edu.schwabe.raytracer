@@ -39,6 +39,30 @@ namespace raytracer::test
             Assert::IsTrue(allTrue(hit.surfaceNormal == OneY<Float4>()), L"the surface stays", LINE_INFO());
         }
 
+        TEST_METHOD(normalsFaceTheRayAsTheSurfaceDoes)
+        {
+            // at the outline of a coarse mesh the smoothed normal turns away before the facet does
+            for (const auto side : {One<Float>(), NegativeOne<Float>()})
+            {
+                const auto ray = direction(1, -0.1 * static_cast<double>(side), 0);
+                SceneIntersection hit;
+                hit.surfaceNormal = OneY<Float4>();
+                hit.smoothedNormal = direction(0.3 * static_cast<double>(side), 1, 0.2);
+                const auto away = hit.smoothedNormal;
+                Assert::IsTrue(dot3(away, ray) * side > Zero<Float>(), L"away from the ray", LINE_INFO());
+                hit.reflectAlong(ray);
+                Assert::IsTrue(x(hit.smoothedNdotI) * side < Zero<Float>(), L"towards it", LINE_INFO());
+                Assert::AreEqual(Zero<Float>(), x(hit.smoothedNdotI), static_cast<Float>(2e-3), L"just so",
+                                 LINE_INFO());
+                Assert::AreEqual(One<Float>(), length3(hit.smoothedNormal), Tolerance, L"a unit vector", LINE_INFO());
+                Assert::IsTrue(dot3(hit.smoothedNormal, away) > static_cast<Float>(0.97), L"near it", LINE_INFO());
+                Assert::IsTrue(allTrue(hit.surfaceNormal == OneY<Float4>()), L"the surface stays", LINE_INFO());
+
+                const auto facing = direction(-0.3 * static_cast<double>(side), 1, 0.2);
+                Assert::IsTrue(allTrue(hit.facingAs(facing, ray) == facing), L"stays where it does", LINE_INFO());
+            }
+        }
+
         TEST_METHOD(theSameNormalChangesNothing)
         {
             const auto down = direction(0.7, -0.001, 0.2);

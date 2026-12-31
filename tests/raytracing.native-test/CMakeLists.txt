@@ -39,10 +39,12 @@ set(SOURCES
         src/raytracing/geometry/forms/Torus_test.cpp
         src/raytracing/geometry/forms/TriangularPrism_test.cpp
         src/raytracing/geometry/forms/TruncatedPyramid_test.cpp
+        src/raytracing/geometry/forms/WavyForm_test.cpp
         src/raytracing/geometry/forms/Wedge_test.cpp
         src/raytracing/geometry/forms/form_ray_checks.cpp
         src/raytracing/geometry/forms/csg/CSGLayer_test.cpp
         src/raytracing/geometry/forms/csg/CSGNode_test.cpp
+        src/raytracing/geometry/forms/csg/CutMesh_test.cpp
         src/raytracing/geometry/forms/csg/csg_facets_test.cpp
         src/raytracing/geometry/forms/csg/merge_spans_test.cpp
         src/raytracing/geometry/forms/landscape/HeightGrid_test.cpp
@@ -116,6 +118,7 @@ set(SOURCES
         src/raytracing/shading/PhotometricSolid_test.cpp
         src/raytracing/shading/FacetTreeEmitter_test.cpp
         src/raytracing/shading/FormLightGeometry_test.cpp
+        src/raytracing/shading/ViewMedium_test.cpp
         src/raytracing/shading/ShapeLightGeometry_test.cpp
         src/raytracing/shading/SpotGobo_test.cpp
         src/raytracing/shading/SpotHull_test.cpp
@@ -148,16 +151,26 @@ set(SOURCES
         src/raytracing/shading/shaders/LayeredShader_test.cpp
         src/raytracing/shading/shaders/BumpShader_test.cpp
         src/raytracing/shading/shaders/SolidNoiseShader_test.cpp
+        src/raytracing/shading/shaders/TubeNoiseShader_test.cpp
+        src/raytracing/shading/shaders/WaterWavesShader_test.cpp
+        src/raytracing/shading/water/CausticNet_test.cpp
+        src/raytracing/shading/water/WaterFoam_test.cpp
+        src/raytracing/shading/water/WaterWaves_test.cpp
+        src/raytracing/shading/water/WaveSpectrum_test.cpp
         src/raytracing/shading/shaders/SkyShader_test.cpp
         src/raytracing/shading/shaders/SpaceShader_test.cpp
         src/raytracing/shading/sky/HosekWilkieSky_test.cpp
+        src/raytracing/shading/sky/Twilight_test.cpp
+        src/raytracing/shading/sky/airglow_test.cpp
         src/raytracing/shading/sky/BodyShadow_test.cpp
         src/raytracing/shading/sky/CelestialBody_test.cpp
         src/raytracing/shading/sky/Heavens_test.cpp
         src/raytracing/shading/sky/StarField_test.cpp
+        src/raytracing/shading/sky/AirPath_test.cpp
         src/raytracing/shading/sky/air_transmittance_test.cpp
         src/raytracing/shading/sky/clouds/CloudLayer_test.cpp
         src/raytracing/shading/sky/clouds/Clouds_test.cpp
+        src/raytracing/shading/sky/clouds/Precipitation_test.cpp
         src/raytracing/shading/LightShade_test.cpp
         src/raytracing/shading/sky/sunlight_test.cpp
         src/raytracing/shading/sky/uncovered_share_test.cpp

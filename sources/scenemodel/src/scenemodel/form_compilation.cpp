@@ -1,6 +1,7 @@
 #include "scenemodel/form_compilation.h"
 #include "../stdafx.h"
 
+#include "scenemodel/landscape_compilation.h"
 #include "scenemodel/light_compilation.h"
 
 #include <raytracing/geometry/forms/Box.h>
@@ -245,8 +246,54 @@ namespace scenemodel
         }
     }
 
+    namespace
+    {
+        // A CSG layer of the operands: a landscape's cuts as one form
+        [[nodiscard]] FormModel layerOf(const std::vector<FormOperandModel>& operands)
+        {
+            FormModel layer;
+            layer.kind = FormKind::CSGLayer;
+            layer.operands = operands;
+            return layer;
+        }
+    }
+
+    std::unique_ptr<CutMesh> compileCuts(
+        const Mesh& ground, const std::vector<FormOperandModel>& cuts, const MeshLookup& meshes, UInt_32& nextMaterial
+    )
+    {
+        const auto model = layerOf(cuts);
+        // (the difference of the two takes a bit of its own)
+        if (cuts.empty() || !ground.isSolid() || operandBits(model) >= SpanBound::OperandBits)
+        {
+            return nullptr;
+        }
+        auto layer = compileLayer(model, meshes, nextMaterial);
+        if (!layer)
+        {
+            return nullptr;
+        }
+        return std::make_unique<CutMesh>(
+            &ground, std::unique_ptr<const CSGLayer>(static_cast<const CSGLayer*>(layer.release()))
+        );
+    }
+
+    std::vector<MaterialModel> cutMaterials(const std::vector<FormOperandModel>& cuts)
+    {
+        return operandMaterials(layerOf(cuts));
+    }
+
+    bool sameCuts(const std::vector<FormOperandModel>& a, const std::vector<FormOperandModel>& b)
+    {
+        return sameShape(layerOf(a), layerOf(b));
+    }
+
     ASizeT csgDepth(const FormModel& model) noexcept
     {
+        if (isCutLandscape(model))
+        {
+            return One<ASizeT>();
+        }
         if (model.kind != FormKind::CSG)
         {
             return Zero<ASizeT>();
@@ -262,6 +309,13 @@ namespace scenemodel
     ASizeT layerOperandCount(const FormModel& model) noexcept
     {
         auto count = Zero<ASizeT>();
+        if (model.kind == FormKind::Landscape)
+        {
+            for (const auto& cut : model.landscape.cuts)
+            {
+                count += cut.shape == CutShape::Solid ? cut.solid.copies() : One<ASizeT>();
+            }
+        }
         if (model.kind == FormKind::CSGLayer)
         {
             for (const auto* operands : {&model.operands, &model.cutouts})
@@ -285,15 +339,28 @@ namespace scenemodel
                 inner = std::max(inner, operandBits(operand.form));
             }
         }
+        const auto indexBits = [](const ASizeT count)
+        {
+            return count > One<ASizeT>() ? static_cast<ASizeT>(std::bit_width(count - One<ASizeT>())) : Zero<ASizeT>();
+        };
         switch (model.kind)
         {
         case FormKind::CSG:
             return One<ASizeT>() + inner;
         case FormKind::CSGLayer:
+            return indexBits(layerOperandCount(model)) + inner;
+        case FormKind::Landscape:
             {
-                const auto count = layerOperandCount(model);
-                return (count > One<ASizeT>() ? static_cast<ASizeT>(std::bit_width(count - One<ASizeT>()))
-                                              : Zero<ASizeT>()) + inner;
+                if (model.landscape.cuts.empty())
+                {
+                    return Zero<ASizeT>();
+                }
+                auto ofCuts = Zero<ASizeT>();
+                for (const auto& cut : model.landscape.cuts)
+                {
+                    ofCuts = std::max(ofCuts, operandBits(cut.solid.form));
+                }
+                return One<ASizeT>() + indexBits(layerOperandCount(model)) + ofCuts;
             }
         case FormKind::TubePath:
             {
@@ -368,6 +435,10 @@ namespace scenemodel
     std::vector<MaterialModel> operandMaterials(const FormModel& model)
     {
         std::vector<MaterialModel> materials;
+        if (isCutLandscape(model))
+        {
+            return cutMaterials(landscapeCuts(model.landscape));
+        }
         if (model.kind != FormKind::CSG && model.kind != FormKind::CSGLayer)
         {
             return materials;
@@ -396,12 +467,25 @@ namespace scenemodel
 
     bool isMesh(const FormModel& model) noexcept
     {
-        return model.kind == FormKind::Mesh || isGenerated(model);
+        return model.kind == FormKind::Mesh || (isGenerated(model) && !isCutLandscape(model));
     }
 
     bool isGenerated(const FormModel& model) noexcept
     {
         return model.kind == FormKind::Landscape || model.kind == FormKind::Tree;
+    }
+
+    bool isCutLandscape(const FormModel& model) noexcept
+    {
+        return model.kind == FormKind::Landscape
+            && std::ranges::find(model.landscape.cuts, CutShape::Solid, &LandscapeCutModel::shape)
+                != model.landscape.cuts.end();
+    }
+
+    bool isCSG(const FormModel& model) noexcept
+    {
+        return model.kind == FormKind::CSG || model.kind == FormKind::CSGLayer || model.kind == FormKind::TubePath
+            || isCutLandscape(model);
     }
 
     std::unique_ptr<Form> compileForm(const FormModel& model, const MeshLookup& meshes)
@@ -487,8 +571,14 @@ namespace scenemodel
             return compileLayer(model, meshes, nextMaterial);
         case FormKind::TubePath:
             return compileTubePath(model);
-        case FormKind::Mesh:
         case FormKind::Landscape:
+            if (isCutLandscape(model))
+            {
+                const auto* const ground = meshes ? meshes(model) : nullptr;
+                return ground ? compileCuts(*ground, landscapeCuts(model.landscape), meshes, nextMaterial) : nullptr;
+            }
+            break;
+        case FormKind::Mesh:
         case FormKind::Tree:
             break;
         }

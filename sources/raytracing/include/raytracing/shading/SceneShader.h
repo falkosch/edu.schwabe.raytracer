@@ -17,7 +17,9 @@
 #include "SurfaceLightView.h"
 #include "brdf/SpecularFresnel.h"
 #include "heat/HeatSurroundings.h"
+#include "sky/AirVeil.h"
 
+#include <limits>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -30,6 +32,8 @@ namespace raytracer
     struct UnsampledFogLights;
     struct Daylight;
     class EnvironmentLight;
+    class CloudedSkyShader;
+    class SkyShader;
     class Fog;
     struct FogVolume;
 
@@ -102,9 +106,44 @@ namespace raytracer
         ) const;
 
         // The background's radiance in the direction, an image's filtered over the angle spread; as a ray that gathers
-        // light finds it, or one that looks at it (BackgroundQuery)
+        // light finds it, or one that looks at it (BackgroundQuery); from: where the ray starts in the scene
         spectral::Spectrum sampleBackground(
-            const Float4& rayDirection, const SpectralContext& spectralContext, Float spread, bool gathersLight
+            const Float4& rayDirection, const SpectralContext& spectralContext, Float spread, bool gathersLight,
+            const Float4& from = Zero<Float4>()
+        ) const noexcept;
+
+        // The query of such a ray
+        [[nodiscard]] BackgroundQuery backgroundQuery(
+            const Float4& rayDirection, const SpectralContext& spectralContext, Float spread, bool gathersLight,
+            const Float4& from
+        ) const noexcept;
+
+        // Whether a sky's clouds may lie between two points: one of them is as high as they are
+        [[nodiscard]] bool mayMeetClouds(const Float4& from, const Float4& to) const noexcept;
+
+        // Whether the air of the background's sky, its haze or its clouds, shows before what a ray finds at a distance:
+        // to a thermal camera the clouds alone (what the air takes of heat: HeatContext::passedByAir)
+        [[nodiscard]] bool
+        airShows(const Ray& ray, Float distance, const SpectralContext& spectralContext) const noexcept;
+
+        // What it does to the light from there, seen by the angle spread. The air around the ray's start that is within
+        // a room's size doesn't count, as a room's has no light of the sky (withoutRoom: from there on it does)
+        [[nodiscard]] AirVeil veilOfAir(
+            const Ray& ray, Float distance, const SpectralContext& spectralContext, Float spread
+        ) const noexcept;
+        [[nodiscard]] Float withoutRoom(const Ray& ray, Float distance) const noexcept;
+
+        // Whether the air of the background's sky, its haze or its clouds, takes some of a lamp's light on its way over
+        // a distance to a point, in the direction of the lamp: not that of the sky's suns, which their light has passed
+        // already
+        [[nodiscard]] bool airDims(
+            const Float4& point, const Float4& direction, Float distance, const SpectralContext& spectralContext
+        ) const noexcept;
+
+        // What it leaves of it, per wavelength, without the air within a room's size as in veilOfAir. Not inlined: most
+        // scenes' lamps are too near for it
+        [[nodiscard]] spectral::SpectralVector passedByAir(
+            const Float4& point, const Float4& direction, Float distance, const SpectralContext& spectralContext
         ) const noexcept;
 
         // The environment (an image or a sky) the background shows, which lights the scene as a light too; none for a
@@ -331,6 +370,16 @@ namespace raytracer
         // the background shader as an environment (environment()), cast where it is set: a checked cast per hit took
         // 0.5 to 2 % of a render
         const EnvironmentLight* backgroundEnvironment{};
+        // the background's sky without its clouds, null for another one, and how far (m) things show without the air
+        // before them
+        const SkyShader* backgroundSky{};
+        Float clearDistance{std::numeric_limits<Float>::max()};
+        // the background's clouds, null without any, and how high (m) their base lies
+        const CloudedSkyShader* backgroundClouds{};
+        Float cloudsBase{std::numeric_limits<Float>::max()};
+        // the same without what falls from them
+        Float cloudsAlone{std::numeric_limits<Float>::max()};
+        Float metersPerUnit{One<Float>()};
         EnvironmentPortals environmentPortals;
         // the portals as they were set, for their tables of another background
         std::vector<EnvironmentPortal> portalList;
@@ -395,16 +444,25 @@ namespace raytracer
             LightShading& lighting
         ) const noexcept;
 
-        // What the fog along a shadow ray leaves of the fraction of the light: all of it without fog
-        [[nodiscard]] spectral::SpectralVector
-        throughFog(const RayCast& shadowRay, const spectral::SpectralVector& fraction) const noexcept;
-        [[nodiscard]] spectral::SpectralVector throughFog(
-            const Float4& point, const Float4& direction, Float distance, const spectral::SpectralVector& fraction
+        // What the fog along a shadow ray and the sky's air before a distant lamp (airDims) leave of the fraction of
+        // the light: all of it without either
+        [[nodiscard]] spectral::SpectralVector throughAir(
+            const SpectralContext& spectralContext, const RayCast& shadowRay, const spectral::SpectralVector& fraction
+        ) const noexcept;
+        [[nodiscard]] spectral::SpectralVector throughAir(
+            const SpectralContext& spectralContext, const Float4& point, const Float4& direction, Float distance,
+            const spectral::SpectralVector& fraction
+        ) const noexcept;
+
+        // The same in a scene with one of the two
+        [[nodiscard]] spectral::SpectralVector leftByAir(
+            const SpectralContext& spectralContext, const Float4& point, const Float4& direction, Float distance,
+            const spectral::SpectralVector& fraction
         ) const noexcept;
 
         // The fraction of the light that reaches the intersection along the shadow ray, per wavelength, but for the fog
-        // (throughFog). passesBent: also through glass that bends the light, where the photons bring what it bends
-        // (SpectralContext::caustics; always without them)
+        // and the air (throughAir). passesBent: also through glass that bends the light, where the photons bring what
+        // it bends (SpectralContext::caustics; always without them)
         spectral::SpectralVector computeLitAreaFraction(
             const RayCast& shadowRay, const SceneIntersection& intersection, ASizeT lightIndex,
             const SpectralContext& spectralContext, PerLightShadowCache::ShadowCacheType& shadowCache,

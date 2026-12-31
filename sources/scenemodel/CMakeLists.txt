@@ -9,6 +9,7 @@ set(SOURCES
         src/scenemodel/FogModel.cpp
         src/scenemodel/FormModel.cpp
         src/scenemodel/FormOperandModel.cpp
+        src/scenemodel/LandscapeCutModel.cpp
         src/scenemodel/LandscapeModel.cpp
         src/scenemodel/LayerPlaceModel.cpp
         src/scenemodel/LightModel.cpp
@@ -38,6 +39,7 @@ set(SOURCES
         src/scenemodel/falling_trees.cpp
         src/scenemodel/moss.cpp
         src/scenemodel/TreeChances.cpp
+        src/scenemodel/WoodShelter.cpp
         src/scenemodel/plant_damage.cpp
         src/scenemodel/plants_compilation.cpp
         src/scenemodel/random_share.cpp
@@ -79,6 +81,8 @@ set(HEADERS
         include/scenemodel/ColorSpace.h
         include/scenemodel/CompiledFogForm.h
         include/scenemodel/CompiledObjectInfo.h
+        include/scenemodel/CompiledSea.h
+        include/scenemodel/CompiledWater.h
         include/scenemodel/FogModel.h
         include/scenemodel/FormKind.h
         include/scenemodel/FormModel.h
@@ -114,6 +118,8 @@ set(HEADERS
         include/scenemodel/PlacementModel.h
         include/scenemodel/PortalModel.h
         include/scenemodel/SolidNoiseModel.h
+        include/scenemodel/WavesModel.h
+        include/scenemodel/WoodShelter.h
         include/scenemodel/ScatteringMethod.h
         include/scenemodel/SceneCompiler.h
         include/scenemodel/SceneModel.h

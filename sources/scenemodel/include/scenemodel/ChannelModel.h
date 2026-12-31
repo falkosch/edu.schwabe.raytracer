@@ -5,6 +5,7 @@
 #include "LayerPlaceModel.h"
 #include "NoiseKind.h"
 #include "SolidNoiseModel.h"
+#include "WavesModel.h"
 
 #include <raytracing/common/ImageChannel.h>
 #include <raytracing/common/TextureWrap.h>
@@ -28,6 +29,9 @@ namespace scenemodel
 
         // SolidNoise
         SolidNoiseModel solidNoise{};
+
+        // Waves
+        WavesModel waves{};
 
         // Texture: the image in data/textures (Resources::getTexture: a .ppm without the extension, decoded from sRGB
         // unless linear; a scene-linear .pfm, .hdr or .exr with it), and its wrapping; imageChannel: one of its
@@ -60,10 +64,15 @@ namespace scenemodel
 
         [[nodiscard]] static ChannelModel solidNoiseOf(const SolidNoiseModel& noise);
 
+        [[nodiscard]] static ChannelModel wavesOf(const WavesModel& waves);
+
         [[nodiscard]] static ChannelModel normals();
 
         [[nodiscard]] static ChannelModel product(std::vector<ChannelModel> factors);
 
         [[nodiscard]] static ChannelModel layered(std::vector<ChannelModel> layers);
+
+        // Whether waves are in it, itself, a factor or a layer: they are as large as the scene's metres say
+        [[nodiscard]] bool hasWaves() const noexcept;
     };
 }

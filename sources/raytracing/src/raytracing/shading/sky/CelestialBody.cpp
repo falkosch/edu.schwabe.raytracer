@@ -97,18 +97,84 @@ namespace raytracer::sky
         {
             return clamp(value, Zero<Float>(), One<Float>());
         }
+
+        constexpr auto StefanBoltzmann = static_cast<Float>(5.670374e-8);
+
+        // Dust's and rock's in the thermal infrared
+        constexpr auto RockEmissivity = static_cast<Float>(0.95);
+
+        // The kelvins of what sends out the power (W / m^2)
+        [[nodiscard]] Float kelvinOf(const Float power, const Float emissivity) noexcept
+        {
+            return vectorization::sqrt(vectorization::sqrt(max(power, Zero<Float>()) / (emissivity * StefanBoltzmann)));
+        }
+
+        // All that a surface of the colour (linear sRGB) reflects of the suns' power, by its luminance
+        [[nodiscard]] Float luminanceOf(const Float4& color) noexcept
+        {
+            return dot3(
+                color, Float4(static_cast<Float>(0.2126), static_cast<Float>(0.7152), static_cast<Float>(0.0722),
+                              Zero<Float>())
+            );
+        }
+
+        // What the ground of rock sends out in the middle of the night (W / m^2): what it conducts up from below,
+        // where it has the mean of day and night. absorbed: the day's under a light straight above; turn: in days.
+        // The heat that flows out of a deep even body t after its surface got colder is inertia * difference
+        // / sqrt(pi * t)
+        [[nodiscard]] Float nightlyPower(const Float absorbed, const Float turn) noexcept
+        {
+            constexpr auto Inertia = static_cast<Float>(55);
+            constexpr auto SecondsPerDay = static_cast<Float>(86400);
+            // the mean of the root of the cosine's root over a day
+            constexpr auto MeanOfDay = static_cast<Float>(0.9);
+            const auto noon = kelvinOf(absorbed, RockEmissivity);
+            const auto seconds = SecondsPerDay * max(turn, Zero<Float>());
+            const auto flow = Inertia / vectorization::sqrt(Pi<Float>() * static_cast<Float>(0.25) * seconds);
+            if (!(flow > Zero<Float>() && noon > Zero<Float>()))
+            {
+                return Zero<Float>();
+            }
+            // it falls with the night's temperature, what that sends out rises: halving finds where they meet
+            auto low = Zero<Float>();
+            auto high = noon;
+            constexpr auto Halvings = 24;
+            for (auto step = 0; step < Halvings; ++step)
+            {
+                const auto middle = Half<Float>() * (low + high);
+                const auto below = Half<Float>() * (MeanOfDay * noon + middle);
+                const auto square = middle * middle;
+                (flow * (below - middle) > RockEmissivity * StefanBoltzmann * square * square ? low : high) = middle;
+            }
+            const auto square = low * low;
+            return RockEmissivity * StefanBoltzmann * square * square;
+        }
     }
 
     CelestialBody::CelestialBody(
         BodyLook lookIn, std::shared_ptr<const WispNoise> noiseIn, const Float4& direction, const Float angularRadius,
-        const MFloat4x4& axes, std::vector<BodyLight> lightsIn, const Float brightnessIn, const Float distanceIn
+        const MFloat4x4& axes, std::vector<BodyLight> lightsIn, const Float brightnessIn, const Float distanceIn,
+        const Float turn
     )
         : look(std::move(lookIn)), noise(std::move(noiseIn)), center(direction),
           pole(zeroW(axes * OneY<Float4>())), toWorld(axes), toBody(transpose(axes)),
           sine(clamp(std::sin(angularRadius), std::numeric_limits<Float>::min(), static_cast<Float>(0.9999))),
           reach(look.rings ? max(look.rings->outer, One<Float>()) : One<Float>()), densestRing(),
-          brightness(brightnessIn), away(distanceIn), lights(std::move(lightsIn))
+          brightness(brightnessIn), away(distanceIn), lights(std::move(lightsIn)),
+          // (rock sends less than its full disc's share to the other sides: the Moon's 0.16 is a Bond albedo of 0.11)
+          bondAlbedo(shareOf(luminanceOf(look.color)
+                            * (look.surface == SurfaceKind::Rock ? static_cast<Float>(0.7) : One<Float>()))),
+          nightly(), evenly()
     {
+        auto power = Zero<Float>();
+        for (const auto& light : lights)
+        {
+            power += light.watts;
+        }
+        const auto absorbed = (One<Float>() - bondAlbedo) * power;
+        constexpr auto DiscPerBall = static_cast<Float>(0.25);
+        evenly = DiscPerBall * absorbed;
+        nightly = look.surface == SurfaceKind::Rock ? min(nightlyPower(absorbed, turn), evenly) : evenly;
         if (look.rings)
         {
             constexpr auto Most = static_cast<Float>(0.9999);
@@ -351,20 +417,25 @@ namespace raytracer::sky
         return surface;
     }
 
+    Float4 CelestialBody::normalAt(const Sight& sight, const Float4& direction, Float& towardsEye) noexcept
+    {
+        constexpr auto Edge = static_cast<Float>(0.9995);
+        const auto fromMiddle = length3(sight.nearest);
+        const auto inside = min(fromMiddle, Edge);
+        towardsEye = vectorization::sqrt(One<Float>() - inside * inside);
+        return zeroW(
+            sight.nearest * Float4(fromMiddle > Edge ? Edge / fromMiddle : One<Float>())
+            - direction * Float4(towardsEye)
+        );
+    }
+
     Float8 CelestialBody::surfaceLight(
         const Sight& sight, const Float4& direction, const Float8& sun, const Float8& wavelengths,
         const spectral::RGBUpsampling& upsampling
     ) const noexcept
     {
-        // the point: at the disc's edge just within it
-        constexpr auto Edge = static_cast<Float>(0.9995);
-        const auto fromMiddle = length3(sight.nearest);
-        const auto inside = min(fromMiddle, Edge);
-        const auto towardsEye = vectorization::sqrt(One<Float>() - inside * inside);
-        const auto normal = zeroW(
-            sight.nearest * Float4(fromMiddle > Edge ? Edge / fromMiddle : One<Float>())
-            - direction * Float4(towardsEye)
-        );
+        Float towardsEye;
+        const auto normal = normalAt(sight, direction, towardsEye);
         const auto surface = surfaceAt(normal, sight.pixel / max(towardsEye, static_cast<Float>(0.2)));
         const auto isRock = look.surface == SurfaceKind::Rock;
         const auto bentTowardsEye = max(-dot3(surface.normal, direction), static_cast<Float>(0.05));
@@ -477,6 +548,64 @@ namespace raytracer::sky
             passed *= through;
         }
         return {radiance, One<Float>() - (One<Float>() - passed) * sight.share};
+    }
+
+    BodyHeat CelestialBody::heat(const Float4& direction, const Float spread) const noexcept
+    {
+        BodyHeat heat;
+        const auto sight = sightOf(direction, spread);
+        if (sight.cover > Zero<Float>())
+        {
+            auto power = nightly;
+            // (a ball that is as warm all over needs none of this)
+            if (nightly < evenly)
+            {
+                Float towardsEye;
+                const auto normal = normalAt(sight, direction, towardsEye);
+                const auto surface = surfaceAt(normal, sight.pixel / max(towardsEye, static_cast<Float>(0.2)));
+                // the wavelength that the shadows' edges are for, where most of the power is
+                const auto wavelength = Float8(static_cast<Float>(600));
+                auto light = Zero<Float>();
+                for (const auto& from : lights)
+                {
+                    const auto cosine = min(
+                        dot3(surface.normal, from.direction),
+                        shareOf(dot3(normal, from.direction) * static_cast<Float>(16) + static_cast<Float>(0.3))
+                    );
+                    if (cosine > Zero<Float>())
+                    {
+                        auto arriving = Float8(cosine * from.watts);
+                        for (const auto& shadow : from.shadows)
+                        {
+                            arriving *=
+                                shadow.lightAt(normal, from.direction, from.angularRadius, sight.pixel, wavelength);
+                        }
+                        light += x1(arriving);
+                    }
+                }
+                // what the night gives back the day took
+                power += (One<Float>() - shareOf(bondAlbedo * surface.factor)) * light
+                    * (One<Float>() - nightly / evenly);
+            }
+            heat.surface = kelvinOf(power, look.surface == SurfaceKind::Rock ? RockEmissivity : One<Float>());
+            heat.surfaceShare =
+                sight.cover * (look.surface == SurfaceKind::Rock ? RockEmissivity : One<Float>());
+            heat.passed -= sight.cover;
+        }
+        if (sight.rings.depth > Zero<Float>())
+        {
+            const auto through = passesRings(sight.rings, dot3(direction, pole));
+            const auto grains = One<Float>() - shareOf(luminanceOf(look.rings->color));
+            heat.rings = kelvinOf(evenly * grains / max(One<Float>() - bondAlbedo, Epsilon<Float>()), One<Float>());
+            heat.ringShare = (One<Float>() - through) * (sight.ringsInFront ? One<Float>() : heat.passed);
+            heat.surfaceShare *= sight.ringsInFront ? through : One<Float>();
+            heat.passed *= through;
+        }
+        // (one smaller than the footprint is as large as it)
+        heat.surfaceShare *= sight.share;
+        heat.ringShare *= sight.share;
+        heat.passed = One<Float>() - (One<Float>() - heat.passed) * sight.share;
+        return heat;
     }
 
     Float CelestialBody::passes(const Float4& direction, const Float spread) const noexcept

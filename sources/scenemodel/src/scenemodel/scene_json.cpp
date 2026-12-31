@@ -210,6 +210,7 @@ namespace scenemodel
             Named{raytracer::sky::CloudKind::Stratocumulus, "stratocumulus"},
             Named{raytracer::sky::CloudKind::Altocumulus, "altocumulus"},
             Named{raytracer::sky::CloudKind::Cirrus, "cirrus"},
+            Named{raytracer::sky::CloudKind::Cumulonimbus, "cumulonimbus"},
         };
 
         constexpr std::array FogShapes{
@@ -848,7 +849,7 @@ namespace scenemodel
                     {
                         fail(
                             "expected 'normals', a number, a colour or an object of 'texture', 'noise', 'solidNoise', "
-                            "'product' or 'layers'"
+                            "'waves', 'product' or 'layers'"
                         );
                     }
                     return ChannelModel::normals();
@@ -889,6 +890,11 @@ namespace scenemodel
                     channel.kind = ChannelKind::SolidNoise;
                     field(*found, "solidNoise", [&](const auto& v) { channel.solidNoise = solidNoise(v); });
                     return channel;
+                }
+                if (found->contains("waves"))
+                {
+                    keys(*found, {"waves"});
+                    return ChannelModel::wavesOf(waves(*found->if_contains("waves")));
                 }
                 if (found->contains("product"))
                 {
@@ -1008,7 +1014,7 @@ namespace scenemodel
                 {
                     return noise;
                 }
-                keys(*found, {"size", "shape", "octaves", "detail", "seed"});
+                keys(*found, {"size", "shape", "octaves", "detail", "seed", "tubeRadius"});
                 field(*found, "size", [&](const auto& v)
                 {
                     noise.size = vector3(v, true);
@@ -1024,7 +1030,24 @@ namespace scenemodel
                 });
                 field(*found, "detail", [&](const auto& v) { noise.detail = within(v, Zero<Float>(), One<Float>()); });
                 field(*found, "seed", [&](const auto& v) { noise.seed = integer(v, 0, SolidNoiseModel::MaxSeed); });
+                field(*found, "tubeRadius", [&](const auto& v) { noise.tubeRadius = positive(v); });
                 return noise;
+            }
+
+            // A wind's waves on water
+            [[nodiscard]] WavesModel waves(const json::value& value)
+            {
+                WavesModel waves;
+                if (const auto* found = object(value))
+                {
+                    keys(*found, {"wind", "direction", "fetch", "time", "seed"});
+                    field(*found, "wind", [&](const auto& v) { waves.wind = nonNegative(v); });
+                    field(*found, "direction", [&](const auto& v) { waves.direction = number(v); });
+                    field(*found, "fetch", [&](const auto& v) { waves.fetch = positive(v); });
+                    field(*found, "time", [&](const auto& v) { waves.time = number(v); });
+                    field(*found, "seed", [&](const auto& v) { waves.seed = integer(v, 0, WavesModel::MaxSeed); });
+                }
+                return waves;
             }
 
             // The deprecated form of a material's absorption, lengths per linear sRGB channel: the largest one is the
@@ -1143,7 +1166,8 @@ namespace scenemodel
                 if (const auto* found = object(value))
                 {
                     keys(*found, {"air", "sky", "wind", "whiteIlluminance", "unitsPerMeter", "dailyRange",
-                                  "humidity"});
+                                  "humidity", "pressure"});
+                    field(*found, "pressure", [&](const auto& v) { heat.pressure = nonNegative(v); });
                     field(*found, "unitsPerMeter", [&](const auto& v) { heat.unitsPerMeter = positive(v); });
                     field(*found, "dailyRange", [&](const auto& v) { heat.dailyRange = nonNegative(v); });
                     field(*found, "humidity", [&](const auto& v)
@@ -1406,17 +1430,44 @@ namespace scenemodel
                         elements(*points, [&](const auto& point) { clearing.points.push_back(vector2(point, false)); });
                     }
                 });
-                field(*found, "objects", [&](const auto& v)
-                {
-                    if (const auto* names = array(v))
-                    {
-                        elements(*names, [&](const auto& name) { clearing.objects.push_back(string(name)); });
-                    }
-                });
+                field(*found, "objects", [&](const auto& v) { clearing.objects = objectNames(v); });
                 field(*found, "margin", [&](const auto& v) { clearing.margin = nonNegative(v); });
                 field(*found, "blend", [&](const auto& v) { clearing.blend = nonNegative(v); });
                 field(*found, "height", [&](const auto& v) { clearing.height = number(v); });
                 return clearing;
+            }
+
+            // The names of objects of the scene
+            [[nodiscard]] std::vector<std::string> objectNames(const json::value& value)
+            {
+                std::vector<std::string> found;
+                if (const auto* names = array(value))
+                {
+                    elements(*names, [&](const auto& name) { found.push_back(string(name)); });
+                }
+                return found;
+            }
+
+            // What is cut out of a landscape: a solid as a CSG layer's operand, or the box around objects
+            [[nodiscard]] LandscapeCutModel landscapeCut(const json::value& value)
+            {
+                LandscapeCutModel cut;
+                const auto* found = object(value);
+                if (!found)
+                {
+                    return cut;
+                }
+                if (!found->contains("objects"))
+                {
+                    cut.solid = layerOperand(*found);
+                    return cut;
+                }
+                cut.shape = CutShape::Objects;
+                keys(*found, {"objects", "margin", "material"});
+                field(*found, "objects", [&](const auto& v) { cut.objects = objectNames(v); });
+                field(*found, "margin", [&](const auto& v) { cut.margin = nonNegative(v); });
+                field(*found, "material", [&](const auto& v) { cut.solid.material = material(v); });
+                return cut;
             }
 
             [[nodiscard]] LandscapeModel landscape(const json::object& found)
@@ -1424,7 +1475,7 @@ namespace scenemodel
                 LandscapeModel landscape;
                 keys(
                     found, {"type", "seed", "size", "height", "featureSize", "roughness", "ridges", "warp", "edge",
-                            "erosion", "steepest", "depth", "resolution", "clearings"}
+                            "erosion", "steepest", "depth", "resolution", "clearings", "cuts"}
                 );
                 field(found, "seed", [&](const auto& v) { landscape.seed = integer(v, 0, LandscapeModel::MaxSeed); });
                 field(found, "size", [&](const auto& v) { landscape.size = positiveSides(v); });
@@ -1453,6 +1504,13 @@ namespace scenemodel
                     if (const auto* clearings = array(v))
                     {
                         elements(*clearings, [&](const auto& each) { landscape.clearings.push_back(clearing(each)); });
+                    }
+                });
+                field(found, "cuts", [&](const auto& v)
+                {
+                    if (const auto* cuts = array(v))
+                    {
+                        elements(*cuts, [&](const auto& each) { landscape.cuts.push_back(landscapeCut(each)); });
                     }
                 });
                 return landscape;
@@ -1555,8 +1613,8 @@ namespace scenemodel
                 TreeConditionModel condition;
                 if (const auto* found = object(value))
                 {
-                    keys(*found, {"shade", "drought", "yearsDead", "yearsToRot", "mossYears", "storm", "anchorage",
-                                  "strength"});
+                    keys(*found, {"shade", "drought", "yearsDead", "yearsToRot", "mossYears", "fungi", "storm",
+                                  "anchorage", "strength"});
                     field(*found, "shade",
                           [&](const auto& v) { condition.shade = within(v, Zero<Float>(), One<Float>()); });
                     field(*found, "drought",
@@ -1564,6 +1622,7 @@ namespace scenemodel
                     field(*found, "yearsDead", [&](const auto& v) { condition.yearsDead = nonNegative(v); });
                     field(*found, "yearsToRot", [&](const auto& v) { condition.yearsToRot = positive(v); });
                     field(*found, "mossYears", [&](const auto& v) { condition.mossYears = nonNegative(v); });
+                    field(*found, "fungi", [&](const auto& v) { condition.fungi = nonNegative(v); });
                     field(*found, "storm", [&](const auto& v) { condition.storm = storm(v); });
                     field(*found, "anchorage", [&](const auto& v) { condition.anchorage = nonNegative(v); });
                     field(*found, "strength", [&](const auto& v) { condition.strength = nonNegative(v); });
@@ -1753,6 +1812,12 @@ namespace scenemodel
                     break;
                 case FormKind::Landscape:
                     form.landscape = landscape(*found);
+                    if (layerOperandCount(form) > FormModel::MaxLayerOperands)
+                    {
+                        fail(std::format("a landscape has at most {} cuts, their grids' copies counted",
+                                         FormModel::MaxLayerOperands));
+                    }
+                    operandBitsFit(form);
                     break;
                 case FormKind::Tree:
                     form.tree = tree(*found);
@@ -1810,45 +1875,48 @@ namespace scenemodel
                 }
                 elements(*found, [&](const auto& element)
                 {
-                    FormOperandModel operand;
-                    if (const auto* fields = object(element))
-                    {
-                        keys(*fields, {"form", "placement", "material", "count", "spacing"});
-                        if (!fields->contains("form"))
-                        {
-                            fail("missing key 'form'");
-                        }
-                        field(*fields, "form", [&](const auto& v)
-                        {
-                            operand.form = form(v);
-                            if (operand.form.kind == FormKind::Plane || operand.form.kind == FormKind::Disc
-                                || operand.form.kind == FormKind::Tree)
-                            {
-                                fail("a layer's operand is a finite solid: not a plane, a disc or a tree");
-                            }
-                        });
-                        field(*fields, "placement", [&](const auto& v) { operand.placement = operandPlacement(v); });
-                        field(*fields, "material", [&](const auto& v) { operand.material = material(v); });
-                        field(*fields, "count", [&](const auto& v)
-                        {
-                            const auto* counts = v.if_array();
-                            if (!counts || counts->size() != operand.count.size())
-                            {
-                                fail("expected an array of 3 whole numbers, the copies along x, y and z");
-                                return;
-                            }
-                            for (auto index = Zero<ASizeT>(); index < operand.count.size(); ++index)
-                            {
-                                Scope scope{*this, "[" + std::to_string(index) + "]"};
-                                operand.count[index] =
-                                    integer((*counts)[index], 1, static_cast<int>(FormModel::MaxLayerOperands));
-                            }
-                        });
-                        field(*fields, "spacing", [&](const auto& v) { operand.spacing = vector3(v, false); });
-                    }
-                    operands.push_back(std::move(operand));
+                    const auto* fields = object(element);
+                    operands.push_back(fields ? layerOperand(*fields) : FormOperandModel{});
                 });
                 return operands;
+            }
+
+            [[nodiscard]] FormOperandModel layerOperand(const json::object& fields)
+            {
+                FormOperandModel operand;
+                keys(fields, {"form", "placement", "material", "count", "spacing"});
+                if (!fields.contains("form"))
+                {
+                    fail("missing key 'form'");
+                }
+                field(fields, "form", [&](const auto& v)
+                {
+                    operand.form = form(v);
+                    if (operand.form.kind == FormKind::Plane || operand.form.kind == FormKind::Disc
+                        || operand.form.kind == FormKind::Tree)
+                    {
+                        fail("a layer's operand is a finite solid: not a plane, a disc or a tree");
+                    }
+                });
+                field(fields, "placement", [&](const auto& v) { operand.placement = operandPlacement(v); });
+                field(fields, "material", [&](const auto& v) { operand.material = material(v); });
+                field(fields, "count", [&](const auto& v)
+                {
+                    const auto* counts = v.if_array();
+                    if (!counts || counts->size() != operand.count.size())
+                    {
+                        fail("expected an array of 3 whole numbers, the copies along x, y and z");
+                        return;
+                    }
+                    for (auto index = Zero<ASizeT>(); index < operand.count.size(); ++index)
+                    {
+                        Scope scope{*this, "[" + std::to_string(index) + "]"};
+                        operand.count[index] =
+                            integer((*counts)[index], 1, static_cast<int>(FormModel::MaxLayerOperands));
+                    }
+                });
+                field(fields, "spacing", [&](const auto& v) { operand.spacing = vector3(v, false); });
+                return operand;
             }
 
             // A CSG form's two operands, each a solid with its placement
@@ -2515,8 +2583,8 @@ namespace scenemodel
                 {
                     return clouds;
                 }
-                keys(*found, {"name", "kind", "seed", "cover", "height", "thickness", "size", "distance", "windSpeed",
-                              "windDirection"});
+                keys(*found, {"name", "kind", "seed", "cover", "height", "thickness", "size", "distance", "rain",
+                              "windSpeed", "windDirection"});
                 // (the kind first: the others' defaults are its own)
                 field(*found, "kind", [&](const auto& v) { clouds = CloudsModel::of(enumeration(v, CloudKinds)); });
                 field(*found, "name", [&](const auto& v) { clouds.name = string(v); });
@@ -2526,6 +2594,7 @@ namespace scenemodel
                 field(*found, "thickness", [&](const auto& v) { clouds.thickness = positive(v); });
                 field(*found, "size", [&](const auto& v) { clouds.size = positive(v); });
                 field(*found, "distance", [&](const auto& v) { clouds.distance = positive(v); });
+                field(*found, "rain", [&](const auto& v) { clouds.rain = nonNegative(v); });
                 field(*found, "windSpeed", [&](const auto& v) { clouds.windSpeed = nonNegative(v); });
                 field(*found, "windDirection", [&](const auto& v) { clouds.windDirection = number(v); });
                 return clouds;
@@ -2553,10 +2622,10 @@ namespace scenemodel
                 field(found, "nearest", [&](const auto& v) { orbit.nearest = number(v); });
             }
 
-            // The sun that the planet circles (first), whose orbit is the year's, or a further one
+            // The sun that the planet circles (first), whose orbit is the planet's own, or a further one
             [[nodiscard]] SunModel sun(const json::value& value, const bool first)
             {
-                SunModel sun;
+                auto sun = first ? SunModel::earths() : SunModel{};
                 const auto* found = object(value);
                 if (!found)
                 {
@@ -2564,7 +2633,8 @@ namespace scenemodel
                 }
                 if (first)
                 {
-                    keys(*found, {"name", "temperature", "radius", "brightness", "distance"});
+                    keys(*found, {"name", "temperature", "radius", "brightness", "distance", "period", "start",
+                                  "eccentricity", "nearest"});
                 }
                 else
                 {
@@ -2714,14 +2784,18 @@ namespace scenemodel
                         return;
                     }
                     keys(*sky, {"latitude", "day", "time", "axialTilt", "north", "turbidity", "ground", "brightness",
-                                "air", "sun", "suns", "bodies", "stars", "clouds"});
+                                "air", "sun", "suns", "bodies", "stars", "airglow", "clouds"});
                     field(*sky, "latitude", [&](const auto& l)
                     {
                         background.latitude = within(l, static_cast<Float>(-90), static_cast<Float>(90));
                     });
                     field(*sky, "day", [&](const auto& d)
                     {
-                        background.day = within(d, One<Float>(), static_cast<Float>(366));
+                        background.day = number(d);
+                        if (!(background.day >= One<Float>()))
+                        {
+                            fail("expected a number of at least 1");
+                        }
                     });
                     field(*sky, "time", [&](const auto& t)
                     {
@@ -2758,6 +2832,7 @@ namespace scenemodel
                         }
                     });
                     field(*sky, "stars", [&](const auto& s) { background.stars = stars(s); });
+                    field(*sky, "airglow", [&](const auto& a) { background.airglow = nonNegative(a); });
                     if (sky->contains("clouds") && !background.air)
                     {
                         fail("'clouds' need 'air'");
@@ -3284,6 +3359,34 @@ namespace scenemodel
                 object["detail"] = number(noise.detail);
             }
             object["seed"] = noise.seed;
+            if (noise.tubeRadius)
+            {
+                object["tubeRadius"] = number(*noise.tubeRadius);
+            }
+            return object;
+        }
+
+        [[nodiscard]] json::value waves(const WavesModel& waves)
+        {
+            const auto defaults = WavesModel{};
+            json::object object;
+            object["wind"] = number(waves.wind);
+            if (waves.direction != defaults.direction)
+            {
+                object["direction"] = number(waves.direction);
+            }
+            if (waves.fetch)
+            {
+                object["fetch"] = number(*waves.fetch);
+            }
+            if (waves.time != defaults.time)
+            {
+                object["time"] = number(waves.time);
+            }
+            if (waves.seed != defaults.seed)
+            {
+                object["seed"] = waves.seed;
+            }
             return object;
         }
 
@@ -3332,6 +3435,7 @@ namespace scenemodel
                     object["solidNoise"] = solidNoise(channel.solidNoise);
                     return object;
                 }
+            case ChannelKind::Waves: return json::object{{"waves", waves(channel.waves)}};
             case ChannelKind::Normals: return "normals";
             case ChannelKind::Product:
                 {
@@ -3593,6 +3697,36 @@ namespace scenemodel
             return array;
         }
 
+        [[nodiscard]] json::value objectNames(const std::vector<std::string>& objects)
+        {
+            json::array names;
+            for (const auto& name : objects)
+            {
+                names.push_back(text(name));
+            }
+            return names;
+        }
+
+        // What is cut out of a landscape: a solid, or the box around objects
+        [[nodiscard]] json::value landscapeCut(const LandscapeCutModel& cut)
+        {
+            if (cut.shape == CutShape::Solid)
+            {
+                return operand(cut.solid);
+            }
+            json::object object;
+            object["objects"] = objectNames(cut.objects);
+            if (cut.margin != LandscapeCutModel{}.margin)
+            {
+                object["margin"] = number(cut.margin);
+            }
+            if (cut.solid.material)
+            {
+                object["material"] = material(*cut.solid.material);
+            }
+            return object;
+        }
+
         [[nodiscard]] json::value clearing(const ClearingModel& clearing)
         {
             const ClearingModel defaults;
@@ -3626,15 +3760,8 @@ namespace scenemodel
                 object["points"] = points(clearing.points);
                 break;
             case ClearingShape::Objects:
-                {
-                    json::array names;
-                    for (const auto& name : clearing.objects)
-                    {
-                        names.push_back(text(name));
-                    }
-                    object["objects"] = std::move(names);
-                    break;
-                }
+                object["objects"] = objectNames(clearing.objects);
+                break;
             }
             numberField("margin", &ClearingModel::margin);
             numberField("blend", &ClearingModel::blend);
@@ -3682,6 +3809,15 @@ namespace scenemodel
                     clearings.push_back(clearing(each));
                 }
                 object["clearings"] = std::move(clearings);
+            }
+            if (!landscape.cuts.empty())
+            {
+                json::array cuts;
+                for (const auto& each : landscape.cuts)
+                {
+                    cuts.push_back(landscapeCut(each));
+                }
+                object["cuts"] = std::move(cuts);
             }
         }
 
@@ -3784,6 +3920,7 @@ namespace scenemodel
             write("yearsDead", &TreeConditionModel::yearsDead);
             write("yearsToRot", &TreeConditionModel::yearsToRot);
             write("mossYears", &TreeConditionModel::mossYears);
+            write("fungi", &TreeConditionModel::fungi);
             if (condition.storm != StormModel{})
             {
                 object["storm"] = storm(condition.storm);
@@ -4460,8 +4597,8 @@ namespace scenemodel
             return object;
         }
 
-        // The orbit's values, those that differ from the defaults, or all of a further sun's; of the first sun's the
-        // distance alone counts
+        // The orbit's values, those that differ from the defaults; needed: its distance and its period always, as a
+        // further sun's
         void orbit(json::object& object, const OrbitModel& orbit, const OrbitModel& defaults, const bool needed)
         {
             const auto write = [&](const char* const key, const Float value, const Float standard, const bool always)
@@ -4483,7 +4620,7 @@ namespace scenemodel
         [[nodiscard]] json::value sun(const SunModel& sun, const bool first)
         {
             json::object object;
-            const SunModel defaults;
+            const auto defaults = first ? SunModel::earths() : SunModel{};
             if (!sun.name.empty())
             {
                 object["name"] = text(sun.name);
@@ -4500,14 +4637,14 @@ namespace scenemodel
             {
                 object["brightness"] = number(sun.brightness);
             }
-            if (!first)
+            auto its = sun.orbit;
+            if (first)
             {
-                orbit(object, sun.orbit, defaults.orbit, true);
+                // (the plane that the others' are measured from)
+                its.inclination = defaults.orbit.inclination;
+                its.node = defaults.orbit.node;
             }
-            else if (sun.orbit.distance != defaults.orbit.distance)
-            {
-                object["distance"] = number(sun.orbit.distance);
-            }
+            orbit(object, its, defaults.orbit, !first);
             return object;
         }
 
@@ -4621,6 +4758,7 @@ namespace scenemodel
             write("thickness", clouds.thickness, usual.thickness);
             write("size", clouds.size, usual.size);
             write("distance", clouds.distance, usual.distance);
+            write("rain", clouds.rain, usual.rain);
             write("windSpeed", clouds.windSpeed, usual.windSpeed);
             write("windDirection", clouds.windDirection, usual.windDirection);
             return object;
@@ -4721,6 +4859,10 @@ namespace scenemodel
                 if (background.stars)
                 {
                     sky["stars"] = stars(*background.stars);
+                }
+                if (background.airglow != BackgroundModel{}.airglow)
+                {
+                    sky["airglow"] = number(background.airglow);
                 }
                 // (without air a sky has none)
                 if (background.air && !background.clouds.empty())
@@ -4999,6 +5141,10 @@ namespace scenemodel
             if (model.heat.dailyRange != HeatModel{}.dailyRange)
             {
                 heat["dailyRange"] = number(model.heat.dailyRange);
+            }
+            if (model.heat.pressure)
+            {
+                heat["pressure"] = number(*model.heat.pressure);
             }
             if (model.heat.humidity != HeatModel{}.humidity)
             {

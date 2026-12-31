@@ -83,6 +83,11 @@ namespace raytracer
         constexpr auto Splinters = static_cast<Float>(1.8);
         constexpr auto LongSplinters = static_cast<Float>(1.6);
 
+        // The use of the random number for where along the bark a stem's texture coordinates start, up to how many
+        // girths on: else forks of one thickness would wear the same bark
+        constexpr UInt_32 BarkUse = 0x1fffeu;
+        constexpr auto BarkStarts = static_cast<Float>(16);
+
         // How uneven the lump of earth between the roots is: over some of its sides, and from one to the next
         constexpr auto EarthRoughness = static_cast<Float>(0.3);
         constexpr auto EarthGrain = static_cast<Float>(0.08);
@@ -167,8 +172,8 @@ namespace raytracer
                                   ? start - stems.getDirections().one(stem) * depth
                                   : start - OneY<Float4>() * depth;
             auto last = trunk ? root : start;
-            auto along = Zero<Float>();
-            auto alongBefore = Zero<Float>();
+            auto along = BarkStarts * x1(laneRandom(UInt8_32(stems.getSeeds()[stem]), BarkUse));
+            auto alongBefore = along;
             for (auto ring = Zero<UInt_32>(); ring < rings; ++ring)
             {
                 const auto below = trunk && ring == Zero<UInt_32>();
@@ -329,6 +334,87 @@ namespace raytracer
             }
         }
 
+        // A bracket's rim in Float8 lanes: one corner more than segments, from one end at the bark to the other.
+        // Halfway to it its upper side still has most of its height
+        constexpr UInt_32 RimSegments = 6;
+        constexpr UInt_32 RimCorners = RimSegments + 1;
+        constexpr auto ShoulderReach = static_cast<Float>(0.62);
+        constexpr auto ShoulderHeight = static_cast<Float>(0.72);
+        // How far its lower side goes down at the bark, by its thickness
+        constexpr auto Belly = static_cast<Float>(0.3);
+
+        // The fungi on the trunks: each one's upper side around the middle, over a shoulder to the rim, and its lower
+        // side with a rim of its own (a sharp edge)
+        void addBrackets(const std::vector<TreeBracket>& brackets, TreeFacets& facets)
+        {
+            const auto lanes = Float8(Float4(0, 1, 2, 3), Float4(4, 5, 6, 7));
+            const auto shares = lanes / Float8(static_cast<Float>(RimSegments));
+            Float8 sines;
+            Float8 cosines;
+            sincos((shares - Half<Float8>()) * Float8(Pi<Float>()), sines, cosines);
+            for (const auto& bracket : brackets)
+            {
+                const auto up = OneY<Float4>();
+                const auto middles = Float3x8(convert<Float3>(bracket.middle));
+                const auto outwards = Float3x8(convert<Float3>(bracket.outwards));
+                const auto across = Float3x8(convert<Float3>(cross3(up, bracket.outwards)));
+                const auto rim = (outwards * cosines + across * sines) * Float8(bracket.radius);
+                const auto addRound = [&](const Float reach, const Float height)
+                {
+                    const auto points = middles + rim * Float8(reach);
+                    std::array<Float4, Lanes> corners;
+                    store(
+                        Float4x8(points.soaX, points.soaY + Float8(height), points.soaZ, One<Float8>()),
+                        corners.data()
+                    );
+                    facets.vertices.insert(facets.vertices.end(), corners.begin(), corners.begin() + RimCorners);
+                };
+                const auto top = static_cast<UInt_32>(facets.vertices.size());
+                const auto shoulder = top + One<UInt_32>();
+                const auto upperRim = shoulder + RimCorners;
+                const auto lowerRim = upperRim + RimCorners;
+                const auto bottom = lowerRim + RimCorners;
+                facets.vertices.push_back(bracket.middle + up * Float4(bracket.thickness));
+                addRound(ShoulderReach, ShoulderHeight * bracket.thickness);
+                addRound(One<Float>(), Zero<Float>());
+                addRound(One<Float>(), Zero<Float>());
+                facets.vertices.push_back(bracket.middle - up * Float4(Belly * bracket.thickness));
+                for (auto corner = Zero<UInt_32>(); corner < RimSegments; ++corner)
+                {
+                    const auto next = corner + One<UInt_32>();
+                    const auto at = [&](const UInt_32 number, const Float out)
+                    {
+                        return Float4(shares[static_cast<ASizeT>(number)], out, Zero<Float>(), Zero<Float>());
+                    };
+                    const auto between = Float4(
+                        (static_cast<Float>(corner) + Half<Float>()) / static_cast<Float>(RimSegments), Zero<Float>(),
+                        Zero<Float>(), Zero<Float>()
+                    );
+                    const auto add = [&facets](const UInt3& indices, const Float4& a, const Float4& b, const Float4& c)
+                    {
+                        facets.indices.push_back(indices);
+                        facets.texCoords.push_back(FacetTexCoords4{a, b, c});
+                    };
+                    add(
+                        UInt3(top, shoulder + corner, shoulder + next),
+                        between, at(corner, ShoulderReach), at(next, ShoulderReach)
+                    );
+                    add(
+                        UInt3(shoulder + corner, upperRim + corner, upperRim + next),
+                        at(corner, ShoulderReach), at(corner, One<Float>()), at(next, One<Float>())
+                    );
+                    add(
+                        UInt3(shoulder + corner, upperRim + next, shoulder + next),
+                        at(corner, ShoulderReach), at(next, One<Float>()), at(next, ShoulderReach)
+                    );
+                    add(
+                        UInt3(bottom, lowerRim + next, lowerRim + corner),
+                        between, at(next, One<Float>()), at(corner, One<Float>())
+                    );
+                }
+            }
+        }
+
         // The leaves' facets after all others
         void addLeaves(
             const TreeSkeleton& skeleton, const LeafShape shape, const Float width, const ASizeT firstVertex,
@@ -433,6 +519,9 @@ namespace raytracer
             addBreaks(earth, Zero<Float>(), facets);
             facets.earthFacets = facets.indices.size() - facets.barkFacets - facets.woodFacets;
         }
+        const auto firstFungus = facets.indices.size();
+        addBrackets(skeleton.brackets, facets);
+        facets.fungusFacets = facets.indices.size() - firstFungus;
         const auto firstVertex = facets.vertices.size();
         const auto firstFacet = facets.indices.size();
         resize(

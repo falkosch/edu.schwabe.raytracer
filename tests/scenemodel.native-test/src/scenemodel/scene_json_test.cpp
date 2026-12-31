@@ -415,7 +415,15 @@ namespace scenemodel::test
                                "clearings[0].points: expected 3 points"},
                      std::pair{R"("clearings": [{"shape": "objects"}])", "clearings[0]: missing key 'objects'"},
                      std::pair{R"("clearings": [{"shape": "rectangle", "blend": -1}])",
-                               "clearings[0].blend: expected a number of at least 0"}
+                               "clearings[0].blend: expected a number of at least 0"},
+                     std::pair{R"("cuts": [{}])", "cuts[0]: missing key 'form'"},
+                     std::pair{R"("cuts": [{"form": "plane"}])", "cuts[0].form: a layer's operand is a finite solid"},
+                     std::pair{R"("cuts": [{"form": "box", "margin": 1}])", "cuts[0]: unknown key 'margin'"},
+                     std::pair{R"("cuts": [{"objects": ["house"], "margin": -1}])",
+                               "cuts[0].margin: expected a number of at least 0"},
+                     std::pair{R"("cuts": [{"objects": ["house"], "form": "box"}])", "cuts[0]: unknown key 'form'"},
+                     std::pair{R"("cuts": [{"form": "box", "count": [1048576, 2, 1]}])",
+                               "a landscape has at most 1048576 cuts"}
                  })
             {
                 assertError(
@@ -513,6 +521,7 @@ namespace scenemodel::test
             assertError(R"({"heat": {"wind": -1}})", "heat.wind: expected a number of at least 0");
             assertError(R"({"heat": {"dailyRange": -1}})", "heat.dailyRange: expected a number of at least 0");
             assertError(R"({"heat": {"humidity": 101}})", "heat.humidity: expected a number from 0 to 100");
+            assertError(R"({"heat": {"pressure": -1}})", "heat.pressure: expected a number of at least 0");
             assertError(R"({"heat": {"unitsPerMeter": 0}})", "heat.unitsPerMeter: expected a number above 0");
             assertError(R"({"objects": [{"form": "sphere", "material": {"heat": {"substance": "cheese"}}}]})",
                         "objects[0].material.heat.substance: unknown value 'cheese'");
@@ -584,8 +593,10 @@ namespace scenemodel::test
                         "background.sky.stars: unknown key 'count'");
             assertError(R"({"background": {"sky": {"sun": {"temperature": 0}}}})",
                         "background.sky.sun.temperature: expected a number above 0");
-            assertError(R"({"background": {"sky": {"sun": {"period": 40}}}})",
-                        "background.sky.sun: unknown key 'period'");
+            assertError(R"({"background": {"sky": {"sun": {"inclination": 40}}}})",
+                        "background.sky.sun: unknown key 'inclination'");
+            assertError(R"({"background": {"sky": {"day": 0}}})",
+                        "background.sky.day: expected a number of at least 1");
             assertError(R"({"background": {"sky": {"suns": [{"distance": 3e7}]}}})",
                         "background.sky.suns[0]: a further sun needs its 'distance' and its 'period' around the first "
                         "one");
@@ -737,6 +748,13 @@ namespace scenemodel::test
             Assert::IsTrue(readOk(text) == scene, wide(text).c_str(), LINE_INFO());
 
             const auto night = readOk(R"({"background": {"sky": {"stars": {}}}})");
+            Assert::AreEqual(One<Float>(), night.background.airglow, L"the Earth's glow", LINE_INFO());
+            auto glowing = night;
+            glowing.background.airglow = static_cast<Float>(30);
+            Assert::IsTrue(readOk(writeSceneJson(glowing)).background.airglow == static_cast<Float>(30),
+                           L"a brighter one", LINE_INFO());
+            assertError(R"({"background": {"sky": {"airglow": -1}}})",
+                        "background.sky.airglow: expected a number of at least 0");
             Assert::IsTrue(night.background.air && night.background.stars == StarsModel{}, L"defaults", LINE_INFO());
             const auto written = writeSceneJson(night);
             Assert::IsTrue(readOk(written) == night, wide(written).c_str(), LINE_INFO());
@@ -752,20 +770,23 @@ namespace scenemodel::test
         {
             const auto scene = readOk(
                 R"({"background": {"sky": {"clouds": [{"name": "veil", "size": 5000, "kind": "cirrus", "seed": 3,)"
-                R"( "cover": 0.25, "height": 8000, "thickness": 700, "distance": 900, "windSpeed": 12,)"
-                R"( "windDirection": 90}, {"kind": "stratocumulus"}, {}]}}})"
+                R"( "cover": 0.25, "height": 8000, "thickness": 700, "distance": 900, "rain": 0.03,)"
+                R"( "windSpeed": 12, "windDirection": 90}, {"kind": "stratocumulus"}, {},)"
+                R"( {"kind": "cumulonimbus", "rain": 0}]}}})"
             );
             const auto& clouds = scene.background.clouds;
             using raytracer::sky::CloudKind;
-            Assert::AreEqual(static_cast<ASizeT>(3), clouds.size(), L"three layers", LINE_INFO());
+            Assert::AreEqual(static_cast<ASizeT>(4), clouds.size(), L"four layers", LINE_INFO());
             const auto expected = CloudsModel{
                 "veil", CloudKind::Cirrus, 3, static_cast<Float>(0.25), static_cast<Float>(8000),
-                static_cast<Float>(700), static_cast<Float>(5000), static_cast<Float>(900), static_cast<Float>(12),
-                static_cast<Float>(90)
+                static_cast<Float>(700), static_cast<Float>(5000), static_cast<Float>(900), static_cast<Float>(0.03),
+                static_cast<Float>(12), static_cast<Float>(90)
             };
             Assert::IsTrue(clouds[0] == expected, L"the veil", LINE_INFO());
             Assert::IsTrue(clouds[1] == CloudsModel::of(CloudKind::Stratocumulus), L"a kind's own", LINE_INFO());
             Assert::IsTrue(clouds[2] == CloudsModel{}, L"cumulus", LINE_INFO());
+            Assert::IsTrue(CloudsModel::of(CloudKind::Cumulonimbus).rain > Zero<Float>(), L"storms rain", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), clouds[3].rain, L"this one doesn't", LINE_INFO());
             const auto text = writeSceneJson(scene);
             Assert::IsTrue(readOk(text) == scene, wide(text).c_str(), LINE_INFO());
             Assert::IsTrue(text.find(R"({"kind": "stratocumulus", "seed": 1})") != std::string::npos,
@@ -783,7 +804,8 @@ namespace scenemodel::test
         {
             const auto scene = readOk(
                 R"({"background": {"sky": {"sun": {"name": "A", "temperature": 5000, "radius": 6e5, "brightness": 0.9,)"
-                R"( "distance": 1.4e8}, "suns": [{"name": "B", "temperature": 3400, "radius": 3e5, "brightness": 2,)"
+                R"( "distance": 1.4e8, "period": 687, "start": 10, "eccentricity": 0.09, "nearest": 251},)"
+                R"( "day": 600, "suns": [{"name": "B", "temperature": 3400, "radius": 3e5, "brightness": 2,)"
                 R"( "distance": 3e7, "period": 40, "inclination": 12, "node": 30, "start": -20,)"
                 R"( "eccentricity": 0.3, "nearest": 70}], "bodies": [)"
                 R"({"name": "moon", "distance": 3e5, "period": 9, "inclination": 170, "node": 3, "start": 4,)"
@@ -795,8 +817,14 @@ namespace scenemodel::test
             );
             const auto& background = scene.background;
             Assert::IsTrue(background.sun.name == "A" && background.sun.temperature == static_cast<Float>(5000)
-                               && background.sun.orbit.distance == static_cast<Float>(1.4e8),
+                               && background.day == static_cast<Float>(600),
                            L"the sun", LINE_INFO());
+            Assert::IsTrue(
+                background.sun.orbit
+                    == OrbitModel{static_cast<Float>(1.4e8), static_cast<Float>(687), Zero<Float>(), Zero<Float>(),
+                                  static_cast<Float>(10), static_cast<Float>(0.09), static_cast<Float>(251)},
+                L"the planet's orbit", LINE_INFO()
+            );
             Assert::AreEqual(One<ASizeT>(), background.suns.size(), L"another", LINE_INFO());
             Assert::IsTrue(
                 background.suns[0].orbit
@@ -823,7 +851,7 @@ namespace scenemodel::test
             const auto plain = readOk(
                 R"({"background": {"sky": {"sun": {}, "bodies": [{}, {"surface": "gas", "rings": {}}]}}})"
             );
-            Assert::IsTrue(plain.background.sun == SunModel{}, L"the Sun", LINE_INFO());
+            Assert::IsTrue(plain.background.sun == SunModel::earths(), L"the Sun", LINE_INFO());
             Assert::IsTrue(plain.background.bodies[0] == CelestialBodyModel{}, L"the Moon", LINE_INFO());
             Assert::IsTrue(plain.background.bodies[1].rings == RingsModel{}, L"Saturn's rings", LINE_INFO());
             const auto written = writeSceneJson(plain);
@@ -1483,7 +1511,7 @@ namespace scenemodel::test
         TEST_METHOD(scenesKeepWhatTheyAreMadeOf)
         {
             const auto scene = readOk(
-                R"({"heat": {"unitsPerMeter": 100, "dailyRange": 12, "humidity": 80},
+                R"({"heat": {"unitsPerMeter": 100, "dailyRange": 12, "humidity": 80, "pressure": 0},
                 "objects": [
                 {"form": "sphere", "material": {"heat": {"substance": "stainless-steel", "thickness": 1.5}}},
                 {"form": "sphere", "material": {"heat": {"thickness": 0}}}, {"form": "sphere"}]})"
@@ -1491,6 +1519,7 @@ namespace scenemodel::test
             Assert::AreEqual(static_cast<Float>(100), scene.heat.unitsPerMeter, L"centimetres", LINE_INFO());
             Assert::AreEqual(static_cast<Float>(12), scene.heat.dailyRange, L"the day", LINE_INFO());
             Assert::AreEqual(static_cast<Float>(80), scene.heat.humidity, L"humid", LINE_INFO());
+            Assert::IsTrue(scene.heat.pressure == Zero<Float>(), L"a vacuum", LINE_INFO());
             const auto& pan = scene.objects[0].material.heat;
             Assert::IsTrue(pan.substance == Substance::StainlessSteel, L"steel", LINE_INFO());
             Assert::IsTrue(pan.thickness == static_cast<Float>(1.5), L"a sheet", LINE_INFO());
@@ -1620,13 +1649,37 @@ namespace scenemodel::test
             Assert::IsTrue(readOk(writeSceneJson(edited)) == edited, L"read back", LINE_INFO());
         }
 
+        TEST_METHOD(wavesAreReadAndWritten)
+        {
+            const auto scene = readOk(
+                R"({"objects": [{"form": "plane", "material": {"type": "dielectric", "channels": {"bump": {"waves":
+                {"wind": 8, "direction": 30, "fetch": 250, "time": 1.5, "seed": 7}}}}},
+                {"form": "plane", "material": {"channels": {"bump": {"waves": {}}}}}]})"
+            );
+            const auto& channel = scene.objects[0].material.channelOverride(MaterialChannel::Bump);
+            Assert::IsTrue(channel && channel->kind == ChannelKind::Waves, L"waves", LINE_INFO());
+            const auto& waves = channel->waves;
+            Assert::AreEqual(static_cast<Float>(8), waves.wind, L"wind", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(30), waves.direction, L"direction", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(250), waves.fetch.value(), L"fetch", LINE_INFO());
+            Assert::AreEqual(OneHalf<Float>(), waves.time, L"time", LINE_INFO());
+            Assert::AreEqual(7, waves.seed, L"seed", LINE_INFO());
+            Assert::IsTrue(
+                scene.objects[1].material.channelOverride(MaterialChannel::Bump) == ChannelModel::wavesOf({}),
+                L"the defaults: the open sea", LINE_INFO()
+            );
+            const auto text = writeSceneJson(scene);
+            Assert::IsTrue(readOk(text) == scene, L"read back", LINE_INFO());
+            Assert::AreEqual(text, writeSceneJson(readOk(text)), L"written the same again", LINE_INFO());
+        }
+
         TEST_METHOD(bumpsAndSolidNoiseAreReadAndWritten)
         {
             const auto scene = readOk(
                 R"({"objects": [{"form": "sphere", "material": {"type": "matte", "bumpHeight": 0.02}},
                 {"form": "sphere", "material": {"type": "dielectric", "bumpHeight": -0.4, "channels": {
                 "bump": {"solidNoise": {"size": [1, 6, 1.5], "shape": "ridged", "octaves": 7, "detail": 0.6,
-                "seed": 5}}}}},
+                "seed": 5, "tubeRadius": 0.25}}}}},
                 {"form": "sphere", "material": {"type": "metal", "bumpHeight": 0.1, "channels": {
                 "bump": {"texture": "marble"}, "roughness": {"solidNoise": {"size": 0.25}}}}},
                 {"form": "sphere"}]})"
@@ -1652,6 +1705,7 @@ namespace scenemodel::test
             Assert::AreEqual(7, noise.octaves, L"octaves", LINE_INFO());
             Assert::AreEqual(static_cast<Float>(0.6), noise.detail, L"detail", LINE_INFO());
             Assert::AreEqual(5, noise.seed, L"seed", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.25), noise.tubeRadius.value(), L"along branches", LINE_INFO());
             const auto& metal = scene.objects[2].material;
             Assert::IsTrue(
                 metal.channelOverride(MaterialChannel::Bump) == ChannelModel::image("marble"), L"an image as bumps",
@@ -1661,6 +1715,10 @@ namespace scenemodel::test
                 allTrue(metal.channelOverride(MaterialChannel::Roughness)->solidNoise.size
                         == Float3(static_cast<Float>(0.25))),
                 L"one size for all, in another channel", LINE_INFO()
+            );
+            Assert::IsFalse(
+                metal.channelOverride(MaterialChannel::Roughness)->solidNoise.tubeRadius.has_value(),
+                L"along the axes", LINE_INFO()
             );
             Assert::IsFalse(scene.objects[3].material.bumpy(), L"none", LINE_INFO());
 
@@ -1680,6 +1738,7 @@ namespace scenemodel::test
             wrong(R"({"size": [1, -1, 1]})", ".size: expected sizes above 0");
             wrong(R"({"octaves": 9})", ".octaves: expected a whole number from 1 to 8");
             wrong(R"({"detail": 1.5})", ".detail: expected a number from 0 to 1");
+            wrong(R"({"tubeRadius": 0})", ".tubeRadius: expected a number above 0");
             wrong(R"({"shape": "rough"})", ".shape: unknown value 'rough'");
             wrong(R"({"height": 1})", ": unknown key 'height'");
         }
@@ -1766,13 +1825,14 @@ namespace scenemodel::test
         {
             const auto scene = readOk(
                 R"({"objects": [{"form": {"type": "tree", "condition": {"shade": 0.4, "yearsDead": 3, "yearsToRot": 25,
-                "drought": 0.15, "mossYears": 0, "storm": {"speed": 30}, "anchorage": 90, "strength": 63}}}, {"form": {"type": "tree",
+                "drought": 0.15, "mossYears": 0, "fungi": 7, "storm": {"speed": 30}, "anchorage": 90, "strength": 63}}}, {"form": {"type": "tree",
                 "condition": {}}}]})"
             );
             const auto& condition = scene.objects[0].form.tree.condition;
             Assert::AreEqual(static_cast<Float>(0.4), condition.shade, L"shade", LINE_INFO());
             Assert::AreEqual(static_cast<Float>(0.15), condition.drought, L"drought", LINE_INFO());
             Assert::AreEqual(Zero<Float>(), condition.mossYears, L"no moss", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(7), condition.fungi, L"fungi", LINE_INFO());
             Assert::AreEqual(static_cast<Float>(3), condition.yearsDead, L"years dead", LINE_INFO());
             Assert::AreEqual(static_cast<Float>(25), condition.yearsToRot, L"years to rot", LINE_INFO());
             Assert::AreEqual(static_cast<Float>(30), condition.storm.speed, L"a storm", LINE_INFO());

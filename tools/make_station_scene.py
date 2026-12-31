@@ -115,6 +115,7 @@ scene = {"$schema": "scene.schema.json", "name": "Space Station",
          # space: generated stars, which take no shadow rays; the place and the time lay their band, the galaxy, along all of
          # leg A's windows: from the large one over the skylights, where its middle is, to the one in the right wall
          "background": {"sky": {"air": False, "latitude": -25, "time": 4.5, "north": 90, "sun": {"brightness": 0}, "stars": {"seed": 4, "brightness": 3e6}}},
+         "heat": {"pressure": 101.325},
          "fog": [{"name": "haze", "distance": 70, "anisotropy": 0.4, "shape": "box", "position": [0, 1.2, -1.7], "size": [2.4, 2.4, 6.6]},
                  {"name": "smoke", "distance": 30, "anisotropy": 0.3, "shape": "box", "position": rounded(at(station.LEG_B, 0, 1.2, -2.05)), "rotation": rounded(euler(station.LEG_B)), "size": [2.4, 2.4, 4.3]},
                  {"name": "the planet's air", "distance": 500, "color": lin(0.25, 0.5, 1.0), "shape": "ellipsoid", "position": planet, "size": 2 * RADIUS * 1.022, "softness": 0.02}],

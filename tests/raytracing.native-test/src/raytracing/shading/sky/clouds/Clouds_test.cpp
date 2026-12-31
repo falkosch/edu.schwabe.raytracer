@@ -18,7 +18,8 @@ namespace raytracer::test
     namespace
     {
         constexpr std::array Kinds{
-            CloudKind::Cirrus, CloudKind::Altocumulus, CloudKind::Stratocumulus, CloudKind::Cumulus
+            CloudKind::Cirrus, CloudKind::Altocumulus, CloudKind::Stratocumulus, CloudKind::Cumulus,
+            CloudKind::Cumulonimbus
         };
 
         [[nodiscard]] const std::shared_ptr<const sky::CloudNoises>& noises()
@@ -79,6 +80,54 @@ namespace raytracer::test
     TEST_CLASS(CloudsTest)
     {
     public:
+        // A thermal camera sees half as much of a cloud's depth, and the cloud at its height
+        TEST_METHOD(hideHalfTheirDepthOfHeat)
+        {
+            for (const auto kind : Kinds)
+            {
+                const auto layer = layerOf(kind, static_cast<Float>(0.6));
+                const auto& parameters = layer->getParameters();
+                const sky::Clouds clouds({layer}, surroundings(One<Float>(), One<Float>()));
+                auto hidden = Zero<Float>();
+                overSky(300, [&](const Float4& direction)
+                {
+                    const auto cover = clouds.cover(direction, Zero<Float>());
+                    const auto passed = clouds.view(direction, Zero<Float>()).transmittance;
+                    // (where next to nothing passes the marches end)
+                    Assert::AreEqual(
+                        vectorization::sqrt(passed), One<Float>() - cover.share, static_cast<Float>(0.07), L"share",
+                        LINE_INFO()
+                    );
+                    if (cover.share > static_cast<Float>(0.01))
+                    {
+                        Assert::IsTrue(
+                            cover.height >= parameters.height
+                                && cover.height <= parameters.height + parameters.thickness,
+                            L"height", LINE_INFO()
+                        );
+                    }
+                    hidden += cover.share;
+                });
+                Assert::IsTrue(hidden > static_cast<Float>(50), L"clouds there", LINE_INFO());
+                Assert::AreEqual(Zero<Float>(), clouds.cover(-OneY<Float4>(), Zero<Float>()).share, L"below",
+                                 LINE_INFO());
+            }
+        }
+
+        TEST_METHOD(letAsMuchLightThroughAsTheirShadesOnAverage)
+        {
+            for (const auto kind : Kinds)
+            {
+                const auto layer = layerOf(kind, Half<Float>());
+                const sky::Clouds clouds({layer}, surroundings(One<Float>(), One<Float>()));
+                Assert::AreEqual(layer->meanTransmittance(), clouds.meanPassed(OneY<Float4>()),
+                                 static_cast<Float>(0.12), L"from above", LINE_INFO());
+                Assert::IsTrue(clouds.meanPassed(sunAt(15.0).direction)
+                                   < clouds.meanPassed(OneY<Float4>()) + static_cast<Float>(0.05),
+                               L"less from the side", LINE_INFO());
+            }
+        }
+
         // Clouds take no light: with the same light from everywhere they can't be seen. (The sky's light arises in its
         // air, so air that is deep enough to be as bright everywhere; that above a cloud is a little less deep)
         TEST_METHOD(vanishInEvenLight)
@@ -143,6 +192,92 @@ namespace raytracer::test
                     Assert::IsTrue(down > static_cast<Float>(0.05), L"light comes down", LINE_INFO());
                     Assert::IsTrue(down + straight < static_cast<Float>(0.98), L"less than arrives", LINE_INFO());
                 }
+            }
+        }
+
+        // As much passes them from above as from below, and through the parts of a way that something splits as along
+        // the whole of it, also where it splits inside a cloud
+        TEST_METHOD(hideAsMuchFromAboveAndFromInside)
+        {
+            for (const auto kind : Kinds)
+            {
+                const sky::Clouds clouds(
+                    {layerOf(kind, static_cast<Float>(0.6))}, surroundings(One<Float>(), One<Float>())
+                );
+                const auto& parameters = clouds.getLayers().front()->getParameters();
+                const auto passed = [&clouds](const sky::AirPath& path)
+                {
+                    return clouds.view(path, Zero<Float>()).transmittance;
+                };
+                auto difference = Zero<Float>();
+                auto splitDifference = Zero<Float>();
+                auto hidden = Zero<Float>();
+                constexpr auto Count = 200;
+                for (auto index = 0; index < Count; ++index)
+                {
+                    const auto place = Float4(
+                        static_cast<Float>(index * 97), Zero<Float>(), static_cast<Float>(index * 53), Zero<Float>()
+                    );
+                    const auto above = place + OneY<Float4>() * Float4(static_cast<Float>(6000));
+                    const auto fromBelow = passed(sky::AirPath(OneY<Float4>(), place));
+                    difference += vectorization::abs(fromBelow - passed(sky::AirPath(-OneY<Float4>(), above)));
+                    hidden += One<Float>() - fromBelow;
+
+                    const auto half = parameters.height + static_cast<Float>(0.4) * parameters.thickness;
+                    const auto within = place + OneY<Float4>() * Float4(half);
+                    splitDifference += vectorization::abs(
+                        fromBelow - passed(sky::AirPath(OneY<Float4>(), place, half))
+                        * passed(sky::AirPath(OneY<Float4>(), within))
+                    );
+                }
+                Assert::IsTrue(hidden > static_cast<Float>(5), L"clouds there", LINE_INFO());
+                Assert::IsTrue(difference < static_cast<Float>(0.05 * Count), L"from above", LINE_INFO());
+                Assert::IsTrue(splitDifference < static_cast<Float>(0.05 * Count), L"in two parts", LINE_INFO());
+
+                // none above them, all of them from below
+                const auto top = parameters.height + parameters.thickness;
+                const auto over = OneY<Float4>() * Float4(top + One<Float>());
+                Assert::AreEqual(One<Float>(), passed(sky::AirPath(OneY<Float4>(), over)), L"over them", LINE_INFO());
+                Assert::AreEqual(Zero<Float>(), clouds.shareAbove(top), L"none above", LINE_INFO());
+                Assert::AreEqual(One<Float>(), clouds.shareAbove(clouds.lowest()), L"all above", LINE_INFO());
+            }
+        }
+
+        // From above they can hardly be seen in even light either: with the air before them and the ground below, less
+        // bright by the air alone that is missing above them
+        TEST_METHOD(vanishInEvenLightFromAbove)
+        {
+            for (const auto kind : Kinds)
+            {
+                auto around = surroundings(One<Float>(), One<Float>());
+                const auto depth = Float8(static_cast<Float>(0.3));
+                around.air = {sky::AirDepth{depth, Zero<Float8>()}, sky::AirDepth{depth, Zero<Float8>()}};
+                const sky::Clouds clouds({layerOf(kind, static_cast<Float>(0.7))}, around);
+                const auto& parameters = clouds.getLayers().front()->getParameters();
+                const auto least =
+                    std::exp(-(parameters.height + parameters.thickness) / sky::AirDepth::MoleculesHeight);
+                overSky(200, [&](const Float4& direction)
+                {
+                    const auto path = sky::AirPath(
+                        direction * Float4(One<Float>(), NegativeOne<Float>(), One<Float>(), One<Float>()),
+                        OneY<Float4>() * Float4(static_cast<Float>(7000))
+                    );
+                    // (past the ground the air goes on)
+                    if (!(path.length() < sky::AirPath::Never))
+                    {
+                        return;
+                    }
+                    const auto view = clouds.view(path, static_cast<Float>(0.002));
+                    const auto ofGround = exp(-around.air[0].along(path, path.length())) * Float8(view.transmittance);
+                    // (the whole air's light along the level is 1 but for what passes it)
+                    const auto seen = view.light[0] + view.ofSky[0] + ofGround;
+                    Assert::IsTrue(
+                        allTrue(
+                            (seen > Float8(least - static_cast<Float>(0.03)))
+                                & (seen < Float8(static_cast<Float>(1.02)))
+                        ), L"as bright as the ground", LINE_INFO()
+                    );
+                });
             }
         }
 

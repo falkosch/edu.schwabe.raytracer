@@ -1,10 +1,12 @@
 #pragma once
 
 #include "DaylightSun.h"
+#include "raytracing/shading/LightShade.h"
 #include "raytracing/shading/spectral/spectrum.h"
 
 #include <vectorization.h>
 
+#include <memory>
 #include <span>
 
 namespace raytracer
@@ -30,11 +32,20 @@ namespace raytracer
         std::span<const DaylightSun> nextSuns{};
         Float way{};
 
+        // The clouds' shades of now, one per sun, or none; how far they have come since (in the scene's units), and how
+        // much of them still counts (CloudCourse): none after a long time
+        std::span<const std::shared_ptr<const LightShade>> shades{};
+        Float4 carried{Zero<Float4>()};
+        Float remembered{};
+
         // The radiance that a ray in the unit direction finds beyond the scene, without the suns
         [[nodiscard]] spectral::Spectrum radiance(const Float4& direction) const noexcept;
 
         // One of the suns
         [[nodiscard]] DaylightSun sun(ASizeT index) const noexcept;
+
+        // The share of its light that the clouds let through to the point; onAverage: DaylightSun::passed
+        [[nodiscard]] Float passedTo(const Float4& point, ASizeT index, Float onAverage) const noexcept;
 
         // The skies' light between this one's time and the other's, by the share of the way, without suns
         [[nodiscard]] Daylight towards(const Daylight& other, Float share) const noexcept;

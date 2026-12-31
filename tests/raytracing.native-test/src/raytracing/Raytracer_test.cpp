@@ -10,7 +10,9 @@
 #include <raytracing/common/RefractionIndices.h>
 #include <raytracing/geometry/forms/Box.h>
 #include <raytracing/geometry/forms/Disc.h>
+#include <raytracing/geometry/forms/Lathe.h>
 #include <raytracing/geometry/forms/Plane.h>
+#include <raytracing/geometry/forms/Sphere.h>
 #include <raytracing/geometry/forms/TriangularPrism.h>
 #include <raytracing/geometry/forms/csg/CSGNode.h>
 #include <raytracing/geometry/forms/meshes/CutoutMask.h>
@@ -35,11 +37,15 @@
 #include <raytracing/shading/spectral/SensorResponse.h>
 #include <raytracing/shading/spectral/built_in_sensor.h>
 #include <raytracing/shading/spectral/cmf.h>
+#include <raytracing/shading/shaders/BumpShader.h>
+#include <raytracing/shading/shaders/CloudedSkyShader.h>
 #include <raytracing/shading/shaders/ColorSpectrumBackgroundShader.h>
 #include <raytracing/shading/shaders/ColorEnvironmentShader.h>
 #include <raytracing/shading/shaders/EnvironmentShader.h>
 #include <raytracing/shading/shaders/HDRImageShader.h>
 #include <raytracing/shading/shaders/RGBBackgroundShader.h>
+#include <raytracing/shading/shaders/SkyShader.h>
+#include <raytracing/shading/shaders/SolidNoiseShader.h>
 #include <raytracing/shading/shaders/SpaceShader.h>
 #include <raytracing/shading/spectral/wavelengths.h>
 
@@ -182,13 +188,20 @@ namespace raytracer::test {
     }
 
     // Renders the wall's center as above, with the sampling of the parameters
-    static Float4 renderWallCenter(Scene &scene, RaytraceParameters parameters, const ASizeT superSampling) {
+    static Float4 renderWallCenter(Scene &scene, const RaytraceParameters &parameters, const ASizeT superSampling) {
+      Camera camera{};
+      camera.translate(Float3(Zero<Float>(), Zero<Float>(), static_cast<Float>(-3.2)));
+      return renderCenter(scene, camera, parameters, superSampling);
+    }
+
+    // The same from the camera's place
+    static Float4 renderCenter(
+        Scene &scene, Camera &camera, RaytraceParameters parameters, const ASizeT superSampling
+    ) {
       scene.buildSceneGraph();
       const auto FieldOfView = One<Float>();
       const auto zPlanes = Float2(static_cast<Float>(0.01), Two<Float>());
-      Camera camera{};
       camera.setProjection(FieldOfView, Two<Float2>(), zPlanes);
-      camera.translate(Float3(Zero<Float>(), Zero<Float>(), static_cast<Float>(-3.2)));
 
       ImageObserver observer{};
       parameters.visibilityCutoff = static_cast<Float>(1.0 / 512.0);
@@ -618,6 +631,30 @@ namespace raytracer::test {
       Assert::IsTrue(glassHighlight > static_cast<Float>(0.001), L"a highlight of glass", LINE_INFO());
       Assert::AreEqual(
           One<Float>(), glassReflection / glassHighlight, static_cast<Float>(0.03), L"glass: the same light",
+          LINE_INFO()
+      );
+    }
+
+    TEST_METHOD(aCameraInACloudyBlockSeesThroughIt) {
+      // A white sky through a block without reflections that absorbs within a length of 2: from in it half a unit up
+      // to its side, from before it one all through
+      const auto render = [](const Float place) {
+        Scene scene{};
+        setUpEmpty(scene, One<RGBS>());
+        auto block = panel(Float3(Half<Float>()), Float3(Zero<Float>(), Zero<Float>(), place), Zero<Float4>());
+        block->setRoughnessShader(std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>()));
+        block->setTransmittanceShader(std::make_unique<Resources::ConstMaterialShader>(zeroW(Two<Float4>())));
+        scene.getSceneObjects().push_back(std::move(block));
+        return rgbSum(renderWallCenter(scene, RaytraceParameters(), 3));
+      };
+      // (the camera stands at z = 3.2)
+      const auto sky = render(static_cast<Float>(10));
+      Assert::AreEqual(
+          static_cast<Float>(0.7788), render(static_cast<Float>(3.2)) / sky, static_cast<Float>(0.005), L"from in it",
+          LINE_INFO()
+      );
+      Assert::AreEqual(
+          static_cast<Float>(0.6065), render(Zero<Float>()) / sky, static_cast<Float>(0.005), L"through it",
           LINE_INFO()
       );
     }
@@ -1302,6 +1339,54 @@ namespace raytracer::test {
       Assert::AreEqual(open, render(true), static_cast<Float>(1e-6), L"also above the floor", LINE_INFO());
     }
 
+    TEST_METHOD(noFacetOfACoarseBallLiesInItsOwnShadow) {
+      // A lathe of 8 cones for a ball, as a directional light from above and the side grazes it: from the light's pole
+      // to the shadow's edge the light falls off by the cosine as on a real one, no cone that faces away is dark
+      const auto rendered = [](std::unique_ptr<const Form> form) {
+        Scene scene{};
+        setUpEmpty(scene);
+        // (as large as the view)
+        auto ball = panel(
+            Float3(static_cast<Float>(0.013)), Float3(Zero<Float>(), Zero<Float>(), NegativeOne<Float>()),
+            zeroW(One<Float4>())
+        );
+        ball->setForm(std::move(form));
+        scene.getSceneObjects().push_back(std::move(ball));
+        auto light = std::make_unique<LightInfo>();
+        light->emittance = One<RGBS>();
+        light->direction = normalize3(
+            Float4(static_cast<Float>(0.1), One<Float>(), static_cast<Float>(0.3), Zero<Float>())
+        );
+        scene.getLights().push_back(std::move(light));
+        ImageObserver observer;
+        static_cast<void>(renderView(scene, RaytraceParameters{}, 64, 1, observer));
+        return observer.image;
+      };
+      std::vector<Float2> profile;
+      for (auto index = 0; index <= 8; ++index) {
+        const auto angle = Pi<double>() * index / 8;
+        profile.emplace_back(static_cast<Float>(std::sin(angle)), static_cast<Float>(-std::cos(angle)));
+      }
+      const auto coarse = rendered(std::make_unique<Lathe>(profile, One<Float>()));
+      const auto fine = rendered(std::make_unique<Sphere>());
+      auto lit = 0;
+      auto dark = 0;
+      for (auto index = 0; index < 64 * 64; ++index) {
+        // (within its outline: the ball's radius is 28 pixels)
+        if (std::hypot(index % 64 - 31.5, index / 64 - 31.5) > 24) {
+          continue;
+        }
+        const auto expected = x(Float4(fine->getData() + index));
+        const auto found = x(Float4(coarse->getData() + index));
+        if (expected > static_cast<Float>(0.02)) {
+          ++lit;
+          dark += found < Half<Float>() * expected ? 1 : 0;
+        }
+      }
+      Assert::IsTrue(lit > 900, L"the lit half", LINE_INFO());
+      Assert::AreEqual(0, dark, L"none dark", LINE_INFO());
+    }
+
     TEST_METHOD(glossyRaysSeeTheMaterialOfAnEmittersFacesThatDontEmit) {
       // the square light emits upwards, away from the wall below it: the wall's glossy reflection of the emitter's
       // bottom (a grey housing under the ambient light) is that of the same box as a plain object, not black
@@ -1820,6 +1905,58 @@ namespace raytracer::test {
             LINE_INFO()
         );
       }
+    }
+
+    TEST_METHOD(aStonesPebblesAreOneTemperature) {
+      // bumps of six centimetres in slanting sunlight: paint has a warm and a cold side of each, but in stone the heat
+      // walks from one to the other within the hour; boulders of ten metres have two sides in stone as well
+      constexpr auto Lux = static_cast<Float>(50000);
+      const auto slant = std::sqrt(Half<Float>());
+      const auto apart = [&](const HeatConduction &conduction, const Float size) {
+        auto least = std::numeric_limits<Float>::max();
+        auto most = Zero<Float>();
+        for (const auto seed : {1, 2, 3, 4, 5, 6}) {
+          Scene scene{};
+          setUpHeat(scene);
+          auto surroundings = HeatSurroundings{AirTemperature, std::nullopt};
+          surroundings.illuminance = Lux;
+          scene.setHeatSurroundings(surroundings);
+          auto sun = flatSun();
+          sun->direction = Float4(slant, Zero<Float>(), slant, Zero<Float>());
+          scene.getLights().push_back(std::move(sun));
+          auto seen = block();
+          const auto channel = [](const Float value) {
+            return std::make_unique<Resources::ConstMaterialShader>(Float4(value));
+          };
+          ObjectShader::Material material;
+          material.diffusion = channel(Zero<Float>());
+          material.reflectance = channel(Zero<Float>());
+          material.specular = channel(Zero<Float>());
+          material.roughness = channel(One<Float>());
+          material.transmittance = channel(Zero<Float>());
+          material.refractionEta = channel(One<Float>());
+          material.emittance = channel(Zero<Float>());
+          const auto noise = OctaveNoise(static_cast<UInt_32>(seed), One<ASizeT>(), Half<Float>(), NoiseShape::Smooth);
+          material.normal = std::make_unique<BumpShader>(
+              std::make_unique<SolidNoiseShader>(Float3(size), noise), size
+          );
+          seen->setMaterial(std::move(material));
+          conduct(*seen, conduction);
+          scene.getSceneObjects().push_back(std::move(seen));
+          const auto kelvin = wallTemperature(scene, 5);
+          least = min(least, kelvin);
+          most = max(most, kelvin);
+        }
+        return most - least;
+      };
+      const auto pebble = static_cast<Float>(0.06);
+      const auto boulder = static_cast<Float>(10);
+      const auto painted = apart(HeatConduction(), pebble);
+      const auto pebbles = apart(stone(), pebble);
+      const auto boulders = apart(stone(), boulder);
+      Assert::IsTrue(painted > static_cast<Float>(6), L"painted pebbles", LINE_INFO());
+      Assert::IsTrue(pebbles < static_cast<Float>(2), L"pebbles", LINE_INFO());
+      Assert::IsTrue(boulders > static_cast<Float>(6), L"boulders", LINE_INFO());
     }
 
     // A wall in the light of a sky's course: the sun's elevations now and in the 23 hours before, facing the wall
@@ -4347,6 +4484,108 @@ namespace raytracer::test {
               tolerance * y(shareTogether), L"the spectra's", LINE_INFO()
           );
         }
+      }
+    }
+
+    // The air of a sky before a black wall, in a scene whose unit is a long way: its light, less of it where a roof
+    // covers a half of the way, none under a roof and none a room's size away
+    TEST_METHOD(theSkysAirShowsBeforeFarSurfaces) {
+      const auto render = [](const double unitsPerMeter, const double roof) {
+        Scene scene{};
+        scene.setBackgroundShader(std::make_unique<SkyShader>(
+            static_cast<Float>(0.6), Half<Float>(), static_cast<Float>(3), zeroW(Float4(static_cast<Float>(0.2))),
+            One<Float>()
+        ));
+        auto surroundings = scene.getHeatSurroundings();
+        surroundings.unitsPerMeter = static_cast<Float>(unitsPerMeter);
+        scene.setHeatSurroundings(surroundings);
+        scene.getSceneObjects().push_back(panel(
+            Float3(Two<Float>(), Two<Float>(), static_cast<Float>(0.001)),
+            Float3(Zero<Float>(), Zero<Float>(), NegativeOne<Float>()), Zero<Float4>()
+        ));
+        if (roof > 0.0) {
+          scene.getSceneObjects().push_back(panel(
+              Float3(Two<Float>(), static_cast<Float>(0.01), static_cast<Float>(0.5 * roof)),
+              Float3(Zero<Float>(), One<Float>(), static_cast<Float>(0.5 * roof - 1.0)), Zero<Float4>()
+          ));
+        }
+        RaytraceParameters parameters{};
+        parameters.glossySamples = 0;
+        parameters.diffuseSamples = 0;
+        return y(renderWallCenter(scene, parameters, 7));
+      };
+      const auto open = render(0.004, 0.0);
+      Assert::IsTrue(open > static_cast<Float>(0.005), L"800 m of air", LINE_INFO());
+      Assert::AreEqual(
+          Half<Float>() * open, render(0.004, 2.1), static_cast<Float>(0.15) * open, L"a half in the shade", LINE_INFO()
+      );
+      Assert::AreEqual(Zero<Float>(), render(0.004, 6.0), L"a tunnel", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), render(1.0, 0.0), L"a room", LINE_INFO());
+      Assert::IsTrue(render(0.0002, 0.0) > static_cast<Float>(5) * open, L"16 km of air", LINE_INFO());
+    }
+
+    // What lies nearer hides what is behind it, whatever they are: fog on the ground under a closed cover of clouds
+    // doesn't show from above them, before a surface and before the background's ground, and hides them from below
+    TEST_METHOD(fogAndCloudsLieInTheirOrder) {
+      const auto render = [](const bool fromAbove, const bool foggy, const bool surface) {
+        sky::CloudLayerParameters cover;
+        cover.kind = sky::CloudKind::Stratocumulus;
+        cover.cover = One<Float>();
+        cover.height = static_cast<Float>(1000);
+        cover.thickness = static_cast<Float>(800);
+        cover.distance = static_cast<Float>(15);
+        const auto noises = std::make_shared<const sky::CloudNoises>(One<UInt_32>());
+        Scene scene{};
+        auto surroundings = scene.getHeatSurroundings();
+        // (a unit is a kilometre)
+        surroundings.unitsPerMeter = static_cast<Float>(0.001);
+        scene.setHeatSurroundings(surroundings);
+        scene.setBackgroundShader(std::make_unique<CloudedSkyShader>(
+            std::make_unique<const SkyShader>(
+                static_cast<Float>(0.6), Half<Float>(), static_cast<Float>(3), zeroW(Float4(static_cast<Float>(0.2))),
+                One<Float>()
+            ),
+            std::vector{std::make_shared<const sky::CloudLayer>(cover, noises)}, surroundings.unitsPerMeter
+        ));
+        if (surface) {
+          scene.getSceneObjects().push_back(panel(
+              Float3(static_cast<Float>(100), static_cast<Float>(0.001), static_cast<Float>(100)),
+              Float3(Zero<Float>(), static_cast<Float>(fromAbove ? 0.01 : 3.0), Zero<Float>()), Zero<Float4>()
+          ));
+        }
+        if (foggy) {
+          // red light of the ambient alone, dense, and thin above the first 100 m
+          scene.setAmbientLight(RGBS(static_cast<Float>(3), Zero<Float>(), Zero<Float>()));
+          FogVolume mist;
+          mist.distance = static_cast<Float>(0.02);
+          mist.falloffHeight = static_cast<Float>(0.03);
+          scene.setFog({{mist}});
+        }
+        // straight down from 3 km, or straight up out of the fog: the camera's axes in the world as the rows
+        const auto side = fromAbove ? One<Float>() : NegativeOne<Float>();
+        const auto height = static_cast<Float>(fromAbove ? 3.0 : 0.02);
+        Camera camera{};
+        camera.setViewMatrix(MFloat4x4(
+            OneX<Float4>(), OneZ<Float4>() * Float4(-side), Float4(Zero<Float>(), side, Zero<Float>(), -side * height),
+            OneW<Float4>()
+        ));
+        RaytraceParameters parameters{};
+        parameters.glossySamples = 0;
+        parameters.diffuseSamples = 0;
+        return renderCenter(scene, camera, parameters, 7);
+      };
+      for (const auto surface : {false, true}) {
+        const auto clear = render(true, false, surface);
+        const auto foggy = render(true, true, surface);
+        Assert::IsTrue(y(clear) > static_cast<Float>(0.05), L"the clouds", LINE_INFO());
+        Assert::IsTrue(
+            allTrue(abs(foggy - clear) < Float4(static_cast<Float>(0.03) * y(clear))),
+            (L"they hide the fog: " + std::to_wstring(x(foggy)) + L" " + std::to_wstring(y(foggy)) + L" for "
+             + std::to_wstring(x(clear)) + L" " + std::to_wstring(y(clear))).c_str(),
+            LINE_INFO()
+        );
+        const auto below = render(false, true, surface);
+        Assert::IsTrue(x(below) > static_cast<Float>(5) * max(y(below), z(below)), L"it hides them", LINE_INFO());
       }
     }
 

@@ -15,6 +15,7 @@
 #include <iterator>
 #include <numeric>
 #include <span>
+#include <limits>
 #include <utility>
 
 namespace scenemodel
@@ -66,6 +67,16 @@ namespace scenemodel
             return scaled(
                 sky::perSunlightOf(sun.temperature, sizeFrom(sun, distance)), max(sun.brightness, Zero<Float>())
             );
+        }
+
+        // Its power on a surface facing it from there at all wavelengths, as a black body (W / m^2)
+        [[nodiscard]] Float sunsPowerAt(const SunModel& sun, const Float distance) noexcept
+        {
+            constexpr auto StefanBoltzmann = 5.670374e-8;
+            const auto size = static_cast<double>(sun.radius) / static_cast<double>(distance);
+            const auto square = static_cast<double>(sun.temperature) * static_cast<double>(sun.temperature);
+            return static_cast<Float>(StefanBoltzmann * square * square * size * size)
+                * max(sun.brightness, Zero<Float>());
         }
 
         [[nodiscard]] sky::SkyLight lightAt(const BackgroundModel& background, const CelestialPlace& place)
@@ -168,14 +179,18 @@ namespace scenemodel
                 const auto direction = normalize3(zeroW(place.toSuns[sunIndex]));
                 const auto distance = w(place.toSuns[sunIndex]);
                 const auto light = scaled(sunlightAt(sun, distance), share);
-                lights.push_back({direction, light, std::atan(sun.radius / distance), shadows});
+                const auto watts = share * sunsPowerAt(sun, distance);
+                lights.push_back({direction, light, std::atan(sun.radius / distance), shadows, watts});
                 if (body.around == OrbitCenter::Planet)
                 {
                     const auto cosine =
                         clamp(dot3(direction, place.place.direction), NegativeOne<Float>(), One<Float>());
                     const auto angle = std::acos(cosine);
                     const auto phase = (std::sin(angle) + (Pi<Float>() - angle) * cosine) * ReciprocalPi<Float>();
-                    lights.push_back({-place.place.direction, scaled(light, PlanetAlbedo * size * size * phase)});
+                    const auto reflected = PlanetAlbedo * size * size * phase;
+                    lights.push_back(
+                        {-place.place.direction, scaled(light, reflected), Zero<Float>(), {}, reflected * watts}
+                    );
                 }
             }
             return lights;
@@ -193,6 +208,17 @@ namespace scenemodel
             return order;
         }
 
+        // How long it takes to turn once (days): one that shows what it circles the same side has its sun rise and set
+        // by its orbit, or never where that is the sun
+        [[nodiscard]] Float turnOf(const CelestialBodyModel& body) noexcept
+        {
+            if (body.rotationPeriod != Zero<Float>())
+            {
+                return vectorization::abs(body.rotationPeriod);
+            }
+            return body.around == OrbitCenter::Planet ? body.orbit.period : std::numeric_limits<Float>::infinity();
+        }
+
         [[nodiscard]] sky::CelestialBody bodyOf(
             const BackgroundModel& background, const CelestialPlaces& places, const ASizeT index,
             const SurfaceNoises& noises, std::vector<sky::BodyLight> lights
@@ -203,7 +229,7 @@ namespace scenemodel
             return {
                 lookOf(body), noises(static_cast<UInt_32>(body.seed)), place.place.direction,
                 inRadians(place.place.angularRadius), place.axes, std::move(lights),
-                max(body.brightness, Zero<Float>()), place.place.distance
+                max(body.brightness, Zero<Float>()), place.place.distance, turnOf(body)
             };
         }
 

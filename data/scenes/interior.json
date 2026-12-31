@@ -3809,7 +3809,8 @@
                     0.2,
                     0.06
                   ],
-                  "shape": "ridged"
+                  "shape": "ridged",
+                  "tubeRadius": 0.188
                 }
               }
             }
@@ -3902,7 +3903,8 @@
                     0.15,
                     0.05
                   ],
-                  "shape": "ridged"
+                  "shape": "ridged",
+                  "tubeRadius": 0.15
                 }
               }
             }
@@ -3994,7 +3996,8 @@
                     0.15,
                     0.05
                   ],
-                  "shape": "ridged"
+                  "shape": "ridged",
+                  "tubeRadius": 0.15
                 }
               }
             }
@@ -4070,7 +4073,8 @@
                     0.06,
                     0.01
                   ],
-                  "shape": "ridged"
+                  "shape": "ridged",
+                  "tubeRadius": 0.018
                 }
               }
             }

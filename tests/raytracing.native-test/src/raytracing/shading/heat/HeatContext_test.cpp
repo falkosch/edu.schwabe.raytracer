@@ -1,11 +1,16 @@
 #include "raytracing_tests.h"
 
 #include <raytracing/common/float_array.h>
+#include <raytracing/shading/heat/CloudWarmth.h>
 #include <raytracing/shading/heat/HeatContext.h>
+#include <raytracing/shading/sky/Heavens.h>
+#include <raytracing/shading/sky/clouds/CloudLayer.h>
 
 #include <vectorization.h>
 
 #include <cmath>
+#include <memory>
+#include <vector>
 
 namespace raytracer::test
 {
@@ -129,6 +134,88 @@ namespace raytracer::test
             );
         }
 
+        // Low thick clouds are nearly as warm as the ground's air, high thin ones hide a part of the cold sky; a map of
+        // them stands for the rays that gather what a surface gets
+        TEST_METHOD(cloudsShineByTheirHeight)
+        {
+            auto surroundings = HeatSurroundings();
+            surroundings.sky = static_cast<Float>(253.15);
+            const auto clear = HeatContext(wavelengths(), surroundings);
+            const auto under = [&](const sky::CloudKind kind, const Float height)
+            {
+                sky::CloudLayerParameters parameters;
+                parameters.kind = kind;
+                parameters.cover = One<Float>();
+                parameters.height = height;
+                parameters.distance = isThin(kind) ? static_cast<Float>(1500) : static_cast<Float>(25);
+                static const auto Noises = std::make_shared<const sky::CloudNoises>(One<UInt_32>());
+                const auto warmth = std::make_shared<const CloudWarmth>(std::make_shared<const sky::Clouds>(
+                    std::vector{std::make_shared<const sky::CloudLayer>(parameters, Noises)}, sky::CloudSurroundings()
+                ));
+                warmth->prepare();
+                auto clouded = surroundings;
+                clouded.clouds = warmth;
+                return HeatContext(wavelengths(), clouded);
+            };
+            constexpr auto Lane = 3;
+            const auto low = under(sky::CloudKind::Stratocumulus, static_cast<Float>(800));
+            const auto higher = under(sky::CloudKind::Stratocumulus, static_cast<Float>(3000));
+            const auto veils = under(sky::CloudKind::Cirrus, static_cast<Float>(9000));
+            for (const auto degrees : {20.0, 50.0, 85.0})
+            {
+                const auto direction = upward(degrees);
+                const auto at = [&](const HeatContext& heat, const bool gathers)
+                {
+                    return heat.backgroundExcess(direction, static_cast<Float>(0.02), gathers).data[Lane];
+                };
+                const auto ofSky = at(clear, false);
+                Assert::IsTrue(ofSky < at(veils, false) && at(veils, false) < at(low, false), L"thin", LINE_INFO());
+                Assert::IsTrue(at(higher, false) < at(low, false), L"the higher the colder", LINE_INFO());
+                // 800 m up it is 5 K colder at the base, up to 10 at the top
+                const auto warmest = clear.excess(surroundings.air - static_cast<Float>(5.2)).data[Lane];
+                Assert::IsTrue(at(low, false) > Half<Float>() * ofSky && at(low, false) < Half<Float>() * warmest,
+                               L"nearly as warm as the air", LINE_INFO());
+                Assert::AreEqual(at(low, false), at(low, true), static_cast<Float>(0.25) * -ofSky, L"the map",
+                                 LINE_INFO());
+            }
+            Assert::IsTrue(allTrue(low.backgroundExcess(upward(-5.0)).data == Zero<Float8>()), L"the ground",
+                           LINE_INFO());
+        }
+
+        // From above they hide the warm ground: a surface below them and what the background has there
+        TEST_METHOD(cloudsHideTheGroundFromAbove)
+        {
+            sky::CloudLayerParameters parameters;
+            parameters.kind = sky::CloudKind::Stratocumulus;
+            parameters.cover = One<Float>();
+            parameters.height = static_cast<Float>(3000);
+            const auto noises = std::make_shared<const sky::CloudNoises>(One<UInt_32>());
+            auto surroundings = HeatSurroundings();
+            surroundings.sky = static_cast<Float>(253.15);
+            const auto clear = HeatContext(wavelengths(), surroundings);
+            surroundings.clouds = std::make_shared<const CloudWarmth>(std::make_shared<const sky::Clouds>(
+                std::vector{std::make_shared<const sky::CloudLayer>(parameters, noises)}, sky::CloudSurroundings()
+            ));
+            const auto heat = HeatContext(wavelengths(), surroundings);
+            constexpr auto Lane = 3;
+            const auto from = OneY<Float4>() * Float4(static_cast<Float>(6000));
+            const auto down = -OneY<Float4>();
+            const auto seen = heat.backgroundExcess(down, Zero<Float>(), false, from).data[Lane];
+            // 20 to 27 K colder than the air at the ground
+            const auto coldest = clear.excess(surroundings.air - static_cast<Float>(27)).data[Lane];
+            const auto warmest = clear.excess(surroundings.air - static_cast<Float>(19)).data[Lane];
+            Assert::IsTrue(seen > coldest && seen < Half<Float>() * warmest, L"as cold as they are", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), clear.backgroundExcess(down, Zero<Float>(), false, from).data[Lane],
+                             L"the ground without them", LINE_INFO());
+
+            const auto toGround = heat.veil(sky::AirPath(down, from, static_cast<Float>(5990)), Zero<Float>());
+            Assert::IsTrue(toGround.passed < static_cast<Float>(0.2), L"hidden", LINE_INFO());
+            Assert::AreEqual(seen, toGround.light.data[Lane], static_cast<Float>(-0.01) * seen, L"the same clouds",
+                             LINE_INFO());
+            const auto toTheirTop = heat.veil(sky::AirPath(down, from, static_cast<Float>(1000)), Zero<Float>());
+            Assert::AreEqual(One<Float>(), toTheirTop.passed, L"nothing before them", LINE_INFO());
+        }
+
         // What the sky's air lets through is what it doesn't emit
         TEST_METHOD(theSunComesThroughWhatTheSkyDoesNotEmit)
         {
@@ -152,6 +239,62 @@ namespace raytracer::test
         }
 
         // A sky as warm as the air, or warmer, is the air's temperature all over
+        // Space has no air: as cold all around, below too, and a sun comes through as it is
+        TEST_METHOD(spaceIsColdAllAround)
+        {
+            HeatSurroundings surroundings;
+            surroundings.air = static_cast<Float>(280);
+            surroundings.sky = static_cast<Float>(2.7);
+            surroundings.withoutAir = true;
+            const auto heat = HeatContext(wavelengths(), surroundings);
+            for (const auto& direction : {OneY<Float4>(), OneX<Float4>(), -OneY<Float4>()})
+            {
+                const auto seen = heat.surroundings().data + heat.backgroundExcess(direction).data;
+                Assert::IsTrue(allTrue(abs(seen) <= heat.surroundings().data * Float8(static_cast<Float>(1e-6))),
+                               L"dark", LINE_INFO());
+                Assert::IsTrue(allTrue(heat.passedBySky(direction) == One<Float8>()), L"all of it", LINE_INFO());
+            }
+        }
+
+        // A moon at the zenith shines through what the air lets through, before space with all of its heat
+        TEST_METHOD(moonsShineByTheirHeat)
+        {
+            constexpr auto Radius = static_cast<Float>(0.0045);
+            HeatSurroundings surroundings;
+            surroundings.air = static_cast<Float>(290);
+            surroundings.sky = static_cast<Float>(230);
+            std::vector<sky::CelestialBody> bodies;
+            bodies.emplace_back(
+                sky::BodyLook(), std::make_shared<const WispNoise>(One<UInt_32>()), OneY<Float4>(), Radius,
+                Identity<MFloat4x4>(), std::vector<sky::BodyLight>{{-OneY<Float4>(), nullptr}}, One<Float>()
+            );
+            surroundings.heavens = std::make_shared<const sky::Heavens>(std::nullopt, bodies);
+            const auto heat = bodies.front().heat(OneY<Float4>(), Zero<Float>());
+            const auto check = [&](const wchar_t* const message)
+            {
+                const auto context = HeatContext(wavelengths(), surroundings);
+                auto without = surroundings;
+                without.heavens = nullptr;
+                const auto clear = HeatContext(wavelengths(), without);
+                const auto expected = clear.backgroundExcess(OneY<Float4>()).data
+                    + context.blackbody(heat.surface).data * Float8(heat.surfaceShare)
+                        * context.passedBySky(OneY<Float4>());
+                Assert::IsTrue(
+                    allTrue(abs(context.backgroundExcess(OneY<Float4>()).data - expected)
+                            < Float8(static_cast<Float>(1e-4))),
+                    message, LINE_INFO()
+                );
+                Assert::IsTrue(
+                    allTrue(context.backgroundExcess(upward(80.0)).data == clear.backgroundExcess(upward(80.0)).data),
+                    L"beside it", LINE_INFO()
+                );
+            };
+            check(L"through the air");
+            surroundings.sky = static_cast<Float>(2.7);
+            surroundings.withoutAir = true;
+            check(L"in space");
+        }
+
         TEST_METHOD(anOvercastSkyIsAsWarmAsTheAir)
         {
             constexpr auto Air = static_cast<Float>(290);

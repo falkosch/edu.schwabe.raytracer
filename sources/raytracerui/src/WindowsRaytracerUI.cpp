@@ -474,14 +474,14 @@ namespace raytracerui
                     if (auto& fog = session->edit().fogs[*fogIndex]; fog.shape != raytracer::FogShape::Everywhere)
                     {
                         (fog.shape == raytracer::FogShape::Form ? fog.scale : fog.size) *= Float3(factor);
-                        session->commit();
+                        session->commit(true);
                         triggerRaytracing(true);
                     }
                 }
                 else if (const auto index = session->draggedObject())
                 {
                     session->edit().objects[*index].placement.scale *= Float3(factor);
-                    session->commit();
+                    session->commit(true);
                     triggerRaytracing(true);
                 }
                 break;
@@ -496,7 +496,7 @@ namespace raytracerui
                 {
                     session->edit().background.portals[*portal].position[2] +=
                         (x(delta) - y(delta)) * MOUSE_SENSITIVITY;
-                    session->commit();
+                    session->commit(true);
                     triggerRaytracing(true);
                 }
                 else if (const auto index = session->draggedLight())
@@ -508,7 +508,7 @@ namespace raytracerui
                     if (moved)
                     {
                         (*moved)[2] += (x(delta) - y(delta)) * MOUSE_SENSITIVITY;
-                        session->commit();
+                        session->commit(true);
                         triggerRaytracing(true);
                     }
                 }
@@ -524,14 +524,14 @@ namespace raytracerui
                     if (auto& fog = session->edit().fogs[*fogIndex]; fog.shape != raytracer::FogShape::Everywhere)
                     {
                         fog.position[2] += (x(delta) - y(delta)) * MOUSE_SENSITIVITY;
-                        session->commit();
+                        session->commit(true);
                         triggerRaytracing(true);
                     }
                 }
                 else if (const auto index = session->draggedObject())
                 {
                     session->edit().objects[*index].placement.translation[2] += (x(delta) - y(delta)) * MOUSE_SENSITIVITY;
-                    session->commit();
+                    session->commit(true);
                     triggerRaytracing(true);
                 }
                 break;
@@ -555,6 +555,11 @@ namespace raytracerui
         if (message == WM_KEYUP || message == WM_SYSKEYUP)
         {
             keyDown[wParam & 0xFF] = false;
+        }
+        // a drag is over, whoever took it: what it left rough gets its full form
+        else if ((message == WM_LBUTTONUP || message == WM_RBUTTONUP) && session->settle())
+        {
+            triggerRaytracing(true);
         }
         else if (message == WM_KILLFOCUS)
         {

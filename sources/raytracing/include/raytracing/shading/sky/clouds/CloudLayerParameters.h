@@ -25,5 +25,9 @@ namespace raytracer::sky
         // Where the wind blows (a unit direction in x and z), and how far it has carried them
         Float2 wind{OneX<Float2>()};
         Float drift{};
+        // What falls from them (Precipitation), in mm of water per hour, and the wind's speed (m/s), which it hangs
+        // behind
+        Float rain{};
+        Float windSpeed{};
     };
 }

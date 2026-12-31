@@ -8,6 +8,7 @@
 #include <raytracing/shading/SpectralContext.h>
 #include <raytracing/shading/shaders/SkyShader.h>
 #include <raytracing/shading/sky/air_transmittance.h>
+#include <raytracing/shading/sky/airglow.h>
 #include <raytracing/shading/sky/daylight_beyond.h>
 #include <raytracing/shading/sky/sunlight.h>
 #include <raytracing/shading/spectral/CumulativeSpectrum.h>
@@ -101,27 +102,31 @@ namespace raytracer::test
 
         TEST_METHOD(belowTheHorizonTheSunIsOffAndTheSkyDims)
         {
-            // the sky of the sun at the horizon, e per degree darker; the sun off
-            const SkyShader sunset(
-                Zero<Float>(), radians(40.0), static_cast<Float>(3), grey(static_cast<Float>(0.2)), One<Float>()
-            );
-            const SkyShader dusk(
-                radians(-6.0), radians(40.0), static_cast<Float>(3), grey(static_cast<Float>(0.2)), One<Float>()
-            );
-            Assert::IsTrue(
-                dusk.shows(Zero<Float>(), static_cast<Float>(3), grey(static_cast<Float>(0.2))), L"the sunset's sky",
-                LINE_INFO()
-            );
-            const auto dimming = std::exp(static_cast<Float>(-6));
-            const auto light = sunset.daylight(OneY<Float4>()) * dimming;
-            Assert::AreEqual(
-                light, dusk.daylight(OneY<Float4>()), light * static_cast<Float>(1e-4), L"dimmed", LINE_INFO()
-            );
-            const auto direction = towards(radians(10.0), radians(60.0));
-            assertSameLanes(
-                sampled(sunset, direction) * Float8(dimming), sampled(dusk, direction), static_cast<Float>(1e-4),
-                L"its radiance"
-            );
+            const auto ground = grey(static_cast<Float>(0.2));
+            const auto turbidity = static_cast<Float>(3);
+            const SkyShader sunset(Zero<Float>(), radians(40.0), turbidity, ground, One<Float>());
+            const SkyShader dusk(radians(-6.0), radians(40.0), turbidity, ground, One<Float>());
+            // the sunset's sky times what the twilight leaves of it by direction and band, the ground by the sky above
+            const auto twilight = sky::Twilight(radians(6.0), sunset.getModel());
+            const auto wavelengths = testContext().wavelengths;
+            for (const auto& [height, azimuth] : {std::pair{10.0, 60.0}, std::pair{70.0, -20.0}, std::pair{2.0, 200.0}})
+            {
+                const auto inFrame = towards(radians(height), radians(azimuth - 40.0));
+                const auto before = sunset.getModel().radiance(inFrame);
+                const auto left = twilight.above(inFrame);
+                assertSameLanes(
+                    sky::HosekWilkieSky::spectrum({before[0] * left[0], before[1] * left[1]}, wavelengths)
+                        * Float8(sky::skyExposure()),
+                    sampled(dusk, towards(radians(height), radians(azimuth))), static_cast<Float>(1e-3), L"its radiance"
+                );
+            }
+            const auto light = dusk.daylight(OneY<Float4>()) / sunset.daylight(OneY<Float4>());
+            Assert::IsTrue(light > static_cast<Float>(1.0 / 400.0) && light < static_cast<Float>(1.0 / 100.0),
+                           L"civil twilight's end", LINE_INFO());
+            const auto down = towards(radians(-30.0), Zero<Float>());
+            const auto onGround = horizontalSum(sampled(dusk, down)) / horizontalSum(sampled(sunset, down));
+            Assert::IsTrue(onGround > Half<Float>() * light && onGround < Two<Float>() * light, L"the ground",
+                           LINE_INFO());
             const auto sun = dusk.sun();
             Assert::IsTrue(!sun.showsDisc && sun.intensity == Zero<Float>(), L"the sun off", LINE_INFO());
             Assert::AreEqual(
@@ -132,9 +137,54 @@ namespace raytracer::test
             const SkyShader night(dusk, radians(-20.0), radians(40.0), One<Float>());
             Assert::IsTrue(&night.getModel() == &dusk.getModel(), L"one model", LINE_INFO());
             Assert::IsTrue(
-                night.daylight(OneY<Float4>()) < dusk.daylight(OneY<Float4>()) * static_cast<Float>(1e-5), L"darker",
+                night.daylight(OneY<Float4>()) < dusk.daylight(OneY<Float4>()) * static_cast<Float>(1e-4), L"darker",
                 LINE_INFO()
             );
+        }
+
+        // By night the air glows and lights the ground, as the stars do: the shadow rays look for them too, and what
+        // the sky gives a surface is what its directions hold
+        TEST_METHOD(theNightLightsTheGround)
+        {
+            const auto ground = grey(static_cast<Float>(0.2));
+            const auto turbidity = static_cast<Float>(3);
+            const auto lux = [](const SkyShader& shader)
+            {
+                return static_cast<double>(shader.daylight(OneY<Float4>()) * ReciprocalPi<Float>())
+                    * SkyShader::WhiteIlluminance;
+            };
+            const SkyShader dark(radians(-30.0), Zero<Float>(), turbidity, ground, One<Float>());
+            SkyShader glowing(radians(-30.0), Zero<Float>(), turbidity, ground, One<Float>());
+            glowing.setNight(sky::Heavens(), One<Float>());
+            Assert::IsTrue(lux(dark) < 1e-5, L"nothing of the sun", LINE_INFO());
+            Assert::IsTrue(lux(glowing) > 4e-4 && lux(glowing) < 1.5e-3, L"a moonless night", LINE_INFO());
+            Assert::AreEqual(
+                glowing.daylight(OneY<Float4>()), glowing.starlight(OneY<Float4>()),
+                static_cast<Float>(0.02) * glowing.daylight(OneY<Float4>()), L"the sampler's", LINE_INFO()
+            );
+
+            const auto down = towards(radians(-40.0), One<Float>());
+            const auto wavelengths = testContext().wavelengths;
+            const auto seen = sampled(glowing, down);
+            const auto expected = glowing.daylight(OneY<Float4>()) * static_cast<Float>(0.2) * ReciprocalPi<Float>();
+            const auto luminance = glowing.nightLuminance(down);
+            Assert::AreEqual(expected, luminance, static_cast<Float>(0.05) * expected, L"grey ground", LINE_INFO());
+            Assert::IsTrue(allTrue(seen > Zero<Float8>()), L"it shows", LINE_INFO());
+            const auto up = towards(radians(50.0), One<Float>());
+            assertSameLanes(
+                sampled(dark, up) + sky::airglow(y(up), turbidity, wavelengths), sampled(glowing, up),
+                static_cast<Float>(1e-5), L"the glow in the sky"
+            );
+
+            // by day it is as if it weren't there, and a sky of brightness 0 is dark
+            SkyShader day(radians(20.0), Zero<Float>(), turbidity, ground, One<Float>());
+            const auto before = day.daylight(OneY<Float4>());
+            day.setNight(sky::Heavens(), One<Float>());
+            Assert::IsTrue(day.daylight(OneY<Float4>()) == before && day.nightLuminance(up) == Zero<Float>(), L"by day",
+                           LINE_INFO());
+            SkyShader off(radians(-30.0), Zero<Float>(), turbidity, ground, Zero<Float>());
+            off.setNight(sky::Heavens(), Zero<Float>());
+            Assert::AreEqual(Zero<Float>(), off.daylight(OneY<Float4>()), L"off", LINE_INFO());
         }
 
         TEST_METHOD(theSamplersIrradianceIsTheSkysOwn)
@@ -394,7 +444,7 @@ namespace raytracer::test
             };
             const auto plain = shaderAt(-30.0);
             auto starry = shaderAt(-30.0);
-            starry.setHeavens(sky::Heavens(stars));
+            starry.setNight(sky::Heavens(stars), Zero<Float>());
             Assert::IsTrue(starry.samplesImage() && !plain.samplesImage(), L"filtered over the rays", LINE_INFO());
             const StubSceneShader sceneShader{};
             for (const auto elevation : {80.0, 40.0, 5.0})
@@ -412,7 +462,8 @@ namespace raytracer::test
                 }
             }
             const auto down = towards(radians(-20.0), One<Float>());
-            assertSameLanes(sampled(plain, down), sampled(starry, down), Zero<Float>(), L"the ground");
+            Assert::IsTrue(allTrue(sampled(starry, down) > Two<Float8>() * sampled(plain, down)), L"the starlit ground",
+                           LINE_INFO());
 
             // at night they light: less than their mean, by what the air takes (their band lies along the horizon here)
             const auto light = starry.daylight(OneY<Float4>()) - plain.daylight(OneY<Float4>());
@@ -429,7 +480,7 @@ namespace raytracer::test
             // by day the rays that gather the sky's light leave them out
             const auto day = shaderAt(40.0);
             auto starryDay = shaderAt(40.0);
-            starryDay.setHeavens(sky::Heavens(stars));
+            starryDay.setNight(sky::Heavens(stars), One<Float>());
             const BackgroundQuery query{towards(radians(60.0), One<Float>()), testContext(), Zero<Float>(), true};
             assertSameLanes(
                 day.sample(sceneShader, query).data, starryDay.sample(sceneShader, query).data, Zero<Float>(), L"by day"
@@ -527,6 +578,56 @@ namespace raytracer::test
             Assert::AreEqual(sum, light, sum * static_cast<Float>(0.03), L"the irradiance", LINE_INFO());
         }
 
+        // The air before a surface takes its light and has its own: none close by, more of the blue than of the red,
+        // and from far off the surface looks as the sky at the horizon
+        TEST_METHOD(farSurfacesFadeIntoTheHorizon)
+        {
+            const SkyShader shader(
+                radians(35.0), radians(40.0), static_cast<Float>(3), grey(static_cast<Float>(0.2)), One<Float>()
+            );
+            auto context = testContext();
+            shader.giveAir(context);
+            const auto from = OneY<Float4>() * Two<Float4>();
+            const auto veilAt = [&](const double elevation, const double meters)
+            {
+                return shader.veil(
+                    sky::AirPath(towards(radians(elevation), radians(150.0)), from, static_cast<Float>(meters)), context
+                );
+            };
+            const auto closeBy = veilAt(-0.5, 30.0);
+            Assert::IsTrue(
+                closeBy.passed > static_cast<Float>(0.99) && closeBy.passed < One<Float>(), L"close by", LINE_INFO()
+            );
+            Assert::IsTrue(shader.clearDistance() > static_cast<Float>(3)
+                && shader.clearDistance() < static_cast<Float>(30), L"where it begins to show", LINE_INFO());
+            auto passed = closeBy.passed;
+            for (const auto meters : {300.0, 3000.0, 30000.0})
+            {
+                const auto veil = veilAt(-0.01, meters);
+                Assert::IsTrue(veil.passed < passed, L"less from farther off", LINE_INFO());
+                passed = veil.passed;
+                for (auto lane = One<ASizeT>(); lane < Float8::SIZE; ++lane)
+                {
+                    // (the wavelengths start again at the lowest after the highest)
+                    const auto isRedder = context.wavelengths[lane] > context.wavelengths[lane - One<ASizeT>()];
+                    Assert::IsTrue(
+                        (veil.transmittance[lane] > veil.transmittance[lane - One<ASizeT>()]) == isRedder,
+                        L"red more than blue", LINE_INFO()
+                    );
+                }
+            }
+            const auto horizon = sampled(shader, towards(radians(0.06), radians(150.0)));
+            assertSameLanes(horizon, veilAt(-0.01, 300000.0).light.data, static_cast<Float>(0.03), L"the horizon's");
+            // a mountain has no edge at the level, and high up it has the light of the sky behind it at the most
+            assertSameLanes(
+                veilAt(0.02, 8000.0).light.data, veilAt(-0.02, 8000.0).light.data, static_cast<Float>(0.05),
+                L"the level"
+            );
+            const auto sky = sampled(shader, towards(radians(20.0), radians(150.0)));
+            assertSameLanes(sky, veilAt(20.0, 200000.0).light.data, static_cast<Float>(0.02), L"as the sky");
+            Assert::IsTrue(allTrue(veilAt(20.0, 3000.0).light.data < sky), L"less before it", LINE_INFO());
+        }
+
         // A moon lights the night, and by day neither the sky nor a surface
         TEST_METHOD(aMoonLightsTheNight)
         {
@@ -619,7 +720,7 @@ namespace raytracer::test
             );
             SkyShader shader(radians(40.0), Zero<Float>(), static_cast<Float>(3), grey(Half<Float>()), One<Float>());
             const auto blue = sampled(shader, direction);
-            shader.setHeavens(sky::Heavens(std::nullopt, {moon}));
+            shader.setNight(sky::Heavens(std::nullopt, {moon}), Zero<Float>());
             const auto sunDistance = std::numeric_limits<Float>::infinity();
             Assert::AreEqual(
                 Zero<Float>(), shader.passesDiscs({direction, testContext()}, sunDistance), L"the sun behind it",

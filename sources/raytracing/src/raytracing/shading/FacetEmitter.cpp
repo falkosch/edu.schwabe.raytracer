@@ -198,7 +198,7 @@ namespace raytracer
         else if (const auto* const mesh = dynamic_cast<const Mesh*>(&form))
         {
             // an open mesh (a sheet, a bowl) glows from both of its sides: each facet again, turned around
-            const auto open = !mesh->isClosed();
+            const auto open = mesh->isTwoSided();
             if (mesh->getFaceCount() * (open ? 2 : 1) > maxFacets)
             {
                 return std::nullopt;

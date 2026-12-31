@@ -34,6 +34,8 @@ namespace raytracer
         // Uprooted: how far the plate of roots and earth reaches around the trunk, and how deep
         Float rootRadius{One<Float>()};
         Float rootDepth{static_cast<Float>(0.4)};
+        // How many bracket fungi can grow on a metre of its trunk: they come as it rots, none on one that lives
+        Float fungi{};
 
         [[nodiscard]] bool operator==(const TreeDamage&) const = default;
 

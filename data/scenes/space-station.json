@@ -30,6 +30,9 @@
       }
     }
   },
+  "heat": {
+    "pressure": 101.325
+  },
   "fog": [
     {
       "name": "haze",

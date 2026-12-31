@@ -219,6 +219,11 @@ namespace scenemodel
         [[nodiscard]] PlantModel plantOf(TreeModel tree, MaterialModel bark, MeshMaterialModel leaves)
         {
             PlantModel plant;
+            // the bark follows the branches, its sizes the trunk's
+            if (auto& bumps = bark.channelOverride(MaterialChannel::Bump); bumps)
+            {
+                bumps->solidNoise.tubeRadius = tree.trunkRadius;
+            }
             plant.form.kind = FormKind::Tree;
             plant.form.tree = std::move(tree);
             plant.material = std::move(bark);

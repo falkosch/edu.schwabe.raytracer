@@ -1,6 +1,8 @@
 #include "scenemodel/ChannelModel.h"
 #include "../stdafx.h"
 
+#include <algorithm>
+
 namespace scenemodel
 {
     ChannelModel ChannelModel::constant(const Color& color)
@@ -35,6 +37,14 @@ namespace scenemodel
         return channel;
     }
 
+    ChannelModel ChannelModel::wavesOf(const WavesModel& waves)
+    {
+        ChannelModel channel;
+        channel.kind = ChannelKind::Waves;
+        channel.waves = waves;
+        return channel;
+    }
+
     ChannelModel ChannelModel::normals()
     {
         ChannelModel channel;
@@ -56,5 +66,12 @@ namespace scenemodel
         channel.kind = ChannelKind::Layers;
         channel.layers = std::move(layers);
         return channel;
+    }
+
+    bool ChannelModel::hasWaves() const noexcept
+    {
+        const auto wavy = [](const ChannelModel& channel) { return channel.hasWaves(); };
+        return kind == ChannelKind::Waves || (kind == ChannelKind::Product && std::ranges::any_of(factors, wavy))
+            || (kind == ChannelKind::Layers && std::ranges::any_of(layers, wavy));
     }
 }

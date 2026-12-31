@@ -506,6 +506,44 @@ namespace scenemodel::test
                 LINE_INFO()
             );
 
+            // one with cuts is a CSG form of its own that borrows it, its walls' materials numbered
+            auto& cutLandscape = model.operands[0].form;
+            Assert::IsTrue(isMesh(cutLandscape) && !isCSG(cutLandscape), L"a mesh so far", LINE_INFO());
+            LandscapeCutModel cellar;
+            cellar.solid.form = FormModel::of(FormKind::CSG);
+            cellar.solid.placement.scale = Float3(static_cast<Float>(0.2));
+            cellar.solid.count = {3, 1, 1};
+            cellar.solid.spacing = Float3(Half<Float>(), Zero<Float>(), Zero<Float>());
+            cellar.solid.material = MaterialModel{};
+            cellar.solid.material->type = MaterialType::Plastic;
+            cutLandscape.landscape.cuts = {cellar};
+            Assert::IsTrue(!isMesh(cutLandscape) && isCSG(cutLandscape) && isCutLandscape(cutLandscape), L"cut",
+                           LINE_INFO());
+            Assert::AreEqual(ASizeT{1}, csgDepth(cutLandscape), L"a node", LINE_INFO());
+            Assert::AreEqual(ASizeT{3}, layerOperandCount(cutLandscape), L"three cellars", LINE_INFO());
+            Assert::AreEqual(ASizeT{4}, operandBits(cutLandscape), L"its bit, two for the cellars, one of theirs",
+                             LINE_INFO());
+            const auto cut = compileForm(cutLandscape, meshes);
+            const auto* const cutMesh = dynamic_cast<const raytracer::CutMesh*>(cut.get());
+            Assert::IsNotNull(cutMesh, L"a cut mesh", LINE_INFO());
+            Assert::IsTrue(&cutMesh->getMesh() == cube.get(), L"the borrowed one", LINE_INFO());
+            Assert::AreEqual(ASizeT{3}, cutMesh->getCuts().getOperands().size(), L"its cellars", LINE_INFO());
+            Assert::AreEqual(operandBits(cutLandscape), cut->getOperandBits(), L"as many bits", LINE_INFO());
+            Assert::AreEqual(UInt_32{1}, cutMesh->getCuts().getOperands()[2].getMaterial(), L"alike", LINE_INFO());
+            const auto materials = operandMaterials(model);
+            Assert::IsTrue(materials.size() == ASizeT{1} && materials[0].type == MaterialType::Plastic, L"the walls'",
+                           LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), bottomLift(cutLandscape, *cut, One<Float3>()), L"by its sea", LINE_INFO());
+            const auto ofCut = compileForm(model, meshes);
+            Assert::IsNotNull(
+                dynamic_cast<const raytracer::CutMesh*>(
+                    &dynamic_cast<const raytracer::CSGNode&>(*ofCut).getFirst().getForm()
+                ), L"an operand", LINE_INFO()
+            );
+            cutLandscape.landscape.cuts[0].solid.form = FormModel::of(FormKind::Mesh);
+            cutLandscape.landscape.cuts[0].solid.form.mesh = "square";
+            Assert::IsNull(compileForm(cutLandscape, meshes).get(), L"an open mesh cuts nothing", LINE_INFO());
+
             // the perforated plate's holes as cubes of 0.3, all copies of the one mesh
             auto layer = FormModel::of(FormKind::CSGLayer);
             layer.cutouts.front().form = FormModel::of(FormKind::Mesh);

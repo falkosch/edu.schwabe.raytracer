@@ -11,14 +11,6 @@ namespace scenemodel
 {
     namespace
     {
-        // The Earth's orbit as in 2000 (the Astronomical Almanac's low-precision elements): the mean sun's longitude
-        // at January 1, 0 h (degrees from the vernal equinox), the sun's longitude at perihelion, the eccentricity, and
-        // the mean motion over the tropical year, the calendar's (degrees per day)
-        constexpr auto MeanLongitudeAtNewYear = 279.96718;
-        constexpr auto PerihelionLongitude = 282.932;
-        constexpr auto Eccentricity = 0.016709;
-        constexpr auto MeanMotion = 360.0 / 365.2422;
-
         constexpr auto PerDegree = std::numbers::pi / 180.0;
 
         // An angle in degrees within [-180, 180)
@@ -27,11 +19,11 @@ namespace scenemodel
             return degrees - 360.0 * std::floor((degrees + 180.0) / 360.0);
         }
 
-        // The mean sun's longitude (degrees) on the day of the year at the time (hours)
-        [[nodiscard]] double meanLongitudeAt(const Float day, const Float time) noexcept
+        // The mean sun's longitude (degrees from the vernal equinox) on the day of the year at the time (hours)
+        [[nodiscard]] double meanLongitudeAt(const Float day, const Float time, const OrbitModel& year) noexcept
         {
             const auto days = static_cast<double>(day) - 1.0 + static_cast<double>(time) / 24.0;
-            return MeanLongitudeAtNewYear + MeanMotion * days;
+            return static_cast<double>(year.start) + 360.0 / static_cast<double>(year.period) * days;
         }
 
         // The mean sun's right ascension (degrees): it runs backwards where the planet turns against its orbit (its
@@ -42,16 +34,20 @@ namespace scenemodel
         }
     }
 
-    SunPosition sunPosition(const Float latitude, const Float day, const Float time, const Float axialTilt) noexcept
+    SunPosition sunPosition(
+        const Float latitude, const Float day, const Float time, const Float axialTilt, const OrbitModel& year
+    ) noexcept
     {
         // one position per sky, scalar, in double as the Almanac's formulas
         const auto hours = static_cast<double>(time);
 
         // the orbit: the mean sun's longitude by the days, the true sun's by its anomaly
-        const auto meanLongitude = meanLongitudeAt(day, time);
-        const auto longitude =
-            trueAnomaly((meanLongitude - PerihelionLongitude) * PerDegree, Eccentricity)
-            + PerihelionLongitude * PerDegree;
+        const auto meanLongitude = meanLongitudeAt(day, time, year);
+        const auto nearest = static_cast<double>(year.nearest);
+        const auto eccentricity = static_cast<double>(year.eccentricity);
+        const auto anomaly = trueAnomaly((meanLongitude - nearest) * PerDegree, eccentricity);
+        const auto longitude = anomaly + nearest * PerDegree;
+        const auto distance = (1.0 - eccentricity * eccentricity) / (1.0 + eccentricity * std::cos(anomaly));
 
         // the tilt: the sun's declination and right ascension over the planet's equator
         const auto tilt = static_cast<double>(axialTilt) * PerDegree;
@@ -73,14 +69,17 @@ namespace scenemodel
         const auto east = -std::cos(declination) * std::sin(hourAngle);
         const auto elevation = std::asin(std::clamp(up, -1.0, 1.0)) / PerDegree;
         const auto azimuth = std::atan2(east, north) / PerDegree;
-        return {static_cast<Float>(elevation), static_cast<Float>(azimuth < 0.0 ? azimuth + 360.0 : azimuth)};
+        return {
+            static_cast<Float>(elevation), static_cast<Float>(azimuth < 0.0 ? azimuth + 360.0 : azimuth),
+            static_cast<Float>(distance)
+        };
     }
 
-    Float siderealTime(const Float day, const Float time, const Float axialTilt) noexcept
+    Float siderealTime(const Float day, const Float time, const Float axialTilt, const OrbitModel& year) noexcept
     {
         // the mean sun's right ascension and its hour angle
         const auto degrees =
-            meanRightAscensionOf(meanLongitudeAt(day, time), static_cast<double>(axialTilt) * PerDegree)
+            meanRightAscensionOf(meanLongitudeAt(day, time, year), static_cast<double>(axialTilt) * PerDegree)
             + 15.0 * (static_cast<double>(time) - 12.0);
         return static_cast<Float>(degrees - 360.0 * std::floor(degrees / 360.0));
     }

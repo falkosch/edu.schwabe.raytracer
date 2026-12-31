@@ -521,6 +521,37 @@ namespace raytracer::test {
       Assert::AreEqual(ASizeT{2}, resources.counts().trees, L"those that are held", LINE_INFO());
     }
 
+    TEST_METHOD(growsManyTreesAtTheSameTime) {
+      // as many as take a thread each, two of them the same and one held before: those that one after the other gives
+      constexpr auto Count = 40;
+      std::vector<TreeParameters> wanted;
+      for (auto index = 0; index < Count; ++index) {
+        auto &parameters = wanted.emplace_back();
+        parameters.levels.emplace_back();
+        parameters.seed = static_cast<UInt_32>(index);
+      }
+      wanted.push_back(wanted[3]);
+      Resources together;
+      const auto held = together.getTree(wanted[5]);
+      together.growTrees(wanted);
+      Assert::AreEqual(static_cast<ASizeT>(Count), together.counts().trees, L"each once", LINE_INFO());
+      Resources alone;
+      for (const auto &parameters : wanted) {
+        const auto expected = alone.getTree(parameters);
+        const auto found = together.getTree(parameters);
+        Assert::AreEqual(expected.leaves, found.leaves, L"leaves", LINE_INFO());
+        Assert::AreEqual(expected.branches, found.branches, L"branches", LINE_INFO());
+        const auto &vertices = expected.mesh->getVertices();
+        const auto &foundVertices = found.mesh->getVertices();
+        Assert::AreEqual(vertices.size(), foundVertices.size(), L"vertices", LINE_INFO());
+        for (auto vertex = Zero<ASizeT>(); vertex < vertices.size(); ++vertex) {
+          Assert::IsTrue(allTrue(vertices[vertex] == foundVertices[vertex]), L"in the same places", LINE_INFO());
+        }
+      }
+      Assert::AreEqual(static_cast<ASizeT>(Count), together.counts().trees, L"none grew again", LINE_INFO());
+      Assert::IsTrue(held.mesh == together.getTree(wanted[5]).mesh, L"the one from before", LINE_INFO());
+    }
+
     TEST_METHOD(releasesTheLandscapesThatNobodyHolds) {
       Resources resources;
       LandscapeParameters parameters;

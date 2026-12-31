@@ -3,7 +3,6 @@
 #include "../../stdafx.h"
 #include "raytracing/scene/SceneObject.h"
 
-#include "raytracing/geometry/forms/Plane.h"
 #include "raytracing/geometry/forms/csg/merge_spans.h"
 
 namespace raytracer
@@ -69,9 +68,11 @@ namespace raytracer
       rayBounding = AxisAlignedBoundingBox(bounding.minimum - margin, bounding.maximum + margin);
       bounded = !form->isInfinite();
       // a point's height above the plane is that of the point in the object's space: linear in the point
-      const auto* const plane = dynamic_cast<const Plane*>(form);
-      planar = plane != nullptr;
-      halfSpace = plane ? transposeInverseModelMatrix * plane->plane.normalDistance : Zero<Float4>();
+      const auto plane = form->planeReach();
+      planar = plane && !(plane->reach > Zero<Float>());
+      uneven = plane && !planar;
+      halfSpace = plane ? transposeInverseModelMatrix * plane->heights : Zero<Float4>();
+      planeReach = plane ? plane->reach : Zero<Float>();
     }
   }
 
@@ -88,7 +89,7 @@ namespace raytracer
     }
     if (!planar)
     {
-      return false;
+      return uneven && missesUnevenPlane(rayCast);
     }
     // the heights of the ray's start and end above the plane (the same in every lane): both on one side, the start
     // off the plane by more than its rounding and the end by a share of the start's height. An end that is no number
@@ -100,6 +101,20 @@ namespace raytracer
     const auto clearance = rounding + Float4(BoundingMargin) * abs(start);
     const auto above = (start > rounding) & (end > clearance);
     const auto below = (start < -rounding) & (end < -clearance);
+    return !!x(above | below);
+  }
+
+  // The same for a plane whose form reaches from it: both ends farther off than that. On its own, as the reach in the
+  // test above took 2 to 3 % of a render without any such plane
+  bool SceneObject::missesUnevenPlane(const RayCast& rayCast) const noexcept
+  {
+    const auto start = dotv(rayCast.ray.origin, halfSpace);
+    const auto end = start + dot3v(rayCast.ray.direction, halfSpace) * Float4(rayCast.maxDistance * ReachMargin);
+    const auto reach =
+      Float4(BoundingRounding * Epsilon<Float>()) * dotv(abs(rayCast.ray.origin), abs(halfSpace)) + Float4(planeReach);
+    const auto clearance = reach + Float4(BoundingMargin) * abs(start);
+    const auto above = (start > reach) & (end > clearance);
+    const auto below = (start < -reach) & (end < -clearance);
     return !!x(above | below);
   }
 
@@ -160,6 +175,15 @@ namespace raytracer
       return x(rayCast.originIds) == reinterpret_cast<ASizeT>(&object) ? originIntersection : nullptr;
     }
 
+    // What the ray sees of the object: one inside glass or water culls front faces, so that it finds where it leaves
+    // them, but what is opaque and lies in there it sees from outside, as other rays do
+    [[nodiscard]] Float4::VectorBoolType cullingFor(const SceneObject& object, const RayCast& rayCast) noexcept
+    {
+      // (a branch: few rays are inside anything)
+      return !frontfaceCulled(rayCast) || object.mayTransmit() ? rayCast.cullingMask
+                                                               : cullingOrientationToMask(NegativeOne<Int>());
+    }
+
     // A ray that starts on the object starts at its object-space vertex there. The form leaves out where the ray starts
     // (the origin ids, a mesh by the origin's facet) instead of testing a moved origin, so that what it hits doesn't
     // depend on its reach. Other objects don't leave out anything, also if they share the form.
@@ -167,12 +191,14 @@ namespace raytracer
       const RayCast& rayCast, const FacetIntersection* const ownOrigin, const MFloat4x4& transposeInverseModelMatrix
     ) noexcept
     {
-      if (ownOrigin)
+      // (a branch: few rays start on the object they are tested against)
+      const auto origin = ownOrigin ? ownOrigin->msVertex : rayCast.ray.origin * transposeInverseModelMatrix;
+      RayCast objectSpaceRayCast;
+      objectSpaceRayCast = toObjectSpace(rayCast, transposeInverseModelMatrix, origin);
+      if (!ownOrigin)
       {
-        return toObjectSpace(rayCast, transposeInverseModelMatrix, ownOrigin->msVertex);
+        objectSpaceRayCast.originIds = Zero<Size2>();
       }
-      RayCast objectSpaceRayCast = toObjectSpace(rayCast, transposeInverseModelMatrix);
-      objectSpaceRayCast.originIds = Zero<Size2>();
       return objectSpaceRayCast;
     }
   }
@@ -185,6 +211,7 @@ namespace raytracer
     const RayCast& r, const FacetIntersection* const originIntersection, FacetIntersection& intersectionOut
   ) const noexcept
   {
+    // (inlined, as the way into the object's space below: left out of line, they took 2 to 3 % of a render)
     if (missesBounding(r))
     {
       return r.maxDistance;
@@ -196,7 +223,8 @@ namespace raytracer
     {
       return r.maxDistance;
     }
-    const RayCast osr = transformRayCastToObjectSpace(r, ownOrigin, transposeInverseModelMatrix);
+    RayCast osr = transformRayCastToObjectSpace(r, ownOrigin, transposeInverseModelMatrix);
+    osr.cullingMask = cullingFor(*this, r);
     FacetIntersection osIntersectionOut = intersectionOut;
     osIntersectionOut.material = Zero<UInt_32>();
     osIntersectionOut.coverage = One<Float>();
@@ -224,7 +252,8 @@ namespace raytracer
     {
       return r.maxDistance;
     }
-    const RayCast osr = transformRayCastToObjectSpace(r, ownOrigin, transposeInverseModelMatrix);
+    RayCast osr = transformRayCastToObjectSpace(r, ownOrigin, transposeInverseModelMatrix);
+    osr.cullingMask = cullingFor(*this, r);
     FacetIntersection osIntersectionOut = intersectionOut;
     osIntersectionOut.material = Zero<UInt_32>();
     osIntersectionOut.coverage = One<Float>();
@@ -264,6 +293,11 @@ namespace raytracer
     return bounded;
   }
 
+  bool SceneObject::isFilled() const noexcept
+  {
+    return form && (form->isSolid() || form->isInfinite());
+  }
+
   bool SceneObject::filterNormal(FacetIntersection& hit) const noexcept
   {
     // the footprint (u1, v1, u2, v2) back from the texture's coordinates to the form's, where its maps lie: by the
@@ -281,6 +315,17 @@ namespace raytracer
       return false;
     }
     hit.smoothedNormal = normalize3(transposeInverseModelMatrix * zeroW(filtered));
+    return true;
+  }
+
+  bool SceneObject::smoothPointAt(const FacetIntersection& hit, SmoothPoint& pointOut) const noexcept
+  {
+    if (!form->smoothPointAt(hit, pointOut))
+    {
+      return false;
+    }
+    pointOut.vertex = modelMatrix * pointOut.msVertex;
+    pointOut.normal = normalize3(transposeInverseModelMatrix * pointOut.normal);
     return true;
   }
 

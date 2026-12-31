@@ -25,6 +25,8 @@ namespace scenemodel
         Float yearsToRot{static_cast<Float>(40)};
         // How many years moss takes to cover its dead wood where that faces up; 0: none grows (too dry)
         Float mossYears{static_cast<Float>(40)};
+        // How many bracket fungi grow on a metre of its dead trunk once it has rotted for a while; 0: none
+        Float fungi{static_cast<Float>(3)};
         StormModel storm;
         // How well its roots hold in the ground: the turning moment in Nm that tears them out, per kg of its stem.
         // About 100 on wet or shallow ground, 200 on deep dry ground

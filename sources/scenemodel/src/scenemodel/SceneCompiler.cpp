@@ -3,6 +3,7 @@
 
 #include "scenemodel/celsius.h"
 #include "scenemodel/color_conversion.h"
+#include "scenemodel/celestial_places.h"
 #include "scenemodel/droplet_heat_share.h"
 #include "scenemodel/falling_trees.h"
 #include "scenemodel/clouds_compilation.h"
@@ -28,13 +29,16 @@
 #include <raytracing/geometry/forms/CappedCone.h>
 #include <raytracing/geometry/forms/Disc.h>
 #include <raytracing/geometry/forms/TruncatedPyramid.h>
+#include <raytracing/geometry/forms/WavyForm.h>
 #include <raytracing/geometry/forms/csg/csg_facets.h>
+#include <raytracing/geometry/forms/landscape/ground_at.h>
 #include <raytracing/geometry/forms/landscape/place_plants.h>
 #include <raytracing/geometry/forms/landscape/settle_plants.h>
 #include <raytracing/geometry/partitioning/treebalancer/ObjectSAHKDTreeBalancer.h>
 #include <raytracing/geometry/partitioning/treetraverser/WideKDTreeTraverser.h>
 #include <raytracing/geometry/transform_matrix.h>
 #include <raytracing/scene/object_glows.h>
+#include <raytracing/shading/heat/CloudWarmth.h>
 #include <raytracing/shading/heat/HeatPlumes.h>
 #include <raytracing/shading/heat/SkyCourse.h>
 #include <raytracing/shading/heat/water_vapour.h>
@@ -43,17 +47,22 @@
 #include <raytracing/shading/shaders/ColorEnvironmentShader.h>
 #include <raytracing/shading/shaders/ColorSpectrumBackgroundShader.h>
 #include <raytracing/shading/shaders/ConcatenatingShader.h>
+#include <raytracing/shading/shaders/FoamShader.h>
 #include <raytracing/shading/shaders/IntersectionNormalShader.h>
 #include <raytracing/shading/shaders/LayeredShader.h>
 #include <raytracing/shading/shaders/NoiseGeneratorMap.h>
 #include <raytracing/shading/shaders/SkyShader.h>
 #include <raytracing/shading/shaders/SolidNoiseShader.h>
+#include <raytracing/shading/shaders/WaterWavesShader.h>
+#include <raytracing/shading/shaders/TubeNoiseShader.h>
 #include <raytracing/shading/shaders/SpaceShader.h>
 #include <raytracing/shading/sky/Heavens.h>
 #include <raytracing/shading/sky/sunlight.h>
 #include <raytracing/shading/spectral/lamp_spectrum.h>
 #include <raytracing/shading/weigh_facets_by_image.h>
 #include <raytracing/shading/spectral/wavelengths.h>
+#include <raytracing/shading/water/WaterFoam.h>
+#include <raytracing/shading/water/WaterWaves.h>
 
 #include <logging.h>
 
@@ -62,6 +71,7 @@
 #include <ranges>
 #include <array>
 #include <cassert>
+#include <cmath>
 #include <functional>
 #include <numeric>
 #include <optional>
@@ -93,6 +103,18 @@ namespace scenemodel
             return background.ground.space == ColorSpace::Spectrum && background.ground.spectrum
                        ? SkyShader::groundAlbedo(*reflectanceSpectrum(*background.ground.spectrum))
                        : SkyShader::groundAlbedo(convert<Float4>(toLinearSRGB(background.ground)));
+        }
+
+        [[nodiscard]] bool plantsHaveWaves(const ObjectModel& object)
+        {
+            return std::ranges::any_of(object.plants, [](const PlantsModel& kind)
+            {
+                return kind.plant.material.hasWaves()
+                    || std::ranges::any_of(
+                        kind.plant.meshMaterials, [](const auto& named) { return named.material.hasWaves(); }
+                    )
+                    || std::ranges::any_of(operandMaterials(kind.plant.form), &MaterialModel::hasWaves);
+            });
         }
 
         // The corners of a disc's outline in the mesh of a spot's housing between a disc and a rectangle
@@ -656,8 +678,11 @@ namespace scenemodel
 
         // Where the model puts the object of the form: the mesh fitted to its size, scaled, rotated, translated to its
         // anchor; ground: the height of the ground under it, where it stands on that
-        [[nodiscard]] TransformInfo transformOf(const ObjectModel& model, const Form& form, const Float ground)
+        [[nodiscard]] TransformInfo transformOf(const ObjectModel& model, const Form& placed, const Float ground)
         {
+            // (water stands on its ground, whatever its waves)
+            const auto* const wavy = dynamic_cast<const WavyForm*>(&placed);
+            const auto& form = wavy ? wavy->getBody() : placed;
             const auto& placement = model.placement;
             TransformInfo transform;
             transform.scale = fittedScale(model.form, form, placement.scale);
@@ -739,6 +764,22 @@ namespace scenemodel
             }
         }
 
+        // The mesh that an object's form is, or that a landscape's cuts are taken out of; null for the other forms
+        [[nodiscard]] const Mesh* meshIn(const Form& form) noexcept
+        {
+            const auto* const cut = dynamic_cast<const raytracer::CutMesh*>(&form);
+            return cut ? &cut->getMesh() : dynamic_cast<const Mesh*>(&form);
+        }
+
+        [[nodiscard]] WaveConditions waveConditions(const WavesModel& waves, const Float unitsPerMeter) noexcept
+        {
+            return {
+                .wind = waves.wind, .direction = waves.direction,
+                .fetch = waves.fetch.value_or(std::numeric_limits<Float>::infinity()), .time = waves.time,
+                .seed = static_cast<UInt_32>(waves.seed), .unitsPerMeter = unitsPerMeter
+            };
+        }
+
         void addMoved(std::vector<SceneObject*>& movedOut, SceneObject* const object)
         {
             if (std::ranges::find(movedOut, object) == movedOut.end())
@@ -759,11 +800,22 @@ namespace scenemodel
         apply(std::make_shared<const SceneModel>(model));
     }
 
-    void SceneCompiler::apply(std::shared_ptr<const SceneModel> shared)
+    bool SceneCompiler::hasQuickForms(const SceneModel& model) noexcept
+    {
+        return std::ranges::any_of(model.objects, [](const ObjectModel& object)
+        {
+            return object.form.kind == FormKind::Landscape
+                && quickCoarseness(object.form.landscape) > One<UInt_32>();
+        });
+    }
+
+    void SceneCompiler::apply(std::shared_ptr<const SceneModel> shared, const bool quick)
     {
         assert(shared);
+        quickly = quick;
         // kept below: the model before it is compared with it first
         const auto& model = *shared;
+        unitsPerMeter = max(model.heat.unitsPerMeter, std::numeric_limits<Float>::min());
         std::vector<ASizeT> changed;
         // also where a file that didn't load is due to be tried again (another scene, a reload)
         const auto rebuilt = !applied || !sameStructure(*applied, model) || resources->retriesLoads()
@@ -789,6 +841,17 @@ namespace scenemodel
         std::vector<SceneObject*> moved;
         // whether a scattering object's bounds or material changed: the objects of one medium may be others now
         auto regroup = false;
+        const auto otherUnits = model.heat.unitsPerMeter != applied->heat.unitsPerMeter;
+        const auto hasWaves = [this, otherUnits](const ASizeT index, const ObjectModel& object)
+        {
+            return otherUnits
+                && (object.material.hasWaves()
+                    || std::ranges::any_of(numberedMaterials(index, object), &MaterialModel::hasWaves));
+        };
+        if (otherUnits && std::ranges::any_of(model.objects, plantsHaveWaves))
+        {
+            return false;
+        }
         for (auto& landscape : landscapes)
         {
             // how trees fell on it is found out anew where they or the landscape moved
@@ -815,6 +878,11 @@ namespace scenemodel
             const auto& previous = applied->objects[index];
             if (object == previous)
             {
+                // (waves are as large as the scene's metres)
+                if (hasWaves(index, object))
+                {
+                    setMaterial(index, object);
+                }
                 continue;
             }
             changedOut.push_back(index);
@@ -826,7 +894,7 @@ namespace scenemodel
             }
             // the forms differ in their operands' materials alone, or are generated
             if (object.material != previous.material || (!isGenerated(object.form) && object.form != previous.form)
-                || object.meshMaterials != previous.meshMaterials)
+                || object.meshMaterials != previous.meshMaterials || hasWaves(index, object))
             {
                 regroup = regroup || scatters(index);
                 setMaterial(index, object);
@@ -849,6 +917,7 @@ namespace scenemodel
         regroup = updateLandscapes(model, changedOut, moved, otherPlants) || regroup;
         regroup = showTrees(model, changedOut, moved) || regroup;
         placeOnGround(model, changedOut, moved);
+        raiseWaves(model, changedOut, moved);
         if (otherPlants)
         {
             for (auto& planted : plants)
@@ -880,10 +949,10 @@ namespace scenemodel
             }
         }
         const auto otherBackground = model.background != applied->background
-            || (!model.background.clouds.empty() && model.heat.unitsPerMeter != applied->heat.unitsPerMeter);
+            || (!model.background.clouds.empty() && otherUnits);
         if (otherBackground)
         {
-            setBackground(model.background, model.heat.unitsPerMeter);
+            setBackground(model.background);
         }
         // (after the background that it may follow)
         if (model.ambient != applied->ambient || (otherBackground && model.ambient.backgroundShare))
@@ -984,6 +1053,7 @@ namespace scenemodel
         sceneLights.clear();
         // after the objects that sample them
         objectShaders.clear();
+        waters.clear();
         objects.clear();
         lights.clear();
         emitters.clear();
@@ -1006,7 +1076,7 @@ namespace scenemodel
         // nothing points at a mesh any more; from here to finishBuild the scene fetches all it uses
         resources->startBuild();
 
-        setBackground(model.background, model.heat.unitsPerMeter);
+        setBackground(model.background);
         setAmbientLight(model.ambient, model.background);
         setFogs(model.fogs);
         setHeat(model.heat, model.background);
@@ -1045,6 +1115,20 @@ namespace scenemodel
         objectShaders.resize(model.objects.size());
         objectSpectra.resize(model.objects.size());
         std::vector<std::unique_ptr<SceneObject>> created(model.objects.size());
+        // all trees at the same time
+        std::vector<raytracer::TreeParameters> grown;
+        for (const auto& object : model.objects)
+        {
+            if (object.form.kind == FormKind::Tree)
+            {
+                grown.push_back(compileTree(object.form.tree));
+            }
+            else if (object.form.kind == FormKind::Landscape)
+            {
+                addTrees(object.plants, grown);
+            }
+        }
+        resources->growTrees(grown);
         // the landscapes last: their clearings lie around the others
         for (const auto landscape : {false, true})
         {
@@ -1075,6 +1159,7 @@ namespace scenemodel
         std::vector<SceneObject*> moved;
         [[maybe_unused]] const auto scattering = showTrees(model, changed, moved);
         placeOnGround(model, changed, moved);
+        raiseWaves(model, changed, moved);
         for (auto& object : created)
         {
             if (object)
@@ -1171,6 +1256,12 @@ namespace scenemodel
             auto& compiled = landscapes.emplace_back();
             compiled.object = index;
             compiled.parameters = std::move(parameters);
+            compiled.cuts = landscapeCuts(wholeModel, index, true);
+            compiled.cut = cutOut(model, compiled.cuts, *landscape.mesh);
+            if (compiled.cut)
+            {
+                object->setForm(static_cast<const Form*>(compiled.cut.get()));
+            }
             compiled.landscape = std::move(landscape);
         }
         else if (model.form.kind == FormKind::Tree)
@@ -1219,57 +1310,107 @@ namespace scenemodel
         const SceneModel& model, const ASizeT index, const bool warn
     ) const
     {
+        const auto& landscape = model.objects[index].form.landscape;
+        auto parameters = compileLandscape(landscape, [&](const std::string& name)
+        {
+            return footprintOf(model, index, name, true, warn, "clearing");
+        });
+        if (quickly)
+        {
+            parameters.coarseness = quickCoarseness(landscape);
+        }
+        return parameters;
+    }
+
+    std::vector<FormOperandModel>
+    SceneCompiler::landscapeCuts(const SceneModel& model, const ASizeT index, const bool warn) const
+    {
+        return scenemodel::landscapeCuts(model.objects[index].form.landscape, [&](const std::string& name)
+        {
+            return footprintOf(model, index, name, false, warn, "cut");
+        });
+    }
+
+    ObjectsFootprint SceneCompiler::footprintOf(
+        const SceneModel& model, const ASizeT index, const std::string& name, const bool grounded, const bool warn,
+        const char* const use
+    ) const
+    {
         const auto& landscape = model.objects[index];
         // (its placement has no part of its ground, bottomLift)
         const auto toLandscape = inverse(transformMatrix(transformOf(landscape.placement)));
-        return compileLandscape(landscape.form.landscape, [&](const std::string& name)
+        ObjectsFootprint footprint;
+        for (auto other = Zero<ASizeT>(); other < model.objects.size(); ++other)
         {
-            ObjectsFootprint footprint;
-            for (auto other = Zero<ASizeT>(); other < model.objects.size(); ++other)
+            if (model.objects[other].name != name || model.objects[other].form.kind == FormKind::Landscape
+                || !objects[other] || !objects[other]->isFinite())
             {
-                if (model.objects[other].name != name || model.objects[other].form.kind == FormKind::Landscape
-                    || !objects[other] || !objects[other]->isFinite())
+                continue;
+            }
+            // (one that stands on the ground as on the sea: the ground follows from the clearing)
+            const auto onGround = model.objects[other].placement.anchor == Anchor::Ground;
+            if (onGround && !grounded)
+            {
+                continue;
+            }
+            const auto matrix = toLandscape * transformMatrix(
+                transformOf(model.objects[other], *objects[other]->getForm(), y(landscape.placement.translation))
+            );
+            // (a tree's as if it stood on level ground: how it falls depends on the clearings)
+            const auto tree = std::ranges::find(trees, other, &CompiledTree::object);
+            const auto bounds = tree != trees.end() ? tree->bounds : objects[other]->getForm()->getBounding();
+            const auto left = bounds.minimum;
+            for (const auto& back : {left, blend<true, false, false, false>(left, bounds.maximum)})
+            {
+                for (const auto& low : {back, blend<false, false, true, false>(back, bounds.maximum)})
                 {
-                    continue;
-                }
-                // (one that stands on the ground as on the sea: the ground follows from the clearing)
-                const auto grounded = model.objects[other].placement.anchor == Anchor::Ground;
-                const auto matrix = toLandscape * transformMatrix(
-                    transformOf(model.objects[other], *objects[other]->getForm(), y(landscape.placement.translation))
-                );
-                // (a tree's as if it stood on level ground: how it falls depends on the clearings)
-                const auto tree = std::ranges::find(trees, other, &CompiledTree::object);
-                const auto bounds = tree != trees.end() ? tree->bounds : objects[other]->getForm()->getBounding();
-                const auto left = bounds.minimum;
-                for (const auto& back : {left, blend<true, false, false, false>(left, bounds.maximum)})
-                {
-                    for (const auto& low : {back, blend<false, false, true, false>(back, bounds.maximum)})
+                    for (const auto& corner : {low, blend<false, true, false, false>(low, bounds.maximum)})
                     {
-                        for (const auto& corner : {low, blend<false, true, false, false>(low, bounds.maximum)})
+                        const auto at = matrix * oneW(corner);
+                        // (a landscape scaled to nothing has no inside to stand in)
+                        if (allTrue(zeroW(abs(at)) <= Float4(std::numeric_limits<Float>::max())))
                         {
-                            const auto at = matrix * oneW(corner);
-                            // (a landscape scaled to nothing has no inside to stand in)
-                            if (allTrue(zeroW(abs(at)) <= Float4(std::numeric_limits<Float>::max())))
+                            footprint.corners.push_back(at);
+                            if (!onGround)
                             {
-                                footprint.corners.push_back(at);
-                                if (!grounded)
-                                {
-                                    footprint.lowest = min(footprint.lowest.value_or(y(at)), y(at));
-                                }
+                                footprint.lowest = min(footprint.lowest.value_or(y(at)), y(at));
                             }
                         }
                     }
                 }
             }
-            if (footprint.corners.empty() && warn)
+        }
+        if (footprint.corners.empty() && warn)
+        {
+            Log.warn([name, landscape = landscape.name, use = std::string(use), grounded]
             {
-                Log.warn([name, landscape = landscape.name]
-                {
-                    return "Landscape '" + landscape + "': no object '" + name + "' with bounds for its clearing";
-                });
-            }
-            return footprint;
-        });
+                return "Landscape '" + landscape + "': no object '" + name + "' with bounds"
+                    + (grounded ? "" : " that doesn't stand on the ground") + " for its " + use;
+            });
+        }
+        return footprint;
+    }
+
+    std::unique_ptr<const raytracer::CutMesh> SceneCompiler::cutOut(
+        const ObjectModel& object, const std::vector<FormOperandModel>& cuts, const Mesh& ground
+    ) const
+    {
+        if (cuts.empty())
+        {
+            return nullptr;
+        }
+        // after those of the pits' earth
+        auto nextMaterial = static_cast<UInt_32>(ground.getMaterials().size()) + One<UInt_32>();
+        auto cut = compileCuts(ground, cuts, meshLookup(), nextMaterial);
+        if (!cut)
+        {
+            Log.error([name = object.name]
+            {
+                return "Landscape '" + name
+                    + "': its cuts don't compile (one is no finite solid, or they are too many): it stays whole";
+            });
+        }
+        return cut;
     }
 
     bool SceneCompiler::updateLandscapes(
@@ -1289,6 +1430,20 @@ namespace scenemodel
                 landscape.parameters = std::move(wanted);
                 showGround(model, landscape, resources->getLandscape(landscape.parameters));
                 landscape.settled = false;
+            }
+            if (auto cuts = landscapeCuts(model, index, object.form != previous.form); cuts != landscape.cuts)
+            {
+                const auto sameSolids = sameCuts(cuts, landscape.cuts);
+                landscape.cuts = std::move(cuts);
+                if (!sameSolids)
+                {
+                    showGround(model, landscape, raytracer::Landscape(landscape.landscape));
+                    landscape.settled = false;
+                }
+                // (the materials of their walls)
+                setMaterial(index, object);
+                regroup = regroup || scatters(index);
+                addChanged(changedOut, index);
             }
             auto standing = treesOn(model, landscape);
             if (landscape.settled && standing == landscape.trees && object.storm == previous.storm
@@ -1327,12 +1482,14 @@ namespace scenemodel
         const auto& object = model.objects[landscape.object];
         auto& target = *objects[landscape.object];
         // (its object borrows the one before until it has the new one)
-        target.setForm(ground.mesh.get());
+        auto cut = cutOut(object, landscape.cuts, *ground.mesh);
+        target.setForm(cut ? static_cast<const Form*>(cut.get()) : ground.mesh.get());
         place(target, transformOf(object, *ground.mesh, Zero<Float>()));
+        landscape.cut = std::move(cut);
         landscape.landscape = std::move(ground);
         landscape.dug = false;
         // the earth of its pits
-        if (target.getOperandMaterials().size() != landscape.landscape.mesh->getMaterials().size())
+        if (target.getOperandMaterials().size() != numberedMaterials(landscape.object, object).size())
         {
             setMaterial(landscape.object, object);
         }
@@ -1440,6 +1597,15 @@ namespace scenemodel
             {
                 found.trunks.emplace_back(x(foot), z(foot));
             }
+            if (landscape.cut)
+            {
+                // (one on the floor of a cut has no slope to fall on)
+                const auto under = raytracer::groundAt(*landscape.landscape.mesh, x(foot), z(foot));
+                if (!under || y(foot) < under->first - static_cast<Float>(1e-3) * object.form.tree.height)
+                {
+                    continue;
+                }
+            }
             if (const auto falling = fallingTree(object, tree.object, matrix))
             {
                 found.falling.push_back(*falling);
@@ -1491,23 +1657,33 @@ namespace scenemodel
         const SceneModel& model, std::vector<ASizeT>& changedOut, std::vector<SceneObject*>& movedOut
     )
     {
-        auto regroup = false;
-        for (auto& tree : trees)
+        // as each stands or lies, and those that are new at the same time
+        std::vector<raytracer::TreeParameters> states;
+        for (const auto& tree : trees)
         {
-            const auto index = tree.object;
-            const auto& object = model.objects[index];
-            const auto& condition = object.form.tree.condition;
-            auto wanted = tree.parameters;
-            if (const auto* const felled = felledTree(index))
+            const auto& object = model.objects[tree.object];
+            auto& wanted = states.emplace_back(tree.parameters);
+            if (const auto* const felled = felledTree(tree.object))
             {
                 const auto ground = groundBelow(
                     x(object.placement.translation), z(object.placement.translation)
                 );
                 wanted.damage = onGround(
-                    tree.parameters.damage, *felled, condition,
-                    ground ? inverse(toLandscape(model, index, ground->first)) : Identity<MFloat4x4>()
+                    tree.parameters.damage, *felled, object.form.tree.condition,
+                    ground ? inverse(toLandscape(model, tree.object, ground->first)) : Identity<MFloat4x4>()
                 );
             }
+        }
+        resources->growTrees(states);
+
+        auto regroup = false;
+        for (auto number = Zero<ASizeT>(); number < trees.size(); ++number)
+        {
+            auto& tree = trees[number];
+            auto& wanted = states[number];
+            const auto index = tree.object;
+            const auto& object = model.objects[index];
+            const auto& condition = object.form.tree.condition;
             const auto& scale = object.placement.scale;
             const auto thickness = object.form.tree.trunkRadius
                 * max(max(std::abs(x(scale)), std::abs(y(scale))), std::abs(z(scale)));
@@ -1614,6 +1790,9 @@ namespace scenemodel
         }
         CompiledPlants planted;
         planted.landscape = landscape.object;
+        std::vector<raytracer::TreeParameters> grown;
+        addTrees(object.plants, grown);
+        resources->growTrees(grown);
         std::vector<raytracer::PlantSpread> spreads;
         for (const auto& model : object.plants)
         {
@@ -1645,7 +1824,8 @@ namespace scenemodel
         }
         const auto start = std::chrono::steady_clock::now();
         planted.places = raytracer::placePlants(
-            *landscape.landscape.mesh, landscape.parameters.size, landscape.parameters.clearings, spreads
+            *landscape.landscape.mesh, landscape.parameters.size, landscape.parameters.clearings, spreads,
+            landscape.cut ? &landscape.cut->getCuts() : nullptr
         );
         planted.seconds = std::chrono::duration<Float_64>(std::chrono::steady_clock::now() - start).count();
         for (const auto& plant : planted.places)
@@ -1675,6 +1855,7 @@ namespace scenemodel
             UInt_32 form;
         };
         std::vector<State> states;
+        std::vector<raytracer::TreeParameters> damaged;
         // per kind and variant
         std::vector<std::vector<raytracer::TreeParameters>> grown;
         for (const auto& model : models)
@@ -1721,7 +1902,30 @@ namespace scenemodel
             auto& forms = kind.forms;
             states.push_back({plant.kind, plant.variant, wanted, static_cast<UInt_32>(forms.size())});
             plant.variant = states.back().form;
-            forms.push_back(resources->getTree(parameters).mesh);
+            // (its place, until all are known)
+            forms.emplace_back();
+            damaged.push_back(std::move(parameters));
+        }
+        resources->growTrees(damaged);
+        for (auto index = Zero<ASizeT>(); index < states.size(); ++index)
+        {
+            planted.kinds[states[index].kind].forms[states[index].form] = resources->getTree(damaged[index]).mesh;
+        }
+    }
+
+    void SceneCompiler::addTrees(
+        const std::vector<PlantsModel>& models, std::vector<raytracer::TreeParameters>& treesOut
+    )
+    {
+        for (const auto& model : models)
+        {
+            if (model.plant.form.kind == FormKind::Tree)
+            {
+                std::ranges::transform(plantForms(model), std::back_inserter(treesOut), [](const FormModel& form)
+                {
+                    return compileTree(form.tree);
+                });
+            }
         }
     }
 
@@ -1742,6 +1946,7 @@ namespace scenemodel
             planted.standing.push_back(object.get());
             sceneObjects.push_back(std::move(object));
         }
+        planted.glows.clear();
         for (auto kind = Zero<ASizeT>(); kind < planted.kinds.size(); ++kind)
         {
             shadePlants(landscape.plants[kind], planted, kind);
@@ -1876,8 +2081,21 @@ namespace scenemodel
         // the old products go as the new shaders replace them, the inner shaders they sample only after them
         std::vector<std::unique_ptr<const MaterialShader>> inner;
         std::vector<UInt_32> held;
+        auto own = ownMaterial(index, object);
+        waters.resize(objects.size());
+        waters[index].reset();
+        if (own.wavy())
+        {
+            auto& waves = own.channelOverride(MaterialChannel::Bump)->waves;
+            auto& water = waters[index].emplace();
+            water.conditions = wavesOn(index, waves);
+            if (std::isfinite(water.conditions.fetch))
+            {
+                waves.fetch = water.conditions.fetch;
+            }
+        }
         shade(
-            *objects[index], ownMaterial(index, object), numberedMaterials(index, object), object.temperature, inner,
+            *objects[index], own, numberedMaterials(index, object), object.temperature, inner,
             held
         );
         objectShaders[index] = std::move(inner);
@@ -1953,12 +2171,17 @@ namespace scenemodel
             return operandMaterials(object.form);
         }
         // the mesh that it has now: a tree's by how it fell, a landscape's with its pits
-        const auto* const mesh = dynamic_cast<const Mesh*>(objects[index]->getForm());
+        const auto* const mesh = meshIn(*objects[index]->getForm());
         if (!mesh)
         {
             return {};
         }
         auto materials = numberedMaterials(*mesh, object.meshMaterials);
+        if (const auto landscape = std::ranges::find(landscapes, index, &CompiledLandscape::object);
+            landscape != landscapes.end() && landscape->cut)
+        {
+            std::ranges::move(cutMaterials(landscape->cuts), std::back_inserter(materials));
+        }
         if (const auto tree = std::ranges::find(trees, index, &CompiledTree::object);
             tree != trees.end() && tree->moss > Zero<Float>())
         {
@@ -1972,6 +2195,110 @@ namespace scenemodel
         const auto tree = std::ranges::find(trees, index, &CompiledTree::object);
         return tree != trees.end() ? mossy(object.material, tree->moss, tree->thickness, object.form.tree.seed)
                                    : object.material;
+    }
+
+    std::shared_ptr<const WaterWaves> SceneCompiler::wavesOf(const WaveConditions& conditions)
+    {
+        std::erase_if(seas, [](const CompiledSea& sea) { return sea.waves.expired(); });
+        const auto known = std::ranges::find(seas, conditions, &CompiledSea::conditions);
+        if (known != seas.end())
+        {
+            return known->waves.lock();
+        }
+        auto waves = std::make_shared<const WaterWaves>(conditions);
+        seas.push_back({conditions, waves, {}});
+        return waves;
+    }
+
+    std::shared_ptr<const WaterFoam> SceneCompiler::foamOf(const WaveConditions& conditions)
+    {
+        const auto waves = wavesOf(conditions);
+        auto& sea = *std::ranges::find(seas, conditions, &CompiledSea::conditions);
+        auto foam = sea.foam.lock();
+        if (!foam)
+        {
+            foam = std::make_shared<const WaterFoam>(waves, conditions.wind);
+            sea.foam = foam;
+        }
+        return foam;
+    }
+
+    WaveConditions SceneCompiler::wavesOn(const ASizeT index, const WavesModel& waves) const
+    {
+        auto conditions = waveConditions(waves, unitsPerMeter);
+        const auto& object = *objects[index];
+        if (!waves.fetch && object.isFinite())
+        {
+            // (the still water's, whose size the waves don't change)
+            const auto* const wavy = dynamic_cast<const WavyForm*>(object.getForm());
+            const auto& form = wavy ? wavy->getBody() : *object.getForm();
+            const auto bounds = transform(form.getBounding(), transformMatrix(object.getTransform()));
+            const auto size = bounds.maximum - bounds.minimum;
+            const auto wind = conditions.direction * Pi<Float>() / static_cast<Float>(180);
+            // (rounded, so that a pool that is moved keeps its waves)
+            const auto along = (x(size) * vectorization::abs(vectorization::sin(wind))
+                + z(size) * vectorization::abs(vectorization::cos(wind))) / unitsPerMeter;
+            constexpr auto Rounding = static_cast<Float>(1000);
+            conditions.fetch = max(std::round(along * Rounding) / Rounding, One<Float>() / Rounding);
+        }
+        return conditions;
+    }
+
+    void SceneCompiler::raiseWaves(
+        const SceneModel& model, std::vector<ASizeT>& changedOut, std::vector<SceneObject*>& movedOut
+    )
+    {
+        waters.resize(objects.size());
+        for (auto index = Zero<ASizeT>(); index < objects.size(); ++index)
+        {
+            auto* const object = objects[index];
+            if (!object)
+            {
+                continue;
+            }
+            const auto& objectModel = model.objects[index];
+            const auto* const standing = dynamic_cast<const WavyForm*>(object->getForm());
+            if (!objectModel.material.wavy())
+            {
+                if (standing)
+                {
+                    object->setForm(compileForm(objectModel.form, meshLookup()));
+                    addMoved(movedOut, object);
+                    addChanged(changedOut, index);
+                }
+                continue;
+            }
+            const auto& waves = objectModel.material.channelOverride(MaterialChannel::Bump)->waves;
+            if (!waters[index] || waters[index]->conditions != wavesOn(index, waves))
+            {
+                setMaterial(index, objectModel);
+            }
+            auto& water = *waters[index];
+            const auto modelMatrix = transformMatrix(object->getTransform());
+            const auto same = [&modelMatrix](const MFloat4x4& other)
+            {
+                return allTrue(modelMatrix.row0 == other.row0) && allTrue(modelMatrix.row1 == other.row1)
+                    && allTrue(modelMatrix.row2 == other.row2) && allTrue(modelMatrix.row3 == other.row3);
+            };
+            if (water.raised && standing && same(water.modelMatrix))
+            {
+                continue;
+            }
+            const auto top = WavyForm::topOf(standing ? standing->getBody() : *object->getForm(), modelMatrix);
+            water.modelMatrix = modelMatrix;
+            water.raised = top.has_value();
+            if (!top && !standing)
+            {
+                continue;
+            }
+            auto form = compileForm(objectModel.form, meshLookup());
+            object->setForm(
+                top ? std::make_unique<WavyForm>(std::move(form), *top, wavesOf(water.conditions), modelMatrix)
+                    : std::move(form)
+            );
+            addMoved(movedOut, object);
+            addChanged(changedOut, index);
+        }
     }
 
     std::vector<MaterialModel> SceneCompiler::numberedMaterials(
@@ -2036,17 +2363,21 @@ namespace scenemodel
     namespace
     {
         // A solid noise as the raytracer has it (values that a model from code may have kept in their range)
-        [[nodiscard]] std::unique_ptr<const SolidNoiseShader> compileSolidNoise(const SolidNoiseModel& noise)
+        [[nodiscard]] std::unique_ptr<const ObjectShader::MaterialShader>
+        compileSolidNoise(const SolidNoiseModel& noise)
         {
             constexpr auto LeastSize = static_cast<Float>(1e-6);
-            return std::make_unique<const SolidNoiseShader>(
-                max(noise.size, Float3(LeastSize)),
-                OctaveNoise(
-                    static_cast<UInt_32>(noise.seed),
-                    static_cast<ASizeT>(std::clamp(noise.octaves, 1, SolidNoiseModel::MaxOctaves)),
-                    std::clamp(noise.detail, Zero<Float>(), One<Float>()), noise.shape
-                )
+            const auto sizes = max(noise.size, Float3(LeastSize));
+            const auto octaves = OctaveNoise(
+                static_cast<UInt_32>(noise.seed),
+                static_cast<ASizeT>(std::clamp(noise.octaves, 1, SolidNoiseModel::MaxOctaves)),
+                std::clamp(noise.detail, Zero<Float>(), One<Float>()), noise.shape
             );
+            if (noise.tubeRadius)
+            {
+                return std::make_unique<const TubeNoiseShader>(sizes, max(*noise.tubeRadius, LeastSize), octaves);
+            }
+            return std::make_unique<const SolidNoiseShader>(sizes, octaves);
         }
 
         // Where a layer lies, as the raytracer has it
@@ -2172,8 +2503,23 @@ namespace scenemodel
         if (material.bumpy())
         {
             compiled.normal = std::make_unique<BumpShader>(
-                compileChannel(material.effectiveChannel(MaterialChannel::Bump), inner), material.bumpHeight
+                compileChannel(material.effectiveChannel(MaterialChannel::Bump), inner),
+                material.wavy() ? One<Float>() : material.bumpHeight
             );
+        }
+        // the foam of the waves that break lies on the water: white, and without its mirroring
+        if (material.wavy() && material.type != MaterialType::Emissive)
+        {
+            const auto foam =
+                foamOf(waveConditions(material.channelOverride(MaterialChannel::Bump)->waves, unitsPerMeter));
+            if (foam->any())
+            {
+                compiled.diffusion = std::make_unique<FoamShader>(
+                    std::move(compiled.diffusion), foam, oneW(Float4(FoamShader::Reflectance))
+                );
+                compiled.specular =
+                    std::make_unique<FoamShader>(std::move(compiled.specular), foam, OneW<Float4>());
+            }
         }
         // most plastics are plastic alone: no channel to sample
         if (material.partlyMetal())
@@ -2608,8 +2954,7 @@ namespace scenemodel
     std::optional<GlowingForm> SceneCompiler::glowingFormOf(const LightModel& light, const LightInfo& info) const
     {
         if (light.type != LightType::Form || info.form
-            || (light.form.kind != FormKind::CSG && light.form.kind != FormKind::CSGLayer
-                && light.form.kind != FormKind::TubePath))
+            || !isCSG(light.form))
         {
             return std::nullopt;
         }
@@ -2649,7 +2994,7 @@ namespace scenemodel
         return mesh && mesh->getFaceCount() > Zero<ASizeT>() ? mesh : nullptr;
     }
 
-    void SceneCompiler::setBackground(const BackgroundModel& background, const Float unitsPerMeter)
+    void SceneCompiler::setBackground(const BackgroundModel& background)
     {
         // without the portals of the background before: their tables of its brightness are built once, with the
         // new background's portals below, not for the old ones first
@@ -2658,6 +3003,7 @@ namespace scenemodel
         std::vector<UInt_32> held;
         const auto stars = placedStars(background);
         skyLightInfos.clear();
+        skyBodies = nullptr;
         if (background.kind != BackgroundKind::Sky)
         {
             surfaceNoises.clear();
@@ -2700,8 +3046,10 @@ namespace scenemodel
                 compiled.lights, background.turbidity, groundOf(background), background.brightness,
                 clouded ? &clouded->getClearSky() : dynamic_cast<const SkyShader*>(scene->environment())
             );
-            shader->setHeavens(
-                sky::Heavens(stars, std::move(compiled.bodies), std::max(background.brightness, Zero<Float>()))
+            const auto brightness = std::max(background.brightness, Zero<Float>());
+            shader->setNight(
+                sky::Heavens(stars, std::move(compiled.bodies), brightness),
+                brightness * std::max(background.airglow, Zero<Float>())
             );
             if (layers.empty())
             {
@@ -2712,8 +3060,7 @@ namespace scenemodel
             else
             {
                 auto withClouds = std::make_unique<CloudedSkyShader>(
-                    std::move(shader), std::move(layers), max(unitsPerMeter, std::numeric_limits<Float>::min()),
-                    clouded
+                    std::move(shader), std::move(layers), unitsPerMeter, clouded
                 );
                 light = withClouds->daylight(OneY<Float4>()) / Pi<Float>();
                 skyLightInfos = withClouds->directionalLights();
@@ -2835,6 +3182,10 @@ namespace scenemodel
             return noise;
         });
         surfaceNoises = std::move(used);
+        if (!compiled.bodies.empty())
+        {
+            skyBodies = std::make_shared<const sky::Heavens>(std::nullopt, compiled.bodies);
+        }
         return compiled;
     }
 
@@ -3067,16 +3418,56 @@ namespace scenemodel
         holdSpectra(fogSpectra, std::move(held));
     }
 
+    // Whether it is a sky without air: space, or that of a moon
+    [[nodiscard]] static bool isSpace(const BackgroundModel& background) noexcept
+    {
+        return background.kind == BackgroundKind::Sky && !background.air;
+    }
+
     std::optional<Float> SceneCompiler::skyTemperature(
         const HeatModel& heat, const BackgroundModel& background
     ) noexcept
     {
         constexpr auto ClearSky = static_cast<Float>(40);
+        // the cosmic microwave background's (Fixsen 2009)
+        constexpr auto Space = static_cast<Float>(2.7255);
+        if (!heat.sky && isSpace(background))
+        {
+            return AbsoluteZero + Space;
+        }
         return !heat.sky && background.hasAir()
                    ? std::optional(
-                         max(heat.air - ClearSky * clearShareForHeat(background), AbsoluteZero + One<Float>())
+                         max(heat.air - ClearSky, AbsoluteZero + One<Float>())
                      )
                    : heat.sky;
+    }
+
+    Float SceneCompiler::airPressure(const HeatModel& heat, const BackgroundModel& background) noexcept
+    {
+        return max(
+            heat.pressure.value_or(isSpace(background) ? Zero<Float>() : HeatModel::EarthsPressure), Zero<Float>()
+        );
+    }
+
+    Float SceneCompiler::airTemperature(const HeatModel& heat, const BackgroundModel& background)
+    {
+        if (!isSpace(background) || airPressure(heat, background) > Zero<Float>())
+        {
+            return heat.air;
+        }
+        // what a ball takes up of each sun over a quarter of its surface: T^4 = Ts^4 sin^2(r) / 4
+        constexpr auto Coldest = static_cast<Float>(50);
+        const auto places = celestialPlaces(background);
+        auto fourth = Zero<Float>();
+        for (auto index = Zero<ASizeT>(); index < places.suns.size(); ++index)
+        {
+            const auto& sun = index == Zero<ASizeT>() ? background.sun : background.suns[index - One<ASizeT>()];
+            const auto squared = sun.temperature * sun.temperature;
+            const auto sine = std::sin(places.suns[index].angularRadius * Pi<Float>() / static_cast<Float>(180));
+            fourth += max(sun.brightness, Zero<Float>()) * squared * squared * sine * sine
+                * static_cast<Float>(0.25);
+        }
+        return AbsoluteZero + max(std::sqrt(std::sqrt(fourth)), Coldest);
     }
 
     Float SceneCompiler::whiteIlluminance(const HeatModel& heat, const BackgroundModel& background) noexcept
@@ -3086,7 +3477,10 @@ namespace scenemodel
             return max(*heat.whiteIlluminance, Zero<Float>());
         }
         constexpr auto Indoors = static_cast<Float>(500);
-        return background.hasAir() && background.brightness > Zero<Float>()
+        const auto shines = [](const SunModel& sun) { return sun.brightness > Zero<Float>(); };
+        const auto lit = background.hasAir()
+            || (isSpace(background) && (shines(background.sun) || std::ranges::any_of(background.suns, shines)));
+        return lit && background.brightness > Zero<Float>()
                    ? static_cast<Float>(SkyShader::WhiteIlluminance) / background.brightness
                    : Indoors;
     }
@@ -3094,24 +3488,36 @@ namespace scenemodel
     void SceneCompiler::setHeat(const HeatModel& heat, const BackgroundModel& background)
     {
         HeatSurroundings surroundings;
-        surroundings.air = kelvinOf(heat.air);
+        surroundings.air = kelvinOf(airTemperature(heat, background));
         if (const auto sky = skyTemperature(heat, background))
         {
             surroundings.sky = kelvinOf(*sky);
         }
-        surroundings.convection = HeatSurroundings::ConvectionPerWind * max(heat.wind, Zero<Float>());
+        surroundings.withoutAir = isSpace(background);
+        surroundings.heavens = skyBodies;
+        // Thinner air takes less: a turbulent flow by the 0.8th power of its density (the Reynolds number's), warm
+        // air's own by its square's cube root (the Rayleigh number's)
+        const auto pressure = airPressure(heat, background);
+        const auto density = pressure / HeatModel::EarthsPressure;
+        const auto normal = density == One<Float>();
+        surroundings.convection = HeatSurroundings::ConvectionPerWind * max(heat.wind, Zero<Float>())
+            * (normal ? density : std::pow(density, static_cast<Float>(0.8)));
+        surroundings.buoyancy = normal ? density : std::cbrt(density * density);
         surroundings.illuminance = whiteIlluminance(heat, background);
         surroundings.unitsPerMeter = max(heat.unitsPerMeter, std::numeric_limits<Float>::min());
-        surroundings.waterVapour = waterVapour(surroundings.air, heat.humidity / static_cast<Float>(100));
-        if (background.hasAir())
+        if (pressure > Zero<Float>())
         {
-            surroundings.dailySwing = Half<Float>() * max(heat.dailyRange, Zero<Float>());
+            surroundings.waterVapour = waterVapour(surroundings.air, heat.humidity / static_cast<Float>(100));
+        }
+        if (background.kind == BackgroundKind::Sky)
+        {
+            // (without air the day is the suns' alone)
+            surroundings.dailySwing =
+                background.air ? Half<Float>() * max(heat.dailyRange, Zero<Float>()) : Zero<Float>();
             surroundings.hour = background.time;
             // the suns every half an hour back
             constexpr ASizeT Times = 48;
             constexpr auto Hours = static_cast<Float>(24);
-            // (the clouds take of the last day what they take now: what passes them straight, and half of the rest)
-            const auto clouded = Half<Float>() + Half<Float>() * throughClouds();
             std::vector<std::vector<sky::SkyLight>> times;
             times.reserve(Times);
             auto then = background;
@@ -3122,14 +3528,37 @@ namespace scenemodel
                 then.day = yesterday ? background.day - One<Float>() : background.day;
                 then.time = yesterday ? time + Hours : time;
                 times.push_back(compileSuns(then, [this](const UInt_32 seed) { return surfaceNoise(seed); }));
-                for (auto& sun : times.back())
-                {
-                    sun.uncovered *= clouded;
-                }
             }
-            surroundings.skyCourse = std::make_shared<const raytracer::SkyCourse>(
-                std::move(times), background.turbidity, groundOf(background), background.brightness
-            );
+            raytracer::CloudCourse clouds;
+            if (const auto* const clouded = dynamic_cast<const CloudedSkyShader*>(scene->environment()))
+            {
+                clouds.clouds = clouded->shareClouds();
+                clouds.shades = clouded->getShades();
+                clouds.shades.resize(std::min(clouds.shades.size(), times.front().size()));
+                surroundings.clouds = std::make_shared<const raytracer::CloudWarmth>(clouds.clouds);
+                // the wind of those that shade the most
+                const auto taken = [](const CloudsModel& layer)
+                {
+                    const auto parts = max(layer.thickness, Zero<Float>()) / max(layer.distance, Epsilon<Float>());
+                    return layer.cover * (One<Float>() - std::exp(-parts));
+                };
+                const auto& densest = *std::ranges::max_element(background.clouds, {}, taken);
+                const auto parameters = compileClouds(densest, background);
+                clouds.wind = Float4(x(parameters.wind), Zero<Float>(), y(parameters.wind), Zero<Float>())
+                    * Float4(densest.windSpeed * surroundings.unitsPerMeter);
+                // the time in which 8 of them pass a place, carried by the wind or by the sun's way over the sky
+                constexpr auto SunsTurn = static_cast<Float>(7.27e-5);
+                constexpr auto Clouds = static_cast<Float>(8);
+                clouds.lasting = Clouds * parameters.size
+                    / max(vectorization::abs(densest.windSpeed) + parameters.height * SunsTurn, Epsilon<Float>());
+            }
+            if (!times.front().empty())
+            {
+                surroundings.skyCourse = std::make_shared<const raytracer::SkyCourse>(
+                    std::move(times), background.air ? std::optional(background.turbidity) : std::nullopt,
+                    groundOf(background), background.brightness, std::move(clouds)
+                );
+            }
         }
         scene->setHeatSurroundings(surroundings);
     }
@@ -3240,38 +3669,71 @@ namespace scenemodel
             if (!objectGlows.empty())
             {
                 objectGlows.clear();
+                for (auto& planted : plants)
+                {
+                    planted.glows.clear();
+                }
                 scene->setGlows({});
             }
             return;
         }
-        const auto update = [this](const ASizeT index)
+        // (the plants of one form share its glowing part)
+        raytracer::FormParts parts;
+        const auto update = [this, &parts](const ASizeT index)
         {
             if (objects[index])
             {
                 objectGlows[index] =
-                    raytracer::objectGlows(*objects[index], scene->getColorSpectra(), objectGlows[index]);
+                    raytracer::objectGlows(*objects[index], scene->getColorSpectra(), objectGlows[index], parts);
             }
         };
+        auto same = changed.empty();
         if (objectGlows.size() != objects.size())
         {
+            same = false;
             objectGlows.assign(objects.size(), {});
             for (auto index = Zero<ASizeT>(); index < objects.size(); ++index)
             {
                 update(index);
             }
         }
-        else if (changed.empty())
-        {
-            return;
-        }
         else
         {
             std::ranges::for_each(changed, update);
         }
-        SceneShader::GlowList glows;
-        for (const auto& object : objectGlows)
+        for (auto& planted : plants)
         {
-            glows.insert(glows.end(), object.begin(), object.end());
+            // new ones, or those of a landscape that changed
+            if (planted.glows.size() == planted.standing.size()
+                && std::ranges::find(changed, planted.landscape) == changed.end())
+            {
+                continue;
+            }
+            same = false;
+            planted.glows.resize(planted.standing.size());
+            for (auto index = Zero<ASizeT>(); index < planted.standing.size(); ++index)
+            {
+                planted.glows[index] = raytracer::objectGlows(
+                    *planted.standing[index], scene->getColorSpectra(), planted.glows[index], parts
+                );
+            }
+        }
+        if (same)
+        {
+            return;
+        }
+        SceneShader::GlowList glows;
+        const auto add = [&glows](const std::vector<SceneShader::GlowList>& ofObjects)
+        {
+            for (const auto& object : ofObjects)
+            {
+                glows.insert(glows.end(), object.begin(), object.end());
+            }
+        };
+        add(objectGlows);
+        for (const auto& planted : plants)
+        {
+            add(planted.glows);
         }
         scene->setGlows(std::move(glows));
     }
@@ -3396,6 +3858,9 @@ namespace scenemodel
 
         case ChannelKind::SolidNoise: return compileSolidNoise(channel.solidNoise);
 
+        case ChannelKind::Waves:
+            return std::make_unique<WaterWavesShader>(wavesOf(waveConditions(channel.waves, unitsPerMeter)));
+
         case ChannelKind::Normals: return std::make_unique<IntersectionNormalShader>();
 
         case ChannelKind::Product:
@@ -3519,7 +3984,8 @@ namespace scenemodel
             }
             const auto* form = object->getForm();
             info.compiled = true;
-            info.faces = form->getFaceCount();
+            const auto* const mesh = meshIn(*form);
+            info.faces = mesh ? mesh->getFaceCount() : form->getFaceCount();
             info.infinite = form->isInfinite();
             if (!info.infinite)
             {
@@ -3528,7 +3994,7 @@ namespace scenemodel
                 info.boundsMin = convert<Float3>(bounds.minimum);
                 info.boundsMax = convert<Float3>(bounds.maximum);
             }
-            if (const auto* mesh = dynamic_cast<const Mesh*>(form))
+            if (mesh)
             {
                 if (const auto* graph = mesh->getGraph())
                 {
@@ -3576,6 +4042,7 @@ namespace scenemodel
                 .clearingHeights = landscape.clearingHeights,
                 .bytes = landscape.mesh->getMemory().total(),
                 .seconds = landscape.seconds,
+                .cutsMissing = !found->cut && !found->cuts.empty(),
                 .plants = {},
             };
         }

@@ -78,6 +78,64 @@ namespace raytracer
             return before == Zero<UInt_32>() ? seed : shading::deriveSeed(seed, ~before);
         }
 
+        // Whether the cuts take the ground away there: one reaches from below its height to above it
+        [[nodiscard]] bool isOpen(const CSGLayer& cuts, const Mesh& ground, const Float atX, const Float atZ) noexcept
+        {
+            const auto under = groundAt(ground, atX, atZ);
+            if (!under)
+            {
+                return false;
+            }
+            const auto height = under->first;
+            const auto above = max(y(cuts.getBounding().maximum), height) + One<Float>();
+            const auto down = RayCast(
+                Ray(Float4(atX, above, atZ, One<Float>()), -OneY<Float4>()), Zero<Float4::VectorBoolType>(),
+                Zero<Size2>(), std::numeric_limits<Float>::max()
+            );
+            SpanList spans;
+            cuts.findSpans(down, spans);
+            return std::ranges::any_of(spans, [distance = above - height](const Span& span)
+            {
+                return span.entry.distance <= distance && span.exit.distance >= distance;
+            });
+        }
+
+        // Whether the cuts open the ground anywhere under a crown: at its middle, and on circles of half and all of its
+        // radius
+        [[nodiscard]] bool standsOverCut(
+            const CSGLayer& cuts, const Mesh& ground, const Float atX, const Float atZ, const Float radius
+        ) noexcept
+        {
+            const auto& bounds = cuts.getBounding();
+            // (seen from above)
+            const auto foot = Float4(atX, Zero<Float>(), atZ, Zero<Float>());
+            const auto apart = blend<false, true, false, true>(
+                clamp(foot, bounds.minimum, bounds.maximum) - foot, Zero<Float4>()
+            );
+            if (dot3(apart, apart) > radius * radius)
+            {
+                return false;
+            }
+            if (isOpen(cuts, ground, atX, atZ))
+            {
+                return true;
+            }
+            constexpr auto Directions = 16;
+            for (auto direction = 0; direction < Directions; ++direction)
+            {
+                const auto angle = Two<Float>() * Pi<Float>() * static_cast<Float>(direction)
+                    / static_cast<Float>(Directions);
+                const auto reach = direction % 2 == 0 ? radius : Half<Float>() * radius;
+                if (isOpen(
+                    cuts, ground, atX + reach * vectorization::cos(angle), atZ + reach * vectorization::sin(angle)
+                ))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         // Tells the plants that a kind puts into 8 squares, at most one into each: those that the ground and the
         // clearings let grow
         class Sower
@@ -85,9 +143,10 @@ namespace raytracer
         public:
             Sower(
                 const Mesh& ground, const Float2& size, const std::span<const LevelClearing> clearings,
-                const PlantSpread& kind, const Squares& squares, const UInt_32 index, const UInt_32 seed
+                const CSGLayer* const cuts, const PlantSpread& kind, const Squares& squares, const UInt_32 index,
+                const UInt_32 seed
             ) noexcept
-                : ground(&ground), halfSize(Half<Float2>() * size), clearings(clearings), kind(&kind),
+                : ground(&ground), halfSize(Half<Float2>() * size), clearings(clearings), cuts(cuts), kind(&kind),
                   squares(&squares), index(index), seed(seed),
                   leastLevel(kind.steepest < static_cast<Float>(90) ? levelOf(kind.steepest) : Zero<Float>()),
                   mostLevel(kind.flattest > Zero<Float>() ? levelOf(kind.flattest) : Two<Float>())
@@ -139,7 +198,9 @@ namespace raytracer
                         continue;
                     }
                     const auto [height, level] = *under;
-                    if (height >= kind->lowest && height <= kind->highest && level >= leastLevel && level <= mostLevel)
+                    if (height >= kind->lowest && height <= kind->highest && level >= leastLevel && level <= mostLevel
+                        && !(cuts
+                            && standsOverCut(*cuts, *ground, xs[lane], zs[lane], kind->crownRadius * sizes[lane])))
                     {
                         placesOut.push_back({
                             .position = Float4(xs[lane], height, zs[lane], One<Float>()), .turn = turns[lane],
@@ -154,6 +215,7 @@ namespace raytracer
             const Mesh* ground;
             Float2 halfSize;
             std::span<const LevelClearing> clearings;
+            const CSGLayer* cuts;
             const PlantSpread* kind;
             const Squares* squares;
             UInt_32 index;
@@ -171,7 +233,7 @@ namespace raytracer
 
     std::vector<PlantPlace> placePlants(
         const Mesh& ground, const Float2& size, const std::span<const LevelClearing> clearings,
-        const std::span<const PlantSpread> kinds, const ASizeT most
+        const std::span<const PlantSpread> kinds, const CSGLayer* const cuts, const ASizeT most
     )
     {
         std::vector<Squares> squaresByKind;
@@ -189,7 +251,7 @@ namespace raytracer
             const auto& kind = kinds[index];
             const auto& squares = squaresByKind[index];
             const Sower sower(
-                ground, size, clearings, kind, squares, static_cast<UInt_32>(index), seedOf(kinds, index)
+                ground, size, clearings, cuts, kind, squares, static_cast<UInt_32>(index), seedOf(kinds, index)
             );
             // the first of each square everywhere, then the second: a higher density adds to them
             for (auto number = 0; number < MostPerSquare && static_cast<Float>(number) < squares.plants; ++number)

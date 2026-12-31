@@ -2229,6 +2229,75 @@ namespace raytracer::test {
       }
     }
 
+    TEST_METHOD(smoothPointsLieOnTheSphereItStandsFor) {
+      TempFile file{".off"};
+      writeSphere(file);
+      const auto radius = Half<Float>();
+      for (const auto hollow : {false, true}) {
+        const auto mesh = Mesh::loadFromOffFile(
+            file.str(), hollow, std::make_unique<WideKDTreeTraverser<FacetIntersection>>(),
+            std::make_unique<ObjectSAHKDTreeBalancer>()
+        );
+        auto deepest = Zero<Float>();
+        for (auto index = 0; index < 500; ++index) {
+          // evenly over the sphere, from outside, for the hollow one from inside (not in a plane of its edges)
+          const auto around = index * 2.4 + 0.1;
+          const auto height = 1 - (2 * index + 1) / 500.0;
+          const auto across = std::sqrt(1 - height * height);
+          const auto direction = Float4(
+              static_cast<Float>(across * std::cos(around)), static_cast<Float>(height),
+              static_cast<Float>(across * std::sin(around)), Zero<Float>()
+          );
+          const auto start = hollow ? OneW<Float4>() : oneW(direction);
+          FacetIntersection hit{};
+          const auto distance = mesh->findNearestIntersection(
+              RayCast{
+                  Ray{start, hollow ? direction : -direction}, cullingOrientationToMask(-1), Size2(0, 0),
+                  static_cast<Float>(10)
+              },
+              nullptr, hit
+          );
+          Assert::AreEqual(radius, distance, static_cast<Float>(0.01), hollow ? L"in" : L"out", LINE_INFO());
+          SmoothPoint point;
+          const auto smooth = mesh->smoothPointAt(hit, point);
+          Assert::AreEqual(!hollow, smooth, L"where it bulges", LINE_INFO());
+          if (smooth) {
+            const auto depth = radius - length3(hit.msVertex);
+            deepest = std::max(deepest, depth);
+            // (within a twentieth of how deep its facets lie below it)
+            Assert::AreEqual(radius, length3(point.msVertex), static_cast<Float>(1.2e-4), L"on it", LINE_INFO());
+            Assert::AreEqual(
+                One<Float>(), dot3(point.normal, normalize3(zeroW(point.msVertex))), static_cast<Float>(1e-4),
+                L"its normal", LINE_INFO()
+            );
+            // the hit seen as the mesh's other side has none
+            hit.msSurfaceNormal = -hit.msSurfaceNormal;
+            Assert::IsFalse(mesh->smoothPointAt(hit, point), L"not from behind", LINE_INFO());
+          }
+        }
+        Assert::IsTrue(hollow || deepest > static_cast<Float>(2e-3), L"facets below it", LINE_INFO());
+      }
+
+      // flat facets have none
+      const auto plane = Mesh::buildPlaneMesh();
+      FacetIntersection hit{};
+      for (const auto side : {One<Float>(), NegativeOne<Float>()}) {
+        const auto away = static_cast<Float>(3) * side;
+        static_cast<void>(plane->findNearestIntersection(
+            RayCast{
+                Ray{Float4(static_cast<Float>(0.1), static_cast<Float>(0.2), away, One<Float>()),
+                    OneZ<Float4>() * Float4(-side)},
+                Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(10)
+            },
+            nullptr, hit
+        ));
+      }
+      SmoothPoint point;
+      Assert::IsNotNull(hit.node, L"hit", LINE_INFO());
+      Assert::IsFalse(plane->smoothPointAt(hit, point), L"a plane is flat", LINE_INFO());
+      Assert::IsFalse(plane->smoothPointAt(FacetIntersection{}, point), L"no facet", LINE_INFO());
+    }
+
     TEST_METHOD(aMeshWithoutMaterialsHasNoMaps) {
       const auto mesh = Mesh::buildCubeMesh();
       Assert::IsNull(mesh->getCutout(0), L"no cutout", LINE_INFO());

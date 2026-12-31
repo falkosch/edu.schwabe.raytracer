@@ -3,6 +3,7 @@
 #include <vectorization.h>
 
 #include <functional>
+#include <limits>
 #include <vector>
 
 namespace raytracer
@@ -20,8 +21,11 @@ namespace raytracer
         // The share of the light that passes to 8 points (called by several threads at once)
         using Passed = std::function<Float8(const Float3x8& points)>;
 
-        // direction: the unit direction towards the light; texel: the map's texels' size, above 0
-        LightShade(const Float4& direction, Float texel, const Passed& passed);
+        // direction: the unit direction towards the light; texel: the map's texels' size, above 0; below: the height
+        // up to which the map holds, that of the clouds' base: what lies higher asks each time
+        LightShade(
+            const Float4& direction, Float texel, Passed passed, Float below = std::numeric_limits<Float>::max()
+        );
 
         // The share that reaches a point
         [[nodiscard]] Float at(const Float4& point) const noexcept;
@@ -35,5 +39,7 @@ namespace raytracer
         Float4 sideV;
         std::vector<Float, AlignedAllocator<Float, YMM_ALIGNMENT>> shares;
         Float average;
+        Float mapped;
+        Passed itself;
     };
 }

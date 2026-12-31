@@ -507,6 +507,15 @@ namespace raytracerui::test
                 ctx->ItemInputValue(row("**/Humidity/##value"), 80.f);
                 IM_CHECK(model.heat.humidity == static_cast<Float>(80));
                 IM_CHECK(row("**/Daily range/##value") == 0);
+                ctx->ItemClick(row("**/Air pressure/##given"));
+                IM_CHECK(model.heat.pressure == HeatModel::EarthsPressure);
+                ctx->ItemInputValue(row("**/Air pressure/##value"), 0.f);
+                IM_CHECK(model.heat.pressure == Zero<Float>());
+                (ctx->Yield)(2);
+                IM_CHECK(row("**/Wind/##value") == 0 && row("**/Humidity/##value") == 0);
+                IM_CHECK(row("**/Air/##value") != 0);
+                ctx->ItemClick(row("**/Air pressure/##given"));
+                IM_CHECK(!model.heat.pressure.has_value());
 
                 driver.changes = {};
                 ctx->ItemClick(row("**/Temperatures/Automatic##value"));
@@ -1283,6 +1292,12 @@ namespace raytracerui::test
                 const auto seed = noise().seed;
                 ctx->ItemClick(bump("Seed/Another"));
                 IM_CHECK(noise().seed != seed);
+                // around a tree's branches
+                IM_CHECK(!noise().tubeRadius);
+                ctx->ItemClick(bump("Along branches/##given"));
+                IM_CHECK(noise().tubeRadius.has_value());
+                ctx->ItemInputValue(bump("Along branches/##value"), 0.5f);
+                IM_CHECK(noise().tubeRadius == Half<Float>());
                 // any other channel in its place
                 ctx->ItemClick(bump("Kind/##value"));
                 ctx->ItemClick("//$FOCUSED/Texture");
@@ -1292,6 +1307,24 @@ namespace raytracerui::test
                 IM_CHECK(!material().channelOverride(MaterialChannel::Bump));
                 ctx->ItemInputValue(ctx->GetID("Material/Bump height/##value", node), 0.f);
                 IM_CHECK(!shows("Material/Channels/Bump"));
+
+                // a wind's waves have a height of their own
+                IM_CHECK(!shows("Material/Wind (m\\/s)/##value"));
+                ctx->ItemClick(ctx->GetID("Material/Water waves/##value", node));
+                IM_CHECK(material().wavy() && !shows("Material/Bump height/##value"));
+                const auto waves = [&]() -> const WavesModel&
+                {
+                    return material().channelOverride(MaterialChannel::Bump)->waves;
+                };
+                ctx->ItemInputValue(ctx->GetID("Material/Wind (m\\/s)/##value", node), 12.f);
+                IM_CHECK(waves().wind == static_cast<Float>(12));
+                ctx->ItemClick(ctx->GetID("Material/Over water for/##given", node));
+                IM_CHECK(waves().fetch == static_cast<Float>(1000));
+                IM_CHECK(session.objectInfo(index).compiled);
+                ctx->ItemInputValue(ctx->GetID("Material/Wind (m\\/s)/##value", node), -3.f);
+                IM_CHECK(waves().wind == Zero<Float>() && !shows("Material/Over water for/##given"));
+                ctx->ItemClick(ctx->GetID("Material/Water waves/##value", node));
+                IM_CHECK(!material().channelOverride(MaterialChannel::Bump) && shows("Material/Bump height/##value"));
 
                 const auto layers = [&]() -> const std::vector<ChannelModel>&
                 {
@@ -1400,6 +1433,19 @@ namespace raytracerui::test
                 IM_CHECK(landscape().resolution == LandscapeModel::MaxResolution);
                 ctx->ItemInputValue(form("Resolution/##value"), 32);
                 ctx->ItemInputValue(form("Size/##value/$$1"), 10.f);
+                // a slider that is dragged compiles it quickly, let go of in full
+                ctx->ItemInputValue(form("Resolution/##value"), 300);
+                const auto fullFaces = session.objectInfo(index).faces;
+                ctx->MouseMove(form("Roughness/##value"));
+                ctx->MouseDown();
+                ctx->MouseMoveToPos(ImVec2(ctx->UiContext->IO.MousePos.x - 60.f, ctx->UiContext->IO.MousePos.y));
+                IM_CHECK(landscape().roughness < One<Float>());
+                IM_CHECK(session.objectInfo(index).faces * 4 < fullFaces);
+                ctx->MouseUp();
+                ctx->SleepShort();
+                IM_CHECK(session.objectInfo(index).faces == fullFaces);
+                IM_CHECK(!session.settle());
+                ctx->ItemInputValue(form("Resolution/##value"), 32);
                 // a level ground has no hills to shape
                 ctx->ItemInputValue(form("Height/##value"), 0.f);
                 IM_CHECK(!shows("Form/Erosion/##value") && !shows("Form/Ridges/##value"));
@@ -1449,6 +1495,38 @@ namespace raytracerui::test
 
                 ctx->ItemClick(row("Remove"));
                 IM_CHECK(landscape().clearings.empty());
+
+                // a cut: a solid with its grid and a material of its walls, or the box around objects
+                const auto cut = [&]() -> const LandscapeCutModel& { return landscape().cuts.front(); };
+                ctx->ItemClick(form("Cuts/###list/Add cut"));
+                IM_CHECK(landscape().cuts.size() == 1);
+                IM_CHECK(cut().shape == CutShape::Solid && cut().solid.form.kind == FormKind::Box);
+                const auto cutList = std::string{"Cuts/###list/$$0/###cut/"};
+                const auto cutRow = [&](const std::string& name) { return form(cutList + name); };
+                const auto showsCutRow = [&](const std::string& name)
+                {
+                    return shows(("Form/" + cutList + name).c_str());
+                };
+                IM_CHECK(session.objectInfo(index).landscape && !session.objectInfo(index).landscape->cutsMissing);
+                IM_CHECK(showsCutRow("Kind/##value") && !showsCutRow("Margin/##value"));
+                IM_CHECK(!showsCutRow("Spacing/##value/$$0"));
+                ctx->ItemInputValue(cutRow("Count/##value/$$0"), 2);
+                IM_CHECK(cut().solid.count[0] == 2 && showsCutRow("Spacing/##value/$$0"));
+                ctx->ItemClick(cutRow("Own material/##value"));
+                IM_CHECK(cut().solid.material.has_value());
+                ctx->ItemClick(cutRow("Volume/##value"));
+                ctx->ItemClick("//$FOCUSED/Around objects");
+                IM_CHECK(cut().shape == CutShape::Objects);
+                IM_CHECK(!showsCutRow("Kind/##value") && showsCutRow("Margin/##value"));
+                IM_CHECK(showsCutRow("Own material/##value"));
+                ctx->ItemInputValue(cutRow("Margin/##value"), 0.05f);
+                IM_CHECK(cut().margin == static_cast<Float>(0.05f));
+                ctx->ItemClick(cutRow("Add object/##value"));
+                ctx->ItemClick("//$FOCUSED/cabin");
+                IM_CHECK(cut().objects == std::vector<std::string>{"cabin"});
+                IM_CHECK(session.objectInfo(index).compiled && !session.objectInfo(index).landscape->cutsMissing);
+                ctx->ItemClick(cutRow("Remove"));
+                IM_CHECK(landscape().cuts.empty());
             });
             Assert::IsTrue(failure.empty(), failure.c_str(), LINE_INFO());
         }
@@ -1548,6 +1626,17 @@ namespace raytracerui::test
                 IM_CHECK(tree().condition.yearsToRot == static_cast<Float>(100));
                 ctx->ItemInputValue(form("Condition/Years to moss/##value"), -1.f);
                 IM_CHECK(tree().condition.mossYears == Zero<Float>());
+                ctx->ItemInputValue(form("Condition/Fungi per metre/##value"), -1.f);
+                IM_CHECK(tree().condition.fungi == Zero<Float>());
+                ctx->ItemInputValue(form("Condition/Fungi per metre/##value"), 50.f);
+                IM_CHECK(tree().condition.fungi == static_cast<Float>(50));
+                ctx->ItemInputValue(form("Condition/Years dead/##value"), 40.f);
+                (ctx->Yield)(2);
+                // (a bush's trunks are too thin for any)
+                IM_CHECK(!shows("Fungi's material"));
+                ctx->ItemInputValue(form("Trunk radius/##value"), 0.2f);
+                (ctx->Yield)(2);
+                IM_CHECK(shows("Fungi's material"));
                 ctx->ItemInputValue(form("Condition/Years dead/##value"), 0.f);
                 IM_CHECK(!shows("Form/Condition/Wind from (deg)/##value"));
                 ctx->ItemInputValue(form("Condition/Wind (m\\/s)/##value"), 1000.f);
@@ -1945,6 +2034,8 @@ namespace raytracerui::test
                 IM_CHECK(sky.stars->seed != seed && sky.stars->seed >= 0 && sky.stars->seed <= StarsModel::MaxSeed);
                 ctx->ItemInputValue(ctx->GetID("Star seed/##value", background), 12);
                 IM_CHECK(sky.stars->seed == 12);
+                ctx->ItemInputValue(ctx->GetID("Airglow/##value", background), 3.f);
+                IM_CHECK(sky.airglow == static_cast<Float>(3));
 
                 // the band's place without a band
                 IM_CHECK(shows("Galaxy tilt"));
@@ -1956,7 +2047,7 @@ namespace raytracerui::test
                 // space: none of what the air makes, portals where it is a light
                 ctx->ItemClick(ctx->GetID("Air/##value", background));
                 IM_CHECK(!sky.air && counted.scene.environment() == nullptr);
-                IM_CHECK(!shows("Turbidity") && shows("Latitude") && shows("Brightness"));
+                IM_CHECK(!shows("Turbidity") && !shows("Airglow") && shows("Latitude") && shows("Brightness"));
                 IM_CHECK(!ctx->ItemExists(ctx->GetID("Portals/###list", background)));
                 ctx->ItemClick(ctx->GetID("Environment light/##value", background));
                 IM_CHECK(sky.environmentLight && counted.scene.environment() != nullptr);
@@ -2056,6 +2147,8 @@ namespace raytracerui::test
                 open(layer.c_str());
                 ctx->ItemInputValue(ctx->GetID((layer + "/Base height/##value").c_str(), background), 900.f);
                 IM_CHECK(sky.clouds[0].height == static_cast<Float>(900));
+                ctx->ItemInputValue(ctx->GetID((layer + "/Rain/##value").c_str(), background), 5.f);
+                IM_CHECK(sky.clouds[0].rain == static_cast<Float>(5));
                 click((layer + "/Kind/##value").c_str());
                 ctx->ItemClick("//$FOCUSED/Altocumulus");
                 IM_CHECK(sky.clouds[0].height == CloudsModel::of(sky.clouds[0].kind).height);

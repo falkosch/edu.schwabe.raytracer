@@ -5,12 +5,15 @@
 #include "CompiledPlants.h"
 #include "CompiledTree.h"
 #include "CompiledObjectInfo.h"
+#include "CompiledSea.h"
 #include "CompiledSky.h"
+#include "CompiledWater.h"
 #include "GlowingForm.h"
 #include "NoiseKind.h"
 #include "PlantFate.h"
 #include "SceneModel.h"
 #include "form_compilation.h"
+#include "ObjectsFootprint.h"
 
 #include <raytracing/common/noise/NoiseGenerator.h>
 #include <raytracing/scene/Resources.h>
@@ -54,8 +57,13 @@ namespace scenemodel
         // out, missing textures sample grey; both are logged.
         void apply(const SceneModel& model);
 
-        // The same without a copy of the model: the compiler keeps the shared one to compare the next with
-        void apply(std::shared_ptr<const SceneModel> shared);
+        // The same without a copy of the model: the compiler keeps the shared one to compare the next with. quick: for
+        // an edit that others follow at once, as while a slider is dragged: landscapes get rougher meshes
+        // (quickCoarseness), which the same model applied without it replaces
+        void apply(std::shared_ptr<const SceneModel> shared, bool quick = false);
+
+        // Whether the raytracer's scene of the model would be another one with quick
+        [[nodiscard]] static bool hasQuickForms(const SceneModel& model) noexcept;
 
         // What the scene knows of the model's objects as applied last, by index; safe to call from any thread
         [[nodiscard]] std::vector<CompiledObjectInfo> objectInfos() const;
@@ -93,12 +101,20 @@ namespace scenemodel
         [[nodiscard]] Float throughClouds() const;
 
         // An open sky's apparent temperature at the zenith (degrees Celsius): the given one, a clear sky's, 40 degrees
-        // below the air's, over a physical sky, less where clouds cover it (clearShareForHeat), or none
+        // below the air's, over a physical sky, before which its clouds shine as they are, space's 2.7 K over one
+        // without air, or none
         [[nodiscard]] static std::optional<Float>
         skyTemperature(const HeatModel& heat, const BackgroundModel& background) noexcept;
 
-        // The lux under which a white surface shows as white: the given ones, those of a physical sky's exposure, or
-        // 500
+        // The air's pressure (kPa): the given one, none under a sky without air, else the Earth's
+        [[nodiscard]] static Float airPressure(const HeatModel& heat, const BackgroundModel& background) noexcept;
+
+        // The temperature that the objects' heat counts from (degrees Celsius): the air's, or in space without any that
+        // of a grey ball in the suns' light (6 degrees at the Earth's distance)
+        [[nodiscard]] static Float airTemperature(const HeatModel& heat, const BackgroundModel& background);
+
+        // The lux under which a white surface shows as white: the given ones, those of a physical sky's exposure, with
+        // air or with suns, or 500
         [[nodiscard]] static Float
         whiteIlluminance(const HeatModel& heat, const BackgroundModel& background) noexcept;
 
@@ -112,6 +128,11 @@ namespace scenemodel
         raytracer::Scene* scene;
         raytracer::Resources* resources;
 
+        // Whether the model being applied is one of several that follow each other quickly
+        bool quickly{};
+        // How many of its scene's units a metre has (HeatModel::unitsPerMeter)
+        Float unitsPerMeter{One<Float>()};
+
         // By the model's objects (nullptr where an object wasn't compiled) and lights (emitters: nullptr for point and
         // directional lights)
         std::vector<raytracer::SceneObject*> objects;
@@ -122,11 +143,17 @@ namespace scenemodel
         // A sky's suns, moons and planets, the scene's last lights (skyLightCount): as they are now, and those in the
         // scene
         std::vector<raytracer::LightInfo> skyLightInfos;
+        // The moons and planets of the sky, for what a thermal camera sees of them; null without any
+        std::shared_ptr<const raytracer::sky::Heavens> skyBodies;
         std::vector<raytracer::LightInfo*> skyLights;
 
         // By the model's objects: the shaders that their shaders sample without owning them (products). They live as
         // long as the shaders that use them.
         std::vector<std::vector<std::unique_ptr<const MaterialShader>>> objectShaders;
+        // By the model's objects: the waves of those whose bumps they are; and those of all water, by what raises them
+        std::vector<std::optional<CompiledWater>> waters;
+        std::vector<CompiledSea> seas;
+
         // The noise generators by kind and seed, which the noise shaders share and keep: one goes with the last
         // shader that samples it (a seed dragged in the explorer doesn't pile them up, 35 KB each for Perlin's)
         std::map<std::pair<NoiseKind, int>, std::weak_ptr<const raytracer::NoiseGenerator>> noiseGenerators;
@@ -236,6 +263,23 @@ namespace scenemodel
         [[nodiscard]] raytracer::LandscapeParameters
         landscapeParameters(const SceneModel& model, ASizeT index, bool warn) const;
 
+        // The solids that are cut out of it, those around other objects where these stand now
+        [[nodiscard]] std::vector<FormOperandModel>
+        landscapeCuts(const SceneModel& model, ASizeT index, bool warn) const;
+
+        // What the objects of that name take of the landscape of the model's object of that index where they stand
+        // now, those that stand on its ground too if grounded. use: what for, for the warning (warn) where there is
+        // none
+        [[nodiscard]] ObjectsFootprint footprintOf(
+            const SceneModel& model, ASizeT index, const std::string& name, bool grounded, bool warn, const char* use
+        ) const;
+
+        // The landscape's mesh without its cuts; null where it has none, and, with an error in the log, where they
+        // don't compile
+        [[nodiscard]] std::unique_ptr<const raytracer::CutMesh> cutOut(
+            const ObjectModel& object, const std::vector<FormOperandModel>& cuts, const raytracer::Mesh& ground
+        ) const;
+
         // Generates the landscapes anew that differ now, by their own parameters or as an object in one of their
         // clearings moved, settles those whose ground, trees, plants or storm differ, and adds what they changed to
         // updateInPlace's lists; whether one of them scatters. replantedOut: whether the plants lost their objects on
@@ -245,7 +289,7 @@ namespace scenemodel
             bool& replantedOut
         );
 
-        // Gives a landscape's object the ground
+        // Gives a landscape's object the ground, without the landscape's cuts
         void showGround(const SceneModel& model, CompiledLandscape& landscape, raytracer::Landscape&& ground);
 
         // What happened on a landscape whose object has the ground without pits: fells the trees of their own on it
@@ -300,6 +344,9 @@ namespace scenemodel
         // Gives the plants of a kind their material
         void shadePlants(const PlantsModel& model, CompiledPlants& planted, ASizeT kind);
 
+        // The trees of the plants' variants, added to those given
+        static void addTrees(const std::vector<PlantsModel>& models, std::vector<raytracer::TreeParameters>& treesOut);
+
         // Brings the plants to the model where their landscapes are as they were, and adds what moved to
         // updateInPlace's list
         void updatePlants(const SceneModel& model, std::vector<raytracer::SceneObject*>& movedOut);
@@ -327,9 +374,25 @@ namespace scenemodel
         // The materials the hits of the model's object of that index name from 1
         // (raytracer::FacetIntersection::material): its CSG form's operand materials (operandMaterials), or its mesh's
         // materials (meshMaterials: its file's, those of a tree's parts or of a landscape's pits, but those the object
-        // replaces), with the moss on a dead tree's; and its own material with it
+        // replaces) with the moss on a dead tree's, and those of a landscape's cuts after them; and its own material
+        // with the moss
         [[nodiscard]] std::vector<MaterialModel> numberedMaterials(ASizeT index, const ObjectModel& object) const;
         [[nodiscard]] MaterialModel ownMaterial(ASizeT index, const ObjectModel& object) const;
+
+        // The waves and the foam under the conditions, shared with the other water that has them
+        [[nodiscard]] std::shared_ptr<const raytracer::WaterWaves> wavesOf(const raytracer::WaveConditions& conditions);
+        [[nodiscard]] std::shared_ptr<const raytracer::WaterFoam> foamOf(const raytracer::WaveConditions& conditions);
+
+        // What raises the waves of the model's object of that index, whose bump channel they are: the wind has blown
+        // over as much of its water as there is, unless the model says how far
+        [[nodiscard]] raytracer::WaveConditions wavesOn(ASizeT index, const WavesModel& waves) const;
+
+        // Gives water whose form has a level top its waves as a surface (raytracer::WavyForm), and takes them where it
+        // has none any more, and compiles materials anew whose waves are others where the object stands now. After all
+        // objects are placed
+        void raiseWaves(
+            const SceneModel& model, std::vector<ASizeT>& changedOut, std::vector<raytracer::SceneObject*>& movedOut
+        );
         [[nodiscard]] static std::vector<MaterialModel>
         numberedMaterials(const raytracer::Mesh& mesh, const std::vector<MeshMaterialModel>& replacements);
 
@@ -385,8 +448,7 @@ namespace scenemodel
         // The background's shader; an environment of the same image in the same projection as the scene's keeps its
         // sampler (turning or brightening it builds no new grid). An ambient light that follows the background is set
         // after it
-        // unitsPerMeter: how large the scene is, for the clouds' shadows
-        void setBackground(const BackgroundModel& background, Float unitsPerMeter);
+        void setBackground(const BackgroundModel& background);
 
         // The clouds of a sky with air as the raytracer generates them: layers and noises are kept while what they are
         // made of stays

@@ -220,6 +220,13 @@ namespace raytracer
                             cache.shadowCache, statistics
                         );
                     }
+                    const auto from = convert<Float4>(aos(scatter.points, lane));
+                    const auto direction = convert<Float4>(aos(directions, lane));
+                    // (a branch: few lamps are as far away)
+                    if (scene.airDims(from, direction, distances[lane], context))
+                    {
+                        brought[lane] *= scene.passedByAir(from, direction, distances[lane], context);
+                    }
                     sum.data += brought[lane] * scattered;
                 }
             }
@@ -465,10 +472,11 @@ namespace raytracer
         // The light of a ray without samples that the rows of its lights say, but for the distant ones: 8 rows at a
         // time, each with what the fog takes on the light's way to its brightest stratum
         [[nodiscard]] spectral::SpectralVector lightOfRows(
-            const SceneShader& scene, const FogContext& context, const FogWay& way, const Ray& ray,
+            const SceneShader& scene, const SpectralContext& spectralContext, const FogWay& way, const Ray& ray,
             const std::span<const FogRow> rows
         ) noexcept
         {
+            const auto& context = spectralContext.fog;
             const auto origin = Float3x8(convert<Float3>(ray.origin));
             const auto direction = Float3x8(convert<Float3>(ray.direction));
             const auto& sceneLights = scene.getLights();
@@ -499,8 +507,15 @@ namespace raytracer
                             -convert<Float4>(aos(directions, lane))
                         );
                     }
-                    light += (glows ? context.glows : context.lights).spectrumOf(fogLight)
+                    auto spectrum = (glows ? context.glows : context.lights).spectrumOf(fogLight)
                         * spectral::SpectralVector(itsLight);
+                    const auto from = convert<Float4>(aos(points, lane));
+                    const auto towards = convert<Float4>(aos(directions, lane));
+                    if (scene.airDims(from, towards, lengths[lane], spectralContext))
+                    {
+                        spectrum *= scene.passedByAir(from, towards, lengths[lane], spectralContext);
+                    }
+                    light += spectrum;
                 }
                 count = Zero<ASizeT>();
             };
@@ -553,6 +568,11 @@ namespace raytracer
         }
         result.transmittance = way.transmittance();
         result.depth = way.to();
+        // (a branch: only a sky's air asks for it)
+        if (scene.airShows(ray, way.to(), context))
+        {
+            result.middle = way.middle();
+        }
 
         // light scattered more than once: as if the ambient light came from everywhere
         auto albedo = Zero<spectral::SpectralVector>();
@@ -731,7 +751,7 @@ namespace raytracer
         }
         if (unsampled && meanAlbedo > Zero<Float>())
         {
-            estimated += lightOfRows(scene, context.fog, way, ray, rows);
+            estimated += lightOfRows(scene, context, way, ray, rows);
             // (with the wisps as the ray's whole way through them has them)
             const auto smooth = One<Float>() - way.smoothTransmittance();
             const auto wisps = smooth > Zero<Float>() ? (One<Float>() - way.transmittance()) / smooth : One<Float>();

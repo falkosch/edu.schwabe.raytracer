@@ -18,6 +18,8 @@
 #include <raytracing/shading/LightSurface.h>
 #include <raytracing/shading/BoxLightFaces.h>
 #include <raytracing/shading/shaders/EnvironmentShader.h>
+#include <raytracing/shading/shaders/SkyShader.h>
+#include <raytracing/shading/sky/air_depth.h>
 #include <raytracing/shading/PhotometricProfile.h>
 #include <raytracing/shading/Raytrace.h>
 #include <raytracing/shading/SceneShaderContainment.h>
@@ -1978,6 +1980,33 @@ namespace raytracer::test {
       );
     }
 
+    TEST_METHOD(lightReachesWhatLiesInWater) {
+      // the floor point 1.5 below the surface of a pool, or of a lake without an end: the light passes the surface once
+      // and the water down to the point
+      const auto length = Two<Float>();
+      const auto depth = OneHalf<Float>();
+      const auto lightingOf = [](std::unique_ptr<SceneObject> water) {
+        std::vector<std::unique_ptr<SceneObject>> objects;
+        objects.push_back(std::move(water));
+        return lightingThrough(std::move(objects)).front();
+      };
+      const auto absorbing = zeroW(Float4(length));
+      auto pool = occluder(
+          std::make_unique<Box>(), Float3(Two<Float>()), Float3(Zero<Float>(), -OneHalf<Float>(), Zero<Float>()),
+          absorbing, OneHalf<Float>()
+      );
+      auto lake = occluder(
+          std::make_unique<Plane>(), One<Float3>(), Float3(Zero<Float>(), Half<Float>(), Zero<Float>()), absorbing,
+          OneHalf<Float>()
+      );
+      lake->rotate(Float3(static_cast<Float>(-90), Zero<Float>(), Zero<Float>()));
+      const auto dry = lightingOf(nothing());
+      const auto expected = static_cast<Float>(0.96) * std::exp(-depth / length);
+      const auto tolerance = static_cast<Float>(2e-3);
+      Assert::AreEqual(expected, lightingOf(std::move(pool)) / dry, tolerance, L"a pool", LINE_INFO());
+      Assert::AreEqual(expected, lightingOf(std::move(lake)) / dry, tolerance, L"a lake", LINE_INFO());
+    }
+
     TEST_METHOD(aCachedOccludersGlassPartIsNoShadow) {
       // an object with an opaque part, whose shadow the first point is in, and a pane, through which the second point
       // is lit: the cache remembers the object, not that all of it is opaque
@@ -3627,6 +3656,74 @@ namespace raytracer::test {
       Assert::IsTrue(own.specular > Zero<Float>(), L"a highlight", LINE_INFO());
       Assert::AreEqual(own.specular, given.specular, L"specular", LINE_INFO());
       Assert::AreEqual(own.diffuse, given.diffuse, L"diffuse", LINE_INFO());
+    }
+
+    // The sky's air dims a lamp by the way to it, the blue more than the red: not within a room's size, and not a sun,
+    // whose light comes from outside the air
+    TEST_METHOD(theSkysAirDimsDistantLamps) {
+      const auto metersPerUnit = Two<Float>();
+      const auto direction = normalize3(Float4(Zero<Float>(), Half<Float>(), One<Float>(), Zero<Float>()));
+      const auto litAt = [&](const Float distance, const bool air, const bool sun, spectral::SpectralVector &passed) {
+        Scene scene{};
+        scene.buildSceneGraph();
+        if (air) {
+          scene.setBackgroundShader(std::make_unique<SkyShader>(
+              Half<Float>(), Zero<Float>(), static_cast<Float>(4), zeroW(Half<Float4>()), One<Float>()
+          ));
+        }
+        auto surroundings = scene.getHeatSurroundings();
+        surroundings.unitsPerMeter = One<Float>() / metersPerUnit;
+        scene.setHeatSurroundings(surroundings);
+        const auto floor = floorPoint();
+        auto light = pointLightAt(floor.vertex + direction * Float4(distance));
+        light->emittance = RGBS(Float4(distance * distance));
+        if (sun) {
+          light->direction = direction;
+          light->emittance = One<RGBS>();
+        }
+        scene.getLights().push_back(std::move(light));
+        const auto context =
+            scene.createSpectralContext(spectral::LAMBDA_MIN + Half<Float>() * spectral::LAMBDA_RANGE);
+        const auto path = sky::AirPath(
+            direction, zeroW(floor.vertex + direction * Float4(static_cast<Float>(20) / metersPerUnit))
+                * Float4(metersPerUnit), distance * metersPerUnit - static_cast<Float>(20)
+        );
+        passed = exp(-context.air.along(path, path.length()));
+        const Raytrace incident{
+            RayCast{
+                Ray{Float4(Zero<Float>(), Zero<Float>(), NegativeTwo<Float>(), One<Float>()),
+                    normalize3(Float4(Zero<Float>(), NegativeOne<Float>(), Two<Float>(), Zero<Float>()))},
+                Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)
+            },
+            nullptr, 0, One<Float>(), &context
+        };
+        PerLightShadowCache::ShadowCacheType shadowCache(2);
+        StatisticsCookie statistics{};
+        return scene.sampleLighting(
+            incident, Float4(static_cast<Float>(1e-9)), Half<Float>(), opaqueLobe(Zero<Float>()), floor, 0, 0, 0,
+            shadowCache, statistics
+        ).diffuse.data;
+      };
+      const auto assertShare = [](const spectral::SpectralVector &expected, const spectral::SpectralVector &light,
+                                  const spectral::SpectralVector &clear, const wchar_t *const what) {
+        for (ASizeT lane = 0; lane < Float8::SIZE; ++lane) {
+          Assert::AreEqual(expected[lane], light[lane] / clear[lane], static_cast<Float>(1e-3), what, LINE_INFO());
+        }
+      };
+      spectral::SpectralVector passed;
+      for (const auto distance : {static_cast<Float>(300), static_cast<Float>(3000)}) {
+        const auto clear = litAt(distance, false, false, passed);
+        const auto light = litAt(distance, true, false, passed);
+        Assert::IsTrue(allTrue(passed < Float8(static_cast<Float>(0.99))), L"some is taken", LINE_INFO());
+        assertShare(passed, light, clear, L"by the way");
+      }
+      const auto nearby = static_cast<Float>(8);
+      const auto closeBy = litAt(nearby, true, false, passed);
+      assertShare(One<spectral::SpectralVector>(), closeBy, litAt(nearby, false, false, passed), L"none in a room");
+      const auto sunlight = litAt(One<Float>(), true, true, passed);
+      assertShare(
+          One<spectral::SpectralVector>(), sunlight, litAt(One<Float>(), false, true, passed), L"none of a sun's"
+      );
     }
 
     TEST_METHOD(anotherLobeGivesTheHighlightsItsShape) {

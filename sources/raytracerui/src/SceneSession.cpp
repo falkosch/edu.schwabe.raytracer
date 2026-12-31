@@ -37,7 +37,7 @@ namespace raytracerui
         // On the render thread, or before rendering starts
         void run(std::shared_ptr<const scenemodel::SceneModel> model, const ASizeT modelLayout,
                  const ASizeT modelGeneration, const TreeBalancerChoice& sceneChoice,
-                 const TreeBalancerChoice& meshChoice)
+                 const TreeBalancerChoice& meshChoice, const bool quick = false)
         {
             // another scene, or this one reloaded: the resources let go of what the scene before the last one used
             // alone, and try the files that didn't load again
@@ -53,7 +53,7 @@ namespace raytracerui
                 meshBalancer = meshChoice;
             }
             // the compiler keeps this model: no further copy
-            compiler.apply(std::move(model));
+            compiler.apply(std::move(model), quick);
             if (sceneChoice != sceneBalancer)
             {
                 scene->setTreeBalancer(createBalancer(sceneChoice));
@@ -180,10 +180,20 @@ namespace raytracerui
         return current;
     }
 
-    void SceneSession::commit()
+    void SceneSession::commit(const bool dragged)
     {
         dirty = true;
+        submit(dragged && scenemodel::SceneCompiler::hasQuickForms(current));
+    }
+
+    bool SceneSession::settle()
+    {
+        if (!rough)
+        {
+            return false;
+        }
         submit();
+        return true;
     }
 
     void SceneSession::markEdited() noexcept
@@ -445,6 +455,7 @@ namespace raytracerui
         ++layouts;
         if (immediately)
         {
+            rough = false;
             worker->run(
                 std::make_shared<const scenemodel::SceneModel>(current), layouts, scenes, sceneTreeBalancer,
                 meshTreeBalancer
@@ -454,13 +465,14 @@ namespace raytracerui
         submit();
     }
 
-    void SceneSession::submit()
+    void SceneSession::submit(const bool quick)
     {
+        rough = quick;
         enqueue([workerShared = worker, model = std::make_shared<const scenemodel::SceneModel>(current),
                     modelLayout = layouts, modelGeneration = scenes, scene = sceneTreeBalancer,
-                    mesh = meshTreeBalancer]
+                    mesh = meshTreeBalancer, quick]
         {
-            workerShared->run(model, modelLayout, modelGeneration, scene, mesh);
+            workerShared->run(model, modelLayout, modelGeneration, scene, mesh, quick);
         });
     }
 

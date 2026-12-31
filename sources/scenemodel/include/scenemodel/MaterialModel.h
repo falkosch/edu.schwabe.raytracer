@@ -86,7 +86,7 @@ namespace scenemodel
         MaterialHeatModel heat{};
         // How high the bump channel's 1 lies above its 0 (scene units), whatever the type: the light then falls as if
         // the surface rose and fell by it, while its outline stays smooth. Below 0 hollows where there were hills; 0:
-        // no bumps. The channel is a solid noise, unless it is overridden
+        // no bumps. The channel is a solid noise, unless it is overridden; waves have a height of their own (wavy)
         Float bumpHeight{Zero<Float>()};
 
         // The largest anisotropy either way
@@ -122,8 +122,15 @@ namespace scenemodel
         // Whether a thin film covers it: a Dielectric with a film thickness above 0
         [[nodiscard]] bool filmed() const noexcept;
 
-        // Whether it has bumps: a bump height, and a bump channel that isn't one value everywhere
+        // Whether it has bumps: a bump height, and a bump channel that isn't one value everywhere; or waves
         [[nodiscard]] bool bumpy() const noexcept;
+
+        // Whether its bumps are a wind's waves on water (the bump channel's kind): as high as the wind makes them,
+        // whatever the bump height
+        [[nodiscard]] bool wavy() const noexcept;
+
+        // Whether waves are in any of its channels (ChannelModel::hasWaves)
+        [[nodiscard]] bool hasWaves() const noexcept;
 
         // The absorption lengths per linear sRGB channel (the light falls to 1/e over them): the absorption distance
         // over -ln of the absorption colour's channel, kept within MinTransmission and 1 - MinTransmission

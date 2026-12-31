@@ -5,6 +5,8 @@
 #include "scenemodel/metal_spectra.h"
 #include "scenemodel/substance_properties.h"
 
+#include <algorithm>
+
 namespace scenemodel
 {
     namespace
@@ -154,7 +156,18 @@ namespace scenemodel
     bool MaterialModel::bumpy() const noexcept
     {
         const auto& heights = channelOverride(MaterialChannel::Bump);
-        return bumpHeight != Zero<Float>() && !(heights && heights->kind == ChannelKind::Constant);
+        return wavy() || (bumpHeight != Zero<Float>() && !(heights && heights->kind == ChannelKind::Constant));
+    }
+
+    bool MaterialModel::wavy() const noexcept
+    {
+        const auto& heights = channelOverride(MaterialChannel::Bump);
+        return heights && heights->kind == ChannelKind::Waves;
+    }
+
+    bool MaterialModel::hasWaves() const noexcept
+    {
+        return std::ranges::any_of(channels, [](const auto& channel) { return channel && channel->hasWaves(); });
     }
 
     bool MaterialModel::filmed() const noexcept

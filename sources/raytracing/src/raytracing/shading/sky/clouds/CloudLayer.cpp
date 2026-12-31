@@ -33,6 +33,11 @@ namespace raytracer::sky
             static_cast<Float>(0.45), static_cast<Float>(0.5), static_cast<Float>(0.14), static_cast<Float>(0.06),
             static_cast<Float>(0.9), static_cast<Float>(0.45), static_cast<Float>(0.2)
         };
+        // (its height has a profile of its own: anvilProfile)
+        constexpr ThickField CumulonimbusField{
+            static_cast<Float>(0.55), static_cast<Float>(0.5), static_cast<Float>(0.16), static_cast<Float>(0.06),
+            static_cast<Float>(0), static_cast<Float>(0), static_cast<Float>(0.1)
+        };
 
         // The size of the gatherings, the billows and the frills, in clouds
         constexpr auto GatheringSize = static_cast<Float>(3.1);
@@ -43,7 +48,18 @@ namespace raytracer::sky
 
         [[nodiscard]] const ThickField& fieldOf(const CloudKind kind) noexcept
         {
-            return kind == CloudKind::Cumulus ? CumulusField : StratocumulusField;
+            return kind == CloudKind::Cumulus ? CumulusField
+                : kind == CloudKind::Cumulonimbus ? CumulonimbusField
+                : StratocumulusField;
+        }
+
+        // What falls from clouds of the kind at the height: from about 2500 m on they lie in the frost
+        [[nodiscard]] Precipitation::Kind fallingFrom(const CloudKind kind, const Float height) noexcept
+        {
+            constexpr auto Frost = static_cast<Float>(2500);
+            return kind == CloudKind::Cirrus ? Precipitation::Kind::Crystals
+                : height > Frost ? Precipitation::Kind::Snow
+                : Precipitation::Kind::Rain;
         }
 
         // 0 from 0 down, 1 from 1 up, level at both
@@ -51,6 +67,21 @@ namespace raytracer::sky
         {
             const auto t = clamp(values, Zero<Float8>(), One<Float8>());
             return t * t * (Float8(static_cast<Float>(3)) - Two<Float8>() * t);
+        }
+
+        // How much a height within a thunderstorm's cloud belongs to its anvil, and what the field loses there: its
+        // tower narrows, the anvil spreads far beyond it, and the stratosphere ends it
+        [[nodiscard]] Float8 anvilShare(const Float8& heights) noexcept
+        {
+            return smoothStep((heights - Float8(static_cast<Float>(0.66))) * Float8(static_cast<Float>(6)));
+        }
+
+        [[nodiscard]] Float8 anvilProfile(const Float8& heights, const Float8& anvil) noexcept
+        {
+            const auto narrowing = smoothStep((heights - Float8(static_cast<Float>(0.05))) * Two<Float8>());
+            const auto end = smoothStep((heights - Float8(static_cast<Float>(0.93))) * Float8(static_cast<Float>(15)));
+            return narrowing * Float8(static_cast<Float>(0.12)) - anvil * Float8(static_cast<Float>(0.3))
+                + end * Float8(static_cast<Float>(1.5));
         }
 
         // What is left of features of the size to a ray of the width: all to one of a sixth of it, nothing to one as
@@ -64,7 +95,8 @@ namespace raytracer::sky
     CloudLayer::CloudLayer(const CloudLayerParameters& parametersIn, std::shared_ptr<const CloudNoises> noisesIn)
         : parameters(parametersIn), noises(std::move(noisesIn)),
           most((isThin(parametersIn.kind) ? parametersIn.thickness : One<Float>()) / parametersIn.distance),
-          threshold(std::numeric_limits<Float>::infinity()), transmittance(One<Float>())
+          threshold(std::numeric_limits<Float>::infinity()), transmittance(One<Float>()),
+          falling(fallingFrom(parametersIn.kind, base()), parametersIn.rain, base(), parametersIn.windSpeed)
     {
         if (!empty())
         {
@@ -85,15 +117,26 @@ namespace raytracer::sky
     bool CloudLayer::shows(const CloudLayerParameters& other) const noexcept
     {
         // the bindings name every member: a new one doesn't compile until it is compared here
-        const auto& [kind, seed, cover, height, thickness, size, distance, wind, drift] = parameters;
+        const auto& [kind, seed, cover, height, thickness, size, distance, wind, drift, rain, windSpeed] = parameters;
         return kind == other.kind && seed == other.seed && cover == other.cover && height == other.height
             && thickness == other.thickness && size == other.size && distance == other.distance
-            && allTrue(wind == other.wind) && drift == other.drift;
+            && allTrue(wind == other.wind) && drift == other.drift && rain == other.rain
+            && windSpeed == other.windSpeed;
     }
 
     bool CloudLayer::empty() const noexcept
     {
         return !(parameters.cover > Zero<Float>()) || !(parameters.thickness > Zero<Float>());
+    }
+
+    Float CloudLayer::base() const noexcept
+    {
+        return parameters.height + (isThin(parameters.kind) ? Half<Float>() * parameters.thickness : Zero<Float>());
+    }
+
+    Float CloudLayer::bottom() const noexcept
+    {
+        return empty() ? base() : base() - falling.reach();
     }
 
     Float3x8 CloudLayer::inClouds(const Float3x8& places) const noexcept
@@ -108,29 +151,43 @@ namespace raytracer::sky
     }
 
     Float8 CloudLayer::thickField(
-        const Float3x8& places, const Float8& heights, const Float width, const Float detailedFrom
+        const Float3x8& placesIn, const Float8& heights, const Float width, const Float detailedFrom
     ) const noexcept
     {
         const auto& field = fieldOf(parameters.kind);
+        const auto storms = parameters.kind == CloudKind::Cumulonimbus;
+        const auto anvil = storms ? anvilShare(heights) : Zero<Float8>();
+        // (the wind up there carries the anvils ahead)
+        const auto places = storms ? Float3x8(
+            placesIn.soaX - anvil * Float8(static_cast<Float>(0.15)), placesIn.soaY, placesIn.soaZ
+        ) : placesIn;
+        // (a storm's towers stand upright, from their base up into the anvils)
+        const auto upright = storms ? places.soaY * Float8(static_cast<Float>(0.3)) : places.soaY;
         const auto perGathering = Float8(One<Float>() / GatheringSize);
         const auto rolled = parameters.kind == CloudKind::Stratocumulus ? static_cast<Float>(0.6) : One<Float>();
         auto sum = noises->wisps.at(Float3x8(
-            places.soaX * perGathering, places.soaY * perGathering * Float8(static_cast<Float>(0.3)),
+            places.soaX * perGathering, upright * perGathering * Float8(static_cast<Float>(0.3)),
             places.soaZ * perGathering
         )) * Float8(field.gatherings);
         sum = multiplyAdd(
-            noises->billows.at(Float3x8(places.soaX * Float8(rolled), places.soaY, places.soaZ)),
+            noises->billows.at(Float3x8(places.soaX * Float8(rolled), upright, places.soaZ)),
             Float8(field.clouds * leftOf(One<Float>(), width)), sum
         );
         const auto above = max(heights - Float8(field.lossFrom), Zero<Float8>())
             * Float8(One<Float>() / (One<Float>() - field.lossFrom));
         const auto below = One<Float8>() - heights * Float8(One<Float>() / BaseShare);
         sum -= above * Float8(field.loss) + max(below, Zero<Float8>()) * Float8(static_cast<Float>(0.6));
+        if (storms)
+        {
+            sum -= anvilProfile(heights, anvil);
+        }
         // (a branch: most places lie in clear air or in the middle of ways between clouds)
         if (!anyTrue(sum > Float8(detailedFrom)))
         {
             return sum;
         }
+        // (ice has no billows)
+        const auto smoother = One<Float8>() - anvil * Float8(static_cast<Float>(0.7));
         const auto addBillows = [&](const Float size, const Float weight)
         {
             // (a branch: most lookups are by rays and steps too wide for the frills)
@@ -139,7 +196,7 @@ namespace raytracer::sky
                 const auto perSize = Float8(One<Float>() / size);
                 sum = multiplyAdd(
                     noises->billows.at(Float3x8(places.soaX * perSize, places.soaY * perSize, places.soaZ * perSize)),
-                    Float8(weight * left), sum
+                    Float8(weight * left) * smoother, sum
                 );
             }
         };
@@ -193,17 +250,71 @@ namespace raytracer::sky
 
     Float8 CloudLayer::extinction(const Float3x8& places, const Float width, const bool detailed) const noexcept
     {
+        // (a branch: of a thin layer nothing else counts here)
+        const auto falls = fallingAt(places, width);
+        if (isThin(parameters.kind))
+        {
+            return falls;
+        }
         const auto heights = (places.soaY - Float8(parameters.height)) * Float8(One<Float>() / parameters.thickness);
         const auto within = (heights >= Zero<Float8>()) & (heights <= One<Float8>());
         if (!anyTrue(within))
         {
-            return Zero<Float8>();
+            return falls;
         }
         const auto field = thickField(
             inClouds(places), heights, width / parameters.size,
             detailed ? leastField() : std::numeric_limits<Float>::infinity()
         );
-        return select(within, extinctionOf(field, heights), Zero<Float8>());
+        return select(within, extinctionOf(field, heights), falls);
+    }
+
+    Float8 CloudLayer::fallingAt(const Float3x8& places, const Float width) const noexcept
+    {
+        // from how high in a thick layer it comes, and the size of its strands, in clouds
+        constexpr auto Source = static_cast<Float>(0.3);
+        constexpr auto StrandSize = static_cast<Float>(0.07);
+        // (first: most layers let nothing fall)
+        if (!(falling.reach() > Zero<Float>()))
+        {
+            return Zero<Float8>();
+        }
+        const auto below = Float8(base()) - places.soaY;
+        // (what lies at one of its ends lies in it, however that was rounded)
+        const auto tolerance = static_cast<Float>(1e-3) * base();
+        const auto within = (below > Float8(-tolerance)) & (below < Float8(falling.reach() + tolerance));
+        const auto depths = max(below, Zero<Float8>());
+        if (!anyTrue(within))
+        {
+            return Zero<Float8>();
+        }
+        // where it left the clouds that have gone ahead since
+        const auto ahead = falling.behind(depths);
+        const auto thin = isThin(parameters.kind);
+        auto from = inClouds(Float3x8(
+            places.soaX + ahead * Float8(x(parameters.wind)),
+            Float8(parameters.height + Source * parameters.thickness),
+            places.soaZ + ahead * Float8(y(parameters.wind))
+        ));
+        const auto widthInClouds = width / parameters.size;
+        constexpr auto All = std::numeric_limits<Float>::infinity();
+        const auto field =
+            thin ? thinField(from, widthInClouds) : thickField(from, Float8(Source), widthInClouds, All);
+        // from the middles of the clouds, not from their edges
+        const auto share = smoothStep(
+            (field - Float8(threshold + (thin ? static_cast<Float>(0.2) : Zero<Float>())))
+            * Float8(static_cast<Float>(thin ? 4 : 8))
+        );
+        if (!anyTrue(within & (share > Zero<Float8>())))
+        {
+            return Zero<Float8>();
+        }
+        constexpr auto PerStrand = 1 / StrandSize;
+        const auto strands = noises->wisps.at(Float3x8(
+            from.soaX * Float8(PerStrand), Float8(static_cast<Float>(4.7)), from.soaZ * Float8(PerStrand)
+        )) * Float8(leftOf(StrandSize, widthInClouds));
+        const auto stranded = max(One<Float8>() + strands * Float8(static_cast<Float>(1.5)), Zero<Float8>());
+        return select(within, share * stranded * falling.left(depths) * Float8(falling.most()), Zero<Float8>());
     }
 
     Float8 CloudLayer::extinctionOf(const Float8& field, const Float8& heights) const noexcept
@@ -214,6 +325,12 @@ namespace raytracer::sky
         );
         // (a cloud's water grows from its base up)
         const auto water = multiplyAdd(heights, Half<Float8>(), Half<Float8>());
+        if (parameters.kind == CloudKind::Cumulonimbus)
+        {
+            // (the ice of the anvils is thinner)
+            return share * water * (One<Float8>() - anvilShare(heights) * Float8(static_cast<Float>(0.75)))
+                * Float8(most);
+        }
         return share * water * Float8(most);
     }
 
@@ -265,22 +382,32 @@ namespace raytracer::sky
                 places.soaZ + distances * Float8(z(direction))
             );
         };
+        const auto depthBetween = [&](const Float low, const Float high, const ASizeT steps)
+        {
+            const auto from = distanceTo(low);
+            const auto step = (distanceTo(high) - from) * Float8(One<Float>() / static_cast<Float>(steps));
+            auto sum = Zero<Float8>();
+            for (auto index = Zero<ASizeT>(); index < steps; ++index)
+            {
+                const auto at = from + step * Float8(static_cast<Float>(index) + Half<Float>());
+                sum += extinction(placeAt(at), Zero<Float>(), true);
+            }
+            return sum * step;
+        };
+        // (what falls has no fine shapes along its way)
+        constexpr ASizeT FallingSteps = 12;
+        const auto ofFalling =
+            falling.reach() > Zero<Float>() ? depthBetween(bottom(), base(), FallingSteps) : Zero<Float8>();
         if (isThin(parameters.kind))
         {
-            const auto middle = parameters.height + Half<Float>() * parameters.thickness;
+            const auto middle = base();
             const auto slant = Float8(One<Float>() / sineAtHeight(sine, middle));
-            return depth(placeAt(distanceTo(middle)), Zero<Float>()) * slant;
+            // (places above it have none)
+            return ofFalling + select(
+                places.soaY < Float8(middle), depth(placeAt(distanceTo(middle)), Zero<Float>()) * slant, Zero<Float8>()
+            );
         }
-        const auto from = distanceTo(parameters.height);
-        const auto step = (distanceTo(parameters.height + parameters.thickness) - from)
-            * Float8(One<Float>() / static_cast<Float>(Steps));
-        auto sum = Zero<Float8>();
-        for (auto index = Zero<ASizeT>(); index < Steps; ++index)
-        {
-            const auto at = from + step * Float8(static_cast<Float>(index) + Half<Float>());
-            sum += extinction(placeAt(at), Zero<Float>(), true);
-        }
-        return sum * step;
+        return ofFalling + depthBetween(parameters.height, parameters.height + parameters.thickness, Steps);
     }
 
     Float CloudLayer::meanTransmittance() const noexcept

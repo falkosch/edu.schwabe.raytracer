@@ -1,6 +1,9 @@
 #pragma once
 
 #include "HeatSurroundings.h"
+#include "raytracing/shading/sky/AirPath.h"
+#include "raytracing/shading/sky/AirVeil.h"
+#include "raytracing/shading/sky/clouds/CloudCover.h"
 #include "raytracing/shading/spectral/spectrum.h"
 
 #include <vectorization.h>
@@ -48,11 +51,23 @@ namespace raytracer
 
         // What a ray in the unit direction finds that hits nothing, above the air's: nothing, or above the horizon the
         // sky's (below 0): its emissivity along the zenith's way through the air grows as the way does, by the air mass
-        // 1 / sin of the elevation (1 - (1 - e)^m)
-        [[nodiscard]] spectral::Spectrum backgroundExcess(const Float4& direction) const noexcept;
+        // 1 / sin of the elevation (1 - (1 - e)^m). Without air the sky's in every direction. Clouds shine before it as
+        // black bodies of the air's temperature at their height, 6.5 K colder per kilometre (the standard atmosphere's,
+        // ITU-R P.835), behind the air below them, whose water vapour thins to 1 / e every 2 km (there). spread: the
+        // ray's angle; gathers: whether it is one of many that gather what a surface gets (CloudWarmth::cover); from:
+        // where it starts (m, y up from the ground). Moons and planets shine through the air by the heat that their
+        // suns give them (sky::CelestialBody::heat)
+        [[nodiscard]] spectral::Spectrum backgroundExcess(
+            const Float4& direction, Float spread = Zero<Float>(), bool gathers = false,
+            const Float4& from = Zero<Float4>()
+        ) const noexcept;
+
+        // What clouds do to the heat of a surface at the end of the way, above the air's (what the air takes of it:
+        // passedByAir)
+        [[nodiscard]] AirVeil veil(const sky::AirPath& path, Float spread) const noexcept;
 
         // What an open sky's air lets through of what lies beyond it in the unit direction, per wavelength: all without
-        // an open sky, nothing at and below the horizon
+        // an open sky or without air before it, nothing at and below the horizon
         [[nodiscard]] spectral::SpectralVector passedBySky(const Float4& direction) const noexcept;
 
         // What the air lets through of what a ray carries over the scene's units, one share for the band: water vapour
@@ -63,6 +78,13 @@ namespace raytracer
         [[nodiscard]] Float passedByAir(Float distance) const noexcept;
 
     private:
+        // The heat of the moons and planets in the direction, without the air before them: space behind them has none
+        [[nodiscard]] spectral::SpectralVector heatOfBodies(const Float4& direction, Float spread) const noexcept;
+
+        // What clouds that hide a share of what lies behind them send along the way, above the air's
+        [[nodiscard]] spectral::Spectrum
+        excessOf(const sky::CloudCover& cover, const sky::AirPath& path) const noexcept;
+
         // Planck's exponents times the temperature, and what the reference's are in the law (exp(x / T) - 1)
         Float8 exponents;
         Float8 references;
@@ -72,6 +94,8 @@ namespace raytracer
         // the logarithm of what the sky lets through at the zenith
         Float8 skyLogarithms;
         bool openSky;
+        // the sky's above the air's where no air lies before it
+        std::optional<spectral::Spectrum> spaceExcess;
         // passedByAir's exponents per square root of the scene's units
         Float2 airExponents{Zero<Float2>()};
     };

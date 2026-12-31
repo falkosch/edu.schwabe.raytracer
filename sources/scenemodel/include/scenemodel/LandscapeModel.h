@@ -11,6 +11,8 @@ namespace scenemodel
 {
     using namespace vectorization;
 
+    struct LandscapeCutModel;
+
     // A landscape that a seed generates (raytracer::generateLandscape): hills that rise while rivers wear them down, as
     // a solid block around the y axis, its sides along x and z, the sea at y = 0. What lies on it by height and slope,
     // snow, rock or grass, is its material's (ChannelKind::Layers), its water an object of its own
@@ -48,8 +50,13 @@ namespace scenemodel
         // The grid cells along the longer side (1 to MaxResolution)
         int resolution{256};
         std::vector<ClearingModel> clearings;
+        // What is taken out of it, side by side
+        std::vector<LandscapeCutModel> cuts;
 
         // Compares every member (Float2's == yields a mask per component, so it can't be defaulted)
         [[nodiscard]] bool operator==(const LandscapeModel& other) const noexcept;
     };
 }
+
+// the cuts' type, complete wherever a landscape is copied or compared
+#include "FormModel.h"

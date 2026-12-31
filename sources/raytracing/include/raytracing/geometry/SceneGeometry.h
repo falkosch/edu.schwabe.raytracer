@@ -35,6 +35,9 @@ namespace raytracer {
     // The objects that have bounds, as the scene graph was built from them
     [[nodiscard]] GeometryNodeSpan getFiniteObjects() const noexcept;
 
+    // and those without: planes
+    [[nodiscard]] GeometryNodeSpan getInfiniteObjects() const noexcept;
+
     virtual void buildSceneGraph() = 0;
 
   protected:

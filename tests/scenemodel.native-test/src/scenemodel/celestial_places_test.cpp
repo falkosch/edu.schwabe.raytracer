@@ -111,7 +111,8 @@ namespace scenemodel::test
                 );
                 Assert::AreEqual(static_cast<Float>(0.259), moon.angularRadius, static_cast<Float>(0.006), L"its size",
                                  LINE_INFO());
-                Assert::AreEqual(static_cast<Float>(0.2665), places.suns[0].angularRadius, static_cast<Float>(1e-3),
+                // (in June, when the Earth is 1.6 % farther away than on average)
+                Assert::AreEqual(static_cast<Float>(0.2622), places.suns[0].angularRadius, static_cast<Float>(2e-4),
                                  L"the Sun's", LINE_INFO());
                 const auto position = sunPosition(background.latitude, background.day, background.time,
                                                   background.axialTilt);
@@ -142,7 +143,8 @@ namespace scenemodel::test
                 const auto places = celestialPlaces(background);
                 const auto& sun = places.suns[0];
                 farthest = max(farthest, degreesBetween(sun.direction, places.bodies[0].place.direction));
-                Assert::IsTrue(degreesBetween(sun.direction, places.suns[1].direction) < static_cast<Float>(11.6),
+                // (up to asin(3e7 / 1.471e8))
+                Assert::IsTrue(degreesBetween(sun.direction, places.suns[1].direction) < static_cast<Float>(11.8),
                                L"the second sun", LINE_INFO());
                 const auto between = length3(
                     sun.direction * Float4(sun.distance) - places.suns[1].direction * Float4(places.suns[1].distance)

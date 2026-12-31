@@ -35,6 +35,12 @@ namespace raytracerui
 
     namespace
     {
+        // Whether the mouse drags a control: more edits like the one just made follow
+        [[nodiscard]] bool isDragging()
+        {
+            return ImGui::IsAnyItemActive() && ImGui::IsMouseDown(ImGuiMouseButton_Left);
+        }
+
         template <typename Enum>
         using Option = std::pair<Enum, const char*>;
 
@@ -64,6 +70,10 @@ namespace raytracerui
         };
         // Without the scene's objects: a CSG form's operand, a light, a fog
         constexpr std::array PlainClearingShapes{ClearingShapes[0], ClearingShapes[1], ClearingShapes[2]};
+
+        constexpr std::array<Option<CutShape>, 2> CutShapes{
+            {{CutShape::Solid, "Solid"}, {CutShape::Objects, "Around objects"}}
+        };
         constexpr std::array<Option<FormKind>, 27> FormKinds{
             {{FormKind::Sphere, "Sphere"}, {FormKind::Box, "Box"}, {FormKind::Plane, "Plane"}, {FormKind::Disc, "Disc"},
              {FormKind::Cylinder, "Cylinder"}, {FormKind::Cone, "Cone"}, {FormKind::Capsule, "Capsule"},
@@ -210,10 +220,11 @@ namespace raytracerui
         constexpr std::array<Option<ScatteringMethod>, 2> ScatteringMethods{
             {{ScatteringMethod::Profile, "Profile"}, {ScatteringMethod::RandomWalk, "Random walk"}}
         };
-        constexpr std::array<Option<ChannelKind>, 7> ChannelKinds{
+        constexpr std::array<Option<ChannelKind>, 8> ChannelKinds{
             {{ChannelKind::Constant, "Constant"}, {ChannelKind::Texture, "Texture"}, {ChannelKind::Noise, "Noise"},
-             {ChannelKind::SolidNoise, "Solid noise"}, {ChannelKind::Normals, "Surface normals"},
-             {ChannelKind::Product, "Product"}, {ChannelKind::Layers, "Layers by place"}}
+             {ChannelKind::SolidNoise, "Solid noise"}, {ChannelKind::Waves, "Water waves"},
+             {ChannelKind::Normals, "Surface normals"}, {ChannelKind::Product, "Product"},
+             {ChannelKind::Layers, "Layers by place"}}
         };
         constexpr std::array<Option<raytracer::NoiseShape>, 2> NoiseShapes{
             {{raytracer::NoiseShape::Smooth, "Smooth"}, {raytracer::NoiseShape::Ridged, "Ridged"}}
@@ -245,9 +256,10 @@ namespace raytracerui
         constexpr std::array<Option<raytracer::sky::SurfaceKind>, 2> SurfaceKinds{
             {{raytracer::sky::SurfaceKind::Rock, "Rock"}, {raytracer::sky::SurfaceKind::Gas, "Gas"}}
         };
-        constexpr std::array<Option<CloudKind>, 4> CloudKinds{
+        constexpr std::array<Option<CloudKind>, 5> CloudKinds{
             {{CloudKind::Cumulus, "Cumulus"}, {CloudKind::Stratocumulus, "Stratocumulus"},
-             {CloudKind::Altocumulus, "Altocumulus"}, {CloudKind::Cirrus, "Cirrus"}}
+             {CloudKind::Altocumulus, "Altocumulus"}, {CloudKind::Cirrus, "Cirrus"},
+             {CloudKind::Cumulonimbus, "Cumulonimbus"}}
         };
         constexpr std::array<Option<raytracer::FogShape>, 4> FogShapes{
             {{raytracer::FogShape::Everywhere, "Everywhere"}, {raytracer::FogShape::Box, "Box"},
@@ -585,6 +597,40 @@ namespace raytracerui
                 }
             }
             changed |= seedRow("Seed", noise.seed, "Another pattern of the noise");
+            changed |= optionalRow(
+                "Along branches", noise.tubeRadius, static_cast<Float>(0.15), "along the axes",
+                std::max(1e-6f, static_cast<float>(noise.tubeRadius.value_or(One<Float>())) * 0.01f), FLT_MIN,
+                "as thick as %.4g",
+                "Winds the noise around a tree's trunk and branches by their texture coordinates, its size's second "
+                "number along them, so that grooves follow every branch. The sizes hold on a branch of this radius, in "
+                "scene units; thinner ones have as many grooves around them, finer and flatter"
+            );
+            return changed;
+        }
+
+        // The waves that a wind raises on water
+        bool wavesRows(WavesModel& waves)
+        {
+            constexpr auto AlwaysClamp = ImGuiSliderFlags_AlwaysClamp;
+            auto changed = dragRow("Wind (m/s)", waves.wind, 0.02f, 0.f, FLT_MAX, "%.2f",
+                                   "10 m above the water: 1 a breath, 5 a breeze, 10 a fresh wind, 17 a gale; 0: none, "
+                                   "the water is still. From 4 m/s on the waves of wide water break with foam",
+                                   AlwaysClamp);
+            if (!(waves.wind > Zero<Float>()))
+            {
+                return changed;
+            }
+            changed |= dragRow("Wind from (deg)", waves.direction, 0.2f, -FLT_MAX, FLT_MAX, "%.1f",
+                               "From -z (north) over +x (east): 270 from the west");
+            changed |= optionalRow(
+                "Over water for", waves.fetch, static_cast<Float>(1000), "as far as it reaches",
+                std::max(1e-3f, static_cast<float>(waves.fetch.value_or(One<Float>())) * 0.01f), FLT_MIN, "%.4g m",
+                "How far the wind has blown over the water: waves grow on the way, so a pond's stay small. Without a "
+                "tick a plane is the open sea, and a pool's or a pond's water as wide as its form"
+            );
+            changed |= dragRow("Time (s)", waves.time, 0.02f, -FLT_MAX, FLT_MAX, "%.2f",
+                               "The waves run on, the long ones faster");
+            changed |= seedRow("Seed", waves.seed, "Other waves of the same kind");
             return changed;
         }
 
@@ -904,9 +950,14 @@ namespace raytracerui
             return {};
         }
 
-        // A day of the year as a date of a common year ("6 April"; 366 is December 31 of a leap year)
-        [[nodiscard]] std::string dateName(const Float day)
+        // A day of the year as a date of a common year ("6 April"; 366 is December 31 of a leap year), or as its number
+        // where the year isn't as long as the Earth's
+        [[nodiscard]] std::string dateName(const Float day, const Float year)
         {
+            if (std::abs(year - OrbitModel::earths().period) >= One<Float>())
+            {
+                return std::format("day {:.0f}", std::floor(day));
+            }
             static constexpr std::array<std::pair<const char*, int>, 12> Months{{
                 {"January", 31}, {"February", 28}, {"March", 31}, {"April", 30}, {"May", 31}, {"June", 30},
                 {"July", 31}, {"August", 31}, {"September", 30}, {"October", 31}, {"November", 30},
@@ -992,6 +1043,10 @@ namespace raytracerui
                     channel.solidNoise.shape == raytracer::NoiseShape::Ridged ? "ridged" : "smooth",
                     channel.solidNoise.octaves, channel.solidNoise.octaves == 1 ? "" : "s"
                 );
+            case ChannelKind::Waves:
+                return channel.waves.wind > Zero<Float>()
+                           ? std::format("waves by {:.3g} m/s of wind", static_cast<double>(channel.waves.wind))
+                           : std::string("still water");
             case ChannelKind::Normals: return "surface normals";
             case ChannelKind::Product:
                 {
@@ -1675,6 +1730,20 @@ namespace raytracerui
                                   const std::vector<std::string>& meshes, const MaterialRows& materialRows,
                                   const MaterialModel& around);
 
+        // The rows of a CSG layer's operand: its form, placement and grid
+        bool layerOperandRows(
+            FormOperandModel& operand, const std::vector<std::string>& meshes, const MaterialRows& materialRows,
+            const MaterialModel& around
+        );
+
+        // "cylinder, 4 x 1 x 4"
+        [[nodiscard]] std::string layerOperandSummary(const FormOperandModel& operand);
+
+        // The rows of an operand's own material, starting from the one around it; none without materialRows
+        bool ownMaterialRows(
+            FormOperandModel& operand, const MaterialRows& materialRows, const MaterialModel& around, const char* help
+        );
+
         // The rows of a mesh's file (of the names of data/meshes) and the size it is fitted to
         bool meshRows(FormModel& form, const std::vector<std::string>& meshes)
         {
@@ -1880,9 +1949,12 @@ namespace raytracerui
             return changed;
         }
 
-        // The rows of the objects that a clearing lies around, by their names: each one removable, and one added from
-        // the scene's
-        bool clearedObjectRows(std::vector<std::string>& names, const std::vector<ObjectModel>& objects)
+        // The rows of the objects that a clearing or a cut lies around, by their names: each one removable, and one
+        // added from the scene's, those that stand on the ground too if grounded
+        bool objectNameRows(
+            std::vector<std::string>& names, const std::vector<ObjectModel>& objects, const bool grounded,
+            const char* help
+        )
         {
             auto changed = false;
             std::optional<ASizeT> removed;
@@ -1911,9 +1983,7 @@ namespace raytracerui
                 names.erase(names.begin() + static_cast<std::ptrdiff_t>(*removed));
                 changed = true;
             }
-            return row("Add object",
-                       "One of the scene's objects: the clearing lies around all of its objects together, under the "
-                       "lowest of them, and follows them. Not planes, which have no bounds, and landscapes",
+            return row("Add object", help,
                        [&]
                        {
                            auto added = false;
@@ -1927,6 +1997,7 @@ namespace raytracerui
                            {
                                if (!object.name.empty() && object.form.kind != FormKind::Plane
                                    && object.form.kind != FormKind::Landscape
+                                   && (grounded || object.placement.anchor != Anchor::Ground)
                                    && std::ranges::find(names, object.name) == names.end())
                                {
                                    offered.push_back(object.name);
@@ -1999,7 +2070,11 @@ namespace raytracerui
             case ClearingShape::Objects:
                 if (objects)
                 {
-                    changed |= clearedObjectRows(clearing.objects, *objects);
+                    changed |= objectNameRows(
+                        clearing.objects, *objects, true,
+                        "One of the scene's objects: the clearing lies around all of its objects together, under the "
+                        "lowest of them, and follows them. Not planes, which have no bounds, and landscapes"
+                    );
                 }
                 break;
             }
@@ -2021,11 +2096,68 @@ namespace raytracerui
             return changed;
         }
 
+        // The rows of what is cut out of a landscape; objects: the scene's, null for the forms of operands, lights and
+        // fogs
+        bool cutRows(
+            LandscapeCutModel& cut, const std::vector<ObjectModel>* const objects,
+            const std::vector<std::string>& meshes, const MaterialRows& materialRows, const MaterialModel& around
+        )
+        {
+            auto changed = false;
+            const auto ofObjects = cut.shape == CutShape::Objects;
+            if (objects || ofObjects)
+            {
+                changed |= choiceRow("Volume", cut.shape, CutShapes,
+                                     "A solid of its own in the landscape's space, or the box around objects of the "
+                                     "scene, which it follows");
+            }
+            if (cut.shape == CutShape::Solid)
+            {
+                return layerOperandRows(cut.solid, meshes, materialRows, around) || changed;
+            }
+            if (objects)
+            {
+                changed |= objectNameRows(
+                    cut.objects, *objects, false,
+                    "One of the scene's objects: the box lies around all of its objects together, turned as they fill "
+                    "it best. Not planes, which have no bounds, landscapes and what stands on the ground, whose "
+                    "height follows from the cuts"
+                );
+            }
+            changed |= dragRow("Margin", cut.margin, 0.002f, 0.f, FLT_MAX, "%.3f",
+                               "How far the box reaches beyond the objects to all sides", ImGuiSliderFlags_AlwaysClamp);
+            if (cut.objects.empty())
+            {
+                noteRow("Cuts nothing: it has no objects");
+            }
+            return ownMaterialRows(cut.solid, materialRows, around, "The walls in a material of their own, starting "
+                                   "from the landscape's; else they are its ground")
+                || changed;
+        }
+
+        // A box for a start, half in the ground at the landscape's middle
+        [[nodiscard]] LandscapeCutModel newCut(
+            const LandscapeModel& landscape, const std::optional<CompiledLandscapeInfo>& info
+        )
+        {
+            LandscapeCutModel cut;
+            cut.solid.form = FormModel::of(FormKind::Box);
+            cut.solid.placement.scale = Float3(static_cast<Float>(0.1) * min(x(landscape.size), y(landscape.size)));
+            if (info)
+            {
+                cut.solid.placement.translation =
+                    Float3(Zero<Float>(), Half<Float>() * (info->lowest + info->highest), Zero<Float>());
+            }
+            return cut;
+        }
+
         // The rows of what a landscape is generated from; info: what came of it (none for the forms of operands, lights
-        // and fogs), objects: the scene's, which its clearings may lie around (null for those forms)
+        // and fogs), objects: the scene's, which its clearings and cuts may lie around (null for those forms); meshes,
+        // materialRows and around for the cuts (operandRows)
         bool landscapeRows(
             LandscapeModel& landscape, const std::vector<ObjectModel>* const objects,
-            const std::optional<CompiledLandscapeInfo>& info
+            const std::optional<CompiledLandscapeInfo>& info, const std::vector<std::string>& meshes,
+            const MaterialRows& materialRows, const MaterialModel& around
         )
         {
             constexpr auto AlwaysClamp = ImGuiSliderFlags_AlwaysClamp;
@@ -2117,6 +2249,50 @@ namespace raytracerui
                 if (ImGui::Button("Add clearing"))
                 {
                     clearings.emplace_back();
+                    changed = true;
+                }
+                ImGui::TreePop();
+            }
+            ImGui::PopID();
+
+            ImGui::PushID("Cuts");
+            auto& cuts = landscape.cuts;
+            if (groupNode(std::format("Cuts ({})###list", cuts.size()).c_str(), "", ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                std::optional<ASizeT> removed;
+                for (auto index = Zero<ASizeT>(); index < cuts.size(); ++index)
+                {
+                    auto& cut = cuts[index];
+                    ImGui::PushID(static_cast<int>(index));
+                    if (groupNode(std::format("Cut {}###cut", index + 1).c_str(),
+                                  cut.shape == CutShape::Solid ? layerOperandSummary(cut.solid) : "around objects",
+                                  ImGuiTreeNodeFlags_DefaultOpen))
+                    {
+                        changed |= cutRows(cut, objects, meshes, materialRows, around);
+                        propertyRow("");
+                        if (ImGui::Button("Remove"))
+                        {
+                            removed = index;
+                        }
+                        ImGui::TreePop();
+                    }
+                    ImGui::PopID();
+                }
+                if (removed)
+                {
+                    cuts.erase(cuts.begin() + static_cast<std::ptrdiff_t>(*removed));
+                    changed = true;
+                }
+                if (info && info->cutsMissing)
+                {
+                    noteRow("The landscape stays whole: a cut is no finite solid (a mesh that isn't closed), or they "
+                            "are too many", &ErrorColor);
+                }
+                propertyRow("", "A solid that is taken out of the ground: a cellar, a tunnel, the pit of a house. No "
+                                "plant stands over its opening");
+                if (ImGui::Button("Add cut"))
+                {
+                    cuts.push_back(newCut(landscape, info));
                     changed = true;
                 }
                 ImGui::TreePop();
@@ -2295,6 +2471,9 @@ namespace raytracerui
                 changed |= dragRow("Years to moss", condition.mossYears, 0.1f, 0.f, FLT_MAX, "%.1f",
                                    "Until moss has covered dead wood where it faces up: fewer where it is wet, 0 where "
                                    "it is too dry for any", AlwaysClamp);
+                changed |= dragRow("Fungi per metre", condition.fungi, 0.02f, 0.f, FLT_MAX, "%.1f",
+                                   "How many bracket fungi grow on a metre of a dead trunk once it has rotted for a "
+                                   "while", AlwaysClamp);
             }
             if (stormy)
             {
@@ -2589,9 +2768,9 @@ namespace raytracerui
             }
         }
 
-        // The landscapes' clearings around an object go on naming it by its new name, where no other object has the
-        // former one
-        void renameInClearings(std::vector<ObjectModel>& objects, const std::string& former, const std::string& name)
+        // The landscapes' clearings and cuts around an object go on naming it by its new name, where no other object
+        // has the former one
+        void renameInLandscapes(std::vector<ObjectModel>& objects, const std::string& former, const std::string& name)
         {
             if (former.empty() || std::ranges::find(objects, former, &ObjectModel::name) != objects.end())
             {
@@ -2602,6 +2781,10 @@ namespace raytracerui
                 for (auto& clearing : object.form.landscape.clearings)
                 {
                     std::ranges::replace(clearing.objects, former, name);
+                }
+                for (auto& cut : object.form.landscape.cuts)
+                {
+                    std::ranges::replace(cut.objects, former, name);
                 }
             }
         }
@@ -2685,23 +2868,32 @@ namespace raytracerui
             }
             if (form.kind == FormKind::Landscape)
             {
-                changed |= landscapeRows(form.landscape, nullptr, std::nullopt);
+                changed |= landscapeRows(form.landscape, nullptr, std::nullopt, meshes, materialRows,
+                                         operand.material ? *operand.material : around);
             }
             if (groupNode("Placement", "", ImGuiTreeNodeFlags_DefaultOpen))
             {
                 changed |= placementRows(placement, form, false);
                 ImGui::TreePop();
             }
+            return ownMaterialRows(operand, materialRows, around,
+                                   "Its surface in a material of its own (where its form's operands don't have one), "
+                                   "starting from the one around it; else the object's or the outer operand's")
+                || changed;
+        }
+
+        bool ownMaterialRows(
+            FormOperandModel& operand, const MaterialRows& materialRows, const MaterialModel& around, const char* help
+        )
+        {
             // (a light's and a fog's form have no materials)
             if (!materialRows)
             {
-                return changed;
+                return false;
             }
+            auto changed = false;
             auto own = operand.material.has_value();
-            if (row("Own material",
-                    "Its surface in a material of its own (where its form's operands don't have one), starting "
-                    "from the one around it; else the object's or the outer operand's",
-                    [&] { return ImGui::Checkbox("##value", &own); }))
+            if (row("Own material", help, [&] { return ImGui::Checkbox("##value", &own); }))
             {
                 operand.material = own ? std::optional(around) : std::nullopt;
                 changed = true;
@@ -2715,13 +2907,42 @@ namespace raytracerui
             return changed;
         }
 
-        // "cylinder, 4 x 1 x 4"
-        [[nodiscard]] std::string layerOperandSummary(const FormOperandModel& operand)
+        std::string layerOperandSummary(const FormOperandModel& operand)
         {
             const auto& [nx, ny, nz] = operand.count;
             return operand.copies() > One<ASizeT>()
                        ? std::format("{}, {} x {} x {}", formName(operand.form), nx, ny, nz)
                        : formName(operand.form);
+        }
+
+        bool layerOperandRows(
+            FormOperandModel& operand, const std::vector<std::string>& meshes, const MaterialRows& materialRows,
+            const MaterialModel& around
+        )
+        {
+            auto changed = operandRows(operand, LayerOperandFormKinds,
+                                       "A finite solid: not a plane, a disc or a tree; a mesh only where it is closed",
+                                       meshes, materialRows, around);
+            changed |= row("Count", "The copies along x, y and z, around where the placement puts it", [&]
+            {
+                constexpr auto Most = static_cast<int>(FormModel::MaxLayerOperands);
+                if (!ImGui::DragInt3("##value", operand.count.data(), 0.05f, 1, Most))
+                {
+                    return false;
+                }
+                for (auto& along : operand.count)
+                {
+                    along = std::clamp(along, 1, Most);
+                }
+                return true;
+            });
+            // (a single solid has no neighbour)
+            if (operand.copies() > One<ASizeT>())
+            {
+                changed |= dragRow("Spacing", operand.spacing, 0.005f, -FLT_MAX, FLT_MAX, "%.3f",
+                                   "From copy to copy along x, y and z");
+            }
+            return changed;
         }
 
         // The rows of a CSG layer's positives or cutouts: each one's form, placement and grid, a button that removes
@@ -2744,26 +2965,7 @@ namespace raytracerui
                     if (groupNode(std::format("{} {}###operand", each, index + 1).c_str(),
                                   layerOperandSummary(operand), ImGuiTreeNodeFlags_DefaultOpen))
                     {
-                        changed |= operandRows(operand, LayerOperandFormKinds,
-                                               "A finite solid: not a plane, a disc or a tree; a mesh only where it is "
-                                               "closed",
-                                               meshes, materialRows, around);
-                        changed |= row("Count", "The copies along x, y and z, around where the placement puts it",
-                                       [&]
-                                       {
-                                           constexpr auto Most = static_cast<int>(FormModel::MaxLayerOperands);
-                                           if (!ImGui::DragInt3("##value", operand.count.data(), 0.05f, 1, Most))
-                                           {
-                                               return false;
-                                           }
-                                           for (auto& along : operand.count)
-                                           {
-                                               along = std::clamp(along, 1, Most);
-                                           }
-                                           return true;
-                                       });
-                        changed |= dragRow("Spacing", operand.spacing, 0.005f, -FLT_MAX, FLT_MAX, "%.3f",
-                                           "From copy to copy along x, y and z");
+                        changed |= layerOperandRows(operand, meshes, materialRows, around);
                         propertyRow("");
                         if (ImGui::Button("Remove"))
                         {
@@ -3016,6 +3218,19 @@ namespace raytracerui
             return changed;
         }
 
+        // The rows of an orbit's ellipse: how far it is from a circle, and where it comes nearest if it is one
+        bool ellipseRows(OrbitModel& orbit, const char* const eccentricityHelp, const char* const nearestHelp)
+        {
+            const auto roundest = std::nextafter(1.f, 0.f);
+            auto changed = dragRow("Eccentricity", orbit.eccentricity, 0.001f, 0.f, roundest, "%.4f",
+                                   eccentricityHelp, ImGuiSliderFlags_AlwaysClamp);
+            if (orbit.eccentricity > Zero<Float>())
+            {
+                changed |= dragRow("Nearest at", orbit.nearest, 0.5f, -360.f, 360.f, "%.1f deg", nearestHelp);
+            }
+            return changed;
+        }
+
         // The rows of an orbit around what it is around
         bool orbitRows(OrbitModel& orbit, const std::string& around)
         {
@@ -3031,16 +3246,12 @@ namespace raytracerui
                                "vernal equinox");
             changed |= dragRow("Start", orbit.start, 0.5f, -360.f, 360.f, "%.1f deg",
                                "Where on its orbit the year begins: degrees from that crossing");
-            const auto roundest = std::nextafter(1.f, 0.f);
-            changed |= dragRow("Eccentricity", orbit.eccentricity, 0.001f, 0.f, roundest, "%.4f",
-                               "How far its orbit is from a circle, 0: it comes nearer by this share of the distance "
-                               "and goes as much farther, faster when it is near. The Moon's is 0.0549",
-                               ImGuiSliderFlags_AlwaysClamp);
-            if (orbit.eccentricity > Zero<Float>())
-            {
-                changed |= dragRow("Nearest at", orbit.nearest, 0.5f, -360.f, 360.f, "%.1f deg",
-                                   "Where it comes nearest: degrees along its orbit from that crossing");
-            }
+            changed |= ellipseRows(
+                orbit,
+                "How far its orbit is from a circle, 0: it comes nearer by this share of the distance and goes as much "
+                "farther, faster when it is near. The Moon's is 0.0549",
+                "Where it comes nearest: degrees along its orbit from that crossing"
+            );
             return changed;
         }
 
@@ -3073,7 +3284,27 @@ namespace raytracerui
             if (shines || !sky.suns.empty() || !sky.bodies.empty())
             {
                 changed |= sizeRow("Distance", sun.orbit.distance, "%.6g km",
-                                   "From the planet: the Earth's is 149597870.7 km. The year stays the Earth's");
+                                   "From the planet, the mean of the least and the greatest one: the Earth's is "
+                                   "149597870.7 km");
+            }
+            if (shines || !sky.suns.empty() || !sky.bodies.empty() || sky.stars)
+            {
+                changed |= sizeRow("Year", sun.orbit.period, "%.6g days",
+                                   "How long the planet takes around it, in its own days: the Earth 365.2422");
+                changed |= dragRow("Year from", sun.orbit.start, 0.5f, -360.f, 360.f, "%.1f deg",
+                                   "Where day 1 is: how far the sun has come from the vernal equinox then. The Earth's "
+                                   "year begins at 280, shortly after the southern solstice (270)");
+            }
+            if (shines || !sky.suns.empty() || !sky.bodies.empty())
+            {
+                changed |= ellipseRows(
+                    sun.orbit,
+                    "How far the planet's orbit is from a circle, 0: it comes nearer to the sun by this share of the "
+                    "distance and goes as much farther, so that the sun's light and size change over the year. The "
+                    "Earth's is 0.0167, Mars's 0.093",
+                    "Where the planet comes nearest to the sun: the sun's degrees from the vernal equinox then, the "
+                    "Earth's 283 (January 4)"
+                );
             }
             if (shines)
             {
@@ -3082,10 +3313,15 @@ namespace raytracerui
                                      "sun is off and the sky of the sunset dims by e per degree (the model has no "
                                      "twilight)");
                 ImGui::TextUnformatted(
-                    std::format("{}, {}: {}", dateName(sky.day), clockTime(sky.time), placeText(place)).c_str()
+                    std::format(
+                        "{}, {}: {}", dateName(sky.day, sun.orbit.period), clockTime(sky.time), placeText(place)
+                    ).c_str()
                 );
-                propertyRow("Size", "How wide its disc looks: the Sun's half a degree");
-                ImGui::TextUnformatted(std::format("{:.3g} deg", Two<Float>() * place.angularRadius).c_str());
+                propertyRow("Size", "How wide its disc looks, the Sun's half a degree, from as far away as it is on "
+                                    "this day");
+                ImGui::TextUnformatted(
+                    std::format("{:.3g} deg from {:.6g} km", Two<Float>() * place.angularRadius, place.distance).c_str()
+                );
             }
             ImGui::TreePop();
             return changed;
@@ -3276,8 +3512,9 @@ namespace raytracerui
             if (auto kind = clouds.kind; choiceRow(
                 "Kind", kind, CloudKinds,
                 "Cumulus: heaps with flat bases; stratocumulus: a low, broken blanket; altocumulus: a thin sheet of "
-                "small puffs; cirrus: high veils of ice in strands along the wind. Another kind begins with the "
-                "height, thickness, size and density that it usually has"
+                "small puffs; cirrus: high veils of ice in strands along the wind; cumulonimbus: the towers of "
+                "thunderstorms with their anvils. Another kind begins with the height, thickness, size, density and "
+                "rain that it usually has"
             ))
             {
                 auto usual = CloudsModel::of(kind);
@@ -3303,6 +3540,19 @@ namespace raytracerui
             changed |= sizeRow("Light falls in", clouds.distance, "%.4g m",
                                "The distance over which light falls to 1/e in the middle of a cloud, as in a fog: 10 "
                                "to 30 m in cumulus, over a kilometre in cirrus");
+            if (clouds.height > Zero<Float>())
+            {
+                const auto ice = clouds.kind == CloudKind::Cirrus;
+                changed |= dragRow(
+                    ice ? "Falling ice" : "Rain", clouds.rain, ice ? 0.0005f : 0.05f, 0.f, FLT_MAX, "%.4g mm/h",
+                    ice ? "What falls from them, in mm of water per hour: some hundredths hang in strands of one or "
+                          "two kilometres below them, left behind by their wind"
+                        : "What falls from them at their base, in mm of water per hour: 1 is light rain, 10 heavy, 50 "
+                          "a cloudburst. The air takes it up again on its way: 1 loses half of it over the first "
+                          "kilometre, a tenth is gone after one. The wind carries the clouds ahead of it",
+                    ImGuiSliderFlags_AlwaysClamp
+                );
+            }
             changed |= dragRow("Wind speed", clouds.windSpeed, 0.1f, 0.f, FLT_MAX, "%.1f m/s",
                                "How fast the wind carries them on with the solar time",
                                ImGuiSliderFlags_AlwaysClamp);
@@ -3538,6 +3788,8 @@ namespace raytracerui
     {
         Changes changes;
         listFiles();
+        // (where the button went up outside the window)
+        changes.scene = !ImGui::IsAnyMouseDown() && session.settle();
         // a selection made elsewhere (added, duplicated, deleted) opens its node and scrolls there, once
         const auto reveal = session.selection != shownSelection;
         shownSelection = session.selection;
@@ -3748,8 +4000,8 @@ namespace raytracerui
                 {
                     // the one shown now stays
                     const auto around = Float2(static_cast<Float>(-5), static_cast<Float>(20));
-                    range = automatic ? std::nullopt
-                                      : std::optional(view.temperatures.value_or(Float2(model.heat.air) + around));
+                    const auto air = Float2(SceneCompiler::airTemperature(model.heat, model.background));
+                    range = automatic ? std::nullopt : std::optional(view.temperatures.value_or(air + around));
                     changes.display = true;
                 }
                 if (range)
@@ -3787,7 +4039,7 @@ namespace raytracerui
                         "flickers"
                     ))
                 {
-                    session.commit();
+                    session.commit(isDragging());
                     changes.display = true;
                 }
             }
@@ -3814,7 +4066,7 @@ namespace raytracerui
             }
             if (cameraChanged)
             {
-                session.commit();
+                session.commit(isDragging());
                 changes.camera = true;
             }
             ImGui::TreePop();
@@ -3867,10 +4119,10 @@ namespace raytracerui
                 return std::string{"no air, black"};
             }
             const auto elevation = sunPosition(
-                background.latitude, background.day, background.time, background.axialTilt
+                background.latitude, background.day, background.time, background.axialTilt, background.sun.orbit
             ).elevation;
             return std::string{background.air ? "" : "no air, "}
-                + std::format("{}, {}", dateName(background.day), clockTime(background.time))
+                + dateName(background.day, background.sun.orbit.period) + ", " + clockTime(background.time)
                 + (!(background.sun.brightness > Zero<Float>()) ? ""
                        : elevation >= Zero<Float>() ? std::format(", sun at {:.0f} deg", elevation)
                                                     : ", sun down");
@@ -3926,7 +4178,8 @@ namespace raytracerui
                     backgroundChanged |= dragRow("Latitude", background.latitude, 0.1f, -90.f, 90.f, "%.2f deg",
                                                  "Where the scene lies on the planet: degrees north of the equator, "
                                                  "negative south");
-                    backgroundChanged |= dragRow("Day of year", background.day, 0.25f, 1.f, 366.f, "%.0f",
+                    const auto lastDay = std::max(std::ceil(static_cast<float>(background.sun.orbit.period)), 1.f);
+                    backgroundChanged |= dragRow("Day of year", background.day, 0.25f, 1.f, lastDay, "%.0f",
                                                  "The planet's place in its orbit: 1 on January 1, 172 on June 21");
                     backgroundChanged |= dragRow("Solar time", background.time, 0.01f, 0.f, 24.f, "%.2f h",
                                                  "The planet's turn: the local mean solar time in hours, 12 when the "
@@ -3956,6 +4209,13 @@ namespace raytracerui
                 backgroundChanged |= starRows(background.stars, session.starLight());
                 if (background.air)
                 {
+                    backgroundChanged |= dragRow(
+                        "Airglow", background.airglow,
+                        std::max(1e-3f, static_cast<float>(background.airglow) * 0.01f), 0.f, FLT_MAX, "%.4g",
+                        "How bright the air glows by itself at night per the Earth's: brighter than all its stars "
+                        "together, the brightest low above the horizon. By day nothing is seen of it; 0: none",
+                        ImGuiSliderFlags_AlwaysClamp
+                    );
                     backgroundChanged |= cloudListRows(background.clouds, session.throughClouds());
                 }
                 if (showsAnything(background))
@@ -4036,10 +4296,21 @@ namespace raytracerui
         {
             return session.fogInfo(index);
         }, sensor == Sensor::Thermal, session.selection, shownSelection, reveal);
-        const auto heatChanged = sensor == Sensor::Thermal && drawHeat(model.heat, background);
+        auto heatChanged = sensor == Sensor::Thermal && drawHeat(model.heat, background);
+        // (what of the scene is measured in metres: heat, the sky's air and waves)
+        if (sensor == Sensor::Thermal || (background.kind == BackgroundKind::Sky && background.air)
+            || std::ranges::any_of(model.objects, [](const auto& object) { return object.material.hasWaves(); }))
+        {
+            heatChanged |= dragRow(
+                "Units per metre", model.heat.unitsPerMeter,
+                std::max(1e-4f, static_cast<float>(model.heat.unitsPerMeter) * 0.01f), 1e-6f, FLT_MAX, "%.4g",
+                "How large the scene is: how much air and haze is in between, where the clouds' shadows fall, how "
+                "large a wind's waves on water are and how far heat gets in the objects", ImGuiSliderFlags_AlwaysClamp
+            );
+        }
         if (ambientChanged || backgroundChanged || fogChanged || heatChanged)
         {
-            session.commit();
+            session.commit(isDragging());
             changes.scene = true;
         }
         ImGui::TreePop();
@@ -4371,7 +4642,9 @@ namespace raytracerui
             // (a point has no object to see, a box's and a sphere's count no faces)
             if (const auto info = session.lightInfo(index); info.compiled)
             {
-                const auto celsius = info.celsius.value_or(session.model().heat.air);
+                const auto celsius = info.celsius.value_or(
+                    SceneCompiler::airTemperature(session.model().heat, session.model().background)
+                );
                 changed |= temperatureRow(
                     "Temperature", light.temperature, celsius, std::format("{:.1f} deg C (by its power)", celsius),
                     "All that a thermal camera sees of a light: its glass or its housing. Without a tick what its "
@@ -4387,7 +4660,7 @@ namespace raytracerui
                                                 : "Light mode (3): right-drag moves it along z");
         if (changed)
         {
-            session.commit();
+            session.commit(isDragging());
         }
         return changed;
     }
@@ -4439,18 +4712,15 @@ namespace raytracerui
                 form.fit = ofObject ? One<Float>() : Two<Float>();
             }
         }
+        const auto materialRows = ofObject ? MaterialRows([this](MaterialModel& material)
+        {
+            const auto edited = drawMaterial(material);
+            return drawPartTemperature(material) || edited;
+        })
+                                           : MaterialRows();
         if (ofObject || form.kind != FormKind::Box)
         {
-            changed |= formRows(
-                form, meshes,
-                ofObject ? MaterialRows([this](MaterialModel& material)
-                         {
-                             const auto edited = drawMaterial(material);
-                             return drawPartTemperature(material) || edited;
-                         })
-                         : MaterialRows(),
-                around
-            );
+            changed |= formRows(form, meshes, materialRows, around);
         }
         if (form.kind == FormKind::Mesh)
         {
@@ -4458,7 +4728,7 @@ namespace raytracerui
         }
         if (form.kind == FormKind::Landscape)
         {
-            changed |= landscapeRows(form.landscape, objects, info.landscape);
+            changed |= landscapeRows(form.landscape, objects, info.landscape, meshes, materialRows, around);
         }
         if (form.kind == FormKind::Tree)
         {
@@ -4501,7 +4771,7 @@ namespace raytracerui
         auto changed = nameRow(name, "Enter renames the object");
         if (name != formerName)
         {
-            renameInClearings(session.edit().objects, formerName, name);
+            renameInLandscapes(session.edit().objects, formerName, name);
         }
         notesRow(session, description, "Saved with the scene, shown as the object's tooltip");
         if (layoutCompiled && !info.compiled)
@@ -4558,7 +4828,7 @@ namespace raytracerui
 
         if (changed)
         {
-            session.commit();
+            session.commit(isDragging());
         }
         return changed;
     }
@@ -4705,12 +4975,13 @@ namespace raytracerui
         auto changed = false;
         if (isGenerated(form))
         {
-            const std::array<std::pair<const char*, const char*>, 4> Parts{{
+            const std::array<std::pair<const char*, const char*>, 5> Parts{{
                 {TreeModel::LeavesMaterial, "Leaves' material"},
                 {TreeModel::DeadLeavesMaterial, "Withered leaves' material"},
                 {TreeModel::WoodMaterial, "Broken wood's material"},
                 {TreeModel::EarthMaterial, form.kind == FormKind::Tree ? "Material of the roots' earth"
                                                                        : "Material of the pits' earth"},
+                {TreeModel::FungiMaterial, "Fungi's material"},
             }};
             for (const auto& [part, label] : Parts)
             {
@@ -5025,25 +5296,45 @@ namespace raytracerui
 
     bool SceneExplorer::drawHeat(HeatModel& heat, const BackgroundModel& background)
     {
-        if (!groupNode("Heat", std::format("air {:.1f} deg C", heat.air), ImGuiTreeNodeFlags_DefaultOpen))
+        const auto space = background.kind == BackgroundKind::Sky && !background.air;
+        const auto pressure = SceneCompiler::airPressure(heat, background);
+        const auto hasAir = pressure > Zero<Float>();
+        // (in a room without air it is what its walls have)
+        const auto airCounts = hasAir || !space;
+        if (!groupNode("Heat", airCounts ? std::format("air {:.1f} deg C", heat.air) : "no air",
+                       ImGuiTreeNodeFlags_DefaultOpen))
         {
             return false;
         }
-        auto changed = dragRow("Air", heat.air, 0.1f, LeastCelsius, FLT_MAX, "%.1f deg C",
-                               "The temperature of the air, the ground beyond the scene and every object that has none "
-                               "of its own and that nothing warms or cools", ImGuiSliderFlags_AlwaysClamp);
+        auto changed = airCounts
+            && dragRow("Air", heat.air, 0.1f, LeastCelsius, FLT_MAX, "%.1f deg C",
+                       "The temperature of the air, the ground beyond the scene and every object that has none of its "
+                       "own and that nothing warms or cools", ImGuiSliderFlags_AlwaysClamp);
+        auto withoutPressure = heat;
+        withoutPressure.pressure.reset();
+        const auto usual = SceneCompiler::airPressure(withoutPressure, background);
+        changed |= optionalRow("Air pressure", heat.pressure, usual,
+                               space ? "none: space" : std::format("{:.4g} kPa (the Earth's)", usual),
+                               std::max(1e-3f, static_cast<float>(heat.pressure.value_or(usual)) * 0.01f), 0.f,
+                               "%.4g kPa",
+                               "Thin air takes less heat from the surfaces: 101.3 kPa at the Earth's sea level, 0.6 on "
+                               "Mars. In a vacuum, 0, they lose it by radiation alone, and no warm air rises");
         auto withoutSky = heat;
         withoutSky.sky.reset();
         const auto clear = SceneCompiler::skyTemperature(withoutSky, background);
         changed |= temperatureRow("Open sky", heat.sky, clear.value_or(heat.air - static_cast<Float>(40)),
-                                  clear ? std::format("{:.1f} deg C (clear)", *clear) : "none: a room",
+                                  clear ? std::format("{:.1f} deg C ({})", *clear, space ? "space" : "clear")
+                                        : "none: a room",
                                   "The sky's apparent temperature straight up: about 40 degrees below the air's when "
-                                  "it is clear and dry, 10 to 20 in moist air, the air's below clouds. Towards the "
-                                  "horizon it is warmer. Surfaces that face it cool below the air. A room's walls and "
-                                  "all around are as warm as the air");
-        changed |= dragRow("Wind", heat.wind, 0.05f, 0.f, FLT_MAX, "%.2f m/s",
-                           "It carries heat away from what is warmer than the air, and brings some to what is colder",
-                           ImGuiSliderFlags_AlwaysClamp);
+                                  "it is clear and dry, 10 to 20 in moist air. A sky's clouds show before it. Towards "
+                                  "the horizon it is warmer. Surfaces that face it cool below the air. A room's walls "
+                                  "and all around are as warm as the air. Without air it is space, near absolute zero");
+        if (hasAir)
+        {
+            changed |= dragRow("Wind", heat.wind, 0.05f, 0.f, FLT_MAX, "%.2f m/s",
+                               "It carries heat away from what is warmer than the air, and brings some to what is "
+                               "colder", ImGuiSliderFlags_AlwaysClamp);
+        }
         changed |= whiteIlluminanceRow(
             heat, background,
             "The illuminance under which a white surface shows as white: how much power the scene's light has, which "
@@ -5057,13 +5348,12 @@ namespace raytracerui
                                "at 15 o'clock; the air's temperature is that of the sky's time. What keeps heat, as "
                                "stone, follows it late", ImGuiSliderFlags_AlwaysClamp);
         }
-        changed |= sliderRow("Humidity", heat.humidity, 0.f, 100.f, "%.0f %%",
-                             "The water vapour in the air takes heat radiation on its way: 6 % over 100 m on a mild "
-                             "day, more the warmer and the more humid the air is");
-        changed |= dragRow("Units per metre", heat.unitsPerMeter,
-                           std::max(1e-4f, static_cast<float>(heat.unitsPerMeter) * 0.01f), 1e-6f, FLT_MAX, "%.4g",
-                           "How large the scene is: how far heat gets in the objects, and how much air is in between",
-                           ImGuiSliderFlags_AlwaysClamp);
+        if (hasAir)
+        {
+            changed |= sliderRow("Humidity", heat.humidity, 0.f, 100.f, "%.0f %%",
+                                 "The water vapour in the air takes heat radiation on its way: 6 % over 100 m on a "
+                                 "mild day, more the warmer and the more humid the air is");
+        }
         ImGui::TreePop();
         return changed;
     }
@@ -5324,13 +5614,30 @@ namespace raytracerui
         }
 
         changed |= drawBeyondVisible(material);
-        changed |= dragRow(
-            "Bump height", material.bumpHeight,
-            std::max(5e-5f, std::abs(static_cast<float>(material.bumpHeight)) * 0.01f), 0.f, 0.f, "%.4g",
-            "How high the bump channel's 1 lies above its 0, in scene units (0: no bumps): the light falls as if the "
-            "surface rose and fell, its outline stays smooth. Below 0 the hills are hollows, ridges cracks. The bumps "
-            "are a noise, unless the channel is overridden by an image, layers or others"
-        );
+        auto wavy = material.wavy();
+        if (row("Water waves", "The waves that a wind raises on water, on what faces up, in the scene's metres (Units "
+                "per metre). They are bumps: the light falls as if the surface rose "
+                "and fell, and from afar, where they are finer than a pixel, as on a rough one",
+                [&] { return ImGui::Checkbox("##value", &wavy); }))
+        {
+            auto& bumps = material.channelOverride(MaterialChannel::Bump);
+            bumps = wavy ? std::optional(ChannelModel::wavesOf({})) : std::nullopt;
+            changed = true;
+        }
+        if (material.wavy())
+        {
+            changed |= wavesRows(material.channelOverride(MaterialChannel::Bump)->waves);
+        }
+        else
+        {
+            changed |= dragRow(
+                "Bump height", material.bumpHeight,
+                std::max(5e-5f, std::abs(static_cast<float>(material.bumpHeight)) * 0.01f), 0.f, 0.f, "%.4g",
+                "How high the bump channel's 1 lies above its 0, in scene units (0: no bumps): the light falls as if "
+                "the surface rose and fell, its outline stays smooth. Below 0 the hills are hollows, ridges cracks. "
+                "The bumps are a noise, unless the channel is overridden by an image, layers or others"
+            );
+        }
 
         // open where the type's channels are overridden
         const auto hasOverrides = std::ranges::any_of(
@@ -5344,7 +5651,7 @@ namespace raytracerui
                 const auto channel = static_cast<MaterialChannel>(index);
                 // the film's thickness has no film to vary, the bumps no height, the metalness no colour under a coat
                 if ((channel == MaterialChannel::Film && !material.filmed())
-                    || (channel == MaterialChannel::Bump && material.bumpHeight == Zero<Float>())
+                    || (channel == MaterialChannel::Bump && !material.wavy() && material.bumpHeight == Zero<Float>())
                     || (channel == MaterialChannel::Metalness && material.type != MaterialType::Plastic))
                 {
                     continue;
@@ -5450,6 +5757,9 @@ namespace raytracerui
             break;
 
         case ChannelKind::SolidNoise: changed |= solidNoiseRows(channel.solidNoise);
+            break;
+
+        case ChannelKind::Waves: changed |= wavesRows(channel.waves);
             break;
 
         case ChannelKind::Normals: noteRow("The surface normal as a colour");

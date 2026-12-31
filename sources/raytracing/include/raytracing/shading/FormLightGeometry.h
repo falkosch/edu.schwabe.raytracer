@@ -31,6 +31,11 @@ namespace raytracer
         // the form, whose surface the shadow rays end at
         std::shared_ptr<const Form> form;
 
+        // where it is a part of another form (formPart), a glowing object's: that form, which must outlive it, and the
+        // material
+        const Form* whole{};
+        UInt_32 material{};
+
         // from the form's space to the world's around the light's position (a matrix without a translation), the same
         // transposed, the inverse and the inverse transposed
         MFloat4x4 model;

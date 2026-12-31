@@ -4,6 +4,8 @@
 
 #include <vectorization.h>
 
+#include <tuple>
+#include <utility>
 #include <vector>
 
 namespace raytracer
@@ -37,6 +39,46 @@ namespace raytracer
             Float height;
             Int far;
             Int near;
+
+            // The order of those between the same trees: the lowest, else the first one
+            [[nodiscard]] bool isBefore(const Pass& other) const noexcept
+            {
+                return std::tie(height, far, near) < std::tie(other.height, other.far, other.near);
+            }
+        };
+
+        // The lowest pass between each two trees among those added: a table by the trees' numbers
+        class LowestPasses
+        {
+        public:
+            struct Entry
+            {
+                UInt_64 trees;
+                Pass pass;
+            };
+
+            LowestPasses();
+
+            void add(Int farTree, Int nearTree, const Pass& pass);
+
+            // Those kept, by their trees' numbers, and an empty table (it keeps its memory)
+            [[nodiscard]] const std::vector<Entry>& takeSorted();
+
+        private:
+            std::vector<Entry> entries;
+            std::vector<Entry> kept;
+            ASizeT count{};
+
+            // The entry of the trees, or the free one where they belong
+            [[nodiscard]] static Entry& find(std::vector<Entry>& table, UInt_64 trees) noexcept;
+        };
+
+        // A part of a tree of rivers that lies in one block of rows: the points of it in the order, the last one
+        // downstream first, each after the one its water runs to
+        struct Branch
+        {
+            UInt_32 first;
+            UInt_32 end;
         };
 
         ASizeT columns;
@@ -47,17 +89,29 @@ namespace raytracer
         // where each point's water runs to: the neighbour steepest down, from a lake's lowest point to beyond its pass,
         // at the sides and past the columns the point itself
         Indices receivers;
-        // where it ends without the lakes' passes: the last point downstream, and the table the search leaps to
+        // Where it ends without the lakes' passes: the last point downstream, and the table the search leaps to; after
+        // that a point's neighbours upstream as a list: the first one that runs to it, and the next that runs where it
+        // does
         Indices ends;
         Indices leaps;
         // the tree of rivers each point belongs to: 0 for those that reach a side, then the lakes from 1 on
         Indices basins;
-        // how many points' water runs to each
-        std::vector<UInt_32> donors;
-        // the points, each before the one its water runs to
+        // The points by block of rows and branch, the branch of each, and how many points' water drains through each
         std::vector<UInt_32> order;
-        // the area that drains through each
-        HeightGrid::Values areas;
+        std::vector<UInt_32> branchOf;
+        std::vector<UInt_32> drained;
+        // The branches, those that end in the sea first, then those that run into these, and so on: where each of these
+        // steps upstream begins (and the last ends). The branches of a step don't depend on one another
+        std::vector<Branch> branches;
+        std::vector<ASizeT> steps;
+        // The passes per block of rows, and all of them. (Kept from step to step like all else here: new memory for
+        // them took longer than the search, as the system hands it out page by page to one thread at a time)
+        std::vector<LowestPasses> lowestPasses;
+        std::vector<Pass> passes;
+        // where the passes of each tree on their near side begin among these, and those still open
+        std::vector<UInt_32> firstPasses;
+        std::vector<UInt_32> passesByTree;
+        std::vector<std::pair<Float, UInt_32>> openPasses;
         // the lakes' lowest points and how high each stands before it runs over, by their number
         std::vector<Int> lakes;
         std::vector<Float> levels;
@@ -69,19 +123,25 @@ namespace raytracer
         // Fills lakes, ends and basins; false where there are no lakes
         [[nodiscard]] bool findLakes();
 
-        // The passes out of the lakes, row after row
-        [[nodiscard]] std::vector<Pass> findPasses(const HeightGrid& grid) const;
+        // Fills passes: those out of the lakes, by blocks of rows
+        void findPasses(const HeightGrid& grid);
 
         // Sends each lake's water over its lowest pass on the way to a side, and fills levels
-        void drainLakes(const std::vector<Pass>& passes);
+        void drainLakes();
 
         // Raises the ground below the lakes' levels by that share of its depth
         void siltUp(HeightGrid& grid, Float share) const;
 
-        void sortDownstream();
+        // Fills order, branches and steps
+        void sortUpstream();
 
-        void sumAreas();
+        // Fills drained
+        void sumDrained();
 
         void wearDown(HeightGrid& grid, Float strength, Float steepest) const;
+
+        // Calls the function with each branch of a step upstream, by all threads where it has many
+        template <typename Function>
+        void forEachBranch(ASizeT step, const Function& function) const;
     };
 }

@@ -50,8 +50,12 @@ namespace raytracerui
         // The model to edit: commit() the edits to render them
         [[nodiscard]] scenemodel::SceneModel& edit() noexcept;
 
-        // Marks the scene edited and compiles the model through the work queue
-        void commit();
+        // Marks the scene edited and compiles the model through the work queue. dragged: more edits follow while the
+        // mouse is down, so quickly (SceneCompiler::apply); settle() once it is up
+        void commit(bool dragged = false);
+
+        // Compiles the model in full where it was compiled quickly last; whether it did, so that it wants a render
+        bool settle();
 
         // Marks the scene edited without compiling the model: for edits the raytracer's scene doesn't show (notes);
         // the next commit carries them
@@ -165,8 +169,10 @@ namespace raytracerui
         // Takes the model as the scene's and compiles it
         void replace(scenemodel::SceneModel model, bool immediately);
 
-        // Hands the model and the balancers to the work queue
-        void submit();
+        // Whether the last model was handed over to be compiled quickly, and would be another one in full
+        bool rough{};
 
+        // Hands the model and the balancers to the work queue
+        void submit(bool quick = false);
     };
 }

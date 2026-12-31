@@ -174,6 +174,34 @@ namespace raytracer::test {
       Assert::AreEqual(static_cast<Float>(100), nearestDistance(lathe, outwards), L"away from it", LINE_INFO());
     }
 
+    TEST_METHOD(smoothPointsLieOnTheSphereItStandsFor) {
+      Profile circle;
+      for (auto index = 0; index <= 16; ++index) {
+        const auto angle = Pi<double>() * index / 16;
+        circle.push_back({std::sin(angle), -std::cos(angle)});
+      }
+      const Lathe smooth(points(circle), static_cast<Float>(0.5));
+      const Lathe flat(points(circle));
+      for (auto index = 0; index < 200; ++index) {
+        // (not at the poles, where the profile ends: the last cones' tips aren't smoothed)
+        const auto height = 0.97 * (1 - (2 * index + 1) / 200.0);
+        const auto across = std::sqrt(1 - height * height);
+        const auto direction = at(across * std::cos(index * 2.4), height, across * std::sin(index * 2.4));
+        const auto cast = rayCast(oneW(direction * Two<Float4>()), -zeroW(direction));
+        const auto hit = nearestHit(smooth, cast);
+        SmoothPoint point;
+        const auto depth = One<Float>() - length3(hit.msVertex);
+        if (smooth.smoothPointAt(hit, point)) {
+          Assert::AreEqual(One<Float>(), length3(point.msVertex), static_cast<Float>(5e-5), L"on it", LINE_INFO());
+          Assert::AreEqual(One<Float>(), dot3(point.normal, normalize3(zeroW(point.msVertex))),
+                           static_cast<Float>(1e-4), L"its normal", LINE_INFO());
+        } else {
+          Assert::IsTrue(depth < static_cast<Float>(1e-4), L"none only at the corners", LINE_INFO());
+        }
+        Assert::IsFalse(flat.smoothPointAt(nearestHit(flat, cast), point), L"not without smoothing", LINE_INFO());
+      }
+    }
+
     TEST_METHOD(encloseNothingWithoutArea) {
       const Lathe point(points({{0.5, 0}}));
       Assert::AreEqual(Zero<ASizeT>(), point.getFaceCount(), L"one point", LINE_INFO());

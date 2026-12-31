@@ -41,6 +41,9 @@ namespace raytracer
 {
     namespace
     {
+        // From so many trees on, each grows on a thread of its own: fewer are done sooner one after the other
+        constexpr auto LeastTreesAtOnce = 6;
+
         // The extension of the name, in lower case
         [[nodiscard]] std::string extensionOf(const std::string& identifier)
         {
@@ -193,13 +196,14 @@ namespace raytracer
             }
         }
 
-        // Whether two landscapes have the same ground but for their clearings and pits
+        // Whether two landscapes have the same ground but for their clearings and pits, and how fine their meshes are
         [[nodiscard]] bool sameGround(const LandscapeParameters& a, const LandscapeParameters& b)
         {
             auto other = a;
             other.clearings = b.clearings;
             other.pits = b.pits;
             other.depth = b.depth;
+            other.coarseness = b.coarseness;
             return other == b;
         }
 
@@ -354,8 +358,14 @@ namespace raytracer
         made.ground = alike != landscapes.end()
                           ? alike->ground
                           : std::make_shared<const HeightGrid>(generateGround(parameters));
+        const auto heightSeconds =
+            std::chrono::duration<Float_64>(std::chrono::steady_clock::now() - start).count();
         auto levelled = *made.ground;
         made.landscape.clearingHeights = levelClearings(levelled, parameters.clearings);
+        if (parameters.coarseness > One<UInt_32>())
+        {
+            levelled = levelled.coarser(parameters.coarseness);
+        }
         const auto dug = digPits(levelled, parameters.pits);
         made.landscape.lowest = min(levelled.lowest(), dug.lowest());
         made.landscape.highest = levelled.highest();
@@ -367,12 +377,13 @@ namespace raytracer
         made.landscape.seconds = std::chrono::duration<Float_64>(std::chrono::steady_clock::now() - start).count();
         made.scene = scene;
         Log.info([
-            faces = made.mesh->getFaceCount(), bytes = made.mesh->getMemory().total(), seconds = made.landscape.seconds
+            faces = made.mesh->getFaceCount(), bytes = made.mesh->getMemory().total(), seconds = made.landscape.seconds,
+            heightSeconds
         ]
         {
             return std::format(
-                "Landscape: {} faces, {:.1f} MB, generated in {:.3f}s", faces,
-                static_cast<Float_64>(bytes) / 1e6, seconds
+                "Landscape: {} faces, {:.1f} MB, generated in {:.3f}s, its heights in {:.3f}s", faces,
+                static_cast<Float_64>(bytes) / 1e6, seconds, heightSeconds
             );
         });
         landscapes.push_back(std::move(made));
@@ -387,6 +398,34 @@ namespace raytracer
             held->scene = scene;
             return held->tree;
         }
+        trees.push_back(grownTree(parameters));
+        return trees.back().tree;
+    }
+
+    void Resources::growTrees(const std::vector<TreeParameters>& wanted)
+    {
+        std::vector<const TreeParameters*> missing;
+        for (const auto& parameters : wanted)
+        {
+            if (std::ranges::find(trees, parameters, &KeptTree::parameters) == trees.end()
+                && std::ranges::none_of(missing, [&](const auto* const other) { return *other == parameters; }))
+            {
+                missing.push_back(&parameters);
+            }
+        }
+        std::vector<KeptTree> grown(missing.size());
+        const auto count = static_cast<int>(missing.size());
+        // (within the threads of this loop, a tree's own loops take one thread each)
+#pragma omp parallel for schedule(dynamic, 1) if (count >= LeastTreesAtOnce)
+        for (auto index = 0; index < count; ++index)
+        {
+            grown[static_cast<ASizeT>(index)] = grownTree(*missing[static_cast<ASizeT>(index)]);
+        }
+        std::ranges::move(grown, std::back_inserter(trees));
+    }
+
+    Resources::KeptTree Resources::grownTree(const TreeParameters& parameters) const
+    {
         const auto start = std::chrono::steady_clock::now();
         KeptTree made;
         made.parameters = parameters;
@@ -422,8 +461,7 @@ namespace raytracer
         {
             Log.warn([] { return "Tree: more facets than a mesh takes, some of its branches or leaves are left out"; });
         }
-        trees.push_back(std::move(made));
-        return trees.back().tree;
+        return made;
     }
 
     void Resources::releaseGenerated()

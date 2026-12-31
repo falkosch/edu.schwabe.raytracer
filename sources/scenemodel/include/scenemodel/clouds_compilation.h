@@ -13,8 +13,4 @@ namespace scenemodel
     // midnight. Values that no clouds have are taken as the nearest that some do
     [[nodiscard]] raytracer::sky::CloudLayerParameters
     compileClouds(const CloudsModel& clouds, const BackgroundModel& background) noexcept;
-
-    // The share of a sky's heat from space that its clouds leave: what they hide shines as warm as the air at their
-    // height, thick low ones nearly as the ground's, high thin ones hardly
-    [[nodiscard]] Float clearShareForHeat(const BackgroundModel& background) noexcept;
 }

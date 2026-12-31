@@ -41,6 +41,9 @@ namespace raytracer
         Float depth{Half<Float>()};
         // The grid cells along its longer side
         UInt_32 resolution{256};
+        // How many of those cells along each axis its mesh takes as one: above 1 the same hills and rivers in a rough
+        // mesh, which is there sooner
+        UInt_32 coarseness{1};
         std::vector<LevelClearing> clearings;
         // Where trees tore their roots out of it, after the clearings
         std::vector<GroundPit> pits;

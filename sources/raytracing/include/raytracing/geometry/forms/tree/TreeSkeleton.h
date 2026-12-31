@@ -1,6 +1,7 @@
 #pragma once
 
 #include "LaneVectors.h"
+#include "TreeBracket.h"
 #include "TreeCarriers.h"
 #include "TreeStems.h"
 
@@ -26,6 +27,9 @@ namespace raytracer
         // What was torn out of the ground: the roots, and the earth between them as one thick, short stem
         std::optional<TreeStems> roots;
         std::optional<TreeStems> earth;
+
+        // The fungi on its dead trunks
+        std::vector<TreeBracket> brackets;
 
         // How many leaves it has, and how many of them have withered: the last ones
         ASizeT leafCount{};

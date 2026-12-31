@@ -2,14 +2,17 @@
 #include "../../../stdafx.h"
 
 #include "raytracing/shading/shaders/SkyShader.h"
+#include "raytracing/shading/sky/sunlight.h"
 
 namespace raytracer
 {
     SkyCourse::SkyCourse(
-        std::vector<std::vector<sky::SkyLight>> timesIn, const Float turbidityIn,
-        const std::array<double, sky::HosekWilkieBands>& groundAlbedoIn, const Float brightnessIn
+        std::vector<std::vector<sky::SkyLight>> timesIn, const std::optional<Float> turbidityIn,
+        const std::array<double, sky::HosekWilkieBands>& groundAlbedoIn, const Float brightnessIn,
+        CloudCourse cloudsIn
     )
-        : times(std::move(timesIn)), turbidity(turbidityIn), groundAlbedo(groundAlbedoIn), brightness(brightnessIn)
+        : times(std::move(timesIn)), turbidity(turbidityIn), groundAlbedo(groundAlbedoIn), brightness(brightnessIn),
+          clouds(std::move(cloudsIn))
     {
         assert(!times.empty());
         assert(std::ranges::all_of(times, [&](const auto& time) { return time.size() == times.front().size(); }));
@@ -27,8 +30,29 @@ namespace raytracer
                     auto& sky = skies.emplace_back();
                     for (const auto& sun : time)
                     {
-                        const auto [ofSky, itself] =
-                            SkyShader::daylightAt(sun, turbidity, groundAlbedo, brightness, radiometric);
+                        if (!turbidity)
+                        {
+                            const auto light = sky::lightWithoutAir(sun, brightness);
+                            suns.push_back(DaylightSun{light.direction, radiometric.emittanceOf(light)});
+                            continue;
+                        }
+                        auto [ofSky, itself] =
+                            SkyShader::daylightAt(sun, *turbidity, groundAlbedo, brightness, radiometric);
+                        const auto sine = y(itself.direction);
+                        if (clouds.clouds && sine > Zero<Float>())
+                        {
+                            // clouds send on about half of what doesn't pass them straight, from all over the sky
+                            itself.passed = clouds.clouds->meanPassed(itself.direction);
+                            const auto ofSkysLight =
+                                Half<Float>() + Half<Float>() * clouds.clouds->meanTransmittance();
+                            const auto sentOn = Half<Float>() * (One<Float>() - itself.passed);
+                            ofSky.sky = ofSky.sky * ofSkysLight
+                                + itself.irradiance * (sentOn * sine * ReciprocalPi<Float>());
+                            ofSky.skyX = ofSky.skyX * ofSkysLight;
+                            ofSky.skyY = ofSky.skyY * ofSkysLight;
+                            ofSky.skyZ = ofSky.skyZ * ofSkysLight;
+                            ofSky.ground = ofSky.ground * (itself.passed + sentOn);
+                        }
                         sky += ofSky;
                         suns.push_back(itself);
                     }
@@ -55,6 +79,13 @@ namespace raytracer
         light.suns = sunsAt(index);
         light.nextSuns = sunsAt(next);
         light.way = step - whole;
+        if (!clouds.shades.empty())
+        {
+            const auto age = max(seconds, Zero<Float>()) / clouds.lasting;
+            light.shades = clouds.shades;
+            light.carried = clouds.wind * Float4(max(seconds, Zero<Float>()));
+            light.remembered = std::exp(-age * age);
+        }
         return light;
     }
 }

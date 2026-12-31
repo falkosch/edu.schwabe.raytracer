@@ -1,6 +1,7 @@
 #pragma once
 
 #include "GradientShader.h"
+#include "NormalShader.h"
 
 #include <memory>
 
@@ -12,7 +13,7 @@ namespace raytracer
     // smoothed normal turned as if the surface rose along it by the height that another channel gives: a noise, an
     // image, layers, a product. The surface itself stays smooth: its outline and what it shades of itself don't show
     // the bumps
-    class BumpShader final : public Shader<ObjectShader, FacetIntersection, Float4>
+    class BumpShader final : public NormalShader
     {
     public:
         // heights: the sample's x times the scale is the height, in lengths of the scene; a scale below 0 makes hollows
@@ -24,6 +25,9 @@ namespace raytracer
         // The unit normal in the scene (w 0); the smoothed normal itself where the height doesn't change
         [[nodiscard]] Float4
         sample(const ObjectShader& object, const FacetIntersection& intersection) const noexcept override;
+
+        [[nodiscard]] Float
+        hiddenSlopes(const ObjectShader& object, const FacetIntersection& intersection) const noexcept override;
 
         [[nodiscard]] bool samplesImage() const noexcept override;
 

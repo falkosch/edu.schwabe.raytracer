@@ -12,7 +12,9 @@ namespace raytracer::sky
         // A thick sheet of broad rolls
         Stratocumulus,
         // Thick heaps on a level base, higher where they are larger
-        Cumulus
+        Cumulus,
+        // Towers of thunderstorms, whose tops spread under the stratosphere into anvils of ice, drawn along the wind
+        Cumulonimbus
     };
 
     // Whether a kind's layer is so thin that a place of it is as thick as it is dense, seen from any side alike: the

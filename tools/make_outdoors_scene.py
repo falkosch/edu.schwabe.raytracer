@@ -31,7 +31,9 @@ stone = of("stone", matte((0.6, 0.55, 0.46)))
 glass = {"type": "dielectric", "roughness": 0, "ior": 1.5}
 
 # --- the sea and what lies in it
-add("sea", "plane", of("water", plastic((0.006, 0.04, 0.06), 0.09, 0.02)), (0, -30, 0), rotation=(-90, 0, 0), temperature=21)
+sea = of("water", plastic((0.006, 0.04, 0.06), 0, 0.02))
+sea["channels"] = {"bump": {"waves": {"wind": 7, "direction": 240}}}
+add("sea", "plane", sea, (0, -30, 0), rotation=(-90, 0, 0), temperature=21)
 for name, (x, z), size, tone in (("near island", (-190, -520), (100, 30, 40), (0.1, 0.13, 0.11)),
                                  ("near island's hill", (-235, -530), (42, 44, 30), (0.1, 0.13, 0.11)),
                                  ("near island's spit", (-90, -510), (70, 11, 25), (0.11, 0.14, 0.12)),

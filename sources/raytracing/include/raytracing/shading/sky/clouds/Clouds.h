@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../AirPath.h"
+#include "CloudCover.h"
 #include "CloudLayer.h"
 #include "CloudSurroundings.h"
 #include "CloudView.h"
@@ -13,7 +15,8 @@ namespace raytracer::sky
 {
     using namespace vectorization;
 
-    // The clouds of a sky, layer above layer, as a ray from the ground sees them. Through a thick layer it marches, 7
+    // The clouds of a sky, layer above layer, as a ray from the ground, from above them or from inside sees them.
+    // Through a thick layer it marches, 7
     // segments at a time, the density linear along each, so that no step shows in the image; a thin one it meets at
     // 8 points along its width.
     // Their light: what the suns and moons send through the air to them (from below too, after sunset: the lower the
@@ -37,8 +40,26 @@ namespace raytracer::sky
 
         [[nodiscard]] const CloudSurroundings& getSurroundings() const noexcept;
 
-        // Towards a unit direction, by a ray of the angle (radians)
-        [[nodiscard]] CloudView view(const Float4& direction, Float spread) const noexcept;
+        // The height (m) from which on there are any, with what falls from them, and the clouds alone
+        [[nodiscard]] Float lowest() const noexcept;
+        [[nodiscard]] Float lowestBase() const noexcept;
+
+        // How much of them lies above a height: all from below, none from above, by what each layer hides
+        [[nodiscard]] Float shareAbove(Float height) const noexcept;
+
+        // Along a way, by a ray of the angle (radians)
+        [[nodiscard]] CloudView view(const AirPath& path, Float spread) const noexcept;
+
+        // What they hide from a thermal camera's ray of the angle along a way, for less work: their light
+        // isn't asked for. At 8 to 14 micrometres droplets and ice take about half of what they do of light (Garnier
+        // et al. 2015, Shaw and Nugent 2013), and shine as black bodies
+        [[nodiscard]] CloudCover cover(const AirPath& path, Float spread) const noexcept;
+
+        // The share of a lamp's light that passes along a way through them
+        [[nodiscard]] Float passesAlong(const AirPath& path) const noexcept;
+
+        // The share of the light from the unit direction that reaches the ground on average
+        [[nodiscard]] Float meanPassed(const Float4& direction) const noexcept;
 
         // The share of the light from the unit direction that reaches 8 places (m, y up from the ground)
         [[nodiscard]] Float8 passes(const Float3x8& places, const Float4& direction) const noexcept;
@@ -60,11 +81,48 @@ namespace raytracer::sky
             Float distance{};
         };
 
+        // What of a layer a way goes through: a thin one's sheet, at its middle, a thick one's clouds, or what falls
+        // from either
+        enum class Part
+        {
+            Sheet,
+            Clouds,
+            Falling
+        };
+
+        // Where it does, and whether it comes from above
+        struct Passage
+        {
+            Float from;
+            Float to;
+            bool downwards;
+            Part part;
+        };
+
         std::vector<std::shared_ptr<const CloudLayer>> layers;
         CloudSurroundings surroundings;
 
-        void march(const CloudLayer& layer, const Float4& direction, Float spread, Scattered& scattered) const noexcept;
-        void meet(const CloudLayer& layer, const Float4& direction, Float spread, Scattered& scattered) const noexcept;
+        // What they hide along a way, taking this much of what they take of light
+        [[nodiscard]] CloudCover coverOf(const AirPath& path, Float spread, const Float8& taking) const noexcept;
+
+        // Marches through such a part but a sheet, by steps as long as its shapes allow. visit: takes 8 points where
+        // there is something, one step apart, the first the last of those before (their places, how far away they are,
+        // how much they take per metre, the step), and says whether to go on
+        template <typename Visit>
+        static void stepThrough(
+            const CloudLayer& layer, const AirPath& path, const Passage& passage, Float spread, Visit&& visit
+        ) noexcept;
+
+        // Calls visit with each layer that the way goes through, in the way's order, and its passage, until it says no
+        template <typename Visit>
+        void overLayers(const AirPath& path, Visit&& visit) const noexcept;
+
+        void march(
+            const CloudLayer& layer, const AirPath& path, const Passage& passage, Float spread, Scattered& scattered
+        ) const noexcept;
+        void meet(
+            const CloudLayer& layer, const AirPath& path, const Passage& passage, Float spread, Scattered& scattered
+        ) const noexcept;
 
         // A light's on a surface facing it at a height, in a direction of the sine there
         [[nodiscard]] HosekWilkieSky::BandBlocks

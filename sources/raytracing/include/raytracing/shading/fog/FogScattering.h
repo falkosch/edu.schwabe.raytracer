@@ -19,6 +19,11 @@ namespace raytracer
         Float expected;
         // how far along the ray the fog goes: to the ray's end, or to its own before that; 0 without fog
         Float depth;
+        // where along the ray it has taken a half of what it takes (FogWay::middle); 0 without fog, and where no air of
+        // a sky shows before it
+        Float middle;
+        // what the air before it adds in the place of what it takes of that air's light (Raytracer::fogAlong)
+        spectral::Spectrum before;
 
         // No fog
         FogScattering() noexcept;

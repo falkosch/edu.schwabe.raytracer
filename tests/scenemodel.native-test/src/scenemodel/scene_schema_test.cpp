@@ -221,8 +221,8 @@ namespace scenemodel::test
                     trees.dead = static_cast<Float>(0.2);
                     trees.plant.form.tree.condition = {
                         .shade = static_cast<Float>(0.3), .drought = static_cast<Float>(0.1),
-                        .yearsDead = One<Float>(), .yearsToRot = Two<Float>(), .mossYears = Two<Float>(), .storm = {},
-                        .anchorage = Two<Float>(), .strength = Two<Float>()
+                        .yearsDead = One<Float>(), .yearsToRot = Two<Float>(), .mossYears = Two<Float>(),
+                        .fungi = One<Float>(), .storm = {}, .anchorage = Two<Float>(), .strength = Two<Float>()
                     };
                     object.storm = {Two<Float>(), Two<Float>(), Two<Float>()};
                     trees.spacing = Half<Float>();
@@ -324,6 +324,7 @@ namespace scenemodel::test
             scene.heat.unitsPerMeter = static_cast<Float>(100);
             scene.heat.dailyRange = static_cast<Float>(9);
             scene.heat.humidity = static_cast<Float>(70);
+            scene.heat.pressure = static_cast<Float>(0.6);
             painted.heat.substance = Substance::StainlessSteel;
             painted.heat.thickness = static_cast<Float>(1.5);
             scene.objects[4].temperature.conductance = static_cast<Float>(5);
@@ -417,13 +418,13 @@ namespace scenemodel::test
                     R"({"background": {"color": {"srgb": "#8080ff"}, "environmentLight": true}})",
                     R"({"background": {"color": {"srgb": "#8080ff"}, "brightness": 2, "environmentLight": false}})",
                     R"({"background": {"color": {"srgb": "#8080ff"}, "environmentLight": true, "portals": [{"position": [0, 0, 0], "size": [1, 2]}]}})",
-                    R"({"background": {"sky": {"stars": {}}}})",
-                    R"({"background": {"sky": {"air": true, "clouds": [{}, {"kind": "cirrus", "windDirection": -20}]}}})",
+                    R"({"background": {"sky": {"stars": {}, "airglow": 20}}})",
+                    R"({"background": {"sky": {"air": true, "clouds": [{}, {"kind": "cirrus", "windDirection": -20, "rain": 0.02}]}}})",
                     R"({"background": {"sky": {"air": true, "stars": {"seed": 3}}, "portals": []}})",
                     R"({"background": {"sky": {"air": false}}})",
                     R"({"background": {"sky": {"air": false, "stars": {"seed": 7, "brightness": 1e6, "galaxy": 0.25, "galaxyTilt": 90, "galaxyNode": 10, "galaxyCenter": -20}}, "environmentLight": true, "portals": []}})",
                     R"({"background": {"sky": {"sun": {"brightness": 0}, "suns": [], "bodies": [{}]}}})",
-                    R"({"background": {"sky": {"sun": {"name": "A", "temperature": 5000, "radius": 6e5, "distance": 1.4e8}, "suns": [{"distance": 3e7, "period": 40, "inclination": 12, "node": 30, "start": -20}]}}})",
+                    R"({"background": {"sky": {"sun": {"name": "A", "temperature": 5000, "radius": 6e5, "distance": 1.4e8, "period": 687, "start": 10, "eccentricity": 0.09, "nearest": 251}, "day": 600, "suns": [{"distance": 3e7, "period": 40, "inclination": 12, "node": 30, "start": -20}]}}})",
                     R"({"background": {"sky": {"bodies": [{"surface": "rock", "craters": 0.7, "plains": 0.1, "eccentricity": 0.5, "nearest": -30}, {"around": "sun", "surface": "gas", "bands": 0.8, "turbulence": 0.2, "rings": {"inner": 1.5, "outer": 2.5, "opacity": 0.4}}]}}})",
                     R"({"ambient": {"backgroundShare": 0.5}})",
                     R"({"lights": [{"type": "directional", "angularRadius": 1, "showsDisc": true}]})",
@@ -473,7 +474,9 @@ namespace scenemodel::test
                     R"({"objects": [{"form": "sphere", "material": {"bumpHeight": -0.1}}]})",
                     R"({"objects": [{"form": "sphere", "material": {"bumpHeight": 1, "channels": {"bump": {"texture": "marble"}}}}]})",
                     R"({"objects": [{"form": "sphere", "material": {"channels": {"roughness": {"solidNoise": {}}}}}]})",
-                    R"({"objects": [{"form": "sphere", "material": {"channels": {"bump": {"solidNoise": {"size": [1, 2, 3], "shape": "ridged", "octaves": 8, "detail": 1, "seed": 0}}}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"channels": {"bump": {"solidNoise": {"size": [1, 2, 3], "shape": "ridged", "octaves": 8, "detail": 1, "seed": 0, "tubeRadius": 0.2}}}}}]})",
+                    R"({"objects": [{"form": "plane", "material": {"channels": {"bump": {"waves": {}}}}}]})",
+                    R"({"objects": [{"form": "plane", "material": {"channels": {"bump": {"waves": {"wind": 0, "direction": -30, "fetch": 0.5, "time": -2, "seed": 0}}}}}]})",
                     R"({"objects": [{"form": "sphere", "material": {"channels": {"diffusion": {"layers": [{"channel": 0.5}]}}}}]})",
                     R"({"objects": [{"form": "sphere", "material": {"channels": {"diffusion": {"layers": [{"channel": 0.5}, {"channel": {"srgb": "#ffffff"}, "height": [null, 3], "heightBlend": 1, "slope": [10, 90], "slopeBlend": 5, "cover": 0.5, "patchSize": 2, "patchSoftness": 0, "seed": 3}]}}}}]})",
                 })
@@ -519,6 +522,7 @@ namespace scenemodel::test
                     R"({"heat": {"whiteIlluminance": -1}})",
                     R"({"heat": {"dailyRange": -1}})",
                     R"({"heat": {"humidity": 101}})",
+                    R"({"heat": {"pressure": -1}})",
                     R"({"heat": {"unitsPerMeter": 0}})",
                     R"({"objects": [{"form": "sphere", "material": {"heat": {"substance": "cheese"}}}]})",
                     R"({"objects": [{"form": "sphere", "material": {"heat": {"thickness": -1}}}]})",
@@ -530,8 +534,13 @@ namespace scenemodel::test
                     R"({"objects": [{"form": "sphere", "material": {"channels": {"bump": {"solidNoise": {"size": 0}}}}}]})",
                     R"({"objects": [{"form": "sphere", "material": {"channels": {"bump": {"solidNoise": {"octaves": 9}}}}}]})",
                     R"({"objects": [{"form": "sphere", "material": {"channels": {"bump": {"solidNoise": {"detail": 2}}}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"channels": {"bump": {"solidNoise": {"tubeRadius": 0}}}}}]})",
                     R"({"objects": [{"form": "sphere", "material": {"channels": {"bump": {"solidNoise": {"height": 2}}}}}]})",
                     R"({"objects": [{"form": "sphere", "material": {"bumpHeight": "high"}}]})",
+                    R"({"objects": [{"form": "plane", "material": {"channels": {"bump": {"waves": {"wind": -1}}}}}]})",
+                    R"({"objects": [{"form": "plane", "material": {"channels": {"bump": {"waves": {"fetch": 0}}}}}]})",
+                    R"({"objects": [{"form": "plane", "material": {"channels": {"bump": {"waves": {"seed": -1}}}}}]})",
+                    R"({"objects": [{"form": "plane", "material": {"channels": {"bump": {"waves": {"height": 2}}}}}]})",
                     R"({"objects": [{"form": "sphere", "material": {"channels": {"diffusion": {"layers": []}}}}]})",
                     R"({"objects": [{"form": "sphere", "material": {"channels": {"diffusion": {"layers": [{"channel": 1, "cover": 1}]}}}}]})",
                     R"({"objects": [{"form": "sphere", "material": {"channels": {"diffusion": {"layers": [{"channel": 1}, {"cover": 1}]}}}}]})",
@@ -554,6 +563,7 @@ namespace scenemodel::test
                     R"({"background": {"sky": {"air": false}, "portals": []}})",
                     R"({"background": {"sky": {"air": false}, "environmentLight": false, "portals": []}})",
                     R"({"background": {"sky": {"stars": {"seed": -1}}}})",
+                    R"({"background": {"sky": {"airglow": -1}}})",
                     R"({"background": {"sky": {"stars": {"galaxy": 1.5}}}})",
                     R"({"background": {"sky": {"stars": {"brightness": -1}}}})",
                     R"({"background": {"sky": {"stars": {"galaxyTilt": 181}}}})",
@@ -565,11 +575,12 @@ namespace scenemodel::test
                     R"({"background": {"sky": {"clouds": [{"windSpeed": -1}]}}})",
                     R"({"background": {"sky": {"air": false, "clouds": []}}})",
                     R"({"background": {"sky": {"sun": {"temperature": 0}}}})",
-                    R"({"background": {"sky": {"sun": {"period": 40}}}})",
+                    R"({"background": {"sky": {"sun": {"inclination": 40}}}})",
+                    R"({"background": {"sky": {"day": 0.5}}})",
                     R"({"background": {"sky": {"suns": [{"distance": 3e7}]}}})",
                     R"({"background": {"sky": {"bodies": [{"inclination": 181}]}}})",
                     R"({"background": {"sky": {"bodies": [{"eccentricity": 1}]}}})",
-                    R"({"background": {"sky": {"sun": {"eccentricity": 0.1}}}})",
+                    R"({"background": {"sky": {"sun": {"eccentricity": 1}}}})",
                     R"({"background": {"sky": {"bodies": [{"bands": 0.5}]}}})",
                     R"({"background": {"sky": {"bodies": [{"surface": "gas", "craters": 0.5}]}}})",
                     R"({"background": {"sky": {"bodies": [{"rings": {"opacity": 2}}]}}})",
@@ -614,6 +625,11 @@ namespace scenemodel::test
                     R"({"objects": [{"form": {"type": "landscape", "clearings": [{"shape": "outline"}]}}]})",
                     R"({"objects": [{"form": {"type": "landscape", "clearings": [{"shape": "objects"}]}}]})",
                     R"({"objects": [{"form": {"type": "landscape", "clearings": [{"shape": "rectangle", "blend": -1}]}}]})",
+                    R"({"objects": [{"form": {"type": "landscape", "cuts": [{}]}}]})",
+                    R"({"objects": [{"form": {"type": "landscape", "cuts": [{"form": "plane"}]}}]})",
+                    R"({"objects": [{"form": {"type": "landscape", "cuts": [{"form": "box", "margin": 1}]}}]})",
+                    R"({"objects": [{"form": {"type": "landscape", "cuts": [{"objects": ["house"], "margin": -1}]}}]})",
+                    R"({"objects": [{"form": {"type": "landscape", "cuts": [{"objects": ["house"], "form": "box"}]}}]})",
                     R"({"objects": [{"form": {"type": "tree", "height": 0}}]})",
                     R"({"objects": [{"form": {"type": "tree", "stems": 0}}]})",
                     R"({"objects": [{"form": {"type": "tree", "forks": 25}}]})",
@@ -628,6 +644,7 @@ namespace scenemodel::test
                     R"({"objects": [{"form": {"type": "tree", "condition": {"yearsToRot": 0}}}]})",
                     R"({"objects": [{"form": {"type": "tree", "condition": {"drought": 1.1}}}]})",
                     R"({"objects": [{"form": {"type": "tree", "condition": {"mossYears": -1}}}]})",
+                    R"({"objects": [{"form": {"type": "tree", "condition": {"fungi": -1}}}]})",
                     R"({"objects": [{"form": {"type": "tree", "condition": {"rot": 1}}}]})",
                     R"({"objects": [{"form": {"type": "tree", "condition": {"storm": {"speed": -1}}}}]})",
                     R"({"objects": [{"form": "tree", "storm": {}}]})",

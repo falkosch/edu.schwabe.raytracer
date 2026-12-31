@@ -1,6 +1,8 @@
 #include "raytracing_tests.h"
 
+#include "raytracing/geometry/forms/Box.h"
 #include "raytracing/geometry/forms/landscape/generate_landscape.h"
+#include "raytracing/geometry/forms/landscape/ground_at.h"
 #include "raytracing/geometry/forms/landscape/level_clearings.h"
 #include "raytracing/geometry/forms/landscape/outline_distances.h"
 #include "raytracing/geometry/forms/landscape/place_plants.h"
@@ -85,6 +87,63 @@ namespace raytracer::test
 
     TEST_CLASS(PlacePlantsTest)
     {
+        TEST_METHOD(plantsStandBesideTheOpeningsOfTheCuts)
+        {
+            auto parameters = hills();
+            const auto box = [](const double x, const double y, const double z, const double side, const double height)
+            {
+                TransformInfo transform;
+                transform.translation = Float3(static_cast<Float>(x), static_cast<Float>(y), static_cast<Float>(z));
+                transform.scale = Float3(static_cast<Float>(side), static_cast<Float>(height),
+                                         static_cast<Float>(side));
+                return CSGLayerOperand(std::make_unique<Box>(), transform, false);
+            };
+            const std::vector kinds{trees(), grass()};
+            for (const auto seed : {1u, 2u, 3u, 4u, 5u, 6u})
+            {
+                parameters.seed = seed;
+                const auto mesh = meshOf(parameters);
+                const auto bottom = static_cast<double>(y(mesh->getBounding().minimum));
+                // a pit open to the sky and a cellar under the ground
+                std::vector<CSGLayerOperand> solids;
+                solids.push_back(box(-6, 1.5, 3, 1.2, 4));
+                const CSGLayer pit(std::move(solids));
+                solids.clear();
+                solids.push_back(box(-6, bottom + 0.1, 3, 1.2, 0.05));
+                const CSGLayer cellar(std::move(solids));
+
+                const auto all = placePlants(*mesh, parameters.size, parameters.clearings, kinds);
+                const auto above = placePlants(*mesh, parameters.size, parameters.clearings, kinds, &cellar);
+                Assert::AreEqual(all.size(), above.size(), L"nothing opens the ground", LINE_INFO());
+                const auto beside = placePlants(*mesh, parameters.size, parameters.clearings, kinds, &pit);
+                Assert::IsTrue(beside.size() < all.size() && beside.size() > all.size() / 2, L"fewer", LINE_INFO());
+                for (const auto& plant : beside)
+                {
+                    const auto radius = kinds[plant.kind].crownRadius * plant.size;
+                    const auto outside = std::max(
+                        std::abs(x(plant.position) + static_cast<Float>(6)),
+                        std::abs(z(plant.position) - static_cast<Float>(3))
+                    ) - static_cast<Float>(1.2);
+                    // (the circle's points are up to a 32nd of it from the corner of a pit)
+                    Assert::IsTrue(outside > static_cast<Float>(0.85) * radius, L"its crown beside the pit",
+                                   LINE_INFO());
+                }
+                // away from the pit they stand where they stood
+                const auto isFar = [](const PlantPlace& plant)
+                {
+                    const auto across = x(plant.position) + static_cast<Float>(6);
+                    return std::hypot(across, z(plant.position) - static_cast<Float>(3)) > static_cast<Float>(6);
+                };
+                Assert::IsTrue(
+                    std::ranges::all_of(beside, [&](const PlantPlace& plant)
+                    {
+                        return !isFar(plant) || standsAmong(plant, all);
+                    }) && std::ranges::count_if(beside, isFar) == std::ranges::count_if(all, isFar), L"the others stay",
+                    LINE_INFO()
+                );
+            }
+        }
+
         TEST_METHOD(plantsStandOnTheGroundBesideTheClearings)
         {
             auto parameters = hills();
@@ -270,7 +329,7 @@ namespace raytracer::test
             PlantSpread kind;
             kind.density = static_cast<Float>(1e30);
             Assert::AreEqual(
-                ASizeT{500}, placePlants(*mesh, parameters.size, {}, std::span(&kind, 1), 500).size(), L"the most",
+                ASizeT{500}, placePlants(*mesh, parameters.size, {}, std::span(&kind, 1), nullptr, 500).size(), L"most",
                 LINE_INFO()
             );
         }

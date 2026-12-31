@@ -29,3 +29,6 @@ namespace scenemodel
         [[nodiscard]] bool operator==(const FormOperandModel& other) const noexcept;
     };
 }
+
+// a landscape's cuts have operands' solids: complete wherever a form is copied or compared
+#include "LandscapeCutModel.h"

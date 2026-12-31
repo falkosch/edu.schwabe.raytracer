@@ -3,6 +3,7 @@
 #include <raytracing/shading/sky/clouds/CloudLayer.h>
 
 #include <array>
+#include <bit>
 #include <cmath>
 #include <memory>
 
@@ -15,7 +16,8 @@ namespace raytracer::test
     namespace
     {
         constexpr std::array Kinds{
-            CloudKind::Cirrus, CloudKind::Altocumulus, CloudKind::Stratocumulus, CloudKind::Cumulus
+            CloudKind::Cirrus, CloudKind::Altocumulus, CloudKind::Stratocumulus, CloudKind::Cumulus,
+            CloudKind::Cumulonimbus
         };
 
         [[nodiscard]] const std::shared_ptr<const sky::CloudNoises>& noises()
@@ -112,7 +114,7 @@ namespace raytracer::test
         // Where the cheap look finds no clouds there are none, and beyond the layer's base and top neither
         TEST_METHOD(looksAheadWithoutMissingClouds)
         {
-            for (const auto kind : {CloudKind::Stratocumulus, CloudKind::Cumulus})
+            for (const auto kind : {CloudKind::Stratocumulus, CloudKind::Cumulus, CloudKind::Cumulonimbus})
             {
                 const auto layer = layerOf(kind, static_cast<Float>(0.3));
                 const auto& parameters = layer.getParameters();
@@ -138,6 +140,56 @@ namespace raytracer::test
                         ), L"beside the layer", LINE_INFO()
                     );
                 }
+            }
+        }
+
+        // Rain falls from its clouds alone, down to the ground or to where the air has taken it up, and shades it
+        TEST_METHOD(rainsUnderItsClouds)
+        {
+            for (const auto kind : Kinds)
+            {
+                auto parameters = layerOf(kind, Half<Float>()).getParameters();
+                const auto dry = CloudLayer(parameters, noises());
+                Assert::AreEqual(dry.base(), dry.bottom(), L"nothing below them", LINE_INFO());
+                parameters.rain = static_cast<Float>(0.1);
+                const auto layer = CloudLayer(parameters, noises());
+                Assert::IsFalse(dry.shows(parameters), L"another layer", LINE_INFO());
+                const auto reach = layer.base() - layer.bottom();
+                Assert::IsTrue(reach > Zero<Float>() && layer.bottom() >= Zero<Float>(), L"below them", LINE_INFO());
+
+                auto rains = 0;
+                auto underClouds = 0;
+                constexpr auto Rows = 500;
+                for (auto row = 0; row < Rows; ++row)
+                {
+                    // (without wind it falls straight)
+                    auto places = groundOf(row);
+                    const auto clouds = dry.depthTowards(places, OneY<Float4>());
+                    const auto both = layer.depthTowards(places, OneY<Float4>());
+                    Assert::IsTrue(allTrue(both >= clouds * Float8(static_cast<Float>(0.999))), L"more", LINE_INFO());
+                    places.soaY = Float8(layer.base() - static_cast<Float>(0.4) * reach);
+                    const auto falling = layer.fallingAt(places, Zero<Float>()) > Zero<Float8>();
+                    Assert::IsTrue(
+                        allTrue(falling == (layer.extinction(places, Zero<Float>(), true) > Zero<Float8>())),
+                        L"nothing else there", LINE_INFO()
+                    );
+                    const auto count = [](const auto& mask)
+                    {
+                        return std::popcount(static_cast<unsigned>(isNegative(mask)));
+                    };
+                    rains += count(falling);
+                    underClouds += count(falling & (clouds > Zero<Float8>()));
+                    places.soaY = Float8(max(layer.bottom() - static_cast<Float>(20), Zero<Float>()));
+                    if (layer.bottom() > static_cast<Float>(20))
+                    {
+                        Assert::IsFalse(
+                            anyTrue(layer.extinction(places, Zero<Float>(), true) > Zero<Float8>()), L"dry air",
+                            LINE_INFO()
+                        );
+                    }
+                }
+                Assert::IsTrue(rains > Rows / 10 && rains < Rows * 6, L"under some", LINE_INFO());
+                Assert::IsTrue(underClouds > rains * 9 / 10, L"from clouds", LINE_INFO());
             }
         }
 

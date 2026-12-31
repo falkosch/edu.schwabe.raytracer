@@ -25,13 +25,22 @@ namespace scenemodel
         Float radius{static_cast<Float>(SolarRadius)};
         // The factor of its light; 0: no sun
         Float brightness{One<Float>()};
-        // A further sun's around the first one, which the planet circles: of the first one's orbit the distance alone
-        // counts, its period is the year
+        // A further sun's around the first one, which the planet circles. The first one's is the planet's own, seen
+        // from it: its period is the year, which begins at its start, and it has no inclination and no node, as the
+        // others' are measured from its plane
         OrbitModel orbit{
             static_cast<Float>(AstronomicalUnit), static_cast<Float>(365.2422), Zero<Float>(), Zero<Float>(),
             Zero<Float>(), Zero<Float>(), Zero<Float>()
         };
 
         [[nodiscard]] bool operator==(const SunModel& other) const noexcept = default;
+
+        // The Sun as the Earth circles it
+        [[nodiscard]] static SunModel earths()
+        {
+            SunModel sun;
+            sun.orbit = OrbitModel::earths();
+            return sun;
+        }
     };
 }

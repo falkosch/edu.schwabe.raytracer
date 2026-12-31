@@ -5,6 +5,7 @@
 #include "raytracing/geometry/forms/landscape/PitProfile.h"
 #include "raytracing/geometry/forms/tree/FallMotions.h"
 #include "raytracing/geometry/forms/tree/RingSpan.h"
+#include "raytracing/geometry/forms/tree/grow_brackets.h"
 #include "raytracing/geometry/forms/tree/root_plate.h"
 
 #include <shading/sampling.h>
@@ -563,6 +564,7 @@ namespace raytracer
         {
             addRootPlate(grown.levels.front(), damage, motions, left);
         }
+        left.brackets = growBrackets(left.levels.front(), damage);
         return left;
     }
 }

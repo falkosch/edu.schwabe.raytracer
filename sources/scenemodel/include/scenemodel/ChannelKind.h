@@ -13,6 +13,8 @@ namespace scenemodel
         Noise,
         // Noise that fills the object's space, in lengths of the scene
         SolidNoise,
+        // The waves that a wind raises on water, as heights for the bump channel
+        Waves,
         // The surface normal as a colour
         Normals,
         // The product of other channels

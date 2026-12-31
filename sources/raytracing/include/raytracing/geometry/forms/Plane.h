@@ -22,6 +22,8 @@ namespace raytracer {
 
     [[nodiscard]] bool isInfinite() const noexcept override;
 
+    [[nodiscard]] std::optional<PlaneReach> planeReach() const noexcept override;
+
     [[nodiscard]] Float findNearestIntersection(
         const RayCast &rayCast, const FacetIntersection *originIntersection, FacetIntersection &intersectionOut
     ) const noexcept override;

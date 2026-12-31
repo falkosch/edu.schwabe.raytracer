@@ -2,6 +2,7 @@
 
 #include "CloudLayerParameters.h"
 #include "CloudNoises.h"
+#include "Precipitation.h"
 
 #include <vectorization.h>
 
@@ -11,10 +12,10 @@ namespace raytracer::sky
 {
     using namespace vectorization;
 
-    // A layer of clouds: how dense it is where, 8 places at a time, by the noises of its seed. A field, the sum of
-    // noises from its largest gatherings down to its smallest billows, less the higher up; cloud is where it is above
-    // a threshold, which the layer finds by looking at the field, so that it covers the share of the sky it is asked
-    // to. What is smaller than a ray's width fades out of the sum
+    // A layer of clouds with what falls from them: how dense it is where, 8 places at a time, by the noises of its
+    // seed. A field, the sum of noises from its largest gatherings down to its smallest billows, less the higher up;
+    // cloud is where it is above a threshold, which the layer finds by looking at the field, so that it covers the
+    // share of the sky it is asked to. What is smaller than a ray's width fades out of the sum
     class CloudLayer
     {
     public:
@@ -30,11 +31,19 @@ namespace raytracer::sky
         // Whether there are any clouds
         [[nodiscard]] bool empty() const noexcept;
 
-        // Of a thick kind: how much of the light its clouds take per metre at the places (their height above the
-        // ground in y), seen by a ray that is so wide there; detailed: with the smallest billows
+        // Where its clouds begin, a thin kind's at the middle of the layer, and how far down what falls from them goes
+        // (metres above the ground)
+        [[nodiscard]] Float base() const noexcept;
+        [[nodiscard]] Float bottom() const noexcept;
+
+        // How much of the light a thick kind's clouds and what falls from any kind take per metre at the places (their
+        // height above the ground in y), seen by a ray that is so wide there; detailed: with the smallest billows
         [[nodiscard]] Float8 extinction(const Float3x8& places, Float width, bool detailed) const noexcept;
 
-        // Of a thick kind: whether there may be clouds at any of the places, for less work
+        // The same of what falls from the clouds alone, at places from their base down
+        [[nodiscard]] Float8 fallingAt(const Float3x8& places, Float width) const noexcept;
+
+        // Whether there may be any of a thick kind's clouds at the places, for less work
         [[nodiscard]] bool mayHold(const Float3x8& places, Float width) const noexcept;
 
         // Of a thin kind: its optical depth straight through at the places (y doesn't count)
@@ -53,6 +62,7 @@ namespace raytracer::sky
         Float most;
         Float threshold;
         Float transmittance;
+        Precipitation falling;
 
         // The places as the noises see them, in clouds: x along the wind, z across it
         [[nodiscard]] Float3x8 inClouds(const Float3x8& places) const noexcept;

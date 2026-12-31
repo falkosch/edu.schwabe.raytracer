@@ -35,7 +35,7 @@ namespace raytracer
         spacing = size / counts;
         columns = static_cast<ASizeT>(x(counts)) + One<ASizeT>();
         rows = static_cast<ASizeT>(y(counts)) + One<ASizeT>();
-        stride = (columns + Float8::SIZE - One<ASizeT>()) / Float8::SIZE * Float8::SIZE;
+        stride = strideOf(columns);
         heights.resize(rows * stride);
         xs.resize(rows * stride);
         zs.resize(rows * stride);
@@ -63,6 +63,52 @@ namespace raytracer
                 store((Float8(static_cast<Float>(j) - halfRows) + shiftZ) * Float8(y(spacing)), zs.data() + first);
             }
         }
+    }
+
+    ASizeT HeightGrid::strideOf(const ASizeT columns) noexcept
+    {
+        return (columns + Float8::SIZE - One<ASizeT>()) / Float8::SIZE * Float8::SIZE;
+    }
+
+    HeightGrid HeightGrid::coarser(const ASizeT steps) const
+    {
+        const auto step = max(steps, One<ASizeT>());
+        // (the cells at the end may be narrower)
+        const auto countOf = [step](const ASizeT points)
+        {
+            return (points - One<ASizeT>() + step - One<ASizeT>()) / step + One<ASizeT>();
+        };
+        HeightGrid grid;
+        grid.columns = countOf(columns);
+        grid.rows = countOf(rows);
+        grid.stride = strideOf(grid.columns);
+        const auto cellsOf = [](const HeightGrid& of)
+        {
+            return Float2(
+                static_cast<Float>(of.columns - One<ASizeT>()), static_cast<Float>(of.rows - One<ASizeT>())
+            );
+        };
+        grid.spacing = spacing * cellsOf(*this) / cellsOf(grid);
+        // the points of 8 columns at a time (past the last one that one again)
+        const auto last = Int8(static_cast<Int>(columns - One<ASizeT>()));
+        const auto lanes = convert<Int8>(laneNumbers());
+        const auto thin = [&](const Values& from, Values& to)
+        {
+            to.resize(grid.rows * grid.stride);
+            for (auto j = Zero<ASizeT>(); j < grid.rows; ++j)
+            {
+                const auto* const row = from.data() + min(j * step, rows - One<ASizeT>()) * stride;
+                for (auto i = Zero<ASizeT>(); i < grid.stride; i += Float8::SIZE)
+                {
+                    const auto at = min((lanes + Int8(static_cast<Int>(i))) * Int8(static_cast<Int>(step)), last);
+                    store(gather(row, at), to.data() + j * grid.stride + i);
+                }
+            }
+        };
+        thin(heights, grid.heights);
+        thin(xs, grid.xs);
+        thin(zs, grid.zs);
+        return grid;
     }
 
     ASizeT HeightGrid::getColumns() const noexcept

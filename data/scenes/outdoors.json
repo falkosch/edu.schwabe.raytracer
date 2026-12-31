@@ -65,9 +65,17 @@
           ]
         },
         "specular": 0.02,
-        "roughness": 0.09,
+        "roughness": 0,
         "heat": {
           "substance": "water"
+        },
+        "channels": {
+          "bump": {
+            "waves": {
+              "wind": 7,
+              "direction": 240
+            }
+          }
         }
       },
       "temperature": 21

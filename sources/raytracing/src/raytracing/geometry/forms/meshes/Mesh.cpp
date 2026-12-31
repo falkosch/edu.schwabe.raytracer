@@ -63,6 +63,11 @@ namespace raytracer
         return closed;
     }
 
+    bool Mesh::isTwoSided() const noexcept
+    {
+        return !closed && !partOfSolid;
+    }
+
     Float Mesh::findNearestIntersection(
         const RayCast& rayCast, const FacetIntersection* const originIntersection, FacetIntersection& intersectionOut
     ) const noexcept
@@ -595,6 +600,69 @@ namespace raytracer
         return !cutouts.empty() || !normalMaps.empty();
     }
 
+    namespace
+    {
+        // The barycentric coordinates u and v (in every lane) of a point on a facet, by the facet's edges from its
+        // first corner, their cross product and the way from there to the point
+        [[nodiscard]] std::pair<Float4, Float4> coordinatesOn(
+            const Float4& edge1, const Float4& edge2, const Float4& planeNormal, const Float4& toPoint
+        ) noexcept
+        {
+            const auto squaredLength =
+                max(dot3v(planeNormal, planeNormal), Float4(std::numeric_limits<Float>::min()));
+            return {
+                dot3v(cross3(toPoint, edge2), planeNormal) / squaredLength,
+                dot3v(cross3(edge1, toPoint), planeNormal) / squaredLength
+            };
+        }
+    }
+
+    bool Mesh::smoothPointAt(const FacetIntersection& hit, SmoothPoint& pointOut) const noexcept
+    {
+        if (!hit.node)
+        {
+            return false;
+        }
+        const auto facet = static_cast<const MeshGeometryNode*>(hit.node)->index();
+        const auto& surface = surfaces[facet];
+        // a branch: a facet with one normal is flat, and its corners needn't be fetched
+        if (allTrue(zeroW(abs(surface.toSecond) + abs(surface.toThird)) == Zero<Float4>()))
+        {
+            return false;
+        }
+        const auto [first, second, third] = corners(facet);
+        const auto edge1 = second - first;
+        const auto edge2 = third - first;
+        const auto planeNormal = cross3(edge1, edge2);
+        const auto fromFirst = hit.msVertex - first;
+        const auto [u, v] = coordinatesOn(edge1, edge2, planeNormal, fromFirst);
+
+        // How far the point lies below the plane across each corner's normal, times its coordinate there. The mean of
+        // its feet on these planes by the coordinates (Hanika 2021) lies twice as far off the facet as the surface
+        // with those normals at the corners, on a sphere and wherever a quadric is as good as the surface: half of
+        // that way
+        const auto normal = zeroW(surface.first);
+        const auto secondNormal = zeroW(surface.first + surface.toSecond);
+        const auto thirdNormal = zeroW(surface.first + surface.toThird);
+        const auto depth = [](const Float4& fromCorner, const Float4& across, const Float4& share)
+        {
+            return max(-dot3v(fromCorner, across), Zero<Float4>()) * share;
+        };
+        const auto firstDepth = depth(fromFirst, normal, One<Float4>() - u - v);
+        const auto secondDepth = depth(hit.msVertex - second, secondNormal, u);
+        const auto thirdDepth = depth(hit.msVertex - third, thirdNormal, v);
+        // not where the surface is hollow or flat there, nor for the surface's other side
+        if (!(allTrue(firstDepth + secondDepth + thirdDepth > Zero<Float4>())
+            && allTrue(dot3v(hit.msSurfaceNormal, planeNormal) > Zero<Float4>())))
+        {
+            return false;
+        }
+        pointOut.msVertex = hit.msVertex
+            + Half<Float4>() * (firstDepth * normal + secondDepth * secondNormal + thirdDepth * thirdNormal);
+        pointOut.normal = normalize3(zeroW(multiplyAdd(v, surface.toThird, multiplyAdd(u, surface.toSecond, normal))));
+        return true;
+    }
+
     Float4 Mesh::filteredNormal(const FacetIntersection& hit, const Float4& footprint) const noexcept
     {
         const auto* const map = getNormalMap(hit.material);
@@ -609,11 +677,8 @@ namespace raytracer
         const auto facetCorners = corners(facet);
         const auto edge1 = facetCorners.v1 - facetCorners.v0;
         const auto edge2 = facetCorners.v2 - facetCorners.v0;
-        const auto toHit = hit.msVertex - facetCorners.v0;
         const auto planeNormal = cross3(edge1, edge2);
-        const auto squaredLength = max(dot3v(planeNormal, planeNormal), Float4(std::numeric_limits<Float>::min()));
-        const auto u = dot3v(cross3(toHit, edge2), planeNormal) / squaredLength;
-        const auto v = dot3v(cross3(edge1, toHit), planeNormal) / squaredLength;
+        const auto [u, v] = coordinatesOn(edge1, edge2, planeNormal, hit.msVertex - facetCorners.v0);
 
         const auto mapped = map->sampleFiltered(texCoordsAt(surface, u, v), footprint);
         // a branch: near surfaces' footprints are few texels
@@ -1888,6 +1953,8 @@ namespace raytracer
         const auto bark = keptUpTo(facets.barkFacets);
         const auto wood = keptUpTo(facets.barkFacets + facets.woodFacets);
         const auto earth = keptUpTo(facets.barkFacets + facets.woodFacets + facets.earthFacets);
+        const auto fungi =
+            keptUpTo(facets.barkFacets + facets.woodFacets + facets.earthFacets + facets.fungusFacets);
         const auto dead = keptUpTo(facetCount - facets.deadLeafFacets);
         if (kept.size() != facetCount)
         {
@@ -1917,9 +1984,31 @@ namespace raytracer
                 TreeWoodMaterial, mix(colorOf(0.48, 0.32, 0.17), colorOf(0.17, 0.155, 0.14), Float3(facets.weathered))
             ));
             cover(wood, earth, bareEarth());
-            cover(earth, dead, matte(TreeLeavesMaterial, colorOf(0.07, 0.13, 0.03), 0.4));
+            cover(earth, fungi, matte(TreeFungiMaterial, colorOf(0.34, 0.2, 0.1)));
+            cover(fungi, dead, matte(TreeLeavesMaterial, colorOf(0.07, 0.13, 0.03), 0.4));
             cover(dead, kept.size(), matte(TreeDeadLeavesMaterial, colorOf(0.17, 0.075, 0.025), 0.2));
         }
+        return mesh;
+    }
+
+    std::unique_ptr<Mesh> Mesh::buildPartMesh(
+        const std::span<const Facet> facets, const bool ofSolid,
+        std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser,
+        std::unique_ptr<const KDTreeBalancer> balancer
+    )
+    {
+        auto mesh = std::make_unique<Mesh>(std::move(traverser), std::move(balancer));
+        mesh->vertices.reserve(3 * facets.size());
+        mesh->facetIndices.reserve(facets.size());
+        for (const auto& facet : facets)
+        {
+            const auto first = static_cast<UInt>(mesh->vertices.size());
+            mesh->vertices.insert(mesh->vertices.end(), {oneW(facet.v0), oneW(facet.v1), oneW(facet.v2)});
+            mesh->facetIndices.push_back(UInt3{first, first + 1, first + 2});
+        }
+        mesh->setupMesh(false);
+        mesh->setSurfaces(std::vector<FacetTexCoords4>(mesh->facetIndices.size()));
+        mesh->partOfSolid = ofSolid;
         return mesh;
     }
 
@@ -2098,13 +2187,32 @@ namespace raytracer
         return facets;
     }
 
+    std::vector<Facet> Mesh::getCoveredFacets(const UInt_32 material) const
+    {
+        if (cutouts.empty() || !cutouts[material])
+        {
+            std::vector<Facet> named;
+            for (auto index = Zero<ASizeT>(); index < facetIndices.size(); ++index)
+            {
+                if ((facetMaterials.empty() ? Zero<UInt_32>() : facetMaterials[index]) == material)
+                {
+                    named.push_back(corners(index));
+                }
+            }
+            return named;
+        }
+        return coveredFacets([this, material](const ASizeT index) { return facetMaterials[index] == material; });
+    }
+
     std::vector<Facet> Mesh::getCoveredFacets() const
     {
-        auto facets = getFacets();
-        if (cutouts.empty())
-        {
-            return facets;
-        }
+        return cutouts.empty() ? getFacets() : coveredFacets([](ASizeT) { return true; });
+    }
+
+    template <typename Taken>
+    std::vector<Facet> Mesh::coveredFacets(const Taken& taken) const
+    {
+        const auto facets = getFacets();
         // the outlines by parts of about this share of the mesh's area
         constexpr auto LeastShare = static_cast<Float>(1.0 / 16384);
         const auto areaOf = [](const Facet& facet)
@@ -2120,6 +2228,10 @@ namespace raytracer
         covered.reserve(facets.size());
         for (auto index = Zero<ASizeT>(); index < facets.size(); ++index)
         {
+            if (!taken(index))
+            {
+                continue;
+            }
             const auto* const mask = cutouts[facetMaterials[index]].get();
             if (!mask)
             {

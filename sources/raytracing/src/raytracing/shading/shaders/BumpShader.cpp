@@ -65,6 +65,13 @@ namespace raytracer
         return (slope(frame.row0) + slope(frame.row1)) / Float4(step + step);
     }
 
+    Float BumpShader::hiddenSlopes(
+        const ObjectShader& object, const FacetIntersection& intersection
+    ) const noexcept
+    {
+        return gradients ? scale * scale * gradients->hiddenSlopes(object, intersection) : Zero<Float>();
+    }
+
     bool BumpShader::samplesImage() const noexcept
     {
         return heights->samplesImage();

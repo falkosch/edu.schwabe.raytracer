@@ -385,6 +385,82 @@ namespace raytracer::test
             }
         }
 
+        // Bracket fungi on a dead trunk: more and larger ones the longer it rots, level on one that stands and on one
+        // that lies, out of the bark, their upper sides facing up and their lower ones down
+        TEST_METHOD(fungiGrowLevelOutOfADeadTrunk)
+        {
+            const auto grown = growTree(conifer());
+            for (const auto fall : {TreeFall::Standing, TreeFall::Uprooted})
+            {
+                auto before = Zero<ASizeT>();
+                for (const auto decay : {0.0, 0.1, 0.3})
+                {
+                    auto damage = felled(fall);
+                    damage.decay = number(decay);
+                    damage.fungi = number(8);
+                    const auto left = damageTree(grown, damage);
+                    Assert::IsTrue(left.brackets.size() >= before, L"more of them", LINE_INFO());
+                    before = left.brackets.size();
+                    const auto& trunk = left.levels.front();
+                    for (const auto& bracket : left.brackets)
+                    {
+                        Assert::AreEqual(Zero<Float>(), y(bracket.outwards), number(1e-5), L"level", LINE_INFO());
+                        Assert::AreEqual(One<Float>(), length3(bracket.outwards), number(1e-5), L"a way", LINE_INFO());
+                        Assert::IsTrue(bracket.radius <= number(0.1401), L"no larger", LINE_INFO());
+                        // how far its rim and its middle are from the trunk's middle line
+                        const auto away = [&trunk](const Float4& point)
+                        {
+                            auto nearest = std::numeric_limits<Float>::max();
+                            auto radius = Zero<Float>();
+                            for (auto ring = Zero<ASizeT>(); ring < trunk.getSegments(); ++ring)
+                            {
+                                const auto at = ring * trunk.getStride();
+                                const auto from = trunk.getPoints().one(at);
+                                const auto along = trunk.getPoints().one(at + trunk.getStride()) - from;
+                                const auto share = clamp(
+                                    dot3(point - from, along) / dot3(along, along), Zero<Float>(), One<Float>()
+                                );
+                                if (const auto distance = distance3(point, from + along * Float4(share));
+                                    distance < nearest)
+                                {
+                                    nearest = distance;
+                                    radius = mix(
+                                        trunk.getRingRadii()[at], trunk.getRingRadii()[at + trunk.getStride()], share
+                                    );
+                                }
+                            }
+                            return nearest - radius;
+                        };
+                        Assert::IsTrue(away(bracket.middle) < number(1e-3), L"begins in the bark", LINE_INFO());
+                        Assert::IsTrue(
+                            away(bracket.middle + bracket.outwards * Float4(bracket.radius)) > Zero<Float>(),
+                            L"comes out of it", LINE_INFO()
+                        );
+                    }
+                    const auto facets = treeFacets(left, LeafShape::Needle, number(0.1));
+                    const auto first = facets.barkFacets + facets.woodFacets + facets.earthFacets;
+                    constexpr ASizeT PerSegment = 4;
+                    for (auto facet = Zero<ASizeT>(); facet < facets.fungusFacets; ++facet)
+                    {
+                        const auto& corners = facets.indices[first + facet];
+                        const auto& a = facets.vertices[x(corners)];
+                        const auto height = y(cross3(facets.vertices[y(corners)] - a, facets.vertices[z(corners)] - a));
+                        Assert::IsTrue(
+                            facet % PerSegment == PerSegment - One<ASizeT>() ? height < Zero<Float>()
+                                                                             : height > Zero<Float>(),
+                            L"faces outwards", LINE_INFO()
+                        );
+                    }
+                }
+                Assert::IsTrue(before > static_cast<ASizeT>(10), L"some", LINE_INFO());
+            }
+            // no end of them is no end of memory
+            auto endless = decayed(0.4);
+            endless.fungi = std::numeric_limits<Float>::max();
+            const auto most = damageTree(grown, endless).brackets.size();
+            Assert::IsTrue(most <= static_cast<ASizeT>(20001), L"capped", LINE_INFO());
+        }
+
         TEST_METHOD(facetsTellTheBarkFromTheWoodTheEarthAndTheLeaves)
         {
             const auto kind = conifer();
@@ -396,11 +472,12 @@ namespace raytracer::test
                     auto damage = felled(fall);
                     damage.decay = number(decay);
                     damage.tornBranches = number(0.3);
+                    damage.fungi = number(4);
                     const auto left = damageTree(grown, damage);
                     const auto facets = treeFacets(left, kind.leaves.shape, kind.leaves.width);
                     Assert::AreEqual(
                         facets.indices.size(),
-                        facets.barkFacets + facets.woodFacets + facets.earthFacets
+                        facets.barkFacets + facets.woodFacets + facets.earthFacets + facets.fungusFacets
                         + left.leafCount * facetsPerLeaf(kind.leaves.shape), L"all of them", LINE_INFO()
                     );
                     Assert::AreEqual(facets.indices.size(), facets.texCoords.size(), L"coordinates", LINE_INFO());
@@ -428,6 +505,11 @@ namespace raytracer::test
                     if (fall == TreeFall::Uprooted)
                     {
                         expected.emplace_back(Mesh::TreeEarthMaterial);
+                    }
+                    Assert::IsTrue((facets.fungusFacets > Zero<ASizeT>()) == (decay > 0.1), L"fungi", LINE_INFO());
+                    if (facets.fungusFacets > Zero<ASizeT>())
+                    {
+                        expected.emplace_back(Mesh::TreeFungiMaterial);
                     }
                     if (left.leafCount > Zero<ASizeT>())
                     {

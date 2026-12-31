@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Intersectable.h"
+#include "SmoothPoint.h"
 #include "SurfaceDifferentials.h"
 #include "TransformInfo.h"
 #include "partitioning/GeometryNode.h"
@@ -72,8 +73,16 @@ namespace raytracer
     // map's normal at its point (Form::filteredNormal). Whether it did: not where the hit's normal is as good
     [[nodiscard]] virtual bool filterNormal(FacetIntersection& hit) const noexcept;
 
+    // The point of the curved surface that the form's smoothed normals tell of over a hit on it, in both spaces
+    // (Form::smoothPointAt). Whether there is one off the hit: false unless an override knows better
+    [[nodiscard]] virtual bool smoothPointAt(const FacetIntersection& hit, SmoothPoint& pointOut) const noexcept;
+
     // Whether the object has bounds (a plane has none)
     [[nodiscard]] virtual bool isFinite() const noexcept;
+
+    // Whether something of it is behind its surface: a solid's inside, or what lies under an infinite plane (a lake's
+    // water); not a disc or an open mesh
+    [[nodiscard]] virtual bool isFilled() const noexcept;
 
   protected:
     MFloat4x4 modelMatrix, transposeInverseModelMatrix;

@@ -72,12 +72,30 @@ namespace raytracer
         [[nodiscard]] SurfaceDifferentials
         differentialsAt(const RayCast& rayCast, const FacetIntersection& hit) const noexcept override;
 
+        // Over the hit's segment, by the smoothed normals of its ends
+        [[nodiscard]] bool
+        smoothPointAt(const FacetIntersection& hit, SmoothPoint& pointOut) const noexcept override;
+
         // Its pieces' test, 8 at a time, and the spans' merge
         [[nodiscard]] Float getIndividualIntersectionCosts() const noexcept override;
 
     private:
+        // Where a hit on it lies: the unit direction out from the axis there, its radius and height, the segment (the
+        // nearest one with the hit's normal, or its opposite where the profile crosses itself: reversed; null: none)
+        // and the share of the way along it
+        struct ProfilePlace
+        {
+            Float4 outwards;
+            Float2 place;
+            const Segment* segment;
+            Float share;
+            bool reversed;
+        };
+
         std::vector<Segment> segments;
         Float profileLength;
+
+        [[nodiscard]] ProfilePlace placeOf(const FacetIntersection& hit) const noexcept;
 
         void surfaceAt(
             const RayCast& rayCast, Float distance, UInt_32 surface, FacetIntersection& intersectionOut

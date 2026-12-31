@@ -647,6 +647,22 @@ namespace scenemodel::test
             }
         }
 
+        TEST_METHOD(wavesNeedNoHeight)
+        {
+            MaterialModel material;
+            Assert::IsFalse(material.wavy() || material.hasWaves(), L"none by default", LINE_INFO());
+            material.channelOverride(MaterialChannel::Bump) = ChannelModel::wavesOf({});
+            Assert::IsTrue(material.wavy() && material.bumpy(), L"without a bump height", LINE_INFO());
+            Assert::IsTrue(material.hasWaves(), L"among its channels", LINE_INFO());
+            // (a part of other bumps has their height)
+            material.channelOverride(MaterialChannel::Bump) =
+                ChannelModel::layered({ChannelModel::image("marble"), ChannelModel::wavesOf({})});
+            Assert::IsFalse(material.wavy() || material.bumpy(), L"in a layer", LINE_INFO());
+            Assert::IsTrue(material.hasWaves(), L"still among its channels", LINE_INFO());
+            material.channelOverride(MaterialChannel::Bump) = ChannelModel::image("marble");
+            Assert::IsFalse(material.hasWaves(), L"others", LINE_INFO());
+        }
+
         TEST_METHOD(onlyADielectricHasAFilm)
         {
             MaterialModel material;

@@ -99,6 +99,10 @@ namespace raytracer
         // the one held or grown now, and held as a landscape is
         [[nodiscard]] Tree getTree(const TreeParameters& parameters);
 
+        // Grows the trees that aren't held yet, for getTree to hand out: many at the same time, each on a thread of
+        // its own, few one after the other, each on all threads
+        void growTrees(const std::vector<TreeParameters>& wanted);
+
         // Releases the landscapes and trees that this scene fetched and nobody else holds any more: those that an edit
         // replaced (a landscape of 512 x 512 cells takes 93 MB)
         void releaseGenerated();
@@ -162,6 +166,9 @@ namespace raytracer
         };
 
         std::vector<KeptTree> trees;
+
+        // The tree of the parameters, new
+        [[nodiscard]] KeptTree grownTree(const TreeParameters& parameters) const;
 
         std::map<std::string, Kept<std::unique_ptr<HDRImage>>> textures;
 

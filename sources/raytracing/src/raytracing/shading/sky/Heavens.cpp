@@ -3,8 +3,6 @@
 
 #include "raytracing/shading/SpectralContext.h"
 
-#include <bit>
-
 namespace raytracer::sky
 {
     Heavens::Heavens() noexcept : brightness(One<Float>()) {}
@@ -42,28 +40,6 @@ namespace raytracer::sky
     const std::vector<CelestialBody>& Heavens::getBodies() const noexcept
     {
         return bodies;
-    }
-
-    template <typename Function>
-    void Heavens::forEachNear(const Float4& direction, const Float spread, const Function& function) const noexcept
-    {
-        const auto towards = Float3x8(Float8(x(direction)), Float8(y(direction)), Float8(z(direction)));
-        for (auto first = Zero<ASizeT>(); first < blocks.size(); ++first)
-        {
-            const auto& block = blocks[first];
-            // the chord between the unit directions: at most sqrt 2 times the sine of their angle, up to 90 degrees
-            const auto between = towards - block.directions;
-            const auto limit = multiplyAdd(block.reaches, max(block.sines, Float8(spread)), Float8(spread));
-            auto met = static_cast<unsigned>(isNegative(dot(between, between) <= Two<Float8>() * limit * limit));
-            for (; met; met &= met - 1)
-            {
-                const auto index = first * Float8::SIZE + static_cast<ASizeT>(std::countr_zero(met));
-                if (index >= bodies.size() || !function(bodies[index]))
-                {
-                    return;
-                }
-            }
-        }
     }
 
     Float8 Heavens::radiance(const BackgroundQuery& query) const noexcept

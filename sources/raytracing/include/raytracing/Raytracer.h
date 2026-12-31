@@ -2,6 +2,7 @@
 
 #include "shading/Raytrace.h"
 #include "shading/fog/FogScattering.h"
+#include "shading/sky/AirVeil.h"
 #include "shading/heat/HeatConduction.h"
 
 #include "ATrousDenoiser.h"
@@ -24,6 +25,7 @@ namespace raytracer
     using namespace vectorization;
 
     class CausticMap;
+    class CausticNets;
     class ObjectShader;
     class RenderProgress;
     struct SurfaceHeat;
@@ -79,6 +81,10 @@ namespace raytracer
         // records are, since they are the scene's light, not the view's
         std::unique_ptr<CausticMap> caustics;
         ASizeT causticPhotons{};
+
+        // The nets of light in the scene's water (worker thread only): kept from frame to frame, as far as the water
+        // and the lamps are the same
+        std::unique_ptr<CausticNets> causticNets;
 
         // What the records and the caustics were traced for (worker thread only; null: the observer): another sensor's
         // are at other wavelengths
@@ -158,6 +164,9 @@ namespace raytracer
         // other passes: these take it where they light a surface (SpectralContext::caustics)
         void traceCaustics(Frame& frame);
 
+        // The nets of light of the scene's water for all of the frame's rays (SpectralContext::causticNets)
+        void setUpCausticNets(Frame& frame);
+
         void traceIrradianceRecords(Frame& frame);
 
         // every pixel's first round, then the further rounds of adaptive sampling
@@ -177,10 +186,36 @@ namespace raytracer
 
         [[nodiscard]] static IlluminatedIntersection trace(const Raytrace& raytrace, RaytracerCache& cache);
 
+        // Whether the sky's air may show before what a ray finds at a distance (SceneShader::airShows): not inside an
+        // object and for the primary rays of the irradiance records, whose light isn't used
+        [[nodiscard]] static bool
+        airMayShow(const Raytrace& raytrace, Float distance, const RaytracerCache& cache) noexcept;
+
+        // What the sky's air and its clouds along a ray do to the light from a distance: nothing where the air has no
+        // light of the sky, under a roof and in a tunnel, by a place of the way that each ray picks anew. Not inlined:
+        // every ray of the scenes without a sky runs what calls it
+        [[nodiscard]] static AirVeil airAlong(const Raytrace& raytrace, Float distance, RaytracerCache& cache);
+
+        // What the light of what a ray hits at the distance is behind the air before it, with the air's own, and the
+        // denoiser's guides with the shapes of clouds
+        static void passThroughAir(
+            const Raytrace& raytrace, Float distance, spectral::Spectrum& color, PixelFeatures* features,
+            RaytracerCache& cache
+        );
+
         // What the scene's fog along a ray up to what it hits (or without an end where it hits nothing) does to its
-        // light; no fog inside an object and for the primary rays of the irradiance records, whose light isn't used
-        [[nodiscard]] static FogScattering
-        fogAlong(const Raytrace& raytrace, const IlluminatedIntersection& hit, RaytracerCache& cache);
+        // light; no fog inside an object and for the primary rays of the irradiance records, whose light isn't used.
+        // The light that it meets has all of the sky's air before it, as the background and passThroughAir give it: the
+        // air and the clouds that lie before the fog keep theirs (FogScattering::before) and take of the fog's.
+        // whole: the ray from its first start, travelled: how far from there the raytrace's starts
+        [[nodiscard]] static FogScattering fogAlong(
+            const Raytrace& raytrace, const IlluminatedIntersection& hit, const Raytrace& whole, Float travelled,
+            RaytracerCache& cache
+        );
+
+        // The air and the clouds before the fog (fogAlong)
+        static void
+        keepAirBefore(FogScattering& fog, const Raytrace& whole, Float travelled, RaytracerCache& cache);
 
         // What the hit's light is behind the fog along the ray, with the light that the fog adds. Not inlined: every
         // ray of the scenes without fog runs what calls it
@@ -231,10 +266,10 @@ namespace raytracer
         );
 
         // The watts per square metre of the scene's light that the hit's surface has of what it absorbed until now, as
-        // its heat stays and spreads (HeatConduction)
+        // its heat stays and spreads (HeatConduction); intersection: the hit without its material's bumps
         [[nodiscard]] static Float absorbedLight(
             const Raytrace& raytrace, const SpectralContext& light, const SurfaceHeat& surfaceHeat,
-            const HeatSheet& sheet, RaytracerCache& cache, const BRDFParameters& brdf
+            const HeatSheet& sheet, RaytracerCache& cache, const SceneIntersection& intersection, Float viewDistance
         );
 
         // The watts per square metre that a point of a surface absorbs at the time of the cache's daylight: of the
@@ -243,7 +278,8 @@ namespace raytracer
             SceneIntersection& point, const Raytrace& lightRay, Float maxDistance, RaytracerCache& cache
         );
 
-        // The sheet at a hit whose heat goes through to another side; its farShare is 0 where there is none
+        // The sheet at a hit whose heat goes through to another side; its farShare is 0 where there is none. The hit
+        // without its material's bumps, which would send the ray to the other side askew
         [[nodiscard]] static HeatSheet heatSheetAt(
             const SceneIntersection& intersection, const SurfaceHeat& surfaceHeat, Float unitsPerMeter, Float air
         );

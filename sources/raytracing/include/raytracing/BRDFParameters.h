@@ -20,6 +20,9 @@ namespace raytracer
         // Ray-scene intersection point
         SceneIntersection intersection;
 
+        // Its smoothed normal without the bumps of the material's normal channel
+        Float4 unbentNormal;
+
         // Material properties at intersection
         SurfaceShading surface;
 

@@ -18,6 +18,9 @@ namespace scenemodel
         // A disc's corners
         constexpr int DiscCorners = 64;
 
+        // The least half side of a box cut around objects: around a single upright disc it would have none
+        constexpr auto MinCutExtent = static_cast<Float>(1e-4);
+
         [[nodiscard]] std::vector<Float2> rectangleOutline(const ClearingModel& model)
         {
             const auto turned = orientationOf(Float3(Zero<Float>(), model.rotation, Zero<Float>()));
@@ -84,6 +87,78 @@ namespace scenemodel
             addSide(points);
             addSide(std::views::reverse(points));
             return outline;
+        }
+
+        // The box around the corners and the margin, turned about the y axis as it has the least area seen from above:
+        // along one of the sides of their hull
+        void boxAround(const std::vector<Float4>& corners, const Float margin, FormOperandModel& boxOut)
+        {
+            std::vector<Float2> points;
+            auto lowest = Infinity<Float>();
+            auto highest = NegativeInfinity<Float>();
+            for (const auto& corner : corners)
+            {
+                points.emplace_back(x(corner), z(corner));
+                lowest = min(lowest, y(corner));
+                highest = max(highest, y(corner));
+            }
+            const auto outline = hull(points);
+            auto least = Infinity<Float>();
+            auto along = OneX<Float2>();
+            auto low = Float2();
+            auto high = Float2();
+            // the first corner's side last: of equal ones the turn of 0 where the box stands along the axes
+            for (auto side = Zero<ASizeT>(); side <= outline.size(); ++side)
+            {
+                auto direction = OneX<Float2>();
+                if (side > Zero<ASizeT>())
+                {
+                    direction = outline[side % outline.size()] - outline[side - One<ASizeT>()];
+                    const auto length = vectorization::length(direction);
+                    if (!(length > Zero<Float>()))
+                    {
+                        continue;
+                    }
+                    direction = direction / Float2(length);
+                }
+                const auto across = Float2(-y(direction), x(direction));
+                auto sideLow = Float2(Infinity<Float>());
+                auto sideHigh = Float2(NegativeInfinity<Float>());
+                for (const auto& point : points)
+                {
+                    const auto at = Float2(dot(point, direction), dot(point, across));
+                    sideLow = min(sideLow, at);
+                    sideHigh = max(sideHigh, at);
+                }
+                const auto sides = sideHigh - sideLow;
+                // (a side that saves nothing but rounding doesn't turn it)
+                if (const auto area = x(sides) * y(sides); area < least * static_cast<Float>(0.9999))
+                {
+                    least = area;
+                    along = direction;
+                    low = sideLow;
+                    high = sideHigh;
+                }
+            }
+            const auto across = Float2(-y(along), x(along));
+            const auto middle = Half<Float2>() * (low + high);
+            const auto center = Float2(x(middle)) * along + Float2(y(middle)) * across;
+            const auto half = Half<Float2>() * (high - low) + Float2(margin);
+            boxOut.form = FormModel{};
+            boxOut.form.kind = FormKind::Box;
+            boxOut.count = {1, 1, 1};
+            boxOut.placement = PlacementModel{};
+            boxOut.placement.translation = Float3(x(center), Half<Float>() * (lowest + highest), y(center));
+            boxOut.placement.scale = max(
+                Float3(x(half), Half<Float>() * (highest - lowest) + margin, y(half)), Float3(MinCutExtent)
+            );
+            // (z runs to the front, a turn about y from z to x)
+            boxOut.placement.rotation = Float3(
+                Zero<Float>(),
+                static_cast<Float>(-180.0 / std::numbers::pi)
+                    * static_cast<Float>(std::atan2(static_cast<double>(y(along)), static_cast<double>(x(along)))),
+                Zero<Float>()
+            );
         }
 
         // Sets the clearing's outline, and its height where the model gives none
@@ -155,5 +230,38 @@ namespace scenemodel
             parameters.clearings.push_back(std::move(compiled));
         }
         return parameters;
+    }
+
+    UInt_32 quickCoarseness(const LandscapeModel& model) noexcept
+    {
+        constexpr auto MostCells = 128;
+        const auto cells = std::clamp(model.resolution, 1, LandscapeModel::MaxResolution);
+        return static_cast<UInt_32>((cells + MostCells - 1) / MostCells);
+    }
+
+    std::vector<FormOperandModel> landscapeCuts(const LandscapeModel& model, const FootprintLookup& footprints)
+    {
+        std::vector<FormOperandModel> cuts;
+        for (const auto& cut : model.cuts)
+        {
+            if (cut.shape == CutShape::Solid)
+            {
+                cuts.push_back(cut.solid);
+                continue;
+            }
+            std::vector<Float4> corners;
+            for (const auto& name : footprints ? cut.objects : std::vector<std::string>{})
+            {
+                const auto footprint = footprints(name);
+                corners.insert(corners.end(), footprint.corners.begin(), footprint.corners.end());
+            }
+            if (!corners.empty())
+            {
+                auto box = cut.solid;
+                boxAround(corners, cut.margin, box);
+                cuts.push_back(std::move(box));
+            }
+        }
+        return cuts;
     }
 }

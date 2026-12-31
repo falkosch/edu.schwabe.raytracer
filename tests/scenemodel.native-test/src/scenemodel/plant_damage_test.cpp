@@ -170,6 +170,42 @@ namespace scenemodel::test
             Assert::IsTrue(uprooted + snapped < static_cast<int>(damages.size() / 2), L"most stand", LINE_INFO());
         }
 
+        // A clearing across the wood: those that stand behind it, seen from where the wind comes, fall first, while the
+        // same trees deep within a wood without it mostly stand
+        TEST_METHOD(aStormFellsMoreBehindAGap)
+        {
+            const auto felled = [](const bool gap, const double from, const double to)
+            {
+                Wood wood;
+                // (from +x: it blows towards -x)
+                wood.storm = {.speed = number(15), .direction = number(90), .yearsAgo = One<Float>()};
+                if (gap)
+                {
+                    // (two heights of the trees wide)
+                    std::erase_if(wood.places, [](const PlantPlace& place)
+                    {
+                        return x(place.position) > number(-10) && x(place.position) < number(20);
+                    });
+                }
+                const auto damages = wood.damages();
+                auto count = 0;
+                auto all = 0;
+                for (auto index = Zero<ASizeT>(); index < damages.size(); ++index)
+                {
+                    if (const auto at = x(wood.places[index].position); at > number(from) && at < number(to))
+                    {
+                        ++all;
+                        count += damages[index].fall != TreeFall::Standing ? 1 : 0;
+                    }
+                }
+                return static_cast<double>(count) / static_cast<double>(all);
+            };
+            const auto sheltered = felled(false, -20, -10);
+            const auto behind = felled(true, -20, -10);
+            Assert::IsTrue(behind > 2.0 * sheltered, std::format(L"{} and {}", behind, sheltered).c_str(),
+                           LINE_INFO());
+        }
+
         TEST_METHOD(whatWasTornOutLeavesAPitAndDeadWoodGetsMoss)
         {
             Wood wood;

@@ -8,6 +8,7 @@
 
 #include <raytracing/common/float_array.h>
 
+#include <raytracing/geometry/forms/WavyForm.h>
 #include <raytracing/shading/PortalView.h>
 #include <raytracing/shading/fog/Fog.h>
 #include <raytracing/shading/heat/HeatPlumes.h>
@@ -15,6 +16,7 @@
 #include <raytracing/shading/heat/radiometer.h>
 #include <raytracing/shading/shaders/IntersectionNormalShader.h>
 #include <raytracing/shading/shaders/SpaceShader.h>
+#include <raytracing/shading/sky/Heavens.h>
 #include <raytracing/shading/spectral/built_in_sensor.h>
 #include <raytracing/shading/spectral/lamp_spectrum.h>
 #include <raytracing/shading/spectral/metal_ior.h>
@@ -419,6 +421,225 @@ namespace scenemodel::test
             Assert::IsTrue(ground->getForm() == plain, L"the same ground", LINE_INFO());
         }
 
+        // Cuts: a pit with walls of its own, a cellar under the house that follows it; over the seeds no ground in them
+        // While it is dragged a fine landscape has a rough mesh of the same ground, then its full one again
+        TEST_METHOD(anEditThatOthersFollowGivesARoughLandscape)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            auto model = settledScene();
+            Assert::IsFalse(SceneCompiler::hasQuickForms(model), L"coarse as it is", LINE_INFO());
+            auto& landscape = model.objects[0].form.landscape;
+            landscape.resolution = 300;
+            Assert::IsTrue(SceneCompiler::hasQuickForms(model), L"a finer one", LINE_INFO());
+            const auto heights = [&]
+            {
+                std::vector<Float> found;
+                for (auto index = 0; index < 64; ++index)
+                {
+                    // (away from the edges)
+                    found.push_back(heightAt(
+                        *scene.getSceneObjects()[0], static_cast<Float>(0.8 * (index % 8) - 1.8),
+                        static_cast<Float>(0.8 * (index / 8) - 2.8)
+                    ));
+                }
+                return found;
+            };
+            const auto rough = [&]
+            {
+                compiler.apply(std::make_shared<const SceneModel>(model), true);
+                return heights();
+            };
+            const auto full = [&]
+            {
+                compiler.apply(std::make_shared<const SceneModel>(model));
+                return heights();
+            };
+            const auto first = full();
+            const auto fullFaces = compiler.objectInfo(0).faces;
+            for (const auto seed : {7, 8})
+            {
+                landscape.seed = seed;
+                const auto dragged = rough();
+                Assert::IsTrue(compiler.objectInfo(0).faces * 6 < fullFaces, L"far fewer facets", LINE_INFO());
+                const auto settled = full();
+                Assert::AreEqual(fullFaces, compiler.objectInfo(0).faces, L"all of them again", LINE_INFO());
+                auto apart = Zero<Float>();
+                auto other = Zero<Float>();
+                for (auto index = Zero<ASizeT>(); index < settled.size(); ++index)
+                {
+                    apart += std::abs(dragged[index] - settled[index]);
+                    other += std::abs(first[index] - settled[index]);
+                }
+                Assert::IsTrue(apart < static_cast<Float>(0.1) * other, L"the same hills", LINE_INFO());
+            }
+        }
+
+        TEST_METHOD(cutsAreTakenOutOfTheLandscape)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            auto model = settledScene();
+            auto& landscape = model.objects[0];
+            LandscapeCutModel pit;
+            pit.solid.form = FormModel::of(FormKind::Box);
+            pit.solid.placement.scale = Float3(Half<Float>(), Two<Float>(), Half<Float>());
+            pit.solid.placement.translation = Float3(static_cast<Float>(3), One<Float>(), static_cast<Float>(-3));
+            pit.solid.material = MaterialModel{};
+            pit.solid.material->color = Color::linearSRGB(One<Float>(), Zero<Float>(), Zero<Float>());
+            LandscapeCutModel cellar;
+            cellar.shape = CutShape::Objects;
+            cellar.objects = {"house"};
+            cellar.margin = static_cast<Float>(0.05);
+            landscape.form.landscape.cuts = {pit, cellar};
+            landscape.form.landscape.depth = Two<Float>();
+            // the house stands half in the ground
+            landscape.form.landscape.clearings[0].height = static_cast<Float>(0.7);
+            const auto inWorld = [&](const Float4& at)
+            {
+                return convert<Float4>(landscape.placement.translation)
+                    + orientationOf(landscape.placement.rotation) * at;
+            };
+            const auto pitFloor = y(landscape.placement.translation) - One<Float>();
+            for (auto seed = 1; seed < 9; ++seed)
+            {
+                landscape.form.landscape.seed = seed;
+                compiler.apply(model);
+                const auto& ground = *scene.getSceneObjects()[0];
+                const auto info = compiler.objectInfo(0);
+                Assert::IsTrue(info.landscape && !info.landscape->cutsMissing, L"cut", LINE_INFO());
+                Assert::AreEqual(ASizeT{1}, ground.getOperandMaterials().size(), L"the pit's walls", LINE_INFO());
+                Assert::IsTrue(info.faces > ASizeT{8000}, L"the mesh's faces", LINE_INFO());
+                for (const auto& [u, v] : {std::pair{0.0, 0.0}, {-0.45, 0.45}, {0.45, 0.4}, {0.3, -0.45}})
+                {
+                    const auto at = inWorld(
+                        Float4(static_cast<Float>(3 + u), Zero<Float>(), static_cast<Float>(-3 + v), Zero<Float>())
+                    );
+                    raytracer::FacetIntersection hit;
+                    const auto above = static_cast<Float>(20);
+                    const auto height = above - hitDistance(
+                        ground, Float4(x(at), above, z(at), One<Float>()), -OneY<Float4>(), hit
+                    );
+                    Assert::AreEqual(pitFloor, height, static_cast<Float>(1e-4), L"the pit's floor", LINE_INFO());
+                    Assert::AreEqual(UInt_32{1}, hit.material, L"in its material", LINE_INFO());
+                }
+                const auto& house = model.objects[1].placement;
+                Assert::AreEqual(
+                    y(house.translation) - cellar.margin, heightAt(ground, x(house.translation), z(house.translation)),
+                    static_cast<Float>(1e-4), L"the cellar's floor under the house", LINE_INFO()
+                );
+            }
+
+            // it follows the house, in place, with its walls beside those of the house
+            const auto* const object = scene.getSceneObjects()[0].get();
+            const auto* const mesh = dynamic_cast<const raytracer::CutMesh&>(*object->getForm()).getMesh().getGraph();
+            model.objects[1].placement.translation = Float3(One<Float>(), static_cast<Float>(2.2), Two<Float>());
+            landscape.form.landscape.clearings.clear();
+            compiler.apply(model);
+            const auto& house = model.objects[1].placement;
+            const auto cellarFloor = [&]
+            {
+                return heightAt(*object, x(house.translation), z(house.translation));
+            };
+            Assert::IsTrue(scene.getSceneObjects()[0].get() == object, L"in place", LINE_INFO());
+            Assert::AreEqual(y(house.translation) - cellar.margin, cellarFloor(), static_cast<Float>(1e-4), L"moved",
+                             LINE_INFO());
+            Assert::IsFalse(
+                dynamic_cast<const raytracer::CutMesh&>(*object->getForm()).getMesh().getGraph() == mesh,
+                L"without the clearing another ground", LINE_INFO()
+            );
+            const auto* const cleared = &dynamic_cast<const raytracer::CutMesh&>(*object->getForm()).getMesh();
+            const auto side = orientationOf(house.rotation)
+                * Float4(x(house.scale) + static_cast<Float>(0.025), Zero<Float>(), Zero<Float>(), Zero<Float>());
+            Assert::AreEqual(
+                y(house.translation) - cellar.margin,
+                heightAt(*object, x(house.translation) + x(side), z(house.translation) + z(side)),
+                static_cast<Float>(1e-4), L"the gap beside its wall", LINE_INFO()
+            );
+            model.objects[1].placement.translation[1] -= static_cast<Float>(0.1);
+            compiler.apply(model);
+            Assert::AreEqual(y(house.translation) - cellar.margin, cellarFloor(), static_cast<Float>(1e-4), L"deeper",
+                             LINE_INFO());
+            Assert::IsTrue(
+                &dynamic_cast<const raytracer::CutMesh&>(*object->getForm()).getMesh() == cleared,
+                L"the ground is the same", LINE_INFO()
+            );
+
+            // another material of its walls, a cut less, none
+            landscape.form.landscape.cuts[0].solid.material->type = MaterialType::Emissive;
+            compiler.apply(model);
+            Assert::IsTrue(object->getOperandMaterials().at(0).emittance != nullptr, L"glowing", LINE_INFO());
+            landscape.form.landscape.cuts.erase(landscape.form.landscape.cuts.begin());
+            compiler.apply(model);
+            Assert::IsTrue(object->getOperandMaterials().empty(), L"none left", LINE_INFO());
+            landscape.form.landscape.cuts.clear();
+            compiler.apply(model);
+            Assert::IsTrue(object->getForm() == cleared, L"the mesh alone", LINE_INFO());
+
+            // what doesn't cut leaves it whole
+            LandscapeCutModel open;
+            open.solid.form = FormModel::of(FormKind::Mesh);
+            open.solid.form.mesh = "no such";
+            landscape.form.landscape.cuts = {open};
+            compiler.apply(model);
+            Assert::IsTrue(object->getForm() == cleared, L"whole", LINE_INFO());
+            Assert::IsTrue(compiler.objectInfo(0).landscape->cutsMissing, L"which it tells", LINE_INFO());
+        }
+
+        // What stands on the ground stands on a cut's floor, plants stay out of its opening, a torn out tree's pit and
+        // the cut's walls have a material each
+        TEST_METHOD(cutsOpenTheGroundUnderWhatStandsOnIt)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            auto model = plantedScene();
+            model.objects[0].form.landscape.depth = Two<Float>();
+            LandscapeCutModel pit;
+            pit.solid.form = FormModel::of(FormKind::Cylinder);
+            pit.solid.placement.scale = Float3(One<Float>(), static_cast<Float>(3), One<Float>());
+            pit.solid.placement.translation = Float3(static_cast<Float>(2.5), Two<Float>(), static_cast<Float>(-2.5));
+            pit.solid.material = MaterialModel{};
+            model.objects[0].form.landscape.cuts = {pit};
+            const auto placement = model.objects[0].placement;
+            const auto middle = convert<Float4>(placement.translation) + orientationOf(placement.rotation)
+                * Float4(static_cast<Float>(2.5), Zero<Float>(), static_cast<Float>(-2.5), Zero<Float>());
+            ObjectModel crate;
+            crate.name = "crate";
+            crate.form = FormModel::of(FormKind::Box);
+            crate.placement.scale = Float3(static_cast<Float>(0.1));
+            crate.placement.anchor = Anchor::Ground;
+            crate.placement.translation = Float3(x(middle), Zero<Float>(), z(middle));
+            model.objects.push_back(crate);
+            compiler.apply(model);
+            Assert::AreEqual(
+                y(placement.translation) - One<Float>(), y(compiler.objectInfo(2).boundsMin), static_cast<Float>(1e-4),
+                L"on the pit's floor", LINE_INFO()
+            );
+            const auto plants = compiler.objectInfo(0).landscape->plants;
+            Assert::IsTrue(plants[0].count > ASizeT{10} && plants[1].count > ASizeT{10}, L"plants", LINE_INFO());
+            const auto& objects = scene.getSceneObjects();
+            for (auto index = ASizeT{3}; index < objects.size(); ++index)
+            {
+                const auto& at = objects[index]->getTransform().translation;
+                Assert::IsTrue(
+                    std::hypot(x(at) - x(middle), z(at) - z(middle)) > One<Float>(), L"beside the pit", LINE_INFO()
+                );
+            }
+
+            // the plants grow over it once it is closed, and the crate stands on the ground
+            const auto count = plants[0].count + plants[1].count;
+            model.objects[0].form.landscape.cuts.clear();
+            compiler.apply(model);
+            const auto closed = compiler.objectInfo(0).landscape->plants;
+            Assert::IsTrue(closed[0].count + closed[1].count > count, L"more of them", LINE_INFO());
+            Assert::IsTrue(
+                y(compiler.objectInfo(2).boundsMin) > y(placement.translation) - Half<Float>(), L"up again", LINE_INFO()
+            );
+        }
+
         TEST_METHOD(landscapesChangeInPlace)
         {
             auto scene = makeScene();
@@ -504,6 +725,22 @@ namespace scenemodel::test
             compiler.apply(model);
             Assert::IsTrue(compiler.objectInfo(0).compiled && compiler.lightInfo(0).compiled, L"still", LINE_INFO());
             Assert::AreEqual(ASizeT{3}, resources.counts().landscapes, L"one each", LINE_INFO());
+
+            // with a cut each
+            LandscapeCutModel pit;
+            pit.solid.placement.translation = OneY<Float3>();
+            model.fogs[0].form.landscape.cuts = {pit};
+            model.lights[0].form.landscape.cuts = {pit};
+            model.objects[0].form.operands[0].form.landscape.cuts = {pit};
+            compiler.apply(model);
+            Assert::IsTrue(compiler.objectInfo(0).compiled && compiler.lightInfo(0).compiled, L"cut", LINE_INFO());
+            Assert::AreEqual(ASizeT{1}, scene.getFog()->count(), L"a fog with a hole", LINE_INFO());
+            Assert::IsNotNull(
+                dynamic_cast<const raytracer::CutMesh*>(
+                    &dynamic_cast<const raytracer::CSGNode&>(*scene.getSceneObjects().back()->getForm())
+                         .getFirst().getForm()
+                ), L"an operand with a hole", LINE_INFO()
+            );
         }
 
         // A bush small enough to grow in every test
@@ -2463,6 +2700,90 @@ namespace scenemodel::test
                              LINE_INFO());
         }
 
+        // Plants that glow light the fog as objects do: those that stand there now, in their colour
+        TEST_METHOD(glowingPlantsLightTheFog)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            ObjectModel hills;
+            hills.form = FormModel::of(FormKind::Landscape);
+            hills.form.landscape.size = Float2(static_cast<Float>(20));
+            hills.form.landscape.resolution = 16;
+            PlantsModel lamps;
+            lamps.plant.form.kind = FormKind::Sphere;
+            lamps.plant.material.type = MaterialType::Emissive;
+            lamps.plant.material.color = Color::linearSRGB(One<Float>(), Zero<Float>(), Zero<Float>());
+            lamps.density = static_cast<Float>(0.05);
+            lamps.spacing = Two<Float>();
+            hills.plants = {lamps};
+            model.objects.push_back(hills);
+            compiler.apply(model);
+            const auto count = [&] { return compiler.objectInfo(0).landscape->plants[0].count; };
+            Assert::IsTrue(count() > ASizeT{4} && scene.getGlows().empty(), L"no fog to light", LINE_INFO());
+
+            model.fogs.emplace_back();
+            compiler.apply(model);
+            Assert::AreEqual(count(), scene.getGlows().size(), L"one each", LINE_INFO());
+            Assert::IsTrue(y(scene.getGlows()[0]->emittance.rgb()) == Zero<Float>(), L"red", LINE_INFO());
+            const auto place = scene.getGlows()[0]->position;
+
+            // in place: another colour, and the hills moved
+            model.objects[0].plants[0].plant.material.color =
+                Color::linearSRGB(One<Float>(), One<Float>(), Zero<Float>());
+            model.objects[0].placement.translation = Float3(Zero<Float>(), Two<Float>(), Zero<Float>());
+            compiler.apply(model);
+            Assert::AreEqual(count(), scene.getGlows().size(), L"as many", LINE_INFO());
+            Assert::IsTrue(y(scene.getGlows()[0]->emittance.rgb()) > Zero<Float>(), L"yellow", LINE_INFO());
+            Assert::AreEqual(
+                y(place) + Two<Float>(), y(scene.getGlows()[0]->position), static_cast<Float>(1e-4), L"moved with them",
+                LINE_INFO()
+            );
+
+            model.objects[0].plants[0].density = static_cast<Float>(0.02);
+            compiler.apply(model);
+            Assert::AreEqual(count(), scene.getGlows().size(), L"those that are left", LINE_INFO());
+            model.fogs.clear();
+            compiler.apply(model);
+            Assert::IsTrue(scene.getGlows().empty(), L"none without fog", LINE_INFO());
+        }
+
+        // The fungi of a dead tree light the fog where they glow, and those of a landscape's trees too
+        TEST_METHOD(glowingFungiLightTheFog)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            const auto preset = treePreset(TreePreset::Conifer);
+            ObjectModel tree;
+            tree.form = preset.form;
+            tree.material = preset.material;
+            tree.form.tree.condition.yearsDead = static_cast<Float>(12);
+            tree.form.tree.condition.fungi = static_cast<Float>(6);
+            MaterialModel glow;
+            glow.type = MaterialType::Emissive;
+            glow.color = Color::linearSRGB(Zero<Float>(), One<Float>(), Zero<Float>());
+            tree.meshMaterials = {{raytracer::Mesh::TreeFungiMaterial, glow}};
+            SceneModel model;
+            model.objects = {tree};
+            model.fogs.emplace_back();
+            compiler.apply(model);
+            Assert::AreEqual(One<ASizeT>(), scene.getGlows().size(), L"its fungi", LINE_INFO());
+            const auto& light = *scene.getGlows().front();
+            Assert::IsTrue(light.form && light.form->emittingArea > Zero<Float>(), L"by their form", LINE_INFO());
+            Assert::IsTrue(x(light.emittance.rgb()) == Zero<Float>() && y(light.emittance.rgb()) > Zero<Float>(),
+                           L"green", LINE_INFO());
+
+            // dark ones don't, moved ones keep their form
+            model.objects[0].placement.translation = OneX<Float3>();
+            compiler.apply(model);
+            Assert::AreEqual(One<Float>(), x(scene.getGlows().front()->position), L"moved", LINE_INFO());
+            model.objects[0].meshMaterials.clear();
+            compiler.apply(model);
+            Assert::IsTrue(scene.getGlows().empty(), L"dark", LINE_INFO());
+        }
+
         // What the heat of hours before goes by: a physical sky's day, the air's, the scene's size, the substances
         TEST_METHOD(theHeatKnowsTheDay)
         {
@@ -2572,6 +2893,62 @@ namespace scenemodel::test
             Assert::IsTrue(SceneCompiler::skyTemperature(heat, background) == Zero<Float>(), L"given", LINE_INFO());
             const auto none = SceneCompiler::whiteIlluminance(heat, background);
             Assert::AreEqual(Zero<Float>(), none, L"no power", LINE_INFO());
+        }
+
+        // In space nothing but radiation takes heat away, all around to 2.7 K, and the suns' day goes on; a station's
+        // air has a pressure of its own
+        TEST_METHOD(spaceHasNoAirToWarm)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            model.objects.emplace_back();
+            model.heat.wind = static_cast<Float>(3);
+            compiler.apply(model);
+            const auto& surroundings = scene.getHeatSurroundings();
+            Assert::AreEqual(static_cast<Float>(9), surroundings.convection, L"the wind's", LINE_INFO());
+            Assert::AreEqual(One<Float>(), surroundings.buoyancy, L"the Earth's air", LINE_INFO());
+
+            model.heat.pressure = static_cast<Float>(0.64);
+            compiler.apply(model);
+            Assert::AreEqual(static_cast<Float>(9 * 0.01742), surroundings.convection, static_cast<Float>(1e-3),
+                             L"Mars' wind", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.0342), surroundings.buoyancy, static_cast<Float>(1e-4),
+                             L"Mars' own flow", LINE_INFO());
+
+            model.heat.pressure.reset();
+            model.background.kind = BackgroundKind::Sky;
+            model.background.air = false;
+            model.background.sun.orbit.eccentricity = Zero<Float>();
+            compiler.apply(model);
+            Assert::AreEqual(Zero<Float>(), surroundings.convection, L"no wind", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), surroundings.buoyancy, L"none of its own", LINE_INFO());
+            Assert::IsTrue(surroundings.withoutAir && !surroundings.waterVapour, L"space", LINE_INFO());
+            Assert::IsTrue(surroundings.heavens == nullptr, L"nothing in it", LINE_INFO());
+            model.background.bodies.emplace_back();
+            compiler.apply(model);
+            Assert::IsTrue(surroundings.heavens && surroundings.heavens->getBodies().size() == One<ASizeT>(),
+                           L"a warm moon", LINE_INFO());
+            model.background.bodies.clear();
+            compiler.apply(model);
+            Assert::IsTrue(surroundings.heavens == nullptr, L"gone", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(2.7255), *surroundings.sky, static_cast<Float>(1e-3), L"its cold",
+                             LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(278.3), surroundings.air, static_cast<Float>(0.2), L"a ball's",
+                             LINE_INFO());
+            Assert::IsTrue(surroundings.skyCourse != nullptr, L"the sun's day", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(100000), surroundings.illuminance, One<Float>(), L"its exposure",
+                             LINE_INFO());
+
+            model.heat.pressure = HeatModel::EarthsPressure;
+            model.background.sun.brightness = Zero<Float>();
+            compiler.apply(model);
+            Assert::AreEqual(static_cast<Float>(293.15), surroundings.air, static_cast<Float>(1e-3), L"a station's air",
+                             LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(9), surroundings.convection, L"it blows", LINE_INFO());
+            Assert::IsTrue(surroundings.skyCourse == nullptr, L"no sun, no day", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(500), surroundings.illuminance, L"its lamps'", LINE_INFO());
         }
 
         TEST_METHOD(dispersiveDielectricsShadeWithAnIndexPerWavelength)
@@ -2706,6 +3083,110 @@ namespace scenemodel::test
             compiler.apply(model);
             Assert::IsFalse(bumpy->takesWidth(), L"no height, no bumps", LINE_INFO());
             Assert::IsTrue(allTrue(bentNormal(*bumpy) == normal), L"smooth", LINE_INFO());
+        }
+
+        TEST_METHOD(wavesAreAsLargeAsTheScenesMetres)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            ObjectModel lake;
+            lake.form.kind = FormKind::Plane;
+            lake.placement.rotation = Float3(static_cast<Float>(-90), Zero<Float>(), Zero<Float>());
+            lake.material.type = MaterialType::Dielectric;
+            lake.material.channelOverride(MaterialChannel::Bump) = ChannelModel::wavesOf({});
+            model.objects.push_back(lake);
+            compiler.apply(model);
+            const auto* const object = scene.getSceneObjects()[0].get();
+            const auto normalAt = [object](const Float unitsPerMeter)
+            {
+                raytracer::SceneIntersection hit;
+                hit.vertex = Float4(
+                    Two<Float>() * unitsPerMeter, Zero<Float>(), OneHalf<Float>() * unitsPerMeter, One<Float>()
+                );
+                hit.surfaceNormal = OneY<Float4>();
+                hit.smoothedNormal = hit.surfaceNormal;
+                hit.width = static_cast<Float>(0.05) * unitsPerMeter;
+                object->bendNormal(hit, -OneY<Float4>());
+                return hit.smoothedNormal;
+            };
+            const auto inMetres = normalAt(One<Float>());
+            Assert::IsTrue(y(inMetres) < static_cast<Float>(0.99999), L"waves without a bump height", LINE_INFO());
+
+            // the same waves ten times as large, though nothing of the object changed
+            const auto ten = static_cast<Float>(10);
+            model.heat.unitsPerMeter = ten;
+            compiler.apply(model);
+            Assert::IsTrue(object == scene.getSceneObjects()[0].get(), L"in place", LINE_INFO());
+            Assert::IsTrue(
+                allTrue(abs(normalAt(ten) - inMetres) < Float4(static_cast<Float>(1e-4))), L"the same slopes",
+                LINE_INFO()
+            );
+
+            model.objects[0].material.channelOverride(MaterialChannel::Bump)->waves.wind = Zero<Float>();
+            compiler.apply(model);
+            Assert::IsTrue(allTrue(normalAt(ten) == OneY<Float4>()), L"still water is level", LINE_INFO());
+        }
+
+        TEST_METHOD(wavesStandOutOfLevelWater)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            ObjectModel pool;
+            pool.form.kind = FormKind::Box;
+            pool.placement.scale = Float3(static_cast<Float>(5), One<Float>(), static_cast<Float>(3));
+            pool.material.type = MaterialType::Dielectric;
+            pool.material.channelOverride(MaterialChannel::Bump) = ChannelModel::wavesOf({});
+            model.objects.push_back(pool);
+            compiler.apply(model);
+            const auto* const object = scene.getSceneObjects()[0].get();
+            const auto water = [object]
+            {
+                return dynamic_cast<const raytracer::WavyForm*>(object->getForm());
+            };
+            auto& placement = model.objects[0].placement;
+            auto& waves = model.objects[0].material.channelOverride(MaterialChannel::Bump)->waves;
+            Assert::IsNotNull(water(), L"a surface with waves", LINE_INFO());
+            Assert::AreEqual(One<Float>(), water()->getLevel(), static_cast<Float>(1e-4), L"on its top", LINE_INFO());
+            const auto height = [&water] { return water()->getWaves()->significantHeight(); };
+            const auto ofAPool = height();
+            Assert::IsTrue(ofAPool > Zero<Float>(), L"waves", LINE_INFO());
+
+            // the same water elsewhere, with the waves of its size
+            const auto pooled = water()->getWaves();
+            placement.translation = Float3(One<Float>(), static_cast<Float>(-4), Zero<Float>());
+            compiler.apply(model);
+            Assert::IsTrue(object == scene.getSceneObjects()[0].get(), L"in place", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(-3), water()->getLevel(), static_cast<Float>(1e-4), L"with it", LINE_INFO()
+            );
+            Assert::IsTrue(pooled == water()->getWaves(), L"the same waves", LINE_INFO());
+
+            // over a longer water they are higher, and so where the wind has come over more of it
+            placement.scale = Float3(static_cast<Float>(50), One<Float>(), static_cast<Float>(30));
+            compiler.apply(model);
+            const auto ofALake = height();
+            Assert::IsTrue(ofALake > OneHalf<Float>() * ofAPool, L"a lake's", LINE_INFO());
+            waves.fetch = static_cast<Float>(10000);
+            compiler.apply(model);
+            Assert::IsTrue(height() > OneHalf<Float>() * ofALake, L"a sea's", LINE_INFO());
+
+            // a top that isn't level has no water standing on it: its waves are in the normals alone
+            placement.rotation = Float3(Zero<Float>(), Zero<Float>(), static_cast<Float>(20));
+            compiler.apply(model);
+            Assert::IsNull(water(), L"tilted", LINE_INFO());
+            placement.rotation = Zero<Float3>();
+            compiler.apply(model);
+            Assert::IsNotNull(water(), L"level again", LINE_INFO());
+
+            // and none without waves
+            model.objects[0].material.channelOverride(MaterialChannel::Bump).reset();
+            compiler.apply(model);
+            Assert::IsNull(water(), L"still", LINE_INFO());
+            Assert::IsTrue(object == scene.getSceneObjects()[0].get(), L"still in place", LINE_INFO());
         }
 
         TEST_METHOD(layersCompileToTheirPlaces)
@@ -3851,7 +4332,11 @@ namespace scenemodel::test
             Assert::IsTrue(sun == scene.getLights().back().get(), L"the sun in place", LINE_INFO());
             Assert::IsTrue(y(sun->direction) < Zero<Float>(), L"below the horizon", LINE_INFO());
             Assert::IsTrue(!sun->showsDisc && sun->intensity == Zero<Float>(), L"off", LINE_INFO());
-            Assert::IsTrue(compiler.environmentLight() < static_cast<Float>(1e-9), L"dark", LINE_INFO());
+            Assert::IsTrue(compiler.environmentLight() < static_cast<Float>(2e-8), L"dark but for the airglow",
+                           LINE_INFO());
+            model.background.airglow = Zero<Float>();
+            compiler.apply(model);
+            Assert::IsTrue(compiler.environmentLight() < static_cast<Float>(1e-10), L"dark", LINE_INFO());
 
             // a colour: no sun
             model.background.kind = BackgroundKind::Color;
@@ -4002,8 +4487,8 @@ namespace scenemodel::test
             Assert::AreEqual(One<Float>(), compiler.throughClouds(), L"nothing before it", LINE_INFO());
         }
 
-        // The wind blows from where it is said to come, against north; clouds warm the sky for the thermal camera
-        TEST_METHOD(cloudsTakeTheWindAndTheSkysCold)
+        // The wind blows from where it is said to come, against north; the thermal camera sees them
+        TEST_METHOD(cloudsTakeTheWind)
         {
             BackgroundModel background;
             background.kind = BackgroundKind::Sky;
@@ -4027,12 +4512,17 @@ namespace scenemodel::test
             assertWind(-1.0, 0.0);
             Assert::AreEqual(static_cast<Float>(36000), windOf().drift, L"an hour of it", LINE_INFO());
 
-            const HeatModel heat;
-            const auto clear = SceneCompiler::skyTemperature(heat, background).value();
-            clouds.cover = One<Float>();
-            background.clouds = {clouds};
-            const auto overcast = SceneCompiler::skyTemperature(heat, background).value();
-            Assert::IsTrue(clear < overcast && overcast < heat.air, L"warmer than a clear one", LINE_INFO());
+            // a thermal camera sees them, and what warms the ground knows of them
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            model.background = background;
+            compiler.apply(model);
+            Assert::IsTrue(!scene.getHeatSurroundings().clouds, L"none", LINE_INFO());
+            model.background.clouds = {clouds};
+            compiler.apply(model);
+            Assert::IsTrue(scene.getHeatSurroundings().clouds != nullptr, L"some", LINE_INFO());
         }
 
         // The sky's suns, moons and planets are the scene's last lights: they move in place, one more rebuilds

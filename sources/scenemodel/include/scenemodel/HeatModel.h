@@ -18,8 +18,15 @@ namespace scenemodel
 
         // An open sky's apparent temperature at the zenith: about 40 degrees below the air's when it is clear and dry,
         // 10 to 20 in moist air, the air's below thick clouds; warmer towards the horizon. None: a clear one's where
-        // the background is a physical sky, else a room, as warm as its air all around (SceneCompiler::skyTemperature)
+        // the background is a physical sky, space's 2.7 K all around where it is a sky without air, else a room, as
+        // warm as its air all around (SceneCompiler::skyTemperature)
         std::optional<Float> sky;
+
+        // The air's pressure in kPa: 101.3 at the Earth's sea level, 0.6 on Mars, 0 in a vacuum, in which surfaces lose
+        // their heat by radiation alone. None: a sky without air has none, else the Earth's
+        // (SceneCompiler::airPressure)
+        std::optional<Float> pressure;
+        static constexpr auto EarthsPressure = static_cast<Float>(101.325);
 
         // The wind in metres per second, which carries heat away from surfaces that are warmer than the air
         Float wind{};

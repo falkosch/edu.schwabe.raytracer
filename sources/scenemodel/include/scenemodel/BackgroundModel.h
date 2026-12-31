@@ -43,7 +43,7 @@ namespace scenemodel
         bool environmentLight{false};
 
         // Sky: the place on the planet and the time, which put the sun where it is (sunPosition): the latitude
-        // (degrees, -90 to 90, north positive), the day of the year (1: January 1) and the local mean solar time
+        // (degrees, -90 to 90, north positive), the day of the year (from 1, January 1) and the local mean solar time
         // (hours, 0 to 24: the planet's turn, 12 when the mean sun culminates), the planet's axial tilt (degrees, 0 to
         // 180: the Earth's 23.44) and where north lies in the scene (degrees about the vertical: 0 towards -z, the
         // start camera's view, 90 towards +x); the haze (turbidity, 1 to 10) and the ground's colour (its albedo,
@@ -59,11 +59,14 @@ namespace scenemodel
         // in it, all around: space, or a moon's sky
         bool air{true};
         // Sky: the sun that the planet circles, further suns around it, and moons and planets (celestialPlaces)
-        SunModel sun;
+        SunModel sun{SunModel::earths()};
         std::vector<SunModel> suns;
         std::vector<CelestialBodyModel> bodies;
         // Sky: the stars behind the air (none: a sky without)
         std::optional<StarsModel> stars;
+        // Sky: the brightness of the air's own glow at night per the Earth's, about as bright as all its stars; it
+        // counts under air alone. 0: none
+        Float airglow{One<Float>()};
         // Sky with air: its layers of clouds
         std::vector<CloudsModel> clouds;
 

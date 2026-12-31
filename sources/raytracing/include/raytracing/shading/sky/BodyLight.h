@@ -22,5 +22,7 @@ namespace raytracer::sky
         // Its angular radius from there (radians), and what may stand before it
         Float angularRadius{};
         std::vector<BodyShadow> shadows{};
+        // Its power on a surface facing it at all wavelengths (W / m^2), which warms the body: the Sun's on the Earth
+        Float watts{static_cast<Float>(1361)};
     };
 }

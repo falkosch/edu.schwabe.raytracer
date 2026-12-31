@@ -1,5 +1,6 @@
 #pragma once
 
+#include "CloudCourse.h"
 #include "Daylight.h"
 #include "DaylightSun.h"
 #include "raytracing/shading/sky/HosekWilkieSky.h"
@@ -9,6 +10,7 @@
 
 #include <array>
 #include <mutex>
+#include <optional>
 #include <vector>
 
 namespace raytracer
@@ -27,10 +29,11 @@ namespace raytracer
         static constexpr auto Day = static_cast<Float>(86400);
 
         // times: the suns at each time, one time at least, as many suns (or none) at all of them, as SkyShader takes
-        // them; the turbidity, the ground's albedo and the brightness are the shader's
+        // them; the turbidity, the ground's albedo and the brightness are the shader's. No turbidity: no air, the suns
+        // alone (sky::lightWithoutAir). clouds: those before the sky; none without any
         SkyCourse(
-            std::vector<std::vector<sky::SkyLight>> times, Float turbidity,
-            const std::array<double, sky::HosekWilkieBands>& groundAlbedo, Float brightness
+            std::vector<std::vector<sky::SkyLight>> times, std::optional<Float> turbidity,
+            const std::array<double, sky::HosekWilkieBands>& groundAlbedo, Float brightness, CloudCourse clouds = {}
         );
 
         // The skies' light at the wavelengths of the radiometer's context (the first one that asks: all have the same)
@@ -41,9 +44,10 @@ namespace raytracer
 
     private:
         std::vector<std::vector<sky::SkyLight>> times;
-        Float turbidity;
+        std::optional<Float> turbidity;
         std::array<double, sky::HosekWilkieBands> groundAlbedo;
         Float brightness;
+        CloudCourse clouds;
         mutable std::once_flag prepared;
         // Per time, and the suns of all of them, one time's after the other
         mutable std::vector<Daylight, AlignedAllocator<Daylight>> skies;

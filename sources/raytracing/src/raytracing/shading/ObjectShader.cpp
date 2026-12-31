@@ -94,7 +94,8 @@ namespace raytracer
                 material.diffusion.get(), material.reflectance.get(), material.specular.get(),
                 material.roughness.get(), material.transmittance.get(), material.refractionEta.get(),
                 material.emittance.get(), material.subsurface.get(), material.translucency.get(),
-                material.filmThickness.get(), material.metalness.get(), material.normal.get()
+                material.filmThickness.get(), material.metalness.get(),
+                static_cast<const ObjectShader::MaterialShader*>(material.normal.get())
             };
             prepared.samplesImages = std::ranges::any_of(
                 channels, [](const auto* const shader) { return shader && shader->samplesImage(); }
@@ -651,6 +652,15 @@ namespace raytracer
         return spectralContext.absorptionLengthsOf(withInvisible(visible, spectrum, spectralContext), reference);
     }
 
+    Float4 ObjectShader::roughnessAt(const Material& at, const FacetIntersection& intersection) const noexcept
+    {
+        const auto roughness = at.roughness->sample(*this, intersection);
+        // branches: few materials have bumps, and most of these hide none
+        const auto hidden = at.normal ? at.normal->hiddenSlopes(*this, intersection) : Zero<Float>();
+        return hidden > Zero<Float>() ? min(sqrt(multiplyAdd(roughness, roughness, Float4(hidden))), One<Float4>())
+                                      : roughness;
+    }
+
     SurfaceShading ObjectShader::shade(
         const SceneIntersection& intersection, const SpectralContext& spectralContext
     ) const noexcept
@@ -671,7 +681,7 @@ namespace raytracer
                 *at.reflectance, at.reflectanceSpectrum, at.prepared.reflectance, intersection, spectralContext
             ),
             channelReflectance(*at.specular, at.specularSpectrum, at.prepared.specular, intersection, spectralContext),
-            at.roughness->sample(*this, intersection),
+            roughnessAt(at, intersection),
             channelAbsorption(
                 *at.transmittance, at.transmittanceSpectrum, at.prepared.transmittance, intersection, spectralContext
             ),
@@ -795,7 +805,7 @@ namespace raytracer
     {
         const auto& at = materialAt(intersection);
         const auto& heat = *spectralContext.heat;
-        const auto roughness = heatRoughness(x(at.roughness->sample(*this, intersection)));
+        const auto roughness = heatRoughness(x(roughnessAt(at, intersection)));
         const auto nothing = spectral::Spectrum::zero();
         const auto all = spectral::Spectrum{One<spectral::SpectralVector>()};
         if (at.heat.refractionIndex)

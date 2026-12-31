@@ -57,7 +57,17 @@ namespace raytracer
         return true;
     }
 
+    bool ObjectGeometry::isFilled() const noexcept
+    {
+        return false;
+    }
+
     bool ObjectGeometry::filterNormal(FacetIntersection&) const noexcept
+    {
+        return false;
+    }
+
+    bool ObjectGeometry::smoothPointAt(const FacetIntersection&, SmoothPoint&) const noexcept
     {
         return false;
     }

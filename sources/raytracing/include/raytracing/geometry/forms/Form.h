@@ -1,10 +1,13 @@
 #pragma once
 
+#include "../SmoothPoint.h"
 #include "../SurfaceDifferentials.h"
 #include "../partitioning/GeometryNode.h"
 #include "SpanList.h"
 
 #include <primitives.h>
+
+#include <optional>
 
 namespace raytracer {
   using namespace primitives;
@@ -14,6 +17,16 @@ namespace raytracer {
     ~Form() override;
 
     [[nodiscard]] virtual bool isInfinite() const noexcept;
+
+    // The plane that a form without bounds lies along, a point's height over it by the dot product with it (the point's
+    // w 1), and how far its surface reaches from it to either side: a ray that stays farther away on one side misses it
+    struct PlaneReach {
+      Float4 heights;
+      Float reach;
+    };
+
+    // Of such a form that has one; none for any other: a ray has to test it
+    [[nodiscard]] virtual std::optional<PlaneReach> planeReach() const noexcept;
 
     virtual AxisAlignedBoundingBox getBounding() const noexcept;
 
@@ -70,6 +83,13 @@ namespace raytracer {
     // (NormalMap::sampleFiltered)
     [[nodiscard]] virtual Float4
     filteredNormal(const FacetIntersection &hit, const Float4 &footprint) const noexcept;
+
+    // The point of the curved surface that its smoothed normals tell of over a hit on it (its msVertex, msSurfaceNormal
+    // and node), in the form's space (the point's vertex stays unset). Whether there is one off the hit: a flat facet
+    // that faces away from a light lies in its own shadow, where the surface it stands for is still lit, so that dark
+    // facets show where a light grazes a coarse mesh (Hanika 2021). Not where the surface is hollow, which would put it
+    // below the facet. No form but those of facets has one
+    [[nodiscard]] virtual bool smoothPointAt(const FacetIntersection &hit, SmoothPoint &pointOut) const noexcept;
 
     // The same at a bound of its spans, with the unit normal there as spanIntersection gives it
     [[nodiscard]] virtual SurfaceDifferentials

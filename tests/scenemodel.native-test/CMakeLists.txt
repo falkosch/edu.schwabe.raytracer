@@ -39,6 +39,7 @@ set(SOURCES
         src/scenemodel/moss_test.cpp
         src/scenemodel/light_compilation_test.cpp
         src/scenemodel/mesh_materials_test.cpp
+        src/scenemodel/WoodShelter_test.cpp
         src/scenemodel/plant_damage_test.cpp
         src/scenemodel/plants_compilation_test.cpp
         src/scenemodel/scene_file_test.cpp

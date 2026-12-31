@@ -159,7 +159,9 @@ namespace scenemodel
         // the hour angles of the right ascensions 0 and 90 degrees are the sidereal time and 90 degrees less
         const auto [latitudeSine, latitudeCosine] = turnOf(static_cast<double>(background.latitude));
         const auto [timeSine, timeCosine] = turnOf(
-            static_cast<double>(siderealTime(background.day, background.time, background.axialTilt))
+            static_cast<double>(
+                siderealTime(background.day, background.time, background.axialTilt, background.sun.orbit)
+            )
         );
         const auto pole = up * latitudeSine + north * latitudeCosine;
         const auto meridian = up * latitudeCosine - north * latitudeSine;
@@ -175,18 +177,20 @@ namespace scenemodel
         CelestialPlaces places;
 
         // the first sun as the planet's orbit has it
-        const auto position =
-            sunPosition(background.latitude, background.day, background.time, background.axialTilt);
+        const auto position = sunPosition(
+            background.latitude, background.day, background.time, background.axialTilt, background.sun.orbit
+        );
+        const auto sunDistance = background.sun.orbit.distance * position.distance;
         const auto [north, east] = northAndEast(background);
         const auto [elevationSine, elevationCosine] = turnOf(static_cast<double>(position.elevation));
         const auto [azimuthSine, azimuthCosine] = turnOf(static_cast<double>(position.azimuth));
         const auto sun = (OneY<Float4>() * elevationSine
                           + (north * azimuthCosine + east * azimuthSine) * elevationCosine)
-            * Float4(background.sun.orbit.distance);
+            * Float4(sunDistance);
         auto& first = places.suns.emplace_back(placeAt(background, sun, background.sun.radius));
         first.elevation = position.elevation;
         first.azimuth = position.azimuth;
-        first.distance = background.sun.orbit.distance;
+        first.distance = sunDistance;
         std::vector<Float4, AlignedAllocator<Float4>> suns{sun};
         for (const auto& further : background.suns)
         {

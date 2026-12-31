@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <utility>
 
 namespace raytracer
 {
@@ -22,8 +23,8 @@ namespace raytracer
         }
     }
 
-    LightShade::LightShade(const Float4& direction, const Float texel, const Passed& passed)
-        : shares(Resolution * Resolution), average(Zero<Float>())
+    LightShade::LightShade(const Float4& direction, const Float texel, Passed passed, const Float below)
+        : shares(Resolution * Resolution), average(Zero<Float>()), mapped(below), itself(std::move(passed))
     {
         const auto frame = shading::tangentFrame(direction);
         const auto u = normalize3(zeroW(OneX<Float4>() * frame));
@@ -47,7 +48,7 @@ namespace raytracer
                         static_cast<Float>(6.5), static_cast<Float>(7.5)
                     );
                 const auto along = columns * Float8(texel);
-                const auto share = passed(Float3x8(
+                const auto share = itself(Float3x8(
                     multiplyAdd(along, Float8(x(u)), Float8(x(across))),
                     multiplyAdd(along, Float8(y(u)), Float8(y(across))),
                     multiplyAdd(along, Float8(z(u)), Float8(z(across)))
@@ -68,6 +69,11 @@ namespace raytracer
 
     Float LightShade::at(const Float4& point) const noexcept
     {
+        // (a branch: only high hills reach there)
+        if (y(point) > mapped)
+        {
+            return x1(itself(Float3x8(Float8(x(point)), Float8(y(point)), Float8(z(point)))));
+        }
         // (both sides' places in the first two lanes)
         const auto places = blend<false, true, false, false>(dot3v(point, sideU), dot3v(point, sideV));
         const auto texels = clamp(

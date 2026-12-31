@@ -19,6 +19,25 @@ namespace raytracer::test
     TEST_CLASS(LightShadeTest)
     {
     public:
+        // What lies higher than the map holds asks for itself
+        TEST_METHOD(asksForWhatLiesHigher)
+        {
+            const auto top = static_cast<Float>(100);
+            const LightShade shade(
+                OneY<Float4>(), One<Float>(), [top](const Float3x8& points)
+                {
+                    return select(points.soaY < Float8(top), Half<Float8>(), One<Float8>());
+                }, static_cast<Float>(50)
+            );
+            const auto at = [&shade](const double height)
+            {
+                return shade.at(OneY<Float4>() * Float4(static_cast<Float>(height)));
+            };
+            Assert::AreEqual(Half<Float>(), at(0.0), static_cast<Float>(1e-4), L"on the ground", LINE_INFO());
+            Assert::AreEqual(Half<Float>(), at(60.0), static_cast<Float>(1e-4), L"below it", LINE_INFO());
+            Assert::AreEqual(One<Float>(), at(150.0), static_cast<Float>(1e-4), L"above it", LINE_INFO());
+        }
+
         // Linear between its texels: a share that grows along x across a beam from above comes back as it is, at any
         // height, and beyond the map's edge mirrored
         TEST_METHOD(givesTheShareAcrossTheBeam)

@@ -105,6 +105,7 @@ namespace scenemodel
         damage.shaded = clamp(condition.shade, Zero<Float>(), One<Float>());
         damage.dried = tree.branches.empty() ? Zero<Float>() : clamp(condition.drought, Zero<Float>(), One<Float>());
         damage.decay = decayAfter(condition, condition.yearsDead);
+        damage.fungi = max(condition.fungi, Zero<Float>());
         if (!(storm.speed > Zero<Float>()))
         {
             return damage;

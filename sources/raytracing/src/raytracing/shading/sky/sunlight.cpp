@@ -123,6 +123,7 @@ namespace raytracer::sky
         info.drawnByBackground = light.isBody;
         info.discShown = light.uncovered;
         info.discDistance = light.distance;
+        info.ofSky = light.hasCourse;
         info.kind = EmitterKind::Tabulated;
         info.spectrum = std::make_shared<const spectral::TabulatedSpectrum>(tabulatedLight(
             [&](const Float8& wavelengths)

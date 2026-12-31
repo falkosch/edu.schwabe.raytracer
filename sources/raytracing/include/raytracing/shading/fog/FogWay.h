@@ -48,6 +48,9 @@ namespace raytracer
         // The segments, cut also at the bounds of a light's parts of the ray (none without any)
         [[nodiscard]] Segments segments(const PortalShafts* shafts = nullptr) const noexcept;
 
+        // Where along the ray it has taken a half of what it takes of the light from the ray's end
+        [[nodiscard]] Float middle() const noexcept;
+
         // What the fog lets pass of the light from the ray's end
         [[nodiscard]] Float transmittance() const noexcept;
 

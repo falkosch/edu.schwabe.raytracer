@@ -5,6 +5,7 @@
 #include <raytracing/shading/SpectralContext.h>
 #include <raytracing/shading/shaders/CloudedSkyShader.h>
 #include <raytracing/shading/shaders/SkyShader.h>
+#include <raytracing/shading/sky/air_depth.h>
 #include <raytracing/shading/spectral/wavelengths.h>
 
 #include <array>
@@ -150,6 +151,64 @@ namespace raytracer::test
                 suns[0].shade->at(OneW<Float4>()), passed, static_cast<Float>(0.15), L"as its light at the origin",
                 LINE_INFO()
             );
+        }
+
+        // From above an overcast sky is bright below and dark above, a surface under it is hidden as its ground is, and
+        // the horizon has no edge
+        TEST_METHOD(isBrightFromAbove)
+        {
+            const CloudedSkyShader shader(
+                clearSky(50.0, One<Float>()), {cumulus(One<Float>())}, static_cast<Float>(0.01)
+            );
+            const StubSceneShader sceneShader{};
+            const auto seenFrom = [&](const EnvironmentLight& sky, const Float height, const Float4& direction)
+            {
+                return horizontalSum(sky.sample(
+                    sceneShader, BackgroundQuery{direction, testContext(), static_cast<Float>(0.004), false,
+                                                 OneY<Float4>() * Float4(height)}
+                ).data);
+            };
+            const auto high = static_cast<Float>(6000);
+            const auto& clear = shader.getClearSky();
+            const auto onClouds = seenFrom(shader, high, -OneY<Float4>());
+            Assert::IsTrue(onClouds > Two<Float>() * seenFrom(shader, Zero<Float>(), OneY<Float4>()),
+                           L"brighter than from below", LINE_INFO());
+            Assert::IsTrue(onClouds > Two<Float>() * seenFrom(clear, high, -OneY<Float4>()),
+                           L"brighter than the ground", LINE_INFO());
+            const auto zenith = seenFrom(shader, high, OneY<Float4>());
+            Assert::AreEqual(seenFrom(clear, high, OneY<Float4>()), zenith, static_cast<Float>(1e-3) * zenith,
+                             L"no clouds above", LINE_INFO());
+            Assert::IsTrue(zenith < static_cast<Float>(0.75) * seenFrom(clear, Zero<Float>(), OneY<Float4>()),
+                           L"less air above", LINE_INFO());
+
+            const auto veil = shader.veil(
+                sky::AirPath(-OneY<Float4>(), OneY<Float4>() * Float4(high), high - One<Float>()), testContext(),
+                static_cast<Float>(0.004)
+            );
+            Assert::IsTrue(veil.passed < static_cast<Float>(0.3), L"a surface below", LINE_INFO());
+            Assert::AreEqual(onClouds, horizontalSum(veil.light.data), static_cast<Float>(0.3) * onClouds,
+                             L"as bright before it", LINE_INFO());
+
+            // from a little above the ground as from the ground, and no step where the ways begin to miss the ground
+            for (auto index = 0; index < 60; ++index)
+            {
+                const auto direction = directionOf(index, 60);
+                const auto expected = seenFrom(clear, Zero<Float>(), direction);
+                Assert::AreEqual(
+                    expected, seenFrom(clear, One<Float>(), direction), static_cast<Float>(0.02) * expected,
+                    L"from a chair", LINE_INFO()
+                );
+            }
+            const auto dip = vectorization::sqrt(Two<Float>() * high / sky::PlanetRadius);
+            const auto nearHorizon = [&](const Float above)
+            {
+                return seenFrom(
+                    clear, high, normalize3(OneX<Float4>() + OneY<Float4>() * Float4(above - dip))
+                );
+            };
+            const auto past = nearHorizon(static_cast<Float>(2e-4));
+            Assert::AreEqual(past, nearHorizon(static_cast<Float>(-2e-4)), static_cast<Float>(0.05) * past,
+                             L"the horizon", LINE_INFO());
         }
 
         // The clouds' sun is the ground's before the air took its part: by 50 degrees of elevation a quarter or so of

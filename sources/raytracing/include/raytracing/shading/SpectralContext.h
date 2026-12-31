@@ -6,6 +6,7 @@
 #include "PointLightTree.h"
 #include "fog/FogContext.h"
 #include "heat/HeatContext.h"
+#include "sky/air_depth.h"
 #include "spectral/RGBUpsampling.h"
 #include "spectral/SignalContext.h"
 #include "spectral/spectrum.h"
@@ -22,6 +23,7 @@ namespace raytracer
     using namespace vectorization;
 
     class CausticMap;
+    class CausticNets;
     struct LightInfo;
     struct SpotLightGeometry;
 
@@ -119,6 +121,11 @@ namespace raytracer
         // The fog's albedos and the lights as its samples are picked by them; empty without fog
         FogContext fog;
 
+        // The air of the background's sky at the wavelengths, and its molecules and its haze where the eye sees best
+        // (yellow-green, the same in all contexts); none without a sky
+        sky::AirDepth air{Zero<Float8>(), Zero<Float8>()};
+        Float2 yellowGreenAir{};
+
         // A directional light's disc that shows in the background (LightInfo::showsDisc): its direction, the cosine of
         // its angular radius, its radiance, the emittance spread evenly over its cone, and how far away it is
         // (LightInfo::discDistance)
@@ -147,6 +154,10 @@ namespace raytracer
         // (RaytraceBaseParameters::causticPhotons) traced before its passes; nullptr without. Where it is set, glass
         // that bends the light blocks the lights' shadow rays, and the rays leave that light to it
         const CausticMap* caustics{};
+
+        // The nets of light that the waves of the scene's water throw on what lies in it, which a lamp's shadow rays
+        // take into account as they leave the water; nullptr without such water
+        const CausticNets* causticNets{};
 
         // The scene's colour spectra (measured reflectances and transmittances, SceneShader::addColorSpectrum) at the
         // context's wavelengths, each the mean over its tent (CumulativeSpectrum::meanAt, as the lamps' spectra), in

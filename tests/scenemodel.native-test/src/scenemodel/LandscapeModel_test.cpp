@@ -26,6 +26,7 @@ namespace scenemodel::test
                 {L"depth", [](LandscapeModel& model) { model.depth += One<Float>(); }},
                 {L"resolution", [](LandscapeModel& model) { ++model.resolution; }},
                 {L"clearings", [](LandscapeModel& model) { model.clearings.emplace_back(); }},
+                {L"cuts", [](LandscapeModel& model) { model.cuts.emplace_back(); }},
             };
             Assert::IsTrue(LandscapeModel(LandscapeModel{}) == LandscapeModel{}, L"a copy", LINE_INFO());
             for (const auto& [name, change] : changes)
@@ -63,6 +64,28 @@ namespace scenemodel::test
                 ClearingModel changed;
                 change(changed);
                 Assert::IsFalse(changed == ClearingModel{}, name, LINE_INFO());
+            }
+        }
+    };
+
+    TEST_CLASS (LandscapeCutModelTest)
+    {
+        public
+        :
+        TEST_METHOD(differsByEveryMember)
+        {
+            const std::pair<const wchar_t*, std::function<void(LandscapeCutModel&)>> changes[]{
+                {L"shape", [](LandscapeCutModel& model) { model.shape = CutShape::Objects; }},
+                {L"solid", [](LandscapeCutModel& model) { model.solid.count[1] = 2; }},
+                {L"objects", [](LandscapeCutModel& model) { model.objects.emplace_back("house"); }},
+                {L"margin", [](LandscapeCutModel& model) { model.margin += One<Float>(); }},
+            };
+            Assert::IsTrue(LandscapeCutModel(LandscapeCutModel{}) == LandscapeCutModel{}, L"a copy", LINE_INFO());
+            for (const auto& [name, change] : changes)
+            {
+                LandscapeCutModel changed;
+                change(changed);
+                Assert::IsFalse(changed == LandscapeCutModel{}, name, LINE_INFO());
             }
         }
     };

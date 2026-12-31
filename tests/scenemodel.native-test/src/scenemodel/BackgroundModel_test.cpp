@@ -78,6 +78,7 @@ namespace scenemodel::test
                 {L"suns", [](BackgroundModel& background) { background.suns.emplace_back(); }},
                 {L"bodies", [](BackgroundModel& background) { background.bodies.emplace_back(); }},
                 {L"stars", [](BackgroundModel& background) { background.stars.emplace(); }},
+                {L"airglow", [](BackgroundModel& background) { background.airglow = Two<Float>(); }},
                 {L"clouds", [](BackgroundModel& background) { background.clouds.emplace_back(); }},
                 {L"portals", [](BackgroundModel& background) { background.portals.emplace_back(); }},
             };

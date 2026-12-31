@@ -46,14 +46,54 @@ namespace raytracer::sky
             + haze * Float8(slantFrom(height, sine, HazeHeight));
     }
 
-    Float8 AirDepth::upTo(const Float height, const Float sine) const noexcept
+    Float8 AirDepth::along(const AirPath& path, const Float distance) const noexcept
     {
-        const auto there = sineAtHeight(sine, height);
-        const auto between = [&](const Float thinning)
+        return through(lengthsAlong(path, distance));
+    }
+
+    Float8 AirDepth::through(const Lengths& lengths) const noexcept
+    {
+        return molecules * Float8(lengths.molecules) + haze * Float8(lengths.haze);
+    }
+
+    AirDepth::Lengths AirDepth::lengthsAlong(const AirPath& path, const Float toEnd) noexcept
+    {
+        // (a branch: few ways end in a pit below the ground, whose air is as dense as that on the ground)
+        auto distance = toEnd;
+        if (path.heightAt(toEnd) < Zero<Float>())
         {
-            return max(slantOf(sine, thinning) - slantFrom(height, there, thinning), Zero<Float>());
+            distance = path.startHeight() > Zero<Float>() ? min(path.fallsTo(Zero<Float>()), toEnd) : Zero<Float>();
+        }
+        const auto inPit = toEnd - distance;
+        constexpr auto Sixth = static_cast<Float>(1.0 / 6.0);
+        const auto start = path.startHeight();
+        const auto sine = y(path.direction());
+        const auto end = max(path.heightAt(distance), Zero<Float>());
+        const auto there = path.sineAt(distance);
+        const auto middle = max(path.heightAt(Half<Float>() * distance), Zero<Float>());
+        const auto heights = Float4(start, middle, end, start);
+        const auto span = max(start, end) - min(min(start, end), middle);
+        const auto lengthThrough = [&](const Float thinning)
+        {
+            // where the air's density changes little by its mean (Simpson's rule), as little is left of the difference
+            // of two long ways there
+            if (span < static_cast<Float>(3) * thinning)
+            {
+                const auto densities = exp(-heights / Float4(thinning));
+                return distance / thinning * Sixth
+                    * dot3(densities, Float4(One<Float>(), static_cast<Float>(4), One<Float>(), Zero<Float>()));
+            }
+            // else the air before one of its ends as the light from outside meets it, less that before the other: seen
+            // against its direction where it still falls, else along it
+            return max(
+                there < Zero<Float>() ? slantFrom(end, -there, thinning) - slantFrom(start, -sine, thinning)
+                                      : slantFrom(start, sine, thinning) - slantFrom(end, there, thinning),
+                Zero<Float>()
+            );
         };
-        return molecules * Float8(between(MoleculesHeight)) + haze * Float8(between(HazeHeight));
+        return {
+            lengthThrough(MoleculesHeight) + inPit / MoleculesHeight, lengthThrough(HazeHeight) + inPit / HazeHeight
+        };
     }
 
     Float sineAtHeight(const Float sine, const Float height) noexcept
@@ -62,12 +102,5 @@ namespace raytracer::sky
         const auto part = PlanetRadius / (PlanetRadius + height);
         const auto level = max(One<Float>() - sine * sine, Zero<Float>());
         return vectorization::sqrt(max(One<Float>() - part * part * level, Zero<Float>()));
-    }
-
-    Float distanceToHeight(const Float sine, const Float height) noexcept
-    {
-        const auto reach = height * (Two<Float>() + height / PlanetRadius);
-        const auto root = vectorization::sqrt(sine * sine + reach / PlanetRadius);
-        return sine + root > Zero<Float>() ? reach / (sine + root) : Zero<Float>();
     }
 }

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "AirPath.h"
+
 #include <vectorization.h>
 
 namespace raytracer::sky
@@ -20,6 +22,13 @@ namespace raytracer::sky
         Float8 molecules;
         Float8 haze;
 
+        // How much longer than straight up from the ground a way is through each of them, at every wavelength
+        struct Lengths
+        {
+            Float molecules;
+            Float haze;
+        };
+
         // The air of the turbidity at the wavelengths (nm)
         [[nodiscard]] static AirDepth of(Float turbidity, const Float8& wavelengths) noexcept;
 
@@ -28,14 +37,13 @@ namespace raytracer::sky
         // where it would meet the ground it is as deep as along the ground
         [[nodiscard]] Float8 fromOutside(Float height, Float sine) const noexcept;
 
-        // The depth between the ground and a height (m) in a direction of that sine, 0 or more
-        [[nodiscard]] Float8 upTo(Float height, Float sine) const noexcept;
+        // The depth along a way, up to a distance from its start (m)
+        [[nodiscard]] Float8 along(const AirPath& path, Float distance) const noexcept;
+        [[nodiscard]] static Lengths lengthsAlong(const AirPath& path, Float distance) noexcept;
+        [[nodiscard]] Float8 through(const Lengths& lengths) const noexcept;
     };
 
     // The sine of the direction's height above the level at a height (m) that it reaches from the ground (the level
     // turns with the planet)
     [[nodiscard]] Float sineAtHeight(Float sine, Float height) noexcept;
-
-    // The distance (m) at which a direction of that sine reaches a height (m) above where it starts, 0 or more
-    [[nodiscard]] Float distanceToHeight(Float sine, Float height) noexcept;
 }

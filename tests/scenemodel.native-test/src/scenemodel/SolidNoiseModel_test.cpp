@@ -13,6 +13,7 @@ namespace scenemodel::test
             noise.octaves = 6;
             noise.detail = static_cast<Float>(0.7);
             noise.seed = 12;
+            noise.tubeRadius = Half<Float>();
             return noise;
         }
 
@@ -29,7 +30,7 @@ namespace scenemodel::test
 
         TEST_METHOD(differsByEveryMember)
         {
-            const std::array<void (*)(SolidNoiseModel&), 7> changes{
+            const std::array<void (*)(SolidNoiseModel&), 9> changes{
                 [](SolidNoiseModel& noise) { noise.size = Float3(Two<Float>(), Two<Float>(), Half<Float>()); },
                 [](SolidNoiseModel& noise) { noise.size = Float3(One<Float>(), One<Float>(), Half<Float>()); },
                 [](SolidNoiseModel& noise) { noise.size = Float3(One<Float>(), Two<Float>(), One<Float>()); },
@@ -37,6 +38,8 @@ namespace scenemodel::test
                 [](SolidNoiseModel& noise) { noise.octaves = 5; },
                 [](SolidNoiseModel& noise) { noise.detail = Zero<Float>(); },
                 [](SolidNoiseModel& noise) { noise.seed = 13; },
+                [](SolidNoiseModel& noise) { noise.tubeRadius = One<Float>(); },
+                [](SolidNoiseModel& noise) { noise.tubeRadius.reset(); },
             };
             for (const auto change : changes)
             {

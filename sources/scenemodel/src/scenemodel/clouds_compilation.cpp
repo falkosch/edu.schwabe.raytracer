@@ -5,8 +5,6 @@
 
 namespace scenemodel
 {
-    using raytracer::sky::CloudKind;
-
     raytracer::sky::CloudLayerParameters
     compileClouds(const CloudsModel& clouds, const BackgroundModel& background) noexcept
     {
@@ -26,23 +24,8 @@ namespace scenemodel
             (background.north + clouds.windDirection + static_cast<Float>(180)) * Pi<Float>() / static_cast<Float>(180);
         parameters.wind = Float2(std::sin(towards), -std::cos(towards));
         parameters.drift = clouds.windSpeed * background.time * SecondsPerHour;
+        parameters.rain = max(clouds.rain, Zero<Float>());
+        parameters.windSpeed = max(clouds.windSpeed, Zero<Float>());
         return parameters;
-    }
-
-    Float clearShareForHeat(const BackgroundModel& background) noexcept
-    {
-        auto clear = One<Float>();
-        if (!background.hasAir())
-        {
-            return clear;
-        }
-        for (const auto& clouds : background.clouds)
-        {
-            const auto warmth = clouds.kind == CloudKind::Cirrus        ? static_cast<Float>(0.2)
-                                : clouds.kind == CloudKind::Altocumulus ? static_cast<Float>(0.6)
-                                                                        : static_cast<Float>(0.9);
-            clear *= One<Float>() - warmth * clamp(clouds.cover, Zero<Float>(), One<Float>());
-        }
-        return clear;
     }
 }

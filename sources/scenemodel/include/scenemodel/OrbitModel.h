@@ -26,6 +26,16 @@ namespace scenemodel
         // Where it comes nearest: degrees along it from that crossing
         Float nearest{static_cast<Float>(318)};
 
+        // The Earth's around the Sun, seen from the Earth: as in 2000 (the Astronomical Almanac's low-precision
+        // elements), the period the tropical year, the calendar's. Its plane is that of the longitudes
+        [[nodiscard]] static OrbitModel earths() noexcept
+        {
+            return {
+                static_cast<Float>(149597870.7), static_cast<Float>(365.2422), Zero<Float>(), Zero<Float>(),
+                static_cast<Float>(279.96718), static_cast<Float>(0.016709), static_cast<Float>(282.932)
+            };
+        }
+
         [[nodiscard]] bool operator==(const OrbitModel& other) const noexcept = default;
     };
 }

@@ -26,6 +26,7 @@ namespace scenemodel
         static constexpr auto* DeadLeavesMaterial = raytracer::Mesh::TreeDeadLeavesMaterial;
         static constexpr auto* WoodMaterial = raytracer::Mesh::TreeWoodMaterial;
         static constexpr auto* EarthMaterial = raytracer::Mesh::TreeEarthMaterial;
+        static constexpr auto* FungiMaterial = raytracer::Mesh::TreeFungiMaterial;
 
         // The largest seed (the smallest is 0)
         static constexpr int MaxSeed = 1 << 30;

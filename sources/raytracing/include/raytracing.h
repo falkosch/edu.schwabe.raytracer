@@ -23,6 +23,7 @@
 #include "raytracing/geometry/forms/TruncatedPyramid.h"
 #include "raytracing/geometry/forms/Wedge.h"
 #include "raytracing/geometry/forms/csg/CSGLayer.h"
+#include "raytracing/geometry/forms/csg/CutMesh.h"
 #include "raytracing/geometry/forms/csg/CSGNode.h"
 #include "raytracing/geometry/partitioning/treebalancer/ArithmeticMeanKDTreeBalancer.h"
 #include "raytracing/geometry/partitioning/treebalancer/BruteForceSAHKDTreeBalancer.h"

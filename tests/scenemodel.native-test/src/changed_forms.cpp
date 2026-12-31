@@ -111,6 +111,20 @@ namespace scenemodel::test
             house.shape = ClearingShape::Objects;
             house.objects = {"object"};
             landscape.clearings = {yard, pond, field, house};
+            LandscapeCutModel tunnel;
+            tunnel.solid.form = FormModel::of(FormKind::Cylinder);
+            tunnel.solid.placement.rotation = Float3(static_cast<Float>(90), Zero<Float>(), Zero<Float>());
+            tunnel.solid.placement.scale = Float3(static_cast<Float>(0.2), Two<Float>(), static_cast<Float>(0.2));
+            tunnel.solid.count = {2, 1, 1};
+            tunnel.solid.spacing = Float3(Half<Float>(), Zero<Float>(), Zero<Float>());
+            tunnel.solid.material = MaterialModel{};
+            tunnel.solid.material->type = MaterialType::Plastic;
+            LandscapeCutModel cellar;
+            cellar.shape = CutShape::Objects;
+            cellar.objects = {"house", "shed"};
+            cellar.margin = static_cast<Float>(0.02);
+            cellar.solid.material = MaterialModel{};
+            landscape.cuts = {tunnel, cellar};
         });
         add(FormKind::Tree, [](FormModel& form)
         {

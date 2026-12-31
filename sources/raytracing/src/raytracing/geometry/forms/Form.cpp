@@ -4,6 +4,10 @@
 namespace raytracer {
   Form::~Form() = default;
 
+  std::optional<Form::PlaneReach> Form::planeReach() const noexcept {
+    return {};
+  }
+
   bool Form::isInfinite() const noexcept {
     return false;
   }
@@ -65,6 +69,10 @@ namespace raytracer {
 
   Float4 Form::filteredNormal(const FacetIntersection &, const Float4 &) const noexcept {
     return Zero<Float4>();
+  }
+
+  bool Form::smoothPointAt(const FacetIntersection &, SmoothPoint &) const noexcept {
+    return false;
   }
 
   SurfaceDifferentials Form::spanDifferentials(

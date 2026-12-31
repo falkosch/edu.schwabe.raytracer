@@ -158,5 +158,66 @@ namespace scenemodel::test
             Assert::IsTrue(compiled(clearing, footprints).outline.empty(), L"nothing to clear", LINE_INFO());
             Assert::IsTrue(compiled(clearing).outline.empty(), L"no scene", LINE_INFO());
         }
+
+        TEST_METHOD(cutsAreSolidsAndTheBoxAroundObjects)
+        {
+            LandscapeModel model;
+            LandscapeCutModel ball;
+            ball.solid.count = {3, 1, 1};
+            LandscapeCutModel cellar;
+            cellar.shape = CutShape::Objects;
+            cellar.objects = {"house", "no such"};
+            cellar.margin = static_cast<Float>(0.1);
+            cellar.solid.material = MaterialModel{};
+            LandscapeCutModel nothing;
+            nothing.shape = CutShape::Objects;
+            nothing.objects = {"no such"};
+            model.cuts = {ball, nothing, cellar};
+            for (const auto degrees : {0, 20, 45, 100, -70})
+            {
+                // a house of 4 x 1 x 2 around (3, 1, -2), turned
+                const auto turn = orientationOf(Float3(Zero<Float>(), static_cast<Float>(degrees), Zero<Float>()));
+                const auto middle = Float4(static_cast<Float>(3), One<Float>(), static_cast<Float>(-2), Zero<Float>());
+                const auto cuts = landscapeCuts(model, [&](const std::string& name)
+                {
+                    ObjectsFootprint footprint;
+                    for (auto corner = 0; corner < 8 && name == "house"; ++corner)
+                    {
+                        footprint.corners.push_back(middle + turn * Float4(
+                            static_cast<Float>((corner & 1) != 0 ? 2 : -2),
+                            static_cast<Float>((corner & 2) != 0 ? 0.5 : -0.5),
+                            static_cast<Float>((corner & 4) != 0 ? 1 : -1), Zero<Float>()
+                        ));
+                    }
+                    return footprint;
+                });
+                Assert::AreEqual(ASizeT{2}, cuts.size(), L"the ball and the cellar", LINE_INFO());
+                Assert::IsTrue(cuts[0] == ball.solid, L"the solid as it is", LINE_INFO());
+                const auto& box = cuts[1];
+                Assert::IsTrue(box.form == FormModel::of(FormKind::Box) && box.material.has_value(), L"a box",
+                               LINE_INFO());
+                Assert::AreEqual(static_cast<Float>(0.6), y(box.placement.scale), static_cast<Float>(1e-4), L"height",
+                                 LINE_INFO());
+                // its corners are the house's, 0.1 further out along each of its sides
+                const auto toBox = inverse(orientationOf(box.placement.rotation));
+                const auto center = convert<Float4>(box.placement.translation);
+                auto touching = 0;
+                for (auto corner = 0; corner < 8; ++corner)
+                {
+                    const auto grown = middle + turn * Float4(
+                        static_cast<Float>((corner & 1) != 0 ? 2.1 : -2.1),
+                        static_cast<Float>((corner & 2) != 0 ? 0.6 : -0.6),
+                        static_cast<Float>((corner & 4) != 0 ? 1.1 : -1.1), Zero<Float>()
+                    );
+                    const auto at = abs(toBox * zeroW(grown - center)) / convert<Float4>(box.placement.scale);
+                    touching += std::abs(x(at) - One<Float>()) < static_cast<Float>(1e-3)
+                            && std::abs(y(at) - One<Float>()) < static_cast<Float>(1e-3)
+                            && std::abs(z(at) - One<Float>()) < static_cast<Float>(1e-3)
+                        ? 1 : 0;
+                }
+                Assert::AreEqual(8, touching, L"as tight as the house", LINE_INFO());
+            }
+            Assert::AreEqual(ASizeT{1}, landscapeCuts(model).size(), L"without a scene the ball alone", LINE_INFO());
+        }
     };
 }

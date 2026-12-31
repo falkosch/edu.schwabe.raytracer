@@ -222,8 +222,9 @@ namespace raytracer
             shader.bendNormal(hit, flight.ray.ray.direction);
             const auto surface = shader.shade(hit, context);
 
-            // It lands on a diffuse surface once it went another way than the shadow rays do. (Inside glass the shadow
-            // rays of what lies in it pass the glass straight, as if the light were in it too.)
+            // It lands on a diffuse surface once it went another way than the shadow rays do. (Inside glass or water
+            // the shadow rays of what lies in it pass its surface straight: from one side, which any light is bent by,
+            // the photons would have to bring all of it, a pool's whole ground in their noise.)
             const auto diffuse = spectral::spectralMax(surface.diffusion) > Zero<Float>()
                 || spectral::spectralMax(surface.translucency) > Zero<Float>();
             const auto arriving = dot3(hit.surfaceNormal, flight.ray.ray.direction) < Zero<Float>();
@@ -295,7 +296,8 @@ namespace raytracer
         // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast)
         const auto& shader = *static_cast<const ObjectShader*>(hit.object);
         const auto direction = flight.ray.ray.direction;
-        const auto leaving = flight.inside;
+        // (inside glass it finds where it leaves it, and the outside of what lies in there)
+        const auto leaving = flight.inside && shader.mayTransmit();
         // The first thing on its way that sends it another way is its caster: others have photons of their own. What
         // lets it pass straight before that takes its share
         const auto met = flight.cast || hit.object == &source.caster->object();
@@ -355,7 +357,7 @@ namespace raytracer
             flight.cast = true;
             flight.bent = true;
             flight.entryNormal = hit.smoothedNormal;
-            turn(flight, hit, reflected, leaving);
+            turn(flight, hit, reflected, flight.inside);
             return true;
         };
 

@@ -54,6 +54,8 @@ namespace raytracer::test
         {
             auto object = std::make_unique<SceneObject>("object");
             object->setForm(std::move(form));
+            // (of glass: a ray inside sees where it leaves it)
+            object->setTransmittanceShader(std::make_unique<Resources::ConstMaterialShader>(One<Float4>()));
             object->scale(Half<Float3>());
             object->rotate(Float3(static_cast<Float>(20), static_cast<Float>(30), static_cast<Float>(40)));
             object->translate(Float3(One<Float>(), Two<Float>(), static_cast<Float>(3)));
@@ -230,6 +232,30 @@ namespace raytracer::test
                 // without culling: the far side, outwards nothing
                 assertHitAt(*object, front, into, 0, One<Float>());
                 assertHitAt(*object, front, -into, 0, Unlimited);
+            }
+        }
+
+        // In water rays cull front faces, to find where they leave it, but see the outside of a stone in there
+        TEST_METHOD(aRayInWaterSeesTheOutsideOfWhatIsOpaque)
+        {
+            const auto start = Float4(Zero<Float>(), Zero<Float>(), static_cast<Float>(-3), One<Float>());
+            for (const auto opaque : {false, true})
+            {
+                SceneObject ball{"ball"};
+                ball.setForm(std::make_unique<Sphere>());
+                ball.setTransmittanceShader(
+                    std::make_unique<Resources::ConstMaterialShader>(opaque ? Zero<Float4>() : One<Float4>())
+                );
+                const auto ray = RayCast{
+                    Ray{start, OneZ<Float4>()}, cullingOrientationToMask(One<Int>()), Zero<Size2>(), Unlimited
+                };
+                const auto expected = static_cast<Float>(opaque ? 2 : 4);
+                auto hit = SceneIntersection();
+                Assert::AreEqual(expected, ball.findNearestIntersection(ray, nullptr, hit), static_cast<Float>(1e-5),
+                                 L"the nearest", LINE_INFO());
+                Assert::AreEqual(opaque, z(hit.surfaceNormal) < Zero<Float>(), L"its side", LINE_INFO());
+                Assert::AreEqual(expected, ball.findAnyIntersection(ray, nullptr, hit), static_cast<Float>(1e-5),
+                                 L"any", LINE_INFO());
             }
         }
 

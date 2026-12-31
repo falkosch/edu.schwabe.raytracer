@@ -34,6 +34,8 @@ namespace raytracer::sky
         constexpr Way TowardsLight{static_cast<Float>(0.012), static_cast<Float>(1.55), 10};
         constexpr Way AwayFromLight{static_cast<Float>(0.015), static_cast<Float>(1.8), 7};
         constexpr Way UpAndDown{static_cast<Float>(0.015), static_cast<Float>(1.8), 7};
+        // The same through what falls from the clouds, which has no fine shapes
+        constexpr Way ThroughFalling{static_cast<Float>(0.05), static_cast<Float>(2.2), 5};
 
         // A ray's steps: through clear air in the layer's clouds, within clouds in the distances over which light falls
         // to 1/e there, half of one for a ray as wide as a pixel and all of it for the wide ones of a map, and
@@ -41,6 +43,9 @@ namespace raytracer::sky
         constexpr auto CoarseStep = static_cast<Float>(0.025);
         constexpr auto FineStep = static_cast<Float>(0.5);
         constexpr auto LeastAngle = static_cast<Float>(0.0025);
+        // The steps below the clouds, through what falls from them, and how long they are at least as seen from there
+        constexpr auto FallingStep = static_cast<Float>(0.07);
+        constexpr auto FallingAngle = static_cast<Float>(0.01);
 
         // How much longer a ray's fine steps are by how wide it is
         [[nodiscard]] Float stretchOf(const Float spread) noexcept
@@ -131,6 +136,39 @@ namespace raytracer::sky
             return (away + Float8(Edge)) / (towards + away + Float8(Two<Float>() * Edge));
         }
 
+        // The optical depths between 8 points of a march and the ones before them; the first has none
+        [[nodiscard]] Float8 depthsBetween(const Float8& densities, const Float step) noexcept
+        {
+            return select(
+                laneNumbers() > Half<Float8>(), (densities + shifted(densities)) * Float8(Half<Float>() * step),
+                Zero<Float8>()
+            );
+        }
+
+        // How a ray meets a thin layer: straight through at 8 points along what it covers of it, how far away, and by
+        // which sine
+        struct Meeting
+        {
+            Float8 depths;
+            Float distance;
+            Float sine;
+        };
+
+        [[nodiscard]] Meeting meetingOf(
+            const CloudLayer& layer, const AirPath& path, const Float distance, const Float spread
+        ) noexcept
+        {
+            // (along the level the way through it would have no end)
+            constexpr auto Least = static_cast<Float>(0.01);
+            const auto there = max(vectorization::abs(path.sineAt(distance)), Least);
+            const auto width = distance * spread;
+            const auto length = width / there;
+            const auto along = Float8(distance)
+                + (laneNumbers() - Float8(static_cast<Float>(3.5))) * Float8(length * static_cast<Float>(0.125));
+            const auto depths = layer.depth(path.placesAt(along), max(width, length * static_cast<Float>(0.125)));
+            return {depths, distance, there};
+        }
+
         // What a light's direction does: the phase functions of light turned once and of light turned a few times
         struct Phases
         {
@@ -200,17 +238,186 @@ namespace raytracer::sky
         return {through(0), through(1)};
     }
 
+    Float Clouds::lowest() const noexcept
+    {
+        auto lowest = AirPath::Never;
+        for (const auto& layer : layers)
+        {
+            lowest = min(lowest, layer->bottom());
+        }
+        return lowest;
+    }
+
+    Float Clouds::lowestBase() const noexcept
+    {
+        auto lowest = AirPath::Never;
+        for (const auto& layer : layers)
+        {
+            lowest = min(lowest, layer->base());
+        }
+        return lowest;
+    }
+
+    Float Clouds::shareAbove(const Float height) const noexcept
+    {
+        auto above = Zero<Float>();
+        auto all = Zero<Float>();
+        for (const auto& layer : layers)
+        {
+            const auto& parameters = layer->getParameters();
+            const auto hides = One<Float>() - layer->meanTransmittance();
+            // (a thin layer is a sheet: above or not)
+            const auto left = isThin(parameters.kind)
+                                  ? (height > layer->base() ? Zero<Float>() : One<Float>())
+                                  : (parameters.height + parameters.thickness - height) / parameters.thickness;
+            above += hides * clamp(left, Zero<Float>(), One<Float>());
+            all += hides;
+        }
+        return all > Zero<Float>() ? above / all : Zero<Float>();
+    }
+
+    template <typename Visit>
+    void Clouds::stepThrough(
+        const CloudLayer& layer, const AirPath& path, const Passage& passage, const Float spread, Visit&& visit
+    ) noexcept
+    {
+        constexpr auto Intervals = static_cast<Float>(7);
+        constexpr auto Seventh = static_cast<Float>(1.0 / 7.0);
+        const auto& parameters = layer.getParameters();
+        const auto size = parameters.size;
+        const auto to = passage.to;
+        auto start = passage.from;
+        auto goesOn = true;
+        // the next 8 points, by steps that end where the way does: at a surface within a cloud, too
+        const auto falling = passage.part == Part::Falling;
+        const auto visitNext = [&](const Float longest)
+        {
+            const auto ends = !(start + longest * Intervals < to);
+            const auto step = ends ? (to - start) * Seventh : longest;
+            const auto along = multiplyAdd(laneNumbers(), Float8(step), Float8(start));
+            const auto places = path.placesAt(along);
+            start = ends ? to : start + step * Intervals;
+            // (what is finer than half of the long steps through what falls fades)
+            const auto densities = falling
+                                       ? layer.fallingAt(places, max(spread * start, Half<Float>() * longest))
+                                       : layer.extinction(places, spread * start, true);
+            if (anyTrue(densities > Zero<Float8>()))
+            {
+                goesOn = visit(places, along, densities, step);
+            }
+        };
+        if (falling)
+        {
+            while (start < to && goesOn)
+            {
+                visitNext(max(size * FallingStep, start * FallingAngle));
+            }
+            return;
+        }
+        // short steps within a cloud's reach, by how far light gets in it
+        const auto stretch = stretchOf(spread);
+        const auto finest = min(size * CoarseStep, FineStep * stretch * parameters.distance);
+        auto fine = Zero<Float>();
+        while (start < to && goesOn)
+        {
+            const auto coarse = max(size * CoarseStep, start * LeastAngle);
+            if (!(start < fine))
+            {
+                const auto ahead = path.placesAt(multiplyAdd(laneNumbers(), Float8(coarse), Float8(start)));
+                const auto next = start + coarse * Intervals;
+                if (!layer.mayHold(ahead, spread * next))
+                {
+                    start = next;
+                    continue;
+                }
+                fine = next;
+            }
+            visitNext(max(finest, start * LeastAngle * stretch));
+        }
+    }
+
+    template <typename Visit>
+    void Clouds::overLayers(const AirPath& path, Visit&& visit) const noexcept
+    {
+        const auto start = path.startHeight();
+        const auto end = path.length();
+        const auto falls = y(path.direction()) < Zero<Float>();
+        auto goesOn = true;
+        const auto throughSheet = [&](const ASizeT index, const Float at, const bool downwards)
+        {
+            if (goesOn && at < end)
+            {
+                goesOn = visit(index, Passage{at, at, downwards, Part::Sheet});
+            }
+        };
+        // down through what lies between two heights, or up through it, by a way that comes from above or below it
+        const auto fallsThrough = [&](const ASizeT index, const Float base, const Float top, const Part part)
+        {
+            if (!goesOn || !(start > base) || !(base < top))
+            {
+                return;
+            }
+            const auto from = start > top ? path.fallsTo(top) : Zero<Float>();
+            // (one that doesn't reach its base leaves it at the top)
+            const auto through = path.fallsTo(base);
+            const auto to = min(through < AirPath::Never ? through : path.risesTo(top), end);
+            if (from < to)
+            {
+                goesOn = visit(index, Passage{from, to, true, part});
+            }
+        };
+        const auto risesThrough = [&](const ASizeT index, const Float base, const Float top, const Part part)
+        {
+            const auto inside = !falls && !(start < base);
+            if (!goesOn || !(base < top) || (inside && !(start < top))
+                || (falls && start > base && !(path.fallsTo(base) < AirPath::Never)))
+            {
+                return;
+            }
+            const auto from = inside ? Zero<Float>() : path.risesTo(base);
+            const auto to = min(path.risesTo(top), end);
+            if (from < to)
+            {
+                goesOn = visit(index, Passage{from, to, false, part});
+            }
+        };
+        for (auto above = falls ? layers.size() : Zero<ASizeT>(); above > Zero<ASizeT>() && goesOn; --above)
+        {
+            const auto index = above - One<ASizeT>();
+            const auto& layer = *layers[index];
+            const auto& parameters = layer.getParameters();
+            if (isThin(parameters.kind))
+            {
+                throughSheet(index, path.fallsTo(layer.base()), true);
+            }
+            else
+            {
+                fallsThrough(index, layer.base(), parameters.height + parameters.thickness, Part::Clouds);
+            }
+            fallsThrough(index, layer.bottom(), layer.base(), Part::Falling);
+        }
+        for (auto index = Zero<ASizeT>(); index < layers.size() && goesOn; ++index)
+        {
+            const auto& layer = *layers[index];
+            const auto& parameters = layer.getParameters();
+            risesThrough(index, layer.bottom(), layer.base(), Part::Falling);
+            if (isThin(parameters.kind))
+            {
+                throughSheet(index, path.risesTo(layer.base()), false);
+            }
+            else
+            {
+                risesThrough(index, layer.base(), parameters.height + parameters.thickness, Part::Clouds);
+            }
+        }
+    }
+
     void Clouds::march(
-        const CloudLayer& layer, const Float4& direction, const Float spread, Scattered& scattered
+        const CloudLayer& layer, const AirPath& path, const Passage& passage, const Float spread, Scattered& scattered
     ) const noexcept
     {
         const auto& parameters = layer.getParameters();
         const auto size = parameters.size;
-        const auto sine = y(direction);
-        const auto level = max(One<Float>() - sine * sine, Zero<Float>());
-        const auto bend = level / (Two<Float>() * PlanetRadius);
-        const auto from = distanceToHeight(sine, parameters.height);
-        const auto to = distanceToHeight(sine, parameters.height + parameters.thickness);
         const auto perThickness = Float8(One<Float>() / parameters.thickness);
 
         // (a light's phase functions, the way to it)
@@ -218,10 +425,11 @@ namespace raytracer::sky
         const auto lightCount = surroundings.lights.size();
         for (auto index = Zero<ASizeT>(); index < lightCount; ++index)
         {
-            phases[index] = phasesAt(dot3(direction, surroundings.lights[index].direction));
+            phases[index] = phasesAt(dot3(path.direction(), surroundings.lights[index].direction));
         }
-        // the depth along a way from the places
-        const auto depthAlong = [&](const Float3x8& places, const Float4& way, const Way& steps)
+        const auto falling = passage.part == Part::Falling;
+        // the depth along a way from the places, within what falls alone or through all of it and the clouds
+        const auto depthAlong = [&](const Float3x8& places, const Float4& way, const Way& steps, const bool rainAlone)
         {
             auto step = steps.first * size;
             auto at = Zero<Float>();
@@ -234,57 +442,51 @@ namespace raytracer::sky
                     places.soaZ + middle * Float8(z(way))
                 );
                 const auto width = Half<Float>() * step;
-                depth = multiplyAdd(layer.extinction(there, width, true), Float8(step), depth);
+                const auto densities =
+                    rainAlone ? layer.fallingAt(there, width) : layer.extinction(there, width, !falling);
+                depth = multiplyAdd(densities, Float8(step), depth);
                 at += step;
                 step *= steps.growth;
             }
             return depth;
         };
 
-        const auto placesAt = [&](const Float8& along)
+        // the same from places in what falls: up to the base, by its density at both ends and between them, and the
+        // clouds from there on (by steps from the places the base was in one or the other, and the light had terraces)
+        const auto depthFrom = [&](const Float3x8& places, const Float4& way, const Way& steps)
         {
-            return Float3x8(
-                along * Float8(x(direction)), along * (Float8(sine) + along * Float8(bend)),
-                along * Float8(z(direction))
-            );
+            constexpr auto Least = static_cast<Float>(0.02);
+            if (!falling)
+            {
+                return depthAlong(places, way, steps, false);
+            }
+            if (!(y(way) > Least))
+            {
+                return depthAlong(places, way, ThroughFalling, true);
+            }
+            const auto toBase = max(Float8(layer.base()) - places.soaY, Zero<Float8>()) * Float8(One<Float>() / y(way));
+            const auto at = [&](const Float8& distances)
+            {
+                return Float3x8(
+                    places.soaX + distances * Float8(x(way)), places.soaY + distances * Float8(y(way)),
+                    places.soaZ + distances * Float8(z(way))
+                );
+            };
+            const auto width = static_cast<Float>(0.05) * size;
+            const auto atBase = at(toBase);
+            const auto densities = layer.fallingAt(places, width) + layer.fallingAt(atBase, width)
+                + Float8(static_cast<Float>(4)) * layer.fallingAt(at(toBase * Half<Float8>()), width);
+            return densities * toBase * Float8(static_cast<Float>(1.0 / 6.0)) + depthAlong(atBase, way, steps, false);
         };
 
         auto transmittance = One<Float>();
         auto distances = Zero<Float>();
         auto all = Zero<Float>();
-        // steps as long as the clouds' shapes allow, and within a cloud's reach short ones, by how far light gets in it
-        const auto stretch = stretchOf(spread);
-        const auto finest = min(size * CoarseStep, FineStep * stretch * parameters.distance);
-        auto start = from;
-        auto fine = Zero<Float>();
-        while (start < to && transmittance > LeastTransmittance)
+        stepThrough(layer, path, passage, spread, [&](
+            const Float3x8& places, const Float8& along, const Float8& densities, const Float step
+        )
         {
-            const auto coarse = max(size * CoarseStep, start * LeastAngle);
-            if (!(start < fine))
-            {
-                const auto ahead = placesAt(multiplyAdd(laneNumbers(), Float8(coarse), Float8(start)));
-                const auto next = start + coarse * static_cast<Float>(7);
-                if (!layer.mayHold(ahead, spread * next))
-                {
-                    start = next;
-                    continue;
-                }
-                fine = next;
-            }
-            const auto step = max(finest, start * LeastAngle * stretch);
-            const auto along = multiplyAdd(laneNumbers(), Float8(step), Float8(start));
-            const auto places = placesAt(along);
-            start += step * static_cast<Float>(7);
-            const auto densities = layer.extinction(places, spread * start, true);
-            if (!anyTrue(densities > Zero<Float8>()))
-            {
-                continue;
-            }
-            // the segments between a point and the one before it; the first lane has none
-            const auto within = laneNumbers() > Half<Float8>();
-            const auto depths = select(
-                within, (densities + shifted(densities)) * Float8(Half<Float>() * step), Zero<Float8>()
-            );
+            const auto depths = depthsBetween(densities, step);
             const auto upTo = summed(depths);
             const auto arriving = Float8(transmittance) * exp(depths - upTo);
             const auto taken = arriving * (One<Float8>() - exp(-depths));
@@ -304,13 +506,13 @@ namespace raytracer::sky
             all += horizontalSum(weights);
 
             const auto reduced = Float8(Reduced);
-            const auto above = depthAlong(places, OneY<Float4>(), UpAndDown) * reduced;
-            const auto below = depthAlong(places, -OneY<Float4>(), UpAndDown) * reduced;
+            const auto above = depthFrom(places, OneY<Float4>(), UpAndDown) * reduced;
+            const auto below = depthFrom(places, -OneY<Float4>(), UpAndDown) * reduced;
             for (auto index = Zero<ASizeT>(); index < lightCount; ++index)
             {
                 const auto& way = surroundings.lights[index].direction;
-                const auto towards = depthAlong(places, way, TowardsLight);
-                const auto away = depthAlong(places, -way, AwayFromLight);
+                const auto towards = depthFrom(places, way, TowardsLight);
+                const auto away = depthFrom(places, -way, AwayFromLight);
                 const auto straight = exp(-towards);
                 const auto hardlyTurned = exp(-towards * Float8(Unturned)) - straight;
                 // the light's cosine at the cloud's surface: how much deeper the place lies along the light than along
@@ -330,29 +532,17 @@ namespace raytracer::sky
             const auto fromAbove = horizontalSum(shareOfFirst(above, below) * weights);
             scattered.fromAbove += fromAbove;
             scattered.fromBelow += horizontalSum(weights) - fromAbove;
-        }
+            return transmittance > LeastTransmittance;
+        });
         scattered.transmittance = transmittance > LeastTransmittance ? transmittance : Zero<Float>();
-        scattered.distance = all > Zero<Float>() ? distances / all : from;
+        scattered.distance = all > Zero<Float>() ? distances / all : passage.from;
     }
 
     void Clouds::meet(
-        const CloudLayer& layer, const Float4& direction, const Float spread, Scattered& scattered
+        const CloudLayer& layer, const AirPath& path, const Passage& passage, const Float spread, Scattered& scattered
     ) const noexcept
     {
-        const auto& parameters = layer.getParameters();
-        const auto sine = y(direction);
-        const auto middle = parameters.height + Half<Float>() * parameters.thickness;
-        const auto distance = distanceToHeight(sine, middle);
-        const auto there = sineAtHeight(sine, middle);
-        const auto width = distance * spread;
-        // (8 points along what the ray covers of the layer)
-        const auto length = width / there;
-        const auto along = Float8(distance)
-            + (laneNumbers() - Float8(static_cast<Float>(3.5))) * Float8(length * static_cast<Float>(0.125));
-        const auto depths = layer.depth(
-            Float3x8(along * Float8(x(direction)), Zero<Float8>(), along * Float8(z(direction))),
-            max(width, length * static_cast<Float>(0.125))
-        );
+        const auto [depths, distance, there] = meetingOf(layer, path, passage.from, spread);
         scattered.distance = distance;
         if (!anyTrue(depths > Zero<Float8>()))
         {
@@ -364,7 +554,7 @@ namespace raytracer::sky
         const auto taken = One<Float8>() - passed;
         scattered.transmittance = horizontalSum(passed) * Eighth;
 
-        // how deep the light that comes out starts on average, from below
+        // how deep the light that comes out starts on average, from the side that the ray comes from
         const auto small = seen < Float8(static_cast<Float>(0.02));
         const auto deep = select(
             small, Half<Float8>(), One<Float8>() / max(seen, Float8(static_cast<Float>(0.02)))
@@ -374,12 +564,11 @@ namespace raytracer::sky
         for (auto index = Zero<ASizeT>(); index < surroundings.lights.size(); ++index)
         {
             const auto& light = surroundings.lights[index];
-            const auto [once, often] = phasesAt(dot3(direction, light.direction));
+            const auto [once, often] = phasesAt(dot3(path.direction(), light.direction));
             // the light's height above the level there; clouds have sides, so along the level it doesn't pass all
-            const auto up = normalize3(
-                OneY<Float4>() * Float4(PlanetRadius) + direction * Float4(distance)
-            );
-            const auto height = dot3(up, light.direction);
+            // (seen from the ray's side: below 0 it lights the side that the ray comes from)
+            const auto above = dot3(path.upAt(distance), light.direction);
+            const auto height = passage.downwards ? -above : above;
             const auto slant = Float8(One<Float>() / max(vectorization::abs(height), static_cast<Float>(0.12)));
             // light that a slab lets through or sends back, by how fast it falls along its way in
             const auto sentOf = [&](const Float8& arriving)
@@ -411,46 +600,43 @@ namespace raytracer::sky
             scattered.atBase[index] = Half<Float>() * sent;
             scattered.atTop[index] = Half<Float>() * sent;
         }
-        scattered.fromAbove = Eighth * horizontalSum(shareOfFirst(rest, deep) * taken);
+        const auto upwards = passage.downwards ? deep : rest;
+        const auto downwards = passage.downwards ? rest : deep;
+        scattered.fromAbove = Eighth * horizontalSum(shareOfFirst(upwards, downwards) * taken);
         scattered.fromBelow = Eighth * horizontalSum(taken) - scattered.fromAbove;
     }
 
-    CloudView Clouds::view(const Float4& direction, const Float spread) const noexcept
+    CloudView Clouds::view(const AirPath& path, const Float spread) const noexcept
     {
         CloudView result;
-        const auto sine = y(direction);
-        if (sine < Zero<Float>() || layers.empty())
-        {
-            return result;
-        }
-        // the share of the clear sky's light that comes from before a height
+        result.ofSky = {Zero<Float8>(), Zero<Float8>()};
+        // the share of the clear sky's light that comes from the air before a depth of it
         std::array<Float8, 2> whole;
         for (auto block = Zero<ASizeT>(); block < whole.size(); ++block)
         {
-            whole[block] = One<Float8>()
-                / (One<Float8>() - exp(-surroundings.air[block].fromOutside(Zero<Float>(), sine)));
+            const auto all =
+                surroundings.air[block].fromOutside(Zero<Float>(), max(y(path.direction()), Zero<Float>()));
+            whole[block] = One<Float8>() / (One<Float8>() - exp(-all));
         }
-        HosekWilkieSky::BandBlocks before{Zero<Float8>(), Zero<Float8>()};
-        result.ofSky = {Zero<Float8>(), Zero<Float8>()};
         auto passed = One<Float>();
-        // (the light that the layers above leave one)
-        for (auto index = Zero<ASizeT>(); index < layers.size() && passed > LeastTransmittance; ++index)
+        overLayers(path, [&](const ASizeT index, const Passage& passage)
         {
             const auto& layer = *layers[index];
             const auto& parameters = layer.getParameters();
             Scattered scattered;
-            if (isThin(parameters.kind))
+            if (passage.part == Part::Sheet)
             {
-                meet(layer, direction, spread, scattered);
+                meet(layer, path, passage, spread, scattered);
             }
             else
             {
-                march(layer, direction, spread, scattered);
+                march(layer, path, passage, spread, scattered);
             }
             if (!(scattered.transmittance < One<Float>()))
             {
-                continue;
+                return true;
             }
+            // (the light that the layers above leave one)
             auto fromHigher = One<Float>();
             for (auto higher = index + One<ASizeT>(); higher < layers.size(); ++higher)
             {
@@ -458,11 +644,8 @@ namespace raytracer::sky
             }
 
             const auto top = parameters.height + parameters.thickness;
-            const auto height = scattered.distance
-                * (sine + scattered.distance * (One<Float>() - sine * sine) / (Two<Float>() * PlanetRadius));
-            const auto up = normalize3(
-                OneY<Float4>() * Float4(PlanetRadius) + direction * Float4(scattered.distance)
-            );
+            const auto height = max(path.heightAt(scattered.distance), Zero<Float>());
+            const auto up = path.upAt(scattered.distance);
             HosekWilkieSky::BandBlocks light{Zero<Float8>(), Zero<Float8>()};
             for (auto number = Zero<ASizeT>(); number < surroundings.lights.size(); ++number)
             {
@@ -479,6 +662,7 @@ namespace raytracer::sky
             // the air above the clouds is only a part of the sky's; the rest shines from below
             const auto aboveShare = std::exp(-height / AirDepth::MoleculesHeight);
             const auto airBelow = (One<Float>() - aboveShare);
+            const auto taken = passed * (One<Float>() - scattered.transmittance);
             for (auto block = Zero<ASizeT>(); block < light.size(); ++block)
             {
                 const auto fromAbove = surroundings.sky[block] * Float8(aboveShare);
@@ -486,20 +670,100 @@ namespace raytracer::sky
                     + surroundings.ground[block] * Float8(aboveShare);
                 light[block] += fromAbove * Float8(scattered.fromAbove) + fromBelow * Float8(scattered.fromBelow);
 
-                const auto air = exp(-surroundings.air[block].upTo(height, sine));
+                const auto air = exp(-surroundings.air[block].along(path, scattered.distance));
                 const auto share = min((One<Float8>() - air) * whole[block], One<Float8>());
                 result.light[block] += light[block] * air * Float8(passed);
-                result.ofSky[block] += (share - before[block]) * Float8(passed);
-                before[block] = share;
+                result.ofSky[block] += share * Float8(taken);
             }
             passed *= scattered.transmittance;
-        }
+            return passed > LeastTransmittance;
+        });
         for (auto block = Zero<ASizeT>(); block < whole.size(); ++block)
         {
-            result.ofSky[block] += (One<Float8>() - before[block]) * Float8(passed);
+            const auto& air = surroundings.air[block];
+            const auto depth = path.length() < AirPath::Never
+                                   ? air.along(path, path.length())
+                                   : air.fromOutside(path.startHeight(), y(path.direction()));
+            result.ofSky[block] += min((One<Float8>() - exp(-depth)) * whole[block], One<Float8>()) * Float8(passed);
         }
         result.transmittance = passed;
         return result;
+    }
+
+    CloudCover Clouds::cover(const AirPath& path, const Float spread) const noexcept
+    {
+        return coverOf(path, spread, Half<Float8>());
+    }
+
+    Float Clouds::passesAlong(const AirPath& path) const noexcept
+    {
+        return One<Float>() - coverOf(path, Zero<Float>(), One<Float8>()).share;
+    }
+
+    CloudCover Clouds::coverOf(const AirPath& path, const Float spread, const Float8& taking) const noexcept
+    {
+        auto passed = One<Float>();
+        auto heights = Zero<Float>();
+        overLayers(path, [&](const ASizeT index, const Passage& passage)
+        {
+            const auto& layer = *layers[index];
+            const auto& parameters = layer.getParameters();
+            if (passage.part == Part::Sheet)
+            {
+                const auto [depths, distance, there] = meetingOf(layer, path, passage.from, spread);
+                const auto left = horizontalSum(exp(-depths * taking * Float8(One<Float>() / there)))
+                    * static_cast<Float>(0.125);
+                heights += passed * (One<Float>() - left)
+                    * (parameters.height + Half<Float>() * parameters.thickness);
+                passed *= left;
+                return passed > LeastTransmittance;
+            }
+            stepThrough(layer, path, passage, spread, [&](
+                const Float3x8& places, const Float8&, const Float8& densities, const Float step
+            )
+            {
+                const auto depths = depthsBetween(densities, step) * taking;
+                const auto upTo = summed(depths);
+                const auto taken = Float8(passed) * exp(depths - upTo) * (One<Float8>() - exp(-depths));
+                heights += horizontalSum(taken * places.soaY);
+                passed *= std::exp(-upTo[7]);
+                return passed > LeastTransmittance;
+            });
+            return passed > LeastTransmittance;
+        });
+        CloudCover result;
+        result.share = One<Float>() - passed;
+        result.height = result.share > Zero<Float>() ? heights / result.share : Zero<Float>();
+        return result;
+    }
+
+    Float Clouds::meanPassed(const Float4& direction) const noexcept
+    {
+        // places over many of the largest clouds, spread by the golden ratio
+        constexpr ASizeT Blocks = 16;
+        constexpr auto Reach = static_cast<Float>(100);
+        constexpr auto StepX = static_cast<Float>(0.7548776662466927);
+        constexpr auto StepZ = static_cast<Float>(0.5698402909980532);
+        auto largest = Zero<Float>();
+        for (const auto& layer : layers)
+        {
+            largest = max(largest, layer->getParameters().size);
+        }
+        auto sum = Zero<Float8>();
+        for (auto block = Zero<ASizeT>(); block < Blocks; ++block)
+        {
+            const auto numbers = Float8(static_cast<Float>(block * Float8::SIZE)) + laneNumbers();
+            const auto alongX = numbers * Float8(StepX);
+            const auto alongZ = numbers * Float8(StepZ);
+            sum += passes(
+                Float3x8(
+                    (alongX - floor(alongX)) * Float8(Reach * largest), Zero<Float8>(),
+                    (alongZ - floor(alongZ)) * Float8(Reach * largest)
+                ),
+                direction
+            );
+        }
+        return horizontalSum(sum) / static_cast<Float>(Blocks * Float8::SIZE);
     }
 
     Float8 Clouds::passes(const Float3x8& places, const Float4& direction) const noexcept

@@ -39,11 +39,17 @@ namespace raytracer
         [[nodiscard]] const Values& getXs() const noexcept;
         [[nodiscard]] const Values& getZs() const noexcept;
 
+        // The same ground by every steps-th of its columns and rows (at least 1) and the last ones
+        [[nodiscard]] HeightGrid coarser(ASizeT steps) const;
+
         // The lowest and the highest of its heights
         [[nodiscard]] Float lowest() const noexcept;
         [[nodiscard]] Float highest() const noexcept;
 
     private:
+        // The stride of so many columns
+        [[nodiscard]] static ASizeT strideOf(ASizeT columns) noexcept;
+
         ASizeT columns{};
         ASizeT rows{};
         ASizeT stride{};

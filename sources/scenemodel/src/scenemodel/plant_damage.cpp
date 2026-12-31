@@ -3,6 +3,7 @@
 
 #include "scenemodel/falling_trees.h"
 #include "scenemodel/plants_compilation.h"
+#include "scenemodel/WoodShelter.h"
 #include "scenemodel/random_share.h"
 #include "scenemodel/tree_damage.h"
 
@@ -12,6 +13,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <numeric>
 
 namespace scenemodel
 {
@@ -31,6 +33,29 @@ namespace scenemodel
         constexpr std::array DecaySteps{0.0, 0.012, 0.06, 0.2, 0.4, 0.58, 0.67, 0.85};
         constexpr std::array TornSteps{0.0, 0.15, 0.35, 0.6, 1.0};
         constexpr auto SlopeStep = static_cast<Float>(10);
+
+        // A dead tree that has rotted further has no twigs left that shelter others
+        constexpr auto BareDecay = static_cast<Float>(0.06);
+
+        // How the plants shelter each other: the trees do, not bushes, ferns and grass
+        [[nodiscard]] WoodShelter shelterOf(
+            const std::span<const PlantsModel> kinds, const std::span<const raytracer::PlantPlace> places,
+            const Float2& size, const Float from
+        )
+        {
+            std::vector<WoodShelter::Tree> trees;
+            trees.reserve(places.size());
+            for (const auto& plant : places)
+            {
+                const auto& form = kinds[plant.kind].plant.form;
+                const auto shelters = form.kind == FormKind::Tree && form.tree.stems == 1;
+                trees.push_back({
+                    Float2(x(plant.position), z(plant.position)),
+                    shelters ? form.tree.height * plant.size : Zero<Float>()
+                });
+            }
+            return {trees, size, from};
+        }
 
         template <ASizeT Count>
         [[nodiscard]] Float nearest(const std::array<double, Count>& steps, const Float value) noexcept
@@ -84,7 +109,19 @@ namespace scenemodel
     )
     {
         std::vector<PlantFate> fates(places.size());
-        for (auto index = Zero<ASizeT>(); index < places.size(); ++index)
+        // the storm meets the trees one after the other: what it fells leaves a gap for those behind
+        const auto stormy = storm.speed > Zero<Float>();
+        auto shelter = shelterOf(
+            kinds, stormy ? std::span<const raytracer::PlantPlace>(places) : std::span<const raytracer::PlantPlace>{},
+            landscape.size, storm.direction
+        );
+        auto order = shelter.upwindFirst();
+        if (!stormy)
+        {
+            order.resize(places.size());
+            std::iota(order.begin(), order.end(), Zero<ASizeT>());
+        }
+        for (const auto index : order)
         {
             auto& plant = places[index];
             const auto& kind = kinds[plant.kind];
@@ -107,7 +144,12 @@ namespace scenemodel
                     tree.condition.yearsDead, tree.condition.yearsToRot * randomShare(seed, YearsUse)
                 );
             }
-            auto damage = treeDamage(tree, TreeChances::of(seed));
+            auto chances = TreeChances::of(seed);
+            if (stormy)
+            {
+                chances.wind *= shelter.windAt(index);
+            }
+            auto damage = treeDamage(tree, chances);
             damage.decay = nearest(DecaySteps, damage.decay);
             damage.tornBranches = nearest(TornSteps, damage.tornBranches);
             if (damage.fall != TreeFall::Standing)
@@ -150,6 +192,10 @@ namespace scenemodel
                     damage = heldUp(damage, tree.condition);
                     damage.decay = nearest(DecaySteps, damage.decay);
                 }
+            }
+            if (stormy && (damage.fall != TreeFall::Standing || damage.decay > BareDecay))
+            {
+                shelter.remove(index);
             }
             if (damage.fall != TreeFall::Snapped)
             {

@@ -32,6 +32,10 @@ namespace scenemodel
         case CloudKind::Stratocumulus:
             set(0.7, 1000, 600, 1500, 30, 8);
             break;
+        case CloudKind::Cumulonimbus:
+            set(0.35, 1000, 10000, 9000, 40, 12);
+            clouds.rain = static_cast<Float>(20);
+            break;
         case CloudKind::Cumulus:
             break;
         }

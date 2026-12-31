@@ -1,17 +1,23 @@
 #include "raytracing_tests.h"
 
+#include "../geometry/forms/meshes/cut_cube.h"
+
 #include <raytracing/geometry/forms/Box.h>
 #include <raytracing/geometry/forms/Disc.h>
 #include <raytracing/geometry/forms/Plane.h>
 #include <raytracing/geometry/forms/Sphere.h>
+#include <raytracing/geometry/forms/csg/CSGNode.h>
+#include <raytracing/geometry/forms/meshes/Mesh.h>
 #include <raytracing/scene/Resources.h>
 #include <raytracing/scene/SceneObject.h>
 #include <raytracing/scene/object_glows.h>
 #include <raytracing/shading/LightInfo.h>
 #include <raytracing/shading/shaders/BoxFacesShader.h>
 
+#include <initializer_list>
 #include <memory>
 #include <utility>
+#include <vector>
 
 namespace raytracer::test
 {
@@ -22,6 +28,38 @@ namespace raytracer::test
             auto object = std::make_unique<SceneObject>("glowing");
             object->setForm(std::move(form));
             object->setEmittanceShader(std::make_unique<Resources::ConstMaterialShader>(emittance));
+            return object;
+        }
+
+        // One whose form names materials: its own is dark, the others glow as told
+        static std::unique_ptr<SceneObject>
+        glowingParts(std::unique_ptr<const Form> form, const std::initializer_list<Float4> emittances)
+        {
+            auto object = glowingParts(form.get(), emittances);
+            object->setForm(std::move(form));
+            return object;
+        }
+
+        static std::unique_ptr<SceneObject>
+        glowingParts(const Form* const borrowed, const std::initializer_list<Float4> emittances)
+        {
+            auto object = glowing(nullptr, Zero<Float4>());
+            object->setForm(borrowed);
+            std::vector<ObjectShader::Material> materials;
+            for (const auto& emittance : emittances)
+            {
+                const auto none = [] { return std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>()); };
+                ObjectShader::Material material;
+                material.diffusion = none();
+                material.reflectance = none();
+                material.specular = none();
+                material.roughness = std::make_unique<Resources::ConstMaterialShader>(zeroW(One<Float4>()));
+                material.transmittance = none();
+                material.refractionEta = std::make_unique<Resources::ConstMaterialShader>(One<Float4>());
+                material.emittance = std::make_unique<Resources::ConstMaterialShader>(emittance);
+                materials.push_back(std::move(material));
+            }
+            object->setOperandMaterials(std::move(materials));
             return object;
         }
 
@@ -74,6 +112,57 @@ namespace raytracer::test
             LightInfo light;
             emitter->setLightEmitter(&light);
             Assert::IsTrue(objectGlows(*emitter, {}).empty(), L"a light's", LINE_INFO());
+        }
+
+        // The facets that name a glowing material are a light of their own, seen from the outside of the closed mesh
+        // they are part of alone: a cube's four whole sides, or what a cutout left of its two others
+        TEST_METHOD(theGlowingPartOfAMeshIsAFormLight)
+        {
+            const auto green = Float4(Zero<Float>(), One<Float>(), Zero<Float>(), Zero<Float>());
+            const auto mesh = cutCube(true);
+            const auto sides = glowingParts(mesh.get(), {Zero<Float4>(), green});
+            const auto glows = objectGlows(*sides, {});
+            Assert::AreEqual(One<ASizeT>(), glows.size(), L"one", LINE_INFO());
+            Assert::IsTrue(allTrue(zeroW(glows[0]->emittance.rgb()) == green), L"its colour", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(4), glows[0]->form->emittingArea, static_cast<Float>(1e-4), L"four sides",
+                LINE_INFO()
+            );
+            const auto whole = glowingParts(mesh.get(), {green, green});
+            const auto both = objectGlows(*whole, {});
+            Assert::AreEqual(Two<ASizeT>(), both.size(), L"two", LINE_INFO());
+            Assert::AreEqual(
+                One<Float>(), both[0]->form->emittingArea, static_cast<Float>(0.02), L"two halves", LINE_INFO()
+            );
+        }
+
+        // A sphere's crater
+        TEST_METHOD(theGlowingOperandOfACSGFormIsAFormLight)
+        {
+            const auto lava = Float4(static_cast<Float>(5), One<Float>(), Zero<Float>(), Zero<Float>());
+            auto crater = CSGOperand(std::make_unique<Sphere>(OneZ<Float4>() + OneW<Float4>(), Half<Float>()));
+            crater.setMaterial(One<UInt_32>());
+            const auto ball = glowingParts(
+                std::make_unique<CSGNode>(
+                    CSGOperation::Difference, CSGOperand(std::make_unique<Sphere>()), std::move(crater)
+                ),
+                {lava}
+            );
+            FormParts parts;
+            const auto glows = objectGlows(*ball, {}, {}, parts);
+            Assert::AreEqual(One<ASizeT>(), glows.size(), L"one", LINE_INFO());
+            // what leaves a hollow is what its opening would send: where a sphere of radius r around a point of the
+            // unit sphere cuts that one, a disc of the radius r sqrt(1 - r^2 / 4)
+            const auto square = static_cast<Float>(0.25);
+            Assert::AreEqual(
+                Pi<Float>() * square * (One<Float>() - square * static_cast<Float>(0.25)), glows[0]->form->emittingArea,
+                static_cast<Float>(0.02), L"the crater's opening", LINE_INFO()
+            );
+            Assert::AreEqual(One<ASizeT>(), parts.size(), L"kept for the next", LINE_INFO());
+
+            // the same part again, not built anew
+            const auto again = objectGlows(*ball, {}, glows, parts);
+            Assert::IsTrue(again[0]->form->form == glows[0]->form->form, L"the same part", LINE_INFO());
         }
 
         // A box that glows on one of its faces: what all around see of it on the mean, a sixth

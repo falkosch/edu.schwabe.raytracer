@@ -9,8 +9,14 @@ namespace raytracer
 {
     using namespace vectorization;
 
+    class CloudWarmth;
     class SkyCourse;
     class HeatPlumes;
+
+    namespace sky
+    {
+        class Heavens;
+    }
 
     // What a scene's objects stand in as a thermal camera sees it (kelvin): the air, whose temperature every object
     // and the ground beyond them has that isn't given one and that nothing warms or cools (SurfaceBalance), and the
@@ -24,13 +30,22 @@ namespace raytracer
         // the horizon the rays pass more air and see its temperature. None: a room, at the air's temperature
         std::optional<Float> sky;
 
+        // The clouds before an open sky; null without any
+        std::shared_ptr<const CloudWarmth> clouds{};
+
+        // The moons and planets in the sky, which their suns warm; null without any
+        std::shared_ptr<const sky::Heavens> heavens{};
+
+        // Whether no air lies before the sky, as in space: it has its temperature all around, below the horizon too
+        bool withoutAir{};
+
         // What the wind takes from a surface per square metre and kelvin (W / (m^2 K)): 3 per metre per second (Watmuff
         // et al. 1977, without the heat radiation, which SurfaceBalance has apart)
         Float convection{};
         static constexpr auto ConvectionPerWind = static_cast<Float>(3);
 
-        // How much of still air's own flow there is, which warm surfaces start (SurfaceBalance::rising): all of it, or
-        // none in a vacuum
+        // How much of still air's own flow there is, which warm surfaces start (SurfaceBalance::rising): all of it at
+        // the Earth's pressure, none in a vacuum
         Float buoyancy{One<Float>()};
 
         // The course of the air's temperature over the day: a wave of this many kelvins to either side of its mean, the

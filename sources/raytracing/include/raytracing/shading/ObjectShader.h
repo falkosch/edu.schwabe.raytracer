@@ -11,6 +11,7 @@
 #include "heat/HeatSurroundings.h"
 #include "heat/ObjectTemperature.h"
 #include "heat/SurfaceHeat.h"
+#include "shaders/NormalShader.h"
 #include "spectral/Dispersion.h"
 
 #include <memory>
@@ -125,8 +126,9 @@ namespace raytracer
             // none
             std::unique_ptr<const MaterialShader> metalness;
             // The normal that light meets at a hit in place of the smoothed one (a unit vector in the scene, w 0;
-            // bendNormal): bumps from the height that another channel gives (BumpShader). May be null: the surface's
-            std::unique_ptr<const MaterialShader> normal;
+            // bendNormal): bumps from the height that another channel gives (BumpShader). What of them a ray is too
+            // wide to see roughens the surface, where the shader knows it. May be null: the surface's
+            std::unique_ptr<const NormalShader> normal;
             // How it emits and reflects heat, for a thermal camera, and the temperature of the surface it covers, where
             // that isn't the object's (ObjectShader::setTemperature)
             HeatProperties heat;
@@ -345,6 +347,9 @@ namespace raytracer
 
         // The material of the hit
         [[nodiscard]] const Material& materialAt(const FacetIntersection& intersection) const noexcept;
+
+        // The roughness there with that of the bumps that the ray is too wide to see (NormalShader::hiddenSlopes)
+        [[nodiscard]] Float4 roughnessAt(const Material& at, const FacetIntersection& intersection) const noexcept;
 
         // A material's metalness at the intersection, 0 to 1 (0 without the channel, and where it is no number)
         [[nodiscard]] Float metalnessAt(const Material& at, const FacetIntersection& intersection) const noexcept;

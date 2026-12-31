@@ -4,7 +4,8 @@
 namespace raytracer
 {
     FogScattering::FogScattering() noexcept
-        : transmittance(One<Float>()), light(spectral::Spectrum::zero()), expected(), depth()
+        : transmittance(One<Float>()), light(spectral::Spectrum::zero()), expected(), depth(), middle(),
+          before(spectral::Spectrum::zero())
     {
     }
 }

@@ -9,6 +9,9 @@ namespace raytracer
         // of the arriving ray's: one that grazes the surface goes on grazing it
         constexpr auto LeastRise = static_cast<Float>(0.01);
         constexpr auto LeastRiseShare = static_cast<Float>(0.9);
+
+        // The cosine to the ray that a normal turned towards it gets
+        constexpr auto LeastFacing = static_cast<Float>(1e-3);
     }
 
     SceneIntersection::SceneIntersection() noexcept
@@ -16,8 +19,22 @@ namespace raytracer
     {
     }
 
+    Float4 SceneIntersection::facingAs(const Float4& normal, const Float4& direction) const noexcept
+    {
+        const auto cosine = dot3v(normal, direction);
+        const auto surfaceCosine = dot3v(surfaceNormal, direction);
+        // a branch: only the outlines of coarse meshes take it
+        if (!anyTrue(cosine * surfaceCosine < Zero<Float4>()))
+        {
+            return normal;
+        }
+        const auto least = select(surfaceCosine < Zero<Float4>(), Float4(-LeastFacing), Float4(LeastFacing));
+        return normalize3(zeroW(normal - direction * (cosine - least)));
+    }
+
     void SceneIntersection::reflectAlong(const Float4& direction) noexcept
     {
+        smoothedNormal = facingAs(smoothedNormal, direction);
         const Float4 NdotI = dotv(smoothedNormal, direction);
         smoothedNdotI = NdotI;
         reflectedDirection = reflect(direction, smoothedNormal, NdotI);

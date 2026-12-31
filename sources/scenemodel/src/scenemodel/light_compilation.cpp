@@ -90,11 +90,6 @@ namespace scenemodel
                        : Zero<Float>();
         }
 
-        [[nodiscard]] bool isCSG(const FormModel& form) noexcept
-        {
-            return form.kind == FormKind::CSG || form.kind == FormKind::CSGLayer || form.kind == FormKind::TubePath;
-        }
-
         [[nodiscard]] std::optional<raytracer::FormLightGeometry>
         formGeometry(const LightModel& light, const raytracer::Mesh* const mesh, const MeshLookup& meshes)
         {

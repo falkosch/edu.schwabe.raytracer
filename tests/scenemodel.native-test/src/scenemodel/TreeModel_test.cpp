@@ -33,6 +33,7 @@ namespace scenemodel::test
                 {L"shade", [](TreeModel& model) { model.condition.shade += static_cast<Float>(0.1); }},
                 {L"drought", [](TreeModel& model) { model.condition.drought += static_cast<Float>(0.1); }},
                 {L"mossYears", [](TreeModel& model) { model.condition.mossYears += One<Float>(); }},
+                {L"fungi", [](TreeModel& model) { model.condition.fungi += One<Float>(); }},
                 {L"yearsDead", [](TreeModel& model) { model.condition.yearsDead += One<Float>(); }},
                 {L"yearsToRot", [](TreeModel& model) { model.condition.yearsToRot += One<Float>(); }},
                 {L"anchorage", [](TreeModel& model) { model.condition.anchorage += One<Float>(); }},

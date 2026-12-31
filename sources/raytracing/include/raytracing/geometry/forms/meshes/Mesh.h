@@ -84,6 +84,10 @@ namespace raytracer {
     [[nodiscard]] SurfaceDifferentials
     differentialsAt(const RayCast &rayCast, const FacetIntersection &hit) const noexcept override;
 
+    // Over the hit's facet, by its corners' normals: half the way to the mean of its point's feet on the planes across
+    // them, weighed by its barycentric coordinates (after Hanika 2021, "Hacking the Shadow Terminator")
+    [[nodiscard]] bool smoothPointAt(const FacetIntersection &hit, SmoothPoint &pointOut) const noexcept override;
+
     // Whether any of its file's materials has a cutout or a normal map
     [[nodiscard]] bool hasImageMaps() const noexcept override;
 
@@ -126,6 +130,9 @@ namespace raytracer {
     // The facets without what the cutouts take away of them, for what takes the mesh by its facets (a form light): a
     // facet that a mask cuts as the parts of it that are there (addCoveredParts); getFacets without cutouts
     [[nodiscard]] std::vector<Facet> getCoveredFacets() const;
+
+    // The same of the facets that name one of its materials alone (as the hits do)
+    [[nodiscard]] std::vector<Facet> getCoveredFacets(UInt_32 material) const;
 
     // The materials of its file (an OBJ file's material library), which its facets name from 1 in the hits
     // (FacetIntersection::material; 0 for a facet without one: the object's own). None for the other meshes. A hit at
@@ -172,6 +179,10 @@ namespace raytracer {
     // edge lies between two facets counterclockwise seen from outside. Facets without area left out by the loading
     // don't count; a deformation keeps it as it was.
     [[nodiscard]] bool isClosed() const noexcept;
+
+    // Whether it glows from both sides of its facets where it is a light: a sheet or a bowl does, a closed mesh and a
+    // part of a solid's surface (buildPartMesh) don't
+    [[nodiscard]] bool isTwoSided() const noexcept;
 
     // The bytes it holds, by what they are for
     MeshMemory getMemory() const noexcept;
@@ -225,8 +236,9 @@ namespace raytracer {
 
     // A tree's surface (treeFacets) in its own coordinates, open where its branches begin in one another and with
     // leaves of a single sheet. Its bark is the object's own material, the rest materials of the mesh: the leaves
-    // (TreeLeavesMaterial, withered ones TreeDeadLeavesMaterial), the wood where it broke (TreeWoodMaterial) and the
-    // earth on the roots of one that a storm tore out (TreeEarthMaterial), each where the tree has it
+    // (TreeLeavesMaterial, withered ones TreeDeadLeavesMaterial), the wood where it broke (TreeWoodMaterial), the
+    // earth on the roots of one that a storm tore out (TreeEarthMaterial) and the fungi on a dead one's trunk
+    // (TreeFungiMaterial), each where the tree has it
     [[nodiscard]] static std::unique_ptr<Mesh> buildTreeMesh(
         TreeFacets facets, std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser = nullptr,
         std::unique_ptr<const KDTreeBalancer> balancer = nullptr
@@ -237,6 +249,15 @@ namespace raytracer {
     static constexpr auto TreeDeadLeavesMaterial = "dead leaves";
     static constexpr auto TreeWoodMaterial = "wood";
     static constexpr auto TreeEarthMaterial = "earth";
+    static constexpr auto TreeFungiMaterial = "fungi";
+
+    // Facets of another form as they are, with flat normals (formPart). ofSolid: whether they are a part of a solid's
+    // surface, which has no other side
+    [[nodiscard]] static std::unique_ptr<Mesh> buildPartMesh(
+        std::span<const Facet> facets, bool ofSolid,
+        std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser = nullptr,
+        std::unique_ptr<const KDTreeBalancer> balancer = nullptr
+    );
 
     [[nodiscard]] static std::unique_ptr<Mesh> loadFromOffFile(
         const std::string &filename, bool flipNormals, std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser,
@@ -306,6 +327,7 @@ protected:
     ASizeT refits{};
 
     bool closed{};
+    bool partOfSolid{};
 
     // What the set-up computes the surfaces from, released after it: the vertices' normals, the facets' flat and
     // smooth normals and each facet's part in its vertices' normals. deform() computes them anew, the smooth normals
@@ -319,6 +341,10 @@ protected:
     std::unique_ptr<const KDTreeBalancer> balancer;
 
     void clear() noexcept;
+
+    // The covered facets among those that taken(index) says, of a mesh with cutouts
+    template <typename Taken>
+    [[nodiscard]] std::vector<Facet> coveredFacets(const Taken& taken) const;
 
     // The facets, normals and KD-tree of the vertices and facet indices; standardize centers and scales the vertices
     // first (a loaded mesh's bounds), else they stay as they are. keptFacets, where given, gets the places the facets

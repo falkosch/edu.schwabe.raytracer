@@ -24,6 +24,10 @@ namespace raytracer {
     return true;
   }
 
+  std::optional<Form::PlaneReach> Plane::planeReach() const noexcept {
+    return PlaneReach{plane.normalDistance, Zero<Float>()};
+  }
+
   void Plane::reconstructFacetEdgesFromPlaneEquation(const Float4 &planeEquation) noexcept {
     // choose an axis that is not linear or co-linear to plane-normal
     // and construct a perpendicular vector with it

@@ -27,7 +27,10 @@
 #include "raytracing/shading/caustics/CausticMap.h"
 #include "raytracing/shading/caustics/bends_light.h"
 #include "raytracing/shading/caustics/trace_caustics.h"
+#include "raytracing/shading/water/CausticNets.h"
+#include "raytracing/shading/ViewMedium.h"
 #include "raytracing/shading/fog/Fog.h"
+#include "raytracing/shading/fog/FogWay.h"
 #include "raytracing/shading/fog/PrimaryFog.h"
 #include "raytracing/shading/fog/UnsampledFogLights.h"
 #include "raytracing/shading/fog/scatter_in_fog.h"
@@ -88,6 +91,11 @@ namespace raytracer
 
         // what a ray finds behind a cutout that covers it in part (traceThroughCutouts)
         constexpr UInt_32 CutoutSeed = 0xc400u;
+
+        // The place of a ray's way that says whether its air has the sky's light, and how far (m) that place may lie
+        // from the ray's start: farther ways are the open sky's
+        constexpr UInt_32 AirSeed = 0xa100u;
+        constexpr auto OpenAir = static_cast<Float>(2000);
 
         // The irradiance records one thread takes at a time, each chunk with a fresh shadow cache: at most so many, and
         // fewer where a level has few of them, so that it still has this many chunks for the threads (whatever their
@@ -235,7 +243,12 @@ namespace raytracer
             const auto* const background = sceneShader.getBackgroundShader();
             const auto spread = vectorization::abs(raytrace.cone.angle());
             return background
-                       ? light * background->passesDiscs({direction, *raytrace.spectralContext, spread}, distance)
+                       ? light * background->passesDiscs(
+                             sceneShader.backgroundQuery(
+                                 direction, *raytrace.spectralContext, spread, false, raytrace.rayCast.ray.origin
+                             ),
+                             distance
+                         )
                        : light;
         }
 
@@ -619,6 +632,26 @@ namespace raytracer
                 * rsqrt(max(vectorization::abs(dot3(direction, normal)), LeastCosine));
         }
 
+        // The hit as the light finds it: on the curved surface that the smoothed normals of a coarse mesh or lathe tell
+        // of, whose horizon is that surface's, so that no facet lies in its own shadow (ObjectGeometry::smoothPointAt).
+        // Only its shadow rays start there, everything else at the hit. The hit itself where it lies on that surface,
+        // else a copy in smooth. direction: the ray's that found it
+        [[nodiscard]] const SceneIntersection&
+        asLit(const SceneIntersection& hit, const Float4& direction, SceneIntersection& smooth) noexcept
+        {
+            SmoothPoint point;
+            // (the far side of a sheet is the hit's own back: the surface bends away from it)
+            if (!hit.object->smoothPointAt(hit, point) || !(dot3(point.normal, hit.surfaceNormal) > Zero<Float>()))
+            {
+                return hit;
+            }
+            smooth = hit;
+            smooth.msVertex = point.msVertex;
+            smooth.vertex = point.vertex;
+            smooth.surfaceNormal = hit.facingAs(point.normal, direction);
+            return smooth;
+        }
+
         // Gives a point where light enters a scattering medium its material's normal, seen from straight outside
         void bendEntry(SceneIntersection& entry) noexcept
         {
@@ -691,9 +724,11 @@ namespace raytracer
             entryRaytrace.importance = importance;
             entryRaytrace.strataSeed = strataSeed;
             entryRaytrace.stratum = incidentRaytrace.stratum;
+            SceneIntersection smooth;
             const auto lighting = configuration.sceneShader->sampleLighting(
-                entryRaytrace, cutoff, x(brdf.surface.roughness), brdf.fresnel, entry, configuration.areaLightRays,
-                Zero<ASizeT>(), Zero<ASizeT>(), cache.shadowCache, cache.statistics, diffuseRays
+                entryRaytrace, cutoff, x(brdf.surface.roughness), brdf.fresnel,
+                asLit(entry, -entry.smoothedNormal, smooth), configuration.areaLightRays, Zero<ASizeT>(),
+                Zero<ASizeT>(), cache.shadowCache, cache.statistics, diffuseRays
             );
             return lighting.diffuse.data;
         }
@@ -1306,6 +1341,8 @@ namespace raytracer
         FogImage* fogImage;
         // what the tiles show in place of the image (Raytracer::shownTiles), or null
         HDRImage* shownTiles;
+        // what the camera is in (no light but heat comes to a thermal one: water and glass are walls to it)
+        ViewMedium viewMedium;
 
         Frame(
             Raytracer& raytracer, const RaytraceConfiguration& configuration, RenderProgress& progressIn,
@@ -1359,6 +1396,17 @@ namespace raytracer
             {
                 fogImage->prepare(configuration.image->getResolution(), spectralImage != nullptr);
             }
+            if (!spectralContexts.front().heat)
+            {
+                viewMedium = ViewMedium::around(*configuration.sceneShader, view().eye);
+            }
+        }
+
+        // A primary ray's light as it comes to the camera, through what that is in
+        [[nodiscard]] spectral::Spectrum
+        seen(const IlluminatedIntersection& hit, const SpectralContext& context) const noexcept
+        {
+            return viewMedium.getObject() ? hit.color * viewMedium.passing(x(hit.depth), context) : hit.color;
         }
 
         // When a run that starts now has taken longer than cancellableAfter
@@ -1468,6 +1516,7 @@ namespace raytracer
         const auto traceLoad = PassLoad("trace", running.logPassLoad);
 
         auto frame = Frame(*this, running, *progress, previousCancelled, stopToken);
+        setUpCausticNets(frame);
         traceCaustics(frame);
         if (!frame.cancelled())
         {
@@ -1480,6 +1529,14 @@ namespace raytracer
         if (!frame.cancelled())
         {
             denoise(frame);
+        }
+        if (causticNets)
+        {
+            Log.info([tiles = causticNets->tileCount(), patches = causticNets->patchCount()]
+            {
+                return "Nets of light: " + std::to_string(tiles) + " tiles by " + std::to_string(patches)
+                    + " patches of waves";
+            });
         }
         const auto completed = !frame.cancelled();
         // a large frame's sums go with the frame
@@ -1508,6 +1565,15 @@ namespace raytracer
         frame.progress.finish();
         traceLoad.finish();
         return completed;
+    }
+
+    void Raytracer::setUpCausticNets(Frame& frame)
+    {
+        causticNets = CausticNets::of(*running.sceneShader, std::move(causticNets));
+        for (auto& context : frame.spectralContexts)
+        {
+            context.causticNets = causticNets.get();
+        }
     }
 
     // The caustics by photons (traceCaustics), of the first round's contexts: the further rounds' have wavelengths
@@ -1605,7 +1671,7 @@ namespace raytracer
         const auto keptRecords = irradianceRecords->size();
         const auto width = static_cast<int>(x(sceneResolution));
         const auto height = static_cast<int>(y(sceneResolution));
-        const auto cullingMask = cullingOrientationToMask(running.cullingOrientation);
+        const auto cullingMask = frame.viewMedium.cullingMask(running.cullingOrientation);
         // for the radii in pixels
         const auto pixelAngle = frame.view().pixelAngle;
         const auto sets = static_cast<ASizeT>(subSamplesCount);
@@ -1815,7 +1881,7 @@ namespace raytracer
         const auto& rays = frame.rays;
         const auto subSamplesCount = frame.subSamplesCount;
         const auto perSubSample = frame.perSubSample;
-        const auto cullingMask = cullingOrientationToMask(configuration.cullingOrientation);
+        const auto cullingMask = frame.viewMedium.cullingMask(configuration.cullingOrientation);
         const auto& resolution = configuration.image->getResolution();
         cache.statistics.primaryRays += x(tileExtent) * y(tileExtent) * subSamplesCount;
 
@@ -1904,7 +1970,8 @@ namespace raytracer
                         raytrace.passIndex = &(*configuration.passIndexMap)[imageIndex];
                     }
                     const auto hit = trace(raytrace, cache);
-                    const auto light = primaryLight(hit.color, *raytrace.spectralContext);
+                    const auto& contextOfRay = *raytrace.spectralContext;
+                    const auto light = primaryLight(frame.seen(hit, contextOfRay), contextOfRay);
                     if (frame.fogImage)
                     {
                         frame.addFog(imageIndex, fog, *raytrace.spectralContext);
@@ -2024,7 +2091,7 @@ namespace raytracer
         const auto pixelXYf = convert<Float4>(pixel);
         const auto nearTL = rays.pixelNearTopLeft(pixelXYf);
         const auto farTL = rays.pixelFarTopLeft(pixelXYf);
-        const auto cullingMask = cullingOrientationToMask(configuration.cullingOrientation);
+        const auto cullingMask = frame.viewMedium.cullingMask(configuration.cullingOrientation);
         const auto strataSeed = primarySeed(imageIndex, Zero<ASizeT>(), configuration.seedOffset);
         const auto context = pixelContext(pixel, perSubSample);
 
@@ -2065,7 +2132,8 @@ namespace raytracer
                 }
 
                 const auto hit = trace(raytrace, cache);
-                const auto light = primaryLight(hit.color, *raytrace.spectralContext);
+                const auto& contextOfRay = *raytrace.spectralContext;
+                const auto light = primaryLight(frame.seen(hit, contextOfRay), contextOfRay);
                 if (frame.fogImage)
                 {
                     frame.addFog(imageIndex, fog, *raytrace.spectralContext);
@@ -2136,11 +2204,18 @@ namespace raytracer
     IlluminatedIntersection Raytracer::trace(const Raytrace& raytrace, RaytracerCache& cache)
     {
         // a branch: most rays have no width and end at their nearest hit
-        if (hasWidth(raytrace.rayCast))
+        const auto wide = hasWidth(raytrace.rayCast);
+        auto hit = wide ? traceThroughCutouts(raytrace, cache) : traceSurface(raytrace, cache, nullptr);
+        if (wide)
         {
-            return traceThroughCutouts(raytrace, cache);
+            return hit;
         }
-        auto hit = traceSurface(raytrace, cache, nullptr);
+        // (the background has its air and its clouds)
+        const auto distance = x(hit.depth);
+        if (!outOfReach(raytrace.rayCast, distance) && airMayShow(raytrace, distance, cache))
+        {
+            passThroughAir(raytrace, distance, hit.color, raytrace.features, cache);
+        }
         if (cache.configuration.sceneShader->getFog())
         {
             passThroughFog(raytrace, hit, cache);
@@ -2148,10 +2223,70 @@ namespace raytracer
         return hit;
     }
 
+    bool Raytracer::airMayShow(const Raytrace& raytrace, const Float distance, const RaytracerCache& cache) noexcept
+    {
+        return !(cache.recording && raytrace.traceDepth == Zero<ASizeT>())
+            && cache.configuration.sceneShader->airShows(
+                raytrace.rayCast.ray, distance, *raytrace.spectralContext
+            )
+            && !frontfaceCulled(raytrace.rayCast);
+    }
+
+    ARCH_NOINLINE AirVeil
+    Raytracer::airAlong(const Raytrace& raytrace, const Float distance, RaytracerCache& cache)
+    {
+        const auto& sceneShader = *cache.configuration.sceneShader;
+        const auto& ray = raytrace.rayCast.ray;
+        const auto& context = *raytrace.spectralContext;
+        const auto inClouds = sceneShader.mayMeetClouds(ray.origin, ray.origin + ray.direction * Float4(distance));
+        if (!inClouds && distance < OpenAir * sceneShader.getHeatSurroundings().unitsPerMeter)
+        {
+            const auto start = sceneShader.withoutRoom(ray, distance);
+            const auto place = start + (distance - start)
+                * x(sequencePoint2D(deriveSeed(raytrace.seed, AirSeed), Zero<ASizeT>()));
+            const auto up = RayCast(
+                Ray(ray.origin + ray.direction * Float4(place), OneY<Float4>()), cullingOrientationToMask(Zero<Int>()),
+                Zero<Size2>(), std::numeric_limits<Float>::max()
+            );
+            SceneIntersection roof;
+            cache.statistics.shadowRays += One<ASizeT>();
+            if (!outOfReach(up, sceneShader.findAnyIntersection(up, nullptr, roof)))
+            {
+                return {};
+            }
+            cache.statistics.missedShadowRays += One<ASizeT>();
+        }
+        return sceneShader.veilOfAir(ray, distance, context, vectorization::abs(raytrace.cone.angle()));
+    }
+
+    void Raytracer::passThroughAir(
+        const Raytrace& raytrace, const Float distance, spectral::Spectrum& color, PixelFeatures* const features,
+        RaytracerCache& cache
+    )
+    {
+        const auto veil = airAlong(raytrace, distance, cache);
+        if (!(veil.passed < One<Float>()))
+        {
+            return;
+        }
+        color = color * veil.transmittance + veil.light;
+        const auto& ray = raytrace.rayCast.ray;
+        if (features && !raytrace.spectralContext->heat
+            && cache.configuration.sceneShader->mayMeetClouds(
+                ray.origin, ray.origin + ray.direction * Float4(distance)
+            ))
+        {
+            // the clouds' shapes have no noise: the denoiser keeps them as it keeps a texture's
+            const auto shown = raytrace.spectralContext->signal.displayOf(veil.light).value;
+            features->albedo = features->albedo * Float4(veil.passed)
+                + zeroW(vectorization::sqrt(min(max(shown, Zero<Float4>()), One<Float4>())));
+        }
+    }
+
     ARCH_NOINLINE void
     Raytracer::passThroughFog(const Raytrace& raytrace, IlluminatedIntersection& hit, RaytracerCache& cache)
     {
-        const auto fog = fogAlong(raytrace, hit, cache);
+        const auto fog = fogAlong(raytrace, hit, raytrace, Zero<Float>(), cache);
         hit.color = hit.color * fog.transmittance;
         addFogLight(raytrace, fog, One<Float>(), hit.color);
     }
@@ -2160,6 +2295,7 @@ namespace raytracer
         const Raytrace& raytrace, const FogScattering& fog, const Float share, spectral::Spectrum& color
     ) noexcept
     {
+        color += fog.before * share;
         if (raytrace.fog)
         {
             raytrace.fog->light += fog.light * share;
@@ -2171,8 +2307,10 @@ namespace raytracer
         color += fog.light * share;
     }
 
-    FogScattering
-    Raytracer::fogAlong(const Raytrace& raytrace, const IlluminatedIntersection& hit, RaytracerCache& cache)
+    FogScattering Raytracer::fogAlong(
+        const Raytrace& raytrace, const IlluminatedIntersection& hit, const Raytrace& whole, const Float travelled,
+        RaytracerCache& cache
+    )
     {
         const auto& configuration = cache.configuration;
         if (frontfaceCulled(raytrace.rayCast) || (cache.recording && raytrace.traceDepth == Zero<ASizeT>()))
@@ -2187,14 +2325,34 @@ namespace raytracer
             auto passed = FogScattering();
             if (const auto* const fog = configuration.sceneShader->getHeatFog())
             {
-                passed.transmittance = fog->transmittance(raytrace.rayCast.ray, distance);
+                const auto way = FogWay(*fog, raytrace.rayCast.ray, distance);
+                passed.transmittance = way.transmittance();
+                passed.middle = way.isFoggy() ? way.middle() : Zero<Float>();
+                keepAirBefore(passed, whole, travelled, cache);
             }
             return passed;
         }
-        return scatterInFog(
+        auto scattering = scatterInFog(
             *configuration.sceneShader, raytrace, distance,
             configuration.fogSamples, configuration.visibilityCutoff, cache.fog, cache.statistics
         );
+        keepAirBefore(scattering, whole, travelled, cache);
+        return scattering;
+    }
+
+    void Raytracer::keepAirBefore(
+        FogScattering& fog, const Raytrace& whole, const Float travelled, RaytracerCache& cache
+    )
+    {
+        const auto distance = travelled + fog.middle;
+        if (!(fog.middle > Zero<Float>()) || !airMayShow(whole, distance, cache))
+        {
+            return;
+        }
+        const auto veil = airAlong(whole, distance, cache);
+        fog.before = veil.light * (One<Float>() - fog.transmittance);
+        fog.light = fog.light * veil.transmittance;
+        fog.expected *= veil.passed;
     }
 
     // A ray with a width, whose hits on cutouts (Mesh::setCutout) may cover a part of it only: each adds its light by
@@ -2209,7 +2367,14 @@ namespace raytracer
         auto nearest = traceSurface(raytrace, cache, hits.data());
         // the fog up to each hit takes a part of all the light from there on and adds its own
         const auto* const foggy = cache.configuration.sceneShader->getFog();
-        const auto fogToNearest = foggy ? fogAlong(raytrace, nearest, cache) : FogScattering();
+        const auto fogToNearest =
+            foggy ? fogAlong(raytrace, nearest, raytrace, Zero<Float>(), cache) : FogScattering();
+        // (the air before each hit, from the ray's start; the background has its own)
+        auto travelled = x(nearest.depth);
+        if (!outOfReach(raytrace.rayCast, travelled) && airMayShow(raytrace, travelled, cache))
+        {
+            passThroughAir(raytrace, travelled, nearest.color, raytrace.features, cache);
+        }
         auto rest = One<Float>() - hits[0].coverage;
         // a branch: nearly every hit covers the ray whole, or as much of it as counts in the image
         if (!(rest > Zero<Float>())
@@ -2263,8 +2428,14 @@ namespace raytracer
                 *behind.passIndex = Zero<UInt_32>();
             }
 
-            const auto hit = traceSurface(behind, cache, &next);
+            auto hit = traceSurface(behind, cache, &next);
             distance = x(hit.depth);
+            const auto before = travelled;
+            travelled += distance;
+            if (!outOfReach(behind.rayCast, distance) && airMayShow(raytrace, travelled, cache))
+            {
+                passThroughAir(raytrace, travelled, hit.color, behind.features, cache);
+            }
             cache.statistics.secondaryRays += One<ASizeT>();
             cache.statistics.missedSecondaryRays += static_cast<ASizeT>(outOfReach(behind.rayCast, distance));
 
@@ -2274,7 +2445,7 @@ namespace raytracer
             const auto share = last ? rest : rest - left;
             if (foggy)
             {
-                const auto fog = fogAlong(behind, hit, cache);
+                const auto fog = fogAlong(behind, hit, raytrace, before, cache);
                 color += hit.color * (share * fog.transmittance * throughFog);
                 addFogLight(raytrace, fog, rest * throughFog, color);
                 throughFog *= fog.transmittance;
@@ -2409,16 +2580,18 @@ namespace raytracer
         );
         const auto gathers =
             configuration.diffuseSamples > Zero<ASizeT>() && lightRay.traceDepth < configuration.maxTraceDepth;
+        SceneIntersection smooth;
+        const auto& lit = asLit(point, -point.smoothedNormal, smooth);
         const auto lighting = sceneShader.sampleLighting(
             pointRay, SceneShader::adaptedVisibilityCutoff(configuration.visibilityCutoff, lightRay.importance),
-            One<Float>(), brdf::SpecularFresnel(), point, configuration.areaLightRays, Zero<ASizeT>(),
+            One<Float>(), brdf::SpecularFresnel(), lit, configuration.areaLightRays, Zero<ASizeT>(),
             lightRay.diffuseBounce ? configuration.manyLightSamples : Zero<ASizeT>(), cache.shadowCache,
             cache.statistics, gathers ? configuration.diffuseSamples : Zero<ASizeT>()
         );
         auto irradiance = lighting.diffuse;
         if (cache.daylight)
         {
-            irradiance += sceneShader.sunlight(pointRay, point, *cache.daylight, cache.shadowCache, cache.statistics);
+            irradiance += sceneShader.sunlight(pointRay, lit, *cache.daylight, cache.shadowCache, cache.statistics);
         }
         if (gathers)
         {
@@ -2440,11 +2613,10 @@ namespace raytracer
 
     Float Raytracer::absorbedLight(
         const Raytrace& raytrace, const SpectralContext& light, const SurfaceHeat& surfaceHeat,
-        const HeatSheet& sheet, RaytracerCache& cache, const BRDFParameters& brdf
+        const HeatSheet& sheet, RaytracerCache& cache, const SceneIntersection& intersection, const Float viewDistance
     )
     {
         const auto& surroundings = raytrace.spectralContext->heat->getHeatSurroundings();
-        const auto& intersection = brdf.intersection;
         const auto losses = surfaceHeat.balance.losses(surroundings.air);
         // (without losses it would never settle: at once then)
         const auto conducts = sheet.conduction.conducts() && losses > Zero<Float>();
@@ -2480,13 +2652,23 @@ namespace raytracer
         const auto diffuseSamples = configuration.diffuseSamples;
         configuration.areaLightRays = whitted ? Zero<ASizeT>() : One<ASizeT>();
         configuration.diffuseSamples = whitted ? Zero<ASizeT>() : min(diffuseSamples, One<ASizeT>());
-        const auto maxDistance = raytrace.rayCast.maxDistance - brdf.viewDistance;
+        const auto maxDistance = raytrace.rayCast.maxDistance - viewDistance;
+        // The bumps of a point's material turn it to the light or away from it as far as the heat hasn't walked across
+        // them: a boulder has a warm side and a cold one, a pebble's are one temperature within minutes
+        const auto bend = [&intersection](SceneIntersection& point, const Float walked)
+        {
+            point.width = max(intersection.width, walked);
+            // every object that is shaded is an ObjectShader
+            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast)
+            static_cast<const ObjectShader*>(point.object)->bendNormal(point, -point.smoothedNormal);
+        };
 
         // the numbers of 8 samples: their times, their places (two) and their sides
         constexpr ASizeT Dimensions = 4;
         alignas(YMM_ALIGNMENT) std::array<std::array<Float, Float8::SIZE>, Dimensions> numbers{};
         const auto numbersSeed = deriveSeed(raytrace.strataSeed, WarmthSequenceSeed);
         Float8 delays;
+        auto walked = Zero<Float8>();
         Float8 across;
         Float8 along;
         auto gathered = Zero<Float>();
@@ -2511,7 +2693,8 @@ namespace raytracer
                 {
                     delays = sheet.conduction.delays(Float8(numbers[0].data()), losses);
                     // the spread's normal distribution (Box and Muller 1958)
-                    const auto radii = sheet.conduction.spreads(delays) * Float8(surroundings.unitsPerMeter)
+                    walked = sheet.conduction.spreads(delays) * Float8(surroundings.unitsPerMeter);
+                    const auto radii = walked
                         * sqrt(log(One<Float8>() - Float8(numbers[1].data())) * NegativeOne<Float8>()
                             * Two<Float8>());
                     Float8 sine, cosine;
@@ -2528,6 +2711,7 @@ namespace raytracer
                 continue;
             }
             ++found;
+            bend(point, walked[lane]);
             if (light.skyCourse)
             {
                 daylight = light.skyCourse->ago(conducts && !whitted ? delays[lane] : Zero<Float>());
@@ -2540,6 +2724,7 @@ namespace raytracer
         if (found == Zero<ASizeT>())
         {
             auto point = intersection;
+            bend(point, Zero<Float>());
             if (light.skyCourse)
             {
                 daylight = light.skyCourse->ago(Zero<Float>());
@@ -2573,13 +2758,16 @@ namespace raytracer
         const auto taken =
             !raytrace.diffuseBounce || deriveSeed(raytrace.seed, WarmthSeed) % DiffuseHits == Zero<UInt_32>();
         const auto& surroundings = heat.getHeatSurroundings();
+        auto smooth = brdf.intersection;
+        smooth.smoothedNormal = brdf.unbentNormal;
+        smooth.reflectAlong(raytrace.rayCast.ray.direction);
         const auto sheet =
-            taken ? heatSheetAt(brdf.intersection, surfaceHeat, surroundings.unitsPerMeter, surroundings.air)
-                  : HeatSheet();
+            taken ? heatSheetAt(smooth, surfaceHeat, surroundings.unitsPerMeter, surroundings.air) : HeatSheet();
         warmth.farShare = sheet.farShare;
         if (const auto* const light = objectShader.getEmittedLight() || !taken ? nullptr : heat.getLight())
         {
-            const auto absorbed = absorbedLight(raytrace, *light, surfaceHeat, sheet, cache, brdf);
+            const auto absorbed =
+                absorbedLight(raytrace, *light, surfaceHeat, sheet, cache, smooth, brdf.viewDistance);
             if (absorbed > Zero<Float>())
             {
                 const auto lit = surfaceHeat.temperature(absorbed);
@@ -2622,7 +2810,12 @@ namespace raytracer
                 // with the sun's disc for the rays that smooth mirrors sent alone: a glossy or diffuse ray in ten
                 // thousand would find it, 400 times as bright as all else, for a hundredth of a degree
                 const auto& direction = raytrace.rayCast.ray.direction;
-                const auto beyond = heat->backgroundExcess(direction);
+                const auto beyond = heat->backgroundExcess(
+                    direction, vectorization::abs(raytrace.cone.angle()), raytrace.glossy || raytrace.diffuseBounce,
+                    cache.configuration.sceneShader
+                        ->backgroundQuery(direction, *raytrace.spectralContext, Zero<Float>(), false,
+                                          raytrace.rayCast.ray.origin).from
+                );
                 const auto& discs = raytrace.spectralContext->discs;
                 return {
                     raytrace.rayCast.maxDistance,
@@ -2642,7 +2835,8 @@ namespace raytracer
             auto background = cache.configuration.sceneShader->sampleBackground(
                 raytrace.rayCast.ray.direction, *raytrace.spectralContext,
                 raytrace.lightShare ? Zero<Float>() : vectorization::abs(raytrace.cone.angle()),
-                raytrace.glossy || raytrace.diffuseBounce || raytrace.lightShare != nullptr
+                raytrace.glossy || raytrace.diffuseBounce || raytrace.lightShare != nullptr,
+                raytrace.rayCast.ray.origin
             );
             // stars that smooth glass or a mirror shows: every pixel would have the pane's guides alone, and each star
             // would be the outlier that the denoiser spreads over the pane. By their light as a display encodes it,
@@ -2700,7 +2894,8 @@ namespace raytracer
             {
                 brdf.intersection.reflectAlong(raytrace.rayCast.ray.direction);
             }
-            if (objectShader.takesWidthAt(brdf.intersection))
+            // (the light in water is a net as fine as the ray can see it: SpectralContext::causticNets)
+            if (raytrace.spectralContext->causticNets || objectShader.takesWidthAt(brdf.intersection))
             {
                 brdf.intersection.width = widthAcross(
                     coneAtHit(raytrace, brdf), raytrace.rayCast.ray.direction, brdf.intersection.surfaceNormal
@@ -2708,6 +2903,7 @@ namespace raytracer
             }
         }
         // the material's own normal, on top of a mesh's normal map
+        brdf.unbentNormal = brdf.intersection.smoothedNormal;
         objectShader.bendNormal(brdf.intersection, raytrace.rayCast.ray.direction);
 
         // a glossy reflection gets an area light by its highlight: the light's emissive object would add it twice,
@@ -2824,7 +3020,8 @@ namespace raytracer
             brdf.intersection.smoothedNdotI, brdf.surface.refractionEta
         );
 
-        const auto leavingMaterial = frontfaceCulled(raytrace.rayCast)
+        // (inside glass or water a ray sees where it leaves them, and the outside of what lies in there)
+        const auto leavingMaterial = (frontfaceCulled(raytrace.rayCast) && objectShader.mayTransmit())
             || (notCulled(raytrace.rayCast) && isNegative(-brdf.intersection.smoothedNdotI));
 
         auto totalInternalReflection = allTrue3(!transmittedDirection);
@@ -2901,10 +3098,15 @@ namespace raytracer
         const auto pointLightSamples =
             raytrace.diffuseBounce ? cache.configuration.manyLightSamples : Zero<ASizeT>();
         const auto diffuseRays = diffuseRaysOf(raytrace, maxDistance, cache.configuration, brdf);
+        // (a diffuse ray's hits add to a mean over many of them: which facet lies in its own shadow doesn't show)
+        SceneIntersection smooth;
+        const auto& lit = heat || raytrace.diffuseBounce
+                              ? brdf.intersection
+                              : asLit(brdf.intersection, raytrace.rayCast.ray.direction, smooth);
         brdf.lighting = heat ? LightShading(spectral::Spectrum::zero())
                              : cache.configuration.sceneShader->sampleLighting(
                                  raytrace, adapted_visibility_cutoff, x(brdf.surface.roughness), brdf.fresnel,
-                                 brdf.intersection, cache.configuration.areaLightRays, glossyRays, pointLightSamples,
+                                 lit, cache.configuration.areaLightRays, glossyRays, pointLightSamples,
                                  cache.shadowCache, cache.statistics, diffuseRays,
                                  cache.configuration.areaLightFirstRays
                              );
@@ -2912,7 +3114,7 @@ namespace raytracer
         if (cache.daylight && !heat)
         {
             brdf.lighting.diffuse += cache.configuration.sceneShader->sunlight(
-                                         raytrace, brdf.intersection, *cache.daylight, cache.shadowCache,
+                                         raytrace, lit, *cache.daylight, cache.shadowCache,
                                          cache.statistics
                                      )
                 * uniformDiffuseShare(brdf);
@@ -2928,8 +3130,10 @@ namespace raytracer
         {
             auto& features = *raytrace.features;
             const auto facesViewer = brdf.intersection.smoothedNdotI < Zero<Float4>();
-            features.normal =
-                zeroW(select(facesViewer, brdf.intersection.smoothedNormal, -brdf.intersection.smoothedNormal));
+            // (heat walks across the bumps, so they are no edges of the temperatures)
+            const auto normal =
+                surfaceHeat.conduction.conducts() ? brdf.unbentNormal : brdf.intersection.smoothedNormal;
+            features.normal = zeroW(select(facesViewer, normal, -normal));
             // the diffusion's RGB, the same at every hero wavelength (the pixels' wavelengths vary in previews)
             features.albedo = zeroW(
                 heat ? raytrace.spectralContext->signal.displayOf(brdf.surface.emittance + heat->surroundings()).value
@@ -3238,8 +3442,8 @@ namespace raytracer
                     }
                     highlight += emitterHighlight;
                 }
-                // what the fog on the way there scatters is the ray's as any other's
-                if (!cache.configuration.sceneShader->getFog())
+                // what the fog and the air on the way there scatter is the ray's as any other's
+                if (!anyTrue(reflectedHit.color.data > Zero<spectral::SpectralVector>()))
                 {
                     continue;
                 }

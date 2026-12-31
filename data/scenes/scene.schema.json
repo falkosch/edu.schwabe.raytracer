@@ -293,10 +293,10 @@
             "sky": {
               "type": "object",
               "additionalProperties": false,
-              "description": "A clear sky (Hosek and Wilkie 2012, spectral) with its suns as directional lights (their solar radiance, 2013), which light the scene, and moons, planets and stars behind it; without air it is black but for these, all around. The place on the planet and the time put the sun where it is: the planet turns and goes round the sun in the Earth's orbit, an ellipse. Below the horizon a sun is off and the sky of its sunset dims by e per degree (the model has no twilight).",
+              "description": "A clear sky (Hosek and Wilkie 2012, spectral) with its suns as directional lights (their solar radiance, 2013), which light the scene, and moons, planets and stars behind it; without air it is black but for these, all around. The place on the planet and the time put the sun where it is: the planet turns and goes round the sun in an orbit, the Earth's by default, an ellipse. Below the horizon a sun is off and twilight leaves less and less of its sunset's sky, down to the stars and the air's own glow.",
               "properties": {
                 "latitude": {"type": "number", "minimum": -90, "maximum": 90, "default": 45, "description": "Where the scene lies on the planet: degrees north of the equator (negative south)"},
-                "day": {"type": "number", "minimum": 1, "maximum": 366, "default": 172, "description": "The day of the year, 1 on January 1: the planet's place in its orbit"},
+                "day": {"type": "number", "minimum": 1, "default": 172, "description": "The day of the year, 1 on January 1: the planet's place in its orbit"},
                 "time": {"type": "number", "minimum": 0, "maximum": 24, "default": 10, "description": "The local mean solar time in hours: the planet's turn, 12 when the mean sun culminates (a sundial differs by the equation of time, up to 16 minutes)"},
                 "axialTilt": {"type": "number", "minimum": 0, "maximum": 180, "default": 23.44, "description": "The planet's axial tilt in degrees against its orbit: the Earth's 23.44; beyond 90 the planet turns against its orbit"},
                 "north": {"type": "number", "default": 0, "description": "Where north lies in the scene, degrees about the vertical: 0 towards -z (the start camera's view), 90 towards +x"},
@@ -308,6 +308,7 @@
                 "suns": {"description": "Further suns, which circle the first one", "type": "array", "items": {"$ref": "#/$defs/furtherSun"}},
                 "bodies": {"description": "Moons and planets", "type": "array", "items": {"$ref": "#/$defs/celestialBody"}},
                 "stars": {"$ref": "#/$defs/stars"},
+                "airglow": {"type": "number", "minimum": 0, "default": 1, "description": "The brightness of the air's own glow at night per the Earth's (22 magnitudes per square arcsecond at the zenith), brightest low above the horizon; without air there is none"},
                 "clouds": {
                   "description": "Layers of clouds, lit by the suns and moons, which shade the scene; with air alone",
                   "type": "array",
@@ -342,7 +343,11 @@
         "temperature": {"$ref": "#/$defs/sunTemperature"},
         "radius": {"$ref": "#/$defs/sunRadius"},
         "brightness": {"$ref": "#/$defs/sunBrightness"},
-        "distance": {"type": "number", "exclusiveMinimum": 0, "default": 149597870.7, "description": "From the planet in km (the year stays the Earth's)"}
+        "distance": {"type": "number", "exclusiveMinimum": 0, "default": 149597870.7, "description": "From the planet in km, the mean of the least and the greatest one"},
+        "period": {"type": "number", "exclusiveMinimum": 0, "default": 365.2422, "description": "The planet's year in its days"},
+        "start": {"type": "number", "default": 279.96718, "description": "Where the year begins: how far the sun has come from the vernal equinox in degrees, as if it went at an even pace. The Earth's year begins shortly after its southern solstice (270)"},
+        "eccentricity": {"$ref": "#/$defs/eccentricity", "default": 0.016709},
+        "nearest": {"type": "number", "default": 282.932, "description": "Where the planet comes nearest: the sun's degrees from the vernal equinox then"}
       }
     },
     "sunTemperature": {"type": "number", "exclusiveMinimum": 0, "default": 5772, "description": "Its surface's in kelvins: 3500 a red dwarf's, 5772 the Sun's, 10000 a white star's"},
@@ -433,41 +438,46 @@
       "properties": {
         "name": {"type": "string"},
         "kind": {
-          "enum": ["cumulus", "stratocumulus", "altocumulus", "cirrus"],
+          "enum": ["cumulus", "stratocumulus", "altocumulus", "cirrus", "cumulonimbus"],
           "default": "cumulus",
-          "description": "Heaps with flat bases; a low, broken blanket; a thin sheet of small puffs; high veils of ice in strands along the wind"
+          "description": "Heaps with flat bases; a low, broken blanket; a thin sheet of small puffs; high veils of ice in strands along the wind; the towers of thunderstorms with their anvils"
         },
         "seed": {"type": "integer", "minimum": 0, "maximum": 1073741824, "default": 1, "description": "Other clouds"},
         "cover": {
           "type": "number",
           "minimum": 0,
           "maximum": 1,
-          "description": "The share of the sky that they cover: 0.4 (cumulus), 0.7, 0.5, 0.6 (cirrus) by default"
+          "description": "The share of the sky that they cover: 0.4 (cumulus), 0.7, 0.5, 0.6 (cirrus), 0.35 by default"
         },
         "height": {
           "type": "number",
           "minimum": 0,
-          "description": "Their base above the ground in metres: 1200 (cumulus), 1000, 4000, 9000 (cirrus) by default"
+          "description": "Their base above the ground in metres: 1200 (cumulus), 1000, 4000, 9000 (cirrus), 1000 by default"
         },
         "thickness": {
           "type": "number",
           "exclusiveMinimum": 0,
-          "description": "How thick the layer is in metres: 1500 (cumulus), 600, 400, 1000 (cirrus) by default"
+          "description": "How thick the layer is in metres: 1500 (cumulus), 600, 400, 1000 (cirrus), 10000 by default"
         },
         "size": {
           "type": "number",
           "exclusiveMinimum": 0,
-          "description": "How large its clouds are in metres: 1500 (cumulus), 1500, 700, 9000 (cirrus) by default"
+          "description": "How large its clouds are in metres: 1500 (cumulus), 1500, 700, 9000 (cirrus), 9000 by default"
         },
         "distance": {
           "type": "number",
           "exclusiveMinimum": 0,
-          "description": "The metres over which light falls to 1/e in the middle of a cloud: 25 (cumulus), 30, 100, 1500 (cirrus) by default"
+          "description": "The metres over which light falls to 1/e in the middle of a cloud: 25 (cumulus), 30, 100, 1500 (cirrus), 40 by default"
+        },
+        "rain": {
+          "type": "number",
+          "minimum": 0,
+          "description": "What falls from them at their base, in mm of water per hour: rain, from cirrus ice (some hundredths of a mm). The air takes it up again on its way: 1 mm of rain loses half of it over the first kilometre, less is gone before it reaches the ground. 0, of cumulonimbus 20 by default"
         },
         "windSpeed": {
           "type": "number",
           "minimum": 0,
-          "description": "How fast the wind carries them from midnight on, in m/s: 8 (cumulus), 8, 15, 30 (cirrus) by default"
+          "description": "How fast the wind carries them from midnight on, in m/s: 8 (cumulus), 8, 15, 30 (cirrus), 12 by default"
         },
         "windDirection": {
           "type": "number",
@@ -602,8 +612,9 @@
         },
         "sky": {
           "$ref": "#/$defs/temperature",
-          "description": "An open sky's apparent temperature at the zenith: about 40 degrees below the air's when it is clear and dry, 10 to 20 in moist air, the air's below thick clouds; warmer towards the horizon. Left out, a clear sky's (40 degrees below the air's) over a physical sky as the background, else a room: all around as warm as the air"
+          "description": "An open sky's apparent temperature at the zenith: about 40 degrees below the air's when it is clear and dry, 10 to 20 in moist air, the air's below thick clouds; warmer towards the horizon. Left out, a clear sky's (40 degrees below the air's) over a physical sky as the background, space's -270.4 all around over one without air, else a room: all around as warm as the air"
         },
+        "pressure": {"type": "number", "minimum": 0, "description": "The air's pressure in kPa: 101.325 at the Earth's sea level, 0.6 on Mars, 0 in a vacuum, in which surfaces lose their heat by radiation alone. Left out, none under a sky without air, else the Earth's"},
         "wind": {"type": "number", "minimum": 0, "default": 0, "description": "Metres per second: it carries heat away from surfaces that are warmer than the air"},
         "whiteIlluminance": {"type": "number", "minimum": 0, "description": "The lux under which a white surface shows as white, which tell how much the scene's light warms: 500 in an office, 50 in a living room, 100000 in the sun, 0 for light that warms nothing. Left out, what a physical sky's brightness says, else 500"},
         "unitsPerMeter": {"type": "number", "exclusiveMinimum": 0, "default": 1, "description": "How many of the scene's units a metre has: how far heat gets in the objects, and how much air is in between"},
@@ -1194,6 +1205,7 @@
         "yearsDead": {"type": "number", "minimum": 0, "default": 0, "description": "For how many years it has been dead, 0: it lives"},
         "yearsToRot": {"type": "number", "exclusiveMinimum": 0, "default": 40, "description": "How many years a dead one takes until nothing but a low stump is left"},
         "mossYears": {"type": "number", "minimum": 0, "default": 40, "description": "How many years moss takes to cover its dead wood where that faces up, 0: none grows"},
+        "fungi": {"type": "number", "minimum": 0, "default": 3, "description": "How many bracket fungi grow on a metre of its dead trunk once it has rotted for a while; their material is the part 'fungi'"},
         "storm": {"$ref": "#/$defs/storm", "description": "Of a tree on its own; plants take their landscape's"},
         "anchorage": {"type": "number", "minimum": 0, "default": 140, "description": "The turning moment in Nm that tears its roots out, per kg of its stem: 100 on wet, 200 on deep dry ground"},
         "strength": {"type": "number", "minimum": 0, "default": 40, "description": "The bending strength of its green wood in MPa: 36 for a spruce, 46 for a pine, 63 for a birch"}
@@ -1432,7 +1444,8 @@
             "steepest": {"type": "number", "minimum": 0, "maximum": 90, "default": 40, "description": "The slope up to which the ground holds, in degrees: 30 to 45 for scree, 90 for rock that stands upright"},
             "depth": {"type": "number", "minimum": 0, "default": 0.5, "description": "How far the block reaches below its lowest ground"},
             "resolution": {"type": "integer", "minimum": 1, "maximum": 4096, "default": 256, "description": "The grid cells along the longer side: 512 make 0.5 million faces of 93 MB"},
-            "clearings": {"type": "array", "items": {"$ref": "#/$defs/landscapeClearing"}, "description": "Places that are kept level: building sites, roads, shores"}
+            "clearings": {"type": "array", "items": {"$ref": "#/$defs/landscapeClearing"}, "description": "Places that are kept level: building sites, roads, shores"},
+            "cuts": {"type": "array", "items": {"$ref": "#/$defs/landscapeCut"}, "description": "What is taken out of it: cellars, tunnels, the pits of houses. No plant stands over a cut's opening. Up to 1048576, the grids' copies counted"}
           }
         },
         {
@@ -1647,6 +1660,21 @@
         }
       ]
     },
+    "landscapeCut": {
+      "description": "A solid that is cut out of a landscape. Its walls are the landscape's ground where it has no material of its own",
+      "if": {"type": "object", "required": ["objects"]},
+      "then": {
+        "description": "The upright box around all objects of these names together, turned as they fill it best; it follows them. Nothing for objects without bounds, those that stand on the ground themselves and other landscapes, and in the form of an operand, a light or a fog",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "objects": {"type": "array", "items": {"type": "string"}, "description": "The objects' names"},
+          "margin": {"type": "number", "minimum": 0, "default": 0, "description": "How far the box reaches beyond them to all sides"},
+          "material": {"$ref": "#/$defs/material", "description": "The material of the walls; without it, the landscape's"}
+        }
+      },
+      "else": {"$ref": "#/$defs/layerOperand", "description": "A finite solid in the landscape's own space (y from its sea up), repeated on a grid around where it is placed"}
+    },
     "landscapeSides": {
       "description": "Two sides, or one number for both",
       "oneOf": [
@@ -1841,7 +1869,7 @@
             "translucency": {"$ref": "#/$defs/channel"},
             "film": {"$ref": "#/$defs/channel"},
             "metalness": {"$ref": "#/$defs/channel"},
-            "bump": {"$ref": "#/$defs/channel", "description": "The height of the bumps as a share of bumpHeight, by its red: a noise, an image, layers. A solid noise by default"}
+            "bump": {"$ref": "#/$defs/channel", "description": "The height of the bumps as a share of bumpHeight, by its red: a noise, an image, layers; or a wind's waves on water, which have a height of their own. A solid noise by default"}
           }
         }
       }
@@ -1894,7 +1922,27 @@
                 "shape": {"enum": ["smooth", "ridged"], "default": "smooth", "description": "Rounded hills and hollows, or sharp ridges between hollows"},
                 "octaves": {"type": "integer", "minimum": 1, "maximum": 8, "default": 4, "description": "How many sizes of features lie on each other, each half as large as the one before"},
                 "detail": {"type": "number", "minimum": 0, "maximum": 1, "default": 0.5, "description": "How strong each size of features is as a share of the larger one before"},
-                "seed": {"type": "integer", "minimum": 0, "maximum": 1073741824, "default": 1, "description": "Another pattern"}
+                "seed": {"type": "integer", "minimum": 0, "maximum": 1073741824, "default": 1, "description": "Another pattern"},
+                "tubeRadius": {"type": "number", "exclusiveMinimum": 0, "description": "Winds the noise around a tree's trunk and branches by their texture coordinates, its size's y along them: the sizes hold on a branch of this radius, thinner ones have as many features around them, as much finer. Without it the noise keeps to the object's axes"}
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["waves"],
+          "properties": {
+            "waves": {
+              "description": "The waves that a wind raises on water, for the bump channel: from the longest to the ripples, as high as the wind makes them (bumpHeight has no effect), at the scene's places and in its metres (heat's unitsPerMeter). Only what faces up has them",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "wind": {"type": "number", "minimum": 0, "default": 5, "description": "10 m above the water in m/s: 1 a breath, 5 a breeze, 17 a gale; 0: none, the water is still"},
+                "direction": {"type": "number", "default": 270, "description": "Where the wind comes from in degrees, from -z (north) over +x (east): 270 from the west"},
+                "fetch": {"type": "number", "exclusiveMinimum": 0, "description": "How far it has blown over the water in metres: a pond's waves stay small. Without it: as far as the object's water reaches, for a plane the open sea"},
+                "time": {"type": "number", "default": 0, "description": "Seconds: the waves run on"},
+                "seed": {"type": "integer", "minimum": 0, "maximum": 1073741824, "default": 1, "description": "Other waves of the same kind"}
               }
             }
           }

@@ -1,6 +1,11 @@
 #include "raytracing/shading/heat/HeatContext.h"
 #include "../../../stdafx.h"
 
+#include "raytracing/shading/heat/CloudWarmth.h"
+#include "raytracing/shading/sky/Heavens.h"
+
+#include <cmath>
+
 namespace raytracer
 {
     // The second radiation constant hc / k (nanometres times kelvins, CODATA 2018)
@@ -12,8 +17,12 @@ namespace raytracer
         : exponents(Float8(SecondRadiation) / wavelengths),
           references(exp(exponents / Float8(ReferenceTemperature)) - One<Float8>()), heatSurroundings(surroundings),
           light(std::move(lightIn)), air(blackbody(surroundings.air)), skyLogarithms(Zero<Float8>()),
-          openSky(surroundings.sky.has_value())
+          openSky(surroundings.sky && !surroundings.withoutAir)
     {
+        if (surroundings.sky && surroundings.withoutAir)
+        {
+            spaceExcess = excess(*surroundings.sky);
+        }
         if (openSky)
         {
             // (a sky as warm as the air is opaque)
@@ -60,14 +69,77 @@ namespace raytracer
         return blackbody(kelvin) - air;
     }
 
-    spectral::Spectrum HeatContext::backgroundExcess(const Float4& direction) const noexcept
+    spectral::Spectrum HeatContext::backgroundExcess(
+        const Float4& direction, const Float spread, const bool gathers, const Float4& from
+    ) const noexcept
     {
+        const auto hasBodies = heatSurroundings.heavens != nullptr;
+        if (spaceExcess)
+        {
+            return hasBodies ? spectral::Spectrum{spaceExcess->data + heatOfBodies(direction, spread)} : *spaceExcess;
+        }
         const auto sine = y(direction);
-        if (!openSky || !(sine > Zero<Float>()))
+        const auto& clouds = heatSurroundings.clouds;
+        if (!openSky || (!(sine > Zero<Float>()) && (!clouds || gathers || !(y(from) > Zero<Float>()))))
         {
             return spectral::Spectrum::zero();
         }
-        return spectral::Spectrum{-air.data * exp(skyLogarithms / Float8(sine))};
+        const auto beyond = hasBodies && sine > Zero<Float>() ? heatOfBodies(direction, spread) - air.data : -air.data;
+        const auto clear = sine > Zero<Float>() ? spectral::Spectrum{beyond * exp(skyLogarithms / Float8(sine))}
+                                                : spectral::Spectrum::zero();
+        if (!clouds)
+        {
+            return clear;
+        }
+        const auto path = sky::AirPath(direction, from);
+        const auto cover = clouds->cover(path, spread, gathers);
+        // (a branch: the ways between clouds need no exponentials)
+        return cover.share > Zero<Float>() ? clear * (One<Float>() - cover.share) + excessOf(cover, path) : clear;
+    }
+
+    spectral::SpectralVector HeatContext::heatOfBodies(const Float4& direction, const Float spread) const noexcept
+    {
+        auto sum = Zero<spectral::SpectralVector>();
+        auto passed = One<Float>();
+        heatSurroundings.heavens->forEachNear(direction, spread, [&](const sky::CelestialBody& body)
+        {
+            const auto heat = body.heat(direction, spread);
+            sum += blackbody(heat.surface).data * Float8(passed * heat.surfaceShare)
+                + blackbody(heat.rings).data * Float8(passed * heat.ringShare);
+            passed *= heat.passed;
+            return passed > Zero<Float>();
+        });
+        return sum;
+    }
+
+    AirVeil HeatContext::veil(const sky::AirPath& path, const Float spread) const noexcept
+    {
+        if (!openSky || !heatSurroundings.clouds)
+        {
+            return {};
+        }
+        const auto cover = heatSurroundings.clouds->cover(path, spread, false);
+        if (!(cover.share > Zero<Float>()))
+        {
+            return {};
+        }
+        const auto passed = One<Float>() - cover.share;
+        return {excessOf(cover, path), spectral::SpectralVector(passed), passed};
+    }
+
+    spectral::Spectrum
+    HeatContext::excessOf(const sky::CloudCover& cover, const sky::AirPath& path) const noexcept
+    {
+        constexpr auto PerMeter = static_cast<Float>(0.0065);
+        constexpr auto Tropopause = static_cast<Float>(11000);
+        constexpr auto VapoursHeight = static_cast<Float>(2000);
+        constexpr auto Least = static_cast<Float>(0.01);
+        const auto itself = excess(heatSurroundings.air - PerMeter * min(cover.height, Tropopause));
+        const auto vapourAbove = [](const Float height) { return std::exp(-height / VapoursHeight); };
+        const auto between =
+            vectorization::abs(vapourAbove(path.startHeight()) - vapourAbove(cover.height))
+            / max(vectorization::abs(y(path.direction())), Least);
+        return spectral::Spectrum{itself.data * exp(skyLogarithms * Float8(between)) * Float8(cover.share)};
     }
 
     Float HeatContext::passedByAir(const Float distance) const noexcept

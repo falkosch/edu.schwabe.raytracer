@@ -3,6 +3,7 @@
 
 #include "raytracing/shading/SpectralContext.h"
 #include "raytracing/shading/sky/air_transmittance.h"
+#include "raytracing/shading/sky/airglow.h"
 #include "raytracing/shading/sky/band_wavelengths.h"
 #include "raytracing/shading/sky/daylight_beyond.h"
 #include "raytracing/shading/sky/sky_direction.h"
@@ -11,10 +12,13 @@
 #include "raytracing/shading/spectral/CumulativeSpectrum.h"
 #include "raytracing/shading/spectral/RGBUpsampling.h"
 
+#include <shading/henyey_greenstein.h>
 #include <shading/sampling.h>
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
+#include <numbers>
 #include <span>
 
 namespace raytracer
@@ -35,6 +39,12 @@ namespace raytracer
 
         using sky::bandWavelengths;
 
+        // The bands' wavelengths, the lanes beyond the last band as it
+        [[nodiscard]] Float8 heldWavelengths(const ASizeT block) noexcept
+        {
+            return min(bandWavelengths(block), Float8(static_cast<Float>(720)));
+        }
+
         // The bands' values of two blocks as the model takes them
         [[nodiscard]] std::array<double, sky::HosekWilkieBands> bandValues(const Float8& lower, const Float8& upper)
             noexcept
@@ -47,12 +57,14 @@ namespace raytracer
             return albedo;
         }
 
-        // The sky's dimming below the horizon (radians): e per degree, about as twilight's light falls (by a factor of
-        // 400 from 6 to 12 degrees below the horizon)
+        // The sky's dimming below the horizon (radians), roughly: e per degree, about as twilight's light falls (by a
+        // factor of 400 from 6 to 12 degrees below the horizon; sky::Twilight has it by direction and band). It scales
+        // the shader's brightness and tells which of several lights count
         [[nodiscard]] Float twilight(const Float elevation) noexcept
         {
-            return elevation < Zero<Float>() ? std::exp(elevation * static_cast<Float>(180) / Pi<Float>())
-                                             : One<Float>();
+            return elevation < Zero<Float>()
+                       ? std::exp(max(elevation, -sky::Twilight::Deepest) * static_cast<Float>(180) / Pi<Float>())
+                       : One<Float>();
         }
 
         // A light's values per band per the Sun's, times the factor
@@ -95,11 +107,11 @@ namespace raytracer
             return sun;
         }
 
-        // Whether the light is the Sun's alone, whose sky is the model's as it is
+        // Whether the light is the Sun's alone above the horizon, whose sky is the model's as it is
         [[nodiscard]] bool isPlain(const std::span<const sky::SkyLight> lights) noexcept
         {
             return lights.size() == One<ASizeT>() && !lights.front().perSunlight
-                && lights.front().uncovered == One<Float>();
+                && lights.front().uncovered == One<Float>() && !(lights.front().elevation < Zero<Float>());
         }
 
         // How bright each light's sky is, roughly: 0 for those that count for less than a thousandth of the brightest
@@ -131,7 +143,7 @@ namespace raytracer
         {
             if (isPlain(lights))
             {
-                return twilight(lights.front().elevation);
+                return One<Float>();
             }
             const auto shares = skyShares(lights);
             auto least = Zero<Float>();
@@ -174,6 +186,19 @@ namespace raytracer
             }
             return sum * T(Two<Float>() * Pi<Float>() / static_cast<Float>(Heights * Azimuths));
         }
+
+        // The same of what depends on the height above the horizon (its sine) alone: f(height)
+        template <typename T, typename Function>
+        [[nodiscard]] T overHeights(const Function& function) noexcept
+        {
+            constexpr auto Heights = 32;
+            auto sum = Zero<T>();
+            for (auto height = 0; height < Heights; ++height)
+            {
+                sum += function((static_cast<Float>(height) + Half<Float>()) / static_cast<Float>(Heights));
+            }
+            return sum * T(Two<Float>() * Pi<Float>() / static_cast<Float>(Heights));
+        }
     }
 
     std::array<double, sky::HosekWilkieBands> SkyShader::groundAlbedo(const Float4& rgb) noexcept
@@ -208,7 +233,8 @@ namespace raytracer
               azimuthFrame(lights.front().azimuth), brightness * sky::skyExposure() * leastDimming(lights)
           ),
           skyLights(lights.begin(), lights.end()), sunlit(false), exposed(brightness * sky::skyExposure()),
-          starsLight(false)
+          starsLight(false), airglow(Zero<Float>()), aroundAtNight{Zero<Float8>(), Zero<Float8>()},
+          belowAtNight{Zero<Float8>(), Zero<Float8>()}
     {
         const auto plain = isPlain(lights);
         const auto shares = plain ? std::vector(One<ASizeT>(), One<Float>()) : skyShares(lights);
@@ -238,17 +264,58 @@ namespace raytracer
             sunlit |= counts && models.back()->elevation() > Zero<Float>();
             if (!plain && counts)
             {
+                // (dimmed is the brightness: what the twilight takes is in its factors)
+                auto dusk = std::shared_ptr<const sky::Twilight>();
+                if (light.elevation < Zero<Float>())
+                {
+                    const auto depression = min(-light.elevation, sky::Twilight::Deepest);
+                    const auto isDusk = [&](const Source& source)
+                    {
+                        return source.twilight && source.model == models.back()
+                            && source.twilight->depression() == depression;
+                    };
+                    const auto known = previous ? std::ranges::find_if(previous->sources, isDusk) : sources.end();
+                    dusk = previous && known != previous->sources.end()
+                               ? known->twilight
+                               : std::make_shared<const sky::Twilight>(depression, *models.back());
+                }
                 sources.push_back(Source{
                     models.back(),
                     transpose(azimuthFrame(light.azimuth)) * azimuthFrame(skyLights.front().azimuth),
-                    bandsPerSunlight(light, light.uncovered * twilight(light.elevation) / dimming)
+                    bandsPerSunlight(light, light.uncovered / dimming), std::move(dusk)
                 });
             }
+        }
+        for (auto block = Zero<ASizeT>(); block < air.size(); ++block)
+        {
+            air[block] = sky::AirDepth::of(models.front()->turbidity(), heldWavelengths(block));
         }
         if (!sampled)
         {
             return;
         }
+        for (const auto& light : skyLights)
+        {
+            // (sunlight has a sky's scale: what is left is how bright the sky is set)
+            const auto bandsOf = [&](const ASizeT block)
+            {
+                const auto wavelengths = heldWavelengths(block);
+                const auto bands = sky::sunlight(wavelengths) * Float8(brightness * light.uncovered);
+                return light.perSunlight ? bands * light.perSunlight->at(wavelengths) : bands;
+            };
+            const auto bands = sky::HosekWilkieSky::BandBlocks{bandsOf(0), bandsOf(1)};
+            if (sky::HosekWilkieSky::luminanceOf(bands) > Zero<Float>())
+            {
+                outside.push_back(sky::CloudLight{
+                    sky::skyDirection(light.elevation, light.azimuth), std::sin(light.angularRadius), bands
+                });
+            }
+        }
+        std::ranges::stable_sort(
+            outside, std::ranges::greater{},
+            [](const sky::CloudLight& light) { return sky::HosekWilkieSky::luminanceOf(light.light); }
+        );
+        measureAround();
         if (plain && previous && previous->sources.empty() && previous->models.front() == models.front()
             && previous->getDirections())
         {
@@ -300,13 +367,89 @@ namespace raytracer
 
     SkyShader::~SkyShader() = default;
 
-    void SkyShader::setHeavens(sky::Heavens behindTheAir) noexcept
+    void SkyShader::setNight(sky::Heavens behindTheAir, const Float airglowBrightness)
     {
         // the least share of the sky's light that counts: by day the shadow rays to the sky don't look for stars
         constexpr auto LeastShare = static_cast<Float>(1e-4);
         heavens = std::move(behindTheAir);
         const auto& stars = heavens.getStars();
-        starsLight = stars && stars->meanLuminance() > LeastShare * getBrightness() * getDirections()->meanLuminance();
+        const auto least = LeastShare * getBrightness() * getDirections()->meanLuminance();
+        const auto turbidity = getModel().turbidity();
+        starsLight = stars && stars->meanLuminance() > least;
+        const auto glows = airglowBrightness * sky::airglowLuminance(One<Float>(), turbidity) > least;
+        airglow = glows ? airglowBrightness : Zero<Float>();
+        airglowLayer = glows ? std::make_shared<const spectral::TabulatedSpectrum>(sky::tabulatedLight(
+                                   [&](const Float8& wavelengths)
+                                   {
+                                       return sky::airglowLayer(turbidity, wavelengths) * Float8(airglowBrightness);
+                                   }
+                               ))
+                             : nullptr;
+        groundAtNight = nullptr;
+        aroundAtNight = belowAtNight = {Zero<Float8>(), Zero<Float8>()};
+        measureAround();
+        if ((!starsLight && !glows) || !(getBrightness() > Zero<Float>()))
+        {
+            return;
+        }
+
+        // the ground reflects them, the stars' light in the Sun's colour
+        const auto sunIlluminance = sky::luminanceOf(sky::tabulatedLight(sky::sunlight));
+        const auto ofStars = starsLight ? starIrradiance(OneY<Float4>()) / sunIlluminance : Zero<Float>();
+        const auto albedos = getModel().albedo();
+        alignas(YMM_ALIGNMENT) std::array<Float, 16> held{};
+        for (auto index = Zero<ASizeT>(); index < held.size(); ++index)
+        {
+            held[index] = static_cast<Float>(albedos[min(index, albedos.size() - One<ASizeT>())]);
+        }
+        const auto albedo = sky::HosekWilkieSky::BandBlocks{Float8(held.data()), Float8(held.data() + Float8::SIZE)};
+        // (the irradiance per pi: what a white ground would have)
+        const auto onGround = [&](const Float8& wavelengths)
+        {
+            auto irradiance = sky::sunlight(wavelengths) * Float8(ofStars);
+            if (glows)
+            {
+                irradiance += overHeights<Float8>(
+                    [&](const Float height) { return sky::airglow(height, turbidity, wavelengths) * Float8(height); }
+                ) * Float8(airglow);
+            }
+            return irradiance * Float8(ReciprocalPi<Float>());
+        };
+        groundAtNight = std::make_shared<const spectral::TabulatedSpectrum>(sky::tabulatedLight(
+            [&](const Float8& wavelengths)
+            {
+                return onGround(wavelengths) * sky::HosekWilkieSky::spectrum(albedo, wavelengths);
+            }
+        ));
+        for (auto block = Zero<ASizeT>(); block < aroundAtNight.size(); ++block)
+        {
+            aroundAtNight[block] = onGround(heldWavelengths(block));
+            belowAtNight[block] = aroundAtNight[block] * albedo[block];
+        }
+        measureAround();
+
+        // the shadow rays look for them too
+        setDirections(
+            std::make_shared<const EnvironmentSampler>(
+                [this, perBrightness = One<Float>() / getBrightness(),
+                 toWorld = azimuthFrame(skyLights.front().azimuth)](const Float4& direction)
+                {
+                    return sky::HosekWilkieSky::luminanceOf(radianceTowards(direction))
+                        + nightLuminance(toWorld * direction) * perBrightness;
+                }
+            )
+        );
+    }
+
+    void SkyShader::measureAround() noexcept
+    {
+        const auto fromAbove = skyIrradiance();
+        const auto fromBelow = clearSky(-OneY<Float4>());
+        for (auto block = Zero<ASizeT>(); block < around.size(); ++block)
+        {
+            around[block] = (fromAbove[block] * Float8(ReciprocalPi<Float>()) + aroundAtNight[block]
+                + fromBelow[block] + belowAtNight[block]) * Half<Float8>();
+        }
     }
 
     const sky::Heavens& SkyShader::getHeavens() const noexcept
@@ -323,19 +466,19 @@ namespace raytracer
         sky::HosekWilkieSky::BandBlocks sum{Zero<Float8>(), Zero<Float8>()};
         for (const auto& source : sources)
         {
-            const auto radiance = source.model->radiance(source.toItsFrame * direction);
+            const auto itsDirection = source.toItsFrame * direction;
+            auto radiance = source.model->radiance(itsDirection);
+            // (a branch: by day there is none)
+            if (source.twilight)
+            {
+                const auto left = y(itsDirection) < Zero<Float>() ? source.twilight->ofGround()
+                                                                  : source.twilight->above(itsDirection);
+                radiance = {radiance[0] * left[0], radiance[1] * left[1]};
+            }
             sum[0] += radiance[0] * source.weights[0];
             sum[1] += radiance[1] * source.weights[1];
         }
         return sum;
-    }
-
-    Float8 SkyShader::lightOfHeavens(const BackgroundQuery& query) const noexcept
-    {
-        const auto height = y(query.direction);
-        return height < Zero<Float>() ? Zero<Float8>()
-                                      : heavens.radiance(query)
-                * sky::airTransmittance(height, getModel().turbidity(), query.spectralContext.wavelengths);
     }
 
     Float SkyShader::passesDiscs(const BackgroundQuery& query, const Float distance) const noexcept
@@ -389,8 +532,14 @@ namespace raytracer
     {
         const auto direction = toFrame(query.direction);
         const auto& context = query.spectralContext;
-        const auto radiance = sky::HosekWilkieSky::spectrum(radianceTowards(direction), context.wavelengths)
-            * Float8(getBrightness());
+        // (a branch: what gathers light takes the ground's sky, and most rays start near it)
+        const auto high = !query.gathersLight && y(query.from) > Zero<Float>();
+        const auto radiance =
+            high ? sky::HosekWilkieSky::spectrum(
+                       clearSky(sky::AirPath(query.direction, query.from)), context.wavelengths
+                   )
+                 : sky::HosekWilkieSky::spectrum(radianceTowards(direction), context.wavelengths)
+                * Float8(getBrightness());
         const auto ofHeavens = behindTheAir(query);
         if (context.range.isVisible())
         {
@@ -426,7 +575,12 @@ namespace raytracer
             }
         }
         const auto luminance = sky::HosekWilkieSky::luminanceOf(bands);
-        const auto scale = Float8(luminance > Zero<Float>() ? sampler.meanLuminance() / luminance : Zero<Float>());
+        // (at night the sampler's has the stars' and the airglow's, too)
+        const auto scale = groundAtNight
+                               ? Float8(One<Float>() / static_cast<Float>(Samples * 4) * ReciprocalPi<Float>())
+                               : Float8(
+                                   luminance > Zero<Float>() ? sampler.meanLuminance() / luminance : Zero<Float>()
+                               );
         bands = {bands[0] * scale, bands[1] * scale};
         // the suns' irradiance facing them (the horizontal one per the sine of the elevation) spread over all
         // directions (while one stands above the horizon, no twilight dims the brightness)
@@ -444,7 +598,7 @@ namespace raytracer
             }
         }
         const auto ofSky = displayRGB(bands) * Float4(getBrightness());
-        return heavens.getStars() ? ofSky + meanStarRGB() : ofSky;
+        return heavens.getStars() || airglow > Zero<Float>() ? ofSky + meanStarlight() : ofSky;
     }
 
     bool SkyShader::shows(const Float elevation, const Float turbidity, const Float4& ground) const noexcept
@@ -523,7 +677,8 @@ namespace raytracer
                 sum += getBrightness() * luminance / sine * cosine;
             }
         }
-        return heavens.getStars() ? sum + starIrradiance(normal) : sum;
+        // (at night the sampler, whose irradiance it is, has the stars and the airglow that count)
+        return groundAtNight ? sum : sum + starlight(normal);
     }
 
     std::pair<Daylight, DaylightSun> SkyShader::daylightAt(
@@ -531,6 +686,12 @@ namespace raytracer
         const Float brightness, const SpectralContext& context
     )
     {
+        // astronomical twilight's end: the sun warms nothing any more
+        constexpr auto Night = static_cast<Float>(-18.0 * std::numbers::pi / 180.0);
+        if (sunIn.elevation < Night)
+        {
+            return {Daylight{}, DaylightSun{sky::skyDirection(sunIn.elevation, sunIn.azimuth)}};
+        }
         // (the Sun's sky, whose spectra take what this sun has per the Sun's light)
         const auto shader = SkyShader(
             std::array{sunAt(sunIn.elevation, sunIn.azimuth)}, turbidity, ground, brightness, nullptr, false
@@ -580,7 +741,7 @@ namespace raytracer
                 const auto place = (static_cast<Float>(step) + Half<Float>()) / static_cast<Float>(Azimuths);
                 const auto turn = Two<Float>() * Pi<Float>() * place;
                 const auto direction = Float4(level * std::sin(turn), up, level * std::cos(turn), Zero<Float>());
-                const auto radiance = model->radiance(direction);
+                const auto radiance = shader.radianceTowards(direction);
                 const auto towardsSun = Float8(dot3(direction, sunSide));
                 for (auto block = Zero<ASizeT>(); block < radiance.size(); ++block)
                 {
@@ -590,7 +751,14 @@ namespace raytracer
             }
         }
         const auto solidAngle = Two<Float>() * Pi<Float>() / static_cast<Float>(Heights * Azimuths);
-        const auto facingUp = spectrumOf(model->skyIrradiance(), false);
+        auto onGround = model->skyIrradiance();
+        for (const auto& source : shader.sources)
+        {
+            // (one below the horizon: the twilight's share)
+            const auto& left = source.twilight->ofGround();
+            onGround = {onGround[0] * source.weights[0] * left[0], onGround[1] * source.weights[1] * left[1]};
+        }
+        const auto facingUp = spectrumOf(onGround, false);
         const auto onWalls = spectrumOf(upright, false) * (solidAngle * ReciprocalPi<Float>());
         // the irradiances of a: pi and pi / 2, of b y: 2 pi / 3 and 2 / 3
         const auto ofHeight = Two<Float>() * Pi<Float>() / static_cast<Float>(3);
@@ -605,7 +773,7 @@ namespace raytracer
         daylight.skyX = ofSide * x(inScene);
         daylight.skyZ = ofSide * z(inScene);
         daylight.ground =
-            spectrumOf(model->radiance(-OneY<Float4>()), model->elevation() > Zero<Float>());
+            spectrumOf(shader.radianceTowards(-OneY<Float4>()), model->elevation() > Zero<Float>());
         return {daylight, itself};
     }
 
@@ -621,10 +789,206 @@ namespace raytracer
         return {radiance[0] * factor, radiance[1] * factor};
     }
 
+    // The direction just above the level over a unit direction, whose sky the air far off before the ground has
+    [[nodiscard]] static Float4 levelOver(const Float4& direction) noexcept
+    {
+        // (a little above it: the model has the ground's light from the level on)
+        constexpr auto Least = static_cast<Float>(1e-3);
+        const auto level = blend<false, true, false, true>(direction, Zero<Float4>());
+        const auto squared = dot3(level, level);
+        const auto along = squared > Zero<Float>() ? level / Float4(vectorization::sqrt(squared)) : OneX<Float4>();
+        return normalize3(along + OneY<Float4>() * Float4(Least));
+    }
+
+    const std::array<sky::AirDepth, 2>& SkyShader::getAir() const noexcept
+    {
+        return air;
+    }
+
+    const std::vector<sky::CloudLight>& SkyShader::lightsOutside() const noexcept
+    {
+        return outside;
+    }
+
+    sky::HosekWilkieSky::BandBlocks SkyShader::airLight(const sky::AirPath& path) const noexcept
+    {
+        return y(path.direction()) < Zero<Float>() ? lightOfAir(path, {Zero<Float8>(), Zero<Float8>()})
+                                                   : clearSky(path.direction());
+    }
+
+    sky::HosekWilkieSky::BandBlocks
+    SkyShader::lightOfAir(const sky::AirPath& path, const sky::HosekWilkieSky::BandBlocks& atNight) const noexcept
+    {
+        // how far (m) the air is lit as it is near the start, about
+        constexpr auto Alike = static_cast<Float>(50000);
+        // how far below the level (the sine) a way has left the horizon's light
+        constexpr auto BelowTheHorizon = static_cast<Float>(0.1);
+        // how far forward haze scatters light on average (its cosine)
+        constexpr auto MeanCosine = static_cast<Float>(0.7);
+        const auto& direction = path.direction();
+        auto ofHorizon = clearSky(levelOver(direction));
+        ofHorizon = {ofHorizon[0] + atNight[0], ofHorizon[1] + atNight[1]};
+        if (!(path.length() < sky::AirPath::Never))
+        {
+            return ofHorizon;
+        }
+        // (single scattering, by the air half way down)
+        const auto height = Half<Float>() * path.startHeight();
+        const auto molecules = std::exp(-height / sky::AirDepth::MoleculesHeight) / sky::AirDepth::MoleculesHeight;
+        const auto haze = std::exp(-height / sky::AirDepth::HazeHeight) / sky::AirDepth::HazeHeight;
+        // (what stands there has the air of the sky behind it above the level, and no edge across it)
+        const auto nearness =
+            Float8(std::exp(-path.length() / Alike) * min(-y(direction) / BelowTheHorizon, One<Float>()));
+        sky::HosekWilkieSky::BandBlocks result;
+        for (auto block = Zero<ASizeT>(); block < result.size(); ++block)
+        {
+            const auto byMolecules = air[block].molecules * Float8(molecules);
+            const auto byHaze = air[block].haze * Float8(haze);
+            auto ofLights = Zero<Float8>();
+            for (const auto& light : outside)
+            {
+                const auto cosine = dot3(direction, light.direction);
+                const auto phaseOfMolecules = static_cast<Float>(3.0 / 16.0) * ReciprocalPi<Float>()
+                    * (One<Float>() + cosine * cosine);
+                const auto phaseOfHaze = x1(shading::henyeyGreenstein(Float8(cosine), Float8(MeanCosine)));
+                ofLights += light.light[block] * exp(-air[block].fromOutside(height, y(light.direction)))
+                    * (byMolecules * Float8(phaseOfMolecules) + byHaze * Float8(phaseOfHaze));
+            }
+            const auto nearby = around[block] + ofLights / (byMolecules + byHaze);
+            result[block] = multiplyAdd(nearby - ofHorizon[block], nearness, ofHorizon[block]);
+        }
+        return result;
+    }
+
+    AirVeil SkyShader::passageOf(const sky::AirPath& path, const SpectralContext& context) noexcept
+    {
+        const auto lengths = sky::AirDepth::lengthsAlong(path, path.length());
+        AirVeil veil;
+        veil.transmittance = exp(-context.air.through(lengths));
+        veil.passed =
+            std::exp(-x(context.yellowGreenAir) * lengths.molecules - y(context.yellowGreenAir) * lengths.haze);
+        return veil;
+    }
+
+    AirVeil SkyShader::veil(const sky::AirPath& path, const SpectralContext& context) const noexcept
+    {
+        auto result = passageOf(path, context);
+        auto share = One<Float8>() - result.transmittance;
+        const auto rising = y(path.direction());
+        sky::HosekWilkieSky::BandBlocks bands;
+        if (rising < Zero<Float>())
+        {
+            bands = lightOfAir(path, aroundAtNight);
+        }
+        else
+        {
+            // (the sky's has the light of all of the air there)
+            const auto ofSky = clearSky(path.direction());
+            bands = {ofSky[0] + aroundAtNight[0], ofSky[1] + aroundAtNight[1]};
+            share = min(
+                share / (One<Float8>() - exp(-context.air.fromOutside(Zero<Float>(), rising))), One<Float8>()
+            );
+        }
+        const auto& wavelengths = context.wavelengths;
+        auto light = sky::HosekWilkieSky::spectrum(bands, wavelengths) * share;
+        if (!context.range.isVisible())
+        {
+            light *= sky::skyBeyond(wavelengths);
+        }
+        result.light = spectral::Spectrum{light};
+        return result;
+    }
+
+    void SkyShader::giveAir(SpectralContext& context) const noexcept
+    {
+        constexpr auto YellowGreen = static_cast<Float>(555);
+        const auto turbidity = getModel().turbidity();
+        context.air = sky::AirDepth::of(turbidity, context.wavelengths);
+        const auto seen = sky::AirDepth::of(turbidity, Float8(YellowGreen));
+        context.yellowGreenAir = Float2(x1(seen.molecules), x1(seen.haze));
+    }
+
+    Float SkyShader::clearDistance() const noexcept
+    {
+        // a half of a step of an image's 256, at the shortest wavelengths that are seen
+        constexpr auto Least = static_cast<Float>(0.002);
+        const auto violet = sky::AirDepth::of(getModel().turbidity(), Float8(static_cast<Float>(400)));
+        return Least / (x1(violet.molecules) / sky::AirDepth::MoleculesHeight
+            + x1(violet.haze) / sky::AirDepth::HazeHeight);
+    }
+
+    sky::HosekWilkieSky::BandBlocks SkyShader::clearSky(const sky::AirPath& path) const noexcept
+    {
+        const auto& direction = path.direction();
+        const auto meetsGround = path.length() < sky::AirPath::Never;
+        const auto ofAir = airLight(path);
+        const auto behind = meetsGround ? clearSky(-OneY<Float4>())
+                                        : sky::HosekWilkieSky::BandBlocks{Zero<Float8>(), Zero<Float8>()};
+        sky::HosekWilkieSky::BandBlocks result;
+        for (auto block = Zero<ASizeT>(); block < result.size(); ++block)
+        {
+            const auto all = air[block].fromOutside(Zero<Float>(), max(y(direction), Zero<Float>()));
+            const auto passed = exp(
+                meetsGround ? -air[block].along(path, path.length())
+                            : -air[block].fromOutside(path.startHeight(), y(direction))
+            );
+            const auto share = min((One<Float8>() - passed) / (One<Float8>() - exp(-all)), One<Float8>());
+            result[block] = multiplyAdd(ofAir[block], share, behind[block] * passed);
+        }
+        return result;
+    }
+
     Float8 SkyShader::behindTheAir(const BackgroundQuery& query) const noexcept
     {
-        // (a branch: few skies have stars and moons)
-        return !heavens.empty() && (starsLight || !query.gathersLight) ? lightOfHeavens(query) : Zero<Float8>();
+        // (branches: few skies have stars and moons, and by day nothing glows)
+        const auto shown = !heavens.empty() && (starsLight || !query.gathersLight);
+        if (!shown && !groundAtNight)
+        {
+            return Zero<Float8>();
+        }
+        auto height = y(query.direction);
+        const auto& wavelengths = query.spectralContext.wavelengths;
+        if (height < Zero<Float>())
+        {
+            const auto ofGround = groundAtNight ? groundAtNight->at(wavelengths) : Zero<Float8>();
+            if (query.gathersLight || !(y(query.from) > Zero<Float>()))
+            {
+                return ofGround;
+            }
+            const auto path = sky::AirPath(query.direction, query.from);
+            if (path.length() < sky::AirPath::Never)
+            {
+                return ofGround
+                    * exp(-sky::AirDepth::of(getModel().turbidity(), wavelengths).along(path, path.length()));
+            }
+            // (past the ground: the horizon's)
+            height = Zero<Float>();
+        }
+        auto light = shown ? heavens.radiance(query) : Zero<Float8>();
+        if (airglowLayer)
+        {
+            light += airglowLayer->at(wavelengths) * Float8(sky::airglowLength(height));
+        }
+        return light * sky::airTransmittance(height, getModel().turbidity(), wavelengths);
+    }
+
+    Float SkyShader::nightLuminance(const Float4& direction) const noexcept
+    {
+        if (!groundAtNight)
+        {
+            return Zero<Float>();
+        }
+        const auto height = y(direction);
+        if (height < Zero<Float>())
+        {
+            return sky::luminanceOf(*groundAtNight);
+        }
+        const auto turbidity = getModel().turbidity();
+        const auto ofStars = starsLight
+                                 ? heavens.getStars()->glowLuminance(direction)
+                * x1(sky::airTransmittance(height, turbidity, Float8(static_cast<Float>(555))))
+                                 : Zero<Float>();
+        return airglow > Zero<Float>() ? ofStars + airglow * sky::airglowLuminance(height, turbidity) : ofStars;
     }
 
     std::span<const sky::SkyLight> SkyShader::getLights() const noexcept
@@ -632,9 +996,14 @@ namespace raytracer
         return skyLights;
     }
 
-    Float SkyShader::getExposure() const noexcept
+    const sky::HosekWilkieSky::BandBlocks& SkyShader::skyAtNight() const noexcept
     {
-        return exposed;
+        return aroundAtNight;
+    }
+
+    const sky::HosekWilkieSky::BandBlocks& SkyShader::groundBelowNight() const noexcept
+    {
+        return belowAtNight;
     }
 
     bool SkyShader::isSunlit() const noexcept
@@ -654,8 +1023,11 @@ namespace raytracer
         for (const auto& source : sources)
         {
             const auto& bands = source.model->skyIrradiance();
-            sum[0] += bands[0] * source.weights[0] * factor;
-            sum[1] += bands[1] * source.weights[1] * factor;
+            const auto left =
+                source.twilight ? source.twilight->ofGround()
+                                : sky::HosekWilkieSky::BandBlocks{One<Float8>(), One<Float8>()};
+            sum[0] += bands[0] * source.weights[0] * factor * left[0];
+            sum[1] += bands[1] * source.weights[1] * factor * left[1];
         }
         return sum;
     }
@@ -684,12 +1056,37 @@ namespace raytracer
 
     Float SkyShader::starlight(const Float4& normal) const noexcept
     {
-        return heavens.getStars() ? starIrradiance(normal) : Zero<Float>();
+        const auto ofStars = heavens.getStars() ? starIrradiance(normal) : Zero<Float>();
+        return airglow > Zero<Float>()
+                   ? ofStars
+                + airglow * overSky<Float>(
+                    [&](const Float4& direction)
+                    {
+                        return sky::airglowLuminance(y(direction), getModel().turbidity())
+                            * max(dot3(direction, normal), Zero<Float>());
+                    }
+                )
+                   : ofStars;
     }
 
     Float4 SkyShader::meanStarlight() const noexcept
     {
-        return heavens.getStars() ? meanStarRGB() : Zero<Float4>();
+        const auto ofStars = heavens.getStars() ? meanStarRGB() : Zero<Float4>();
+        if (!(airglow > Zero<Float>()))
+        {
+            return ofStars;
+        }
+        // (half of the directions are the sky's)
+        const auto mean = sky::tabulatedLight(
+            [&](const Float8& wavelengths)
+            {
+                return overHeights<Float8>([&](const Float height)
+                {
+                    return sky::airglow(height, getModel().turbidity(), wavelengths);
+                }) * Float8(airglow * ReciprocalPi<Float>() / static_cast<Float>(4));
+            }
+        );
+        return ofStars + sky::displayRGB(mean);
     }
 
     Float4 SkyShader::displayRGB(const sky::HosekWilkieSky::BandBlocks& bands) noexcept

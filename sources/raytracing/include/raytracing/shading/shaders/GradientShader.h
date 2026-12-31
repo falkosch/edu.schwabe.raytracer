@@ -15,5 +15,10 @@ namespace raytracer
         // How much the sample's x grows per length along each axis of the scene at the intersection (w 0)
         [[nodiscard]] virtual Float4
         gradient(const ObjectShader& object, const FacetIntersection& intersection) const noexcept = 0;
+
+        // The mean square of the gradient's part that the intersection's width hides (NormalShader::hiddenSlopes): 0
+        // for a channel that doesn't know it
+        [[nodiscard]] virtual Float
+        hiddenSlopes(const ObjectShader& object, const FacetIntersection& intersection) const noexcept;
     };
 }

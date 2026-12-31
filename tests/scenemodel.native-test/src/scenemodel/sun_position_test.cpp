@@ -38,6 +38,53 @@ namespace scenemodel::test
         }
 
     public:
+        // The Earth is nearest on January 4 and farthest on July 5: 0.98329 and 1.01671 of the mean distance
+        TEST_METHOD(theSunComesNearerAndGoesFartherOverTheYear)
+        {
+            constexpr auto Tolerance = static_cast<Float>(1e-5);
+            Assert::AreEqual(static_cast<Float>(0.98329), at(0, 4, 12).distance, Tolerance, L"nearest", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(1.01671), at(0, 186, 12).distance, Tolerance, L"farthest", LINE_INFO());
+            auto circle = OrbitModel::earths();
+            circle.eccentricity = Zero<Float>();
+            const auto round = sunPosition(
+                Zero<Float>(), static_cast<Float>(4), static_cast<Float>(12), static_cast<Float>(EarthsTilt), circle
+            );
+            Assert::AreEqual(One<Float>(), round.distance, L"always as far", LINE_INFO());
+        }
+
+        // Another planet's year: its solstice comes after as much of it, and its sun runs ahead by its own ellipse
+        TEST_METHOD(aPlanetHasAYearOfItsOwn)
+        {
+            constexpr auto Year = 700.0;
+            const auto tilt = static_cast<Float>(EarthsTilt);
+            const auto noon = static_cast<Float>(12);
+            const auto north = static_cast<Float>(60);
+            auto year = OrbitModel::earths();
+            year.eccentricity = Zero<Float>();
+            year.period = static_cast<Float>(Year);
+            // the sun's longitude of 90 degrees (noon is half a day after the day begins)
+            const auto solstice = static_cast<Float>(1.0 + (450.0 - 279.96718) / 360.0 * Year - 0.5);
+            Assert::AreEqual(
+                static_cast<Float>(30.0 + EarthsTilt), sunPosition(north, solstice, noon, tilt, year).elevation,
+                static_cast<Float>(1e-3), L"the summer solstice", LINE_INFO()
+            );
+            // a year later it is there again
+            const auto now = sunPosition(north, static_cast<Float>(100), noon, tilt, year);
+            const auto then = sunPosition(north, static_cast<Float>(100.0 + Year), noon, tilt, year);
+            Assert::AreEqual(now.elevation, then.elevation, static_cast<Float>(1e-3), L"the next year", LINE_INFO());
+            // a quarter of a long ellipse after the nearest place the true sun is far ahead: at the mean sun's noon it
+            // is still in the east
+            year.start = Zero<Float>();
+            year.nearest = Zero<Float>();
+            year.eccentricity = static_cast<Float>(0.3);
+            const auto ahead = sunPosition(
+                Zero<Float>(), static_cast<Float>(0.5 + Year / 4.0), noon, Zero<Float>(), year
+            );
+            Assert::AreEqual(static_cast<Float>(90), ahead.azimuth, static_cast<Float>(1e-3), L"in the east",
+                             LINE_INFO());
+            Assert::IsTrue(ahead.elevation < static_cast<Float>(65), L"before it culminates", LINE_INFO());
+        }
+
         TEST_METHOD(theEarthsSunMatchesTheAstronomicalAlmanac)
         {
             // the Almanac's low-precision formula (its series for the orbit, accurate to 0.01 degrees), computed apart:

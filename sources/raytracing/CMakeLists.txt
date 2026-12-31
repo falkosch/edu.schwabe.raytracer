@@ -63,6 +63,7 @@ set(SOURCES
         src/raytracing/geometry/forms/Goursat.cpp
         src/raytracing/geometry/forms/HexagonalPrism.cpp
         src/raytracing/geometry/forms/Lathe.cpp
+        src/raytracing/geometry/forms/LevelTop.cpp
         src/raytracing/geometry/forms/Link.cpp
         src/raytracing/geometry/forms/Octahedron.cpp
         src/raytracing/geometry/forms/Plane.cpp
@@ -76,11 +77,13 @@ set(SOURCES
         src/raytracing/geometry/forms/Torus.cpp
         src/raytracing/geometry/forms/TriangularPrism.cpp
         src/raytracing/geometry/forms/TruncatedPyramid.cpp
+        src/raytracing/geometry/forms/WavyForm.cpp
         src/raytracing/geometry/forms/Wedge.cpp
         src/raytracing/geometry/forms/box_face_coordinates.cpp
         src/raytracing/geometry/forms/convex_span.cpp
         src/raytracing/geometry/forms/cylinder_coordinates.cpp
         src/raytracing/geometry/forms/form_facets.cpp
+        src/raytracing/geometry/forms/form_part.cpp
         src/raytracing/geometry/forms/goursat_facets.cpp
         src/raytracing/geometry/forms/lathe_facets.cpp
         src/raytracing/geometry/forms/quartic_curvature.cpp
@@ -89,6 +92,7 @@ set(SOURCES
         src/raytracing/geometry/forms/tube_spans.cpp
         src/raytracing/geometry/forms/csg/CSGLayer.cpp
         src/raytracing/geometry/forms/csg/CSGLayerOperand.cpp
+        src/raytracing/geometry/forms/csg/CutMesh.cpp
         src/raytracing/geometry/forms/csg/CSGNode.cpp
         src/raytracing/geometry/forms/csg/CSGOperand.cpp
         src/raytracing/geometry/forms/csg/csg_facets.cpp
@@ -118,6 +122,7 @@ set(SOURCES
         src/raytracing/geometry/forms/tree/TreeStems.cpp
         src/raytracing/geometry/forms/tree/crown_length.cpp
         src/raytracing/geometry/forms/tree/damage_tree.cpp
+        src/raytracing/geometry/forms/tree/grow_brackets.cpp
         src/raytracing/geometry/forms/tree/grow_tree.cpp
         src/raytracing/geometry/forms/tree/lane_directions.cpp
         src/raytracing/geometry/forms/tree/root_plate.cpp
@@ -267,6 +272,7 @@ set(SOURCES
         src/raytracing/shading/device/SignalPlane.cpp
         src/raytracing/shading/device/device_image.cpp
         src/raytracing/shading/device/device_noise.cpp
+        src/raytracing/shading/heat/CloudWarmth.cpp
         src/raytracing/shading/heat/Daylight.cpp
         src/raytracing/shading/heat/HeatConduction.cpp
         src/raytracing/shading/heat/HeatContext.cpp
@@ -285,11 +291,14 @@ set(SOURCES
         src/raytracing/shading/shaders/SkyShader.cpp
         src/raytracing/shading/shaders/SpaceShader.cpp
         src/raytracing/shading/sky/HosekWilkieSky.cpp
+        src/raytracing/shading/sky/Twilight.cpp
+        src/raytracing/shading/sky/airglow.cpp
         src/raytracing/shading/sky/BodyShadow.cpp
         src/raytracing/shading/sky/CelestialBody.cpp
         src/raytracing/shading/sky/Heavens.cpp
         src/raytracing/shading/sky/PlacedStars.cpp
         src/raytracing/shading/sky/StarField.cpp
+        src/raytracing/shading/sky/AirPath.cpp
         src/raytracing/shading/sky/air_depth.cpp
         src/raytracing/shading/sky/air_transmittance.cpp
         src/raytracing/shading/sky/band_wavelengths.cpp
@@ -298,6 +307,8 @@ set(SOURCES
         src/raytracing/shading/sky/clouds/CloudMap.cpp
         src/raytracing/shading/sky/clouds/CloudNoises.cpp
         src/raytracing/shading/sky/clouds/Clouds.cpp
+        src/raytracing/shading/sky/clouds/Precipitation.cpp
+        src/raytracing/shading/sky/clouds/hemisphere_square.cpp
         src/raytracing/shading/sky/sky_direction.cpp
         src/raytracing/shading/sky/sunlight.cpp
         src/raytracing/shading/sky/uncovered_share.cpp
@@ -305,12 +316,25 @@ set(SOURCES
         src/raytracing/shading/sky/hosek_wilkie_data.cpp
         src/raytracing/shading/shaders/environment_coordinates.cpp
         src/raytracing/shading/shaders/HDRImageChannelShader.cpp
+        src/raytracing/shading/shaders/FoamShader.cpp
         src/raytracing/shading/shaders/HDRImageShader.cpp
         src/raytracing/shading/shaders/IntersectionNormalShader.cpp
         src/raytracing/shading/shaders/LayerPlace.cpp
         src/raytracing/shading/shaders/LayeredShader.cpp
         src/raytracing/shading/shaders/BumpShader.cpp
+        src/raytracing/shading/shaders/GradientShader.cpp
+        src/raytracing/shading/shaders/NormalShader.cpp
+        src/raytracing/shading/shaders/WaterWavesShader.cpp
+        src/raytracing/shading/ViewMedium.cpp
+        src/raytracing/shading/water/CausticNet.cpp
+        src/raytracing/shading/water/CausticNets.cpp
+        src/raytracing/shading/water/WaterFoam.cpp
+        src/raytracing/shading/water/WaterWaves.cpp
+        src/raytracing/shading/water/WavePatches.cpp
+        src/raytracing/shading/water/WaveSpectrum.cpp
+        src/raytracing/shading/water/WaveWalk.cpp
         src/raytracing/shading/shaders/SolidNoiseShader.cpp
+        src/raytracing/shading/shaders/TubeNoiseShader.cpp
         src/raytracing/shading/shaders/image_gradient.cpp
         src/raytracing/shading/shaders/CloudedSkyShader.cpp
         src/raytracing/shading/shaders/ColorEnvironmentShader.cpp
@@ -400,6 +424,7 @@ set(HEADERS
         include/raytracing/geometry/ObjectGeometry.h
         include/raytracing/geometry/SceneGeometry.h
         include/raytracing/geometry/SceneIntersection.h
+        include/raytracing/geometry/SmoothPoint.h
         include/raytracing/geometry/SurfaceDifferentials.h
         include/raytracing/geometry/TransformInfo.h
         include/raytracing/geometry/transform_matrix.h
@@ -412,6 +437,7 @@ set(HEADERS
         include/raytracing/geometry/forms/Goursat.h
         include/raytracing/geometry/forms/HexagonalPrism.h
         include/raytracing/geometry/forms/Lathe.h
+        include/raytracing/geometry/forms/LevelTop.h
         include/raytracing/geometry/forms/Link.h
         include/raytracing/geometry/forms/Octahedron.h
         include/raytracing/geometry/forms/Plane.h
@@ -427,11 +453,13 @@ set(HEADERS
         include/raytracing/geometry/forms/Torus.h
         include/raytracing/geometry/forms/TriangularPrism.h
         include/raytracing/geometry/forms/TruncatedPyramid.h
+        include/raytracing/geometry/forms/WavyForm.h
         include/raytracing/geometry/forms/Wedge.h
         include/raytracing/geometry/forms/box_face_coordinates.h
         include/raytracing/geometry/forms/convex_span.h
         include/raytracing/geometry/forms/cylinder_coordinates.h
         include/raytracing/geometry/forms/form_facets.h
+        include/raytracing/geometry/forms/form_part.h
         include/raytracing/geometry/forms/lathe_facets.h
         include/raytracing/geometry/forms/quartic_curvature.h
         include/raytracing/geometry/forms/spherical_differentials.h
@@ -439,6 +467,7 @@ set(HEADERS
         include/raytracing/geometry/forms/tube_spans.h
         include/raytracing/geometry/forms/csg/CSGLayer.h
         include/raytracing/geometry/forms/csg/CSGLayerOperand.h
+        include/raytracing/geometry/forms/csg/CutMesh.h
         include/raytracing/geometry/forms/csg/CSGNode.h
         include/raytracing/geometry/forms/csg/CSGOperand.h
         include/raytracing/geometry/forms/csg/CSGOperation.h
@@ -599,6 +628,8 @@ set(HEADERS
         include/raytracing/shading/device/SignalPlane.h
         include/raytracing/shading/device/device_image.h
         include/raytracing/shading/device/device_noise.h
+        include/raytracing/shading/heat/CloudCourse.h
+        include/raytracing/shading/heat/CloudWarmth.h
         include/raytracing/shading/heat/Daylight.h
         include/raytracing/shading/heat/DaylightSun.h
         include/raytracing/shading/heat/HeatConduction.h
@@ -653,6 +684,9 @@ set(HEADERS
         include/raytracing/shading/shaders/SkyShader.h
         include/raytracing/shading/shaders/SpaceShader.h
         include/raytracing/shading/sky/HosekWilkieSky.h
+        include/raytracing/shading/sky/Twilight.h
+        include/raytracing/shading/sky/airglow.h
+        include/raytracing/shading/sky/BodyHeat.h
         include/raytracing/shading/sky/BodyLight.h
         include/raytracing/shading/sky/BodyLook.h
         include/raytracing/shading/sky/BodyRings.h
@@ -663,10 +697,13 @@ set(HEADERS
         include/raytracing/shading/sky/SkyLight.h
         include/raytracing/shading/sky/StarField.h
         include/raytracing/shading/sky/SurfaceKind.h
+        include/raytracing/shading/sky/AirPath.h
+        include/raytracing/shading/sky/AirVeil.h
         include/raytracing/shading/sky/air_depth.h
         include/raytracing/shading/sky/air_transmittance.h
         include/raytracing/shading/sky/band_wavelengths.h
         include/raytracing/shading/sky/clouds/BillowNoise.h
+        include/raytracing/shading/sky/clouds/CloudCover.h
         include/raytracing/shading/sky/clouds/CloudKind.h
         include/raytracing/shading/sky/clouds/CloudLayer.h
         include/raytracing/shading/sky/clouds/CloudLayerParameters.h
@@ -676,6 +713,8 @@ set(HEADERS
         include/raytracing/shading/sky/clouds/CloudSurroundings.h
         include/raytracing/shading/sky/clouds/CloudView.h
         include/raytracing/shading/sky/clouds/Clouds.h
+        include/raytracing/shading/sky/clouds/Precipitation.h
+        include/raytracing/shading/sky/clouds/hemisphere_square.h
         include/raytracing/shading/sky/sky_direction.h
         include/raytracing/shading/sky/sunlight.h
         include/raytracing/shading/sky/uncovered_share.h
@@ -683,13 +722,31 @@ set(HEADERS
         include/raytracing/shading/sky/hosek_wilkie_data.h
         include/raytracing/shading/shaders/environment_coordinates.h
         include/raytracing/shading/shaders/HDRImageChannelShader.h
+        include/raytracing/shading/shaders/FoamShader.h
         include/raytracing/shading/shaders/HDRImageShader.h
         include/raytracing/shading/shaders/IntersectionNormalShader.h
         include/raytracing/shading/shaders/LayerPlace.h
         include/raytracing/shading/shaders/LayeredShader.h
         include/raytracing/shading/shaders/BumpShader.h
+        include/raytracing/shading/shaders/NormalShader.h
+        include/raytracing/shading/shaders/WaterWavesShader.h
+        include/raytracing/shading/ViewMedium.h
+        include/raytracing/shading/water/CausticNet.h
+        include/raytracing/shading/water/CausticNets.h
+        include/raytracing/shading/water/SharedTiles.h
+        include/raytracing/shading/water/TileKey.h
+        include/raytracing/shading/water/WavePatch.h
+        include/raytracing/shading/water/WavePatches.h
+        include/raytracing/shading/water/WaterWaves.h
+        include/raytracing/shading/water/WaterFoam.h
+        include/raytracing/shading/water/WaterMotion.h
+        include/raytracing/shading/water/WaveConditions.h
+        include/raytracing/shading/water/WaveCrossing.h
+        include/raytracing/shading/water/WaveSpectrum.h
+        include/raytracing/shading/water/WaveWalk.h
         include/raytracing/shading/shaders/GradientShader.h
         include/raytracing/shading/shaders/SolidNoiseShader.h
+        include/raytracing/shading/shaders/TubeNoiseShader.h
         include/raytracing/shading/shaders/image_gradient.h
         include/raytracing/shading/shaders/MultiplyByConstShader.h
         include/raytracing/shading/shaders/CloudedSkyShader.h

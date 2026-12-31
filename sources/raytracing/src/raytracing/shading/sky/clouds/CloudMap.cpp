@@ -1,6 +1,8 @@
 #include "raytracing/shading/sky/clouds/CloudMap.h"
 #include "../../../../stdafx.h"
 
+#include "raytracing/shading/sky/clouds/hemisphere_square.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -11,16 +13,6 @@ namespace raytracer::sky
     {
         // Rays per side of a texel
         constexpr auto Rays = 2;
-
-        // The way to a place of the square, both sides from -1 to 1: its direction times its length
-        [[nodiscard]] Float4 wayTo(const Float u, const Float v) noexcept
-        {
-            const auto alongX = Half<Float>() * (u + v);
-            const auto alongZ = Half<Float>() * (u - v);
-            return Float4(
-                alongX, One<Float>() - vectorization::abs(alongX) - vectorization::abs(alongZ), alongZ, Zero<Float>()
-            );
-        }
     }
 
     CloudMap::CloudMap(const Clouds& clouds, const std::function<BandBlocks(const Float4&)>& clearSky)
@@ -48,7 +40,7 @@ namespace raytracer::sky
                     {
                         return (static_cast<Float>(texel * Rays + part) + Half<Float>()) * Step - One<Float>();
                     };
-                    const auto way = wayTo(placeOf(column, ray % Rays), placeOf(row, ray / Rays));
+                    const auto way = hemisphereWay(placeOf(column, ray % Rays), placeOf(row, ray / Rays));
                     const auto length = length3(way);
                     const auto direction = way / Float4(length);
                     // (the square's part of the octahedron, as far away and as slanted as it is)
@@ -107,14 +99,8 @@ namespace raytracer::sky
 
     CloudMap::Radiance CloudMap::at(const Float4& direction) const noexcept
     {
-        const auto sizes = abs(direction);
-        const auto way = direction
-            * Float4(One<Float>() / (x(sizes) + max(y(direction), Zero<Float>()) + z(sizes)));
-        const auto places = blend<false, true, false, false>(
-            Float4(x(way) + z(way)), Float4(x(way) - z(way))
-        );
         const auto along = clamp(
-            multiplyAdd(places, Float4(static_cast<Float>(Resolution / 2)),
+            multiplyAdd(hemispherePlace(direction), Float4(static_cast<Float>(Resolution / 2)),
                 Float4(static_cast<Float>(Resolution / 2) - Half<Float>())),
             Zero<Float4>(), Float4(static_cast<Float>(Resolution) - static_cast<Float>(1.001))
         );

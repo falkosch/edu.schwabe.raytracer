@@ -55,6 +55,29 @@ namespace raytracer::test
 
     TEST_CLASS(GenerateLandscapeTest)
     {
+        // Every third point of the ground, and its edges
+        TEST_METHOD(aCoarserGridHasPointsOfTheGround)
+        {
+            auto parameters = smallLandscape();
+            parameters.size = Float2(static_cast<Float>(10), static_cast<Float>(6.1));
+            const auto fine = generateLandscape(parameters);
+            const auto coarse = fine.coarser(ASizeT{5});
+            Assert::AreEqual(ASizeT{97}, fine.getColumns(), L"columns", LINE_INFO());
+            Assert::AreEqual(ASizeT{21}, coarse.getColumns(), L"96 cells by 5", LINE_INFO());
+            Assert::AreEqual(ASizeT{13}, coarse.getRows(), L"59 cells by 5", LINE_INFO());
+            forEachPoint(coarse, [&](const ASizeT i, const ASizeT j, const ASizeT at)
+            {
+                const auto from = min(j * 5, fine.getRows() - 1) * fine.getStride() + min(i * 5, fine.getColumns() - 1);
+                Assert::AreEqual(fine.getHeights()[from], coarse.getHeights()[at], L"height", LINE_INFO());
+                Assert::AreEqual(fine.getXs()[from], coarse.getXs()[at], L"x", LINE_INFO());
+                Assert::AreEqual(fine.getZs()[from], coarse.getZs()[at], L"z", LINE_INFO());
+            });
+            const auto sides = coarse.getSpacing() * Float2(static_cast<Float>(20), static_cast<Float>(12));
+            Assert::AreEqual(x(parameters.size), x(sides), static_cast<Float>(1e-4), L"as wide", LINE_INFO());
+            Assert::AreEqual(y(parameters.size), y(sides), static_cast<Float>(1e-4), L"as long", LINE_INFO());
+            Assert::IsTrue(checksum(fine.coarser(One<ASizeT>())) == checksum(fine), L"the same by ones", LINE_INFO());
+        }
+
         TEST_METHOD(aSeedGivesTheSameGroundWithAnyNumberOfThreads)
         {
             auto parameters = smallLandscape();
@@ -85,7 +108,7 @@ namespace raytracer::test
             if constexpr (sizeof(Float) == sizeof(float))
             {
                 const auto sum = checksum(generateLandscape(parameters));
-                Assert::AreEqual(std::uint64_t{14596697149451612055u}, sum, L"the ground's bits", LINE_INFO());
+                Assert::AreEqual(std::uint64_t{3695160786353321241u}, sum, L"the ground's bits", LINE_INFO());
             }
         }
 

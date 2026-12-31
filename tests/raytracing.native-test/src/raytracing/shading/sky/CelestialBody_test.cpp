@@ -1,10 +1,12 @@
 #include "raytracing_tests.h"
 
+#include <raytracing/common/float_array.h>
 #include <raytracing/shading/sky/CelestialBody.h>
 #include <raytracing/shading/sky/sunlight.h>
 #include <raytracing/shading/spectral/wavelengths.h>
 
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <numbers>
 
@@ -66,6 +68,89 @@ namespace raytracer::test
     TEST_CLASS(CelestialBodyTest)
     {
     public:
+        // The Moon as thermal cameras have measured it: 390 K under the sun, some 100 K at night, and in between by the
+        // sun's angle
+        TEST_METHOD(theMoonsHeat)
+        {
+            const auto look = smooth(sky::SurfaceKind::Rock, static_cast<Float>(0.16));
+            const auto full = bodyOf(look, MoonRadius, 0.0);
+            const auto middle = full.heat(-OneZ<Float4>(), Zero<Float>());
+            Assert::AreEqual(static_cast<Float>(388), middle.surface, static_cast<Float>(6), L"noon", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), middle.passed, L"nothing passes", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.95), middle.surfaceShare, static_cast<Float>(1e-4), L"grey",
+                             LINE_INFO());
+            const auto aslant = full.heat(aside(static_cast<Float>(0.8), Zero<Float>()), Zero<Float>());
+            Assert::AreEqual(
+                middle.surface * std::pow(static_cast<Float>(0.6), static_cast<Float>(0.25)), aslant.surface,
+                static_cast<Float>(3), L"the sun 37 degrees high", LINE_INFO()
+            );
+            const auto night = bodyOf(look, MoonRadius, std::numbers::pi).heat(-OneZ<Float4>(), Zero<Float>());
+            Assert::IsTrue(
+                night.surface > static_cast<Float>(85) && night.surface < static_cast<Float>(115), L"midnight",
+                LINE_INFO()
+            );
+            const auto past = full.heat(aside(static_cast<Float>(1.5), Zero<Float>()), Zero<Float>());
+            Assert::IsTrue(past.passed == One<Float>() && past.surfaceShare == Zero<Float>(), L"beside it",
+                           LINE_INFO());
+
+            // a pixel ten times as wide has a hundredth of it
+            const auto small = full.heat(-OneZ<Float4>(), static_cast<Float>(10) * MoonRadius);
+            Assert::AreEqual(static_cast<Float>(0.0095), small.surfaceShare, static_cast<Float>(1e-4), L"a dot",
+                             LINE_INFO());
+        }
+
+        // What goes in comes out: the faster it turns the less day and night differ, and all of it sends out the same;
+        // one that turns the same side to its sun has none at all on the other; a ball of gas is as warm all over
+        TEST_METHOD(itsHeatIsWhatItTakesIn)
+        {
+            const auto look = smooth(sky::SurfaceKind::Rock, static_cast<Float>(0.3));
+            const auto turning = [&](const BodyLook& of, const Float days, const Float phase)
+            {
+                const auto sun = Float4(std::sin(phase), Zero<Float>(), std::cos(phase), Zero<Float>());
+                return CelestialBody(
+                    of, std::make_shared<const WispNoise>(of.seed), -OneZ<Float4>(), MoonRadius,
+                    Identity<MFloat4x4>(), {{sun, nullptr}}, One<Float>(), One<Float>(), days
+                );
+            };
+            const auto even = std::pow(
+                static_cast<Float>(1361 * 0.25 * (1.0 - 0.21) / 0.95 / 5.670374e-8), static_cast<Float>(0.25)
+            );
+            auto before = Zero<Float>();
+            for (const auto days : floatArray({1000.0, 27.0, 1.0, 1e-4}))
+            {
+                // the day's side, seen in rings of the same area about the point below the sun
+                const auto day = turning(look, days, Zero<Float>());
+                constexpr auto Rings = 64;
+                const auto fourth = [](const Float value) { return value * value * value * value; };
+                const auto night = turning(look, days, Pi<Float>()).heat(-OneZ<Float4>(), Zero<Float>()).surface;
+                auto sum = Half<Float>() * fourth(night);
+                for (auto ring = 0; ring < Rings; ++ring)
+                {
+                    const auto height = (static_cast<Float>(ring) + Half<Float>()) / static_cast<Float>(Rings);
+                    const auto across = std::sqrt(One<Float>() - height * height);
+                    sum += Half<Float>() / static_cast<Float>(Rings)
+                        * fourth(day.heat(aside(across, Zero<Float>()), Zero<Float>()).surface);
+                }
+                Assert::AreEqual(even, std::pow(sum, static_cast<Float>(0.25)), static_cast<Float>(1.5), L"in balance",
+                                 LINE_INFO());
+                Assert::IsTrue(night > before, L"warmer nights", LINE_INFO());
+                before = night;
+            }
+            Assert::AreEqual(even, before, One<Float>(), L"no night at all", LINE_INFO());
+            Assert::AreEqual(
+                Zero<Float>(),
+                turning(look, std::numeric_limits<Float>::infinity(), Pi<Float>())
+                    .heat(-OneZ<Float4>(), Zero<Float>()).surface,
+                L"never day", LINE_INFO()
+            );
+            const auto clouds = smooth(sky::SurfaceKind::Gas, static_cast<Float>(0.3));
+            Assert::AreEqual(
+                turning(clouds, One<Float>(), Zero<Float>()).heat(-OneZ<Float4>(), Zero<Float>()).surface,
+                turning(clouds, One<Float>(), Pi<Float>()).heat(-OneZ<Float4>(), Zero<Float>()).surface,
+                static_cast<Float>(1e-2), L"as warm at night", LINE_INFO()
+            );
+        }
+
         // Full: rock as bright as a white screen times its geometric albedo, clouds two thirds of theirs (Lambert)
         TEST_METHOD(aFullDiscsLight)
         {

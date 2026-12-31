@@ -2,6 +2,7 @@
 #include "../../../stdafx.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <limits>
 
@@ -13,6 +14,10 @@ namespace raytracer
         // along rays that go on for more than so many of its falloff heights
         constexpr auto ThinnedOut = static_cast<Float>(1e-3);
         constexpr auto ThinningHeights = static_cast<Float>(8);
+
+        // What stands for an endless depth: a fog that grows denser below the ground without an end, along a ray that
+        // finds none (the shares of an infinite one are no numbers)
+        constexpr auto Endless = static_cast<Float>(1e6);
 
         // Fog is dense from the second of these optical depths on, and thin up to the first
         constexpr auto ThinFog = static_cast<Float>(0.25);
@@ -31,7 +36,7 @@ namespace raytracer
         stretches = lanes.cross(
             Float3x8(convert<Float3>(ray.origin)), Float3x8(convert<Float3>(ray.direction)), Float8(reach)
         );
-        auto depths = lanes.opticalDepths(originHeights, directionHeights, stretches);
+        auto depths = min(lanes.opticalDepths(originHeights, directionHeights, stretches), Float8(Endless));
         for (auto index = Zero<ASizeT>(); index < fogIn.count(); ++index)
         {
             // a form's parts within its box
@@ -133,6 +138,26 @@ namespace raytracer
     Float FogWay::to() const noexcept
     {
         return end;
+    }
+
+    Float FogWay::middle() const noexcept
+    {
+        // the 8 cuts of the part that holds it, three times over
+        const auto cuts = Float8(
+            static_cast<Float>(1), static_cast<Float>(2), static_cast<Float>(3), static_cast<Float>(4),
+            static_cast<Float>(5), static_cast<Float>(6), static_cast<Float>(7), static_cast<Float>(8)
+        ) * Float8(static_cast<Float>(1.0 / 9.0));
+        constexpr auto Rounds = 3;
+        const auto half = Float8(Half<Float>() * (One<Float>() + smoothPassing));
+        auto from = begin;
+        auto length = end - begin;
+        for (auto round = 0; round < Rounds; ++round)
+        {
+            const auto before = smoothTransmittances(multiplyAdd(cuts, Float8(length), Float8(from))) > half;
+            length *= static_cast<Float>(1.0 / 9.0);
+            from += length * static_cast<Float>(std::popcount(static_cast<UInt_32>(isNegative(before))));
+        }
+        return from + Half<Float>() * length;
     }
 
     FogWay::Segments FogWay::segments(const PortalShafts* const shafts) const noexcept

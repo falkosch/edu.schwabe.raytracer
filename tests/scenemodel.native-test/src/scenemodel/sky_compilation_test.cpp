@@ -49,10 +49,16 @@ namespace scenemodel::test
         }
 
     public:
-        // The default sun is the Sun as the sky's model has it: its images stay what they were
+        // The default sun at its mean distance is the Sun as the sky's model has it; in January it is 1.7 % nearer
         TEST_METHOD(theDefaultSunIsTheModels)
         {
-            const auto lights = compiled(sky()).lights;
+            auto background = sky();
+            background.day = static_cast<Float>(4);
+            const auto january = compiled(background).lights[0].perSunlight;
+            Assert::AreEqual(static_cast<Float>(1.0343), january->values[20], static_cast<Float>(1e-4), L"in January",
+                             LINE_INFO());
+            background.sun.orbit.eccentricity = Zero<Float>();
+            const auto lights = compiled(background).lights;
             Assert::AreEqual(One<ASizeT>(), lights.size(), L"one", LINE_INFO());
             const raytracer::sky::SkyLight standard;
             Assert::IsNull(lights[0].perSunlight.get(), L"the Sun's light", LINE_INFO());
@@ -112,6 +118,7 @@ namespace scenemodel::test
         TEST_METHOD(aSunsLightFollowsFromItsSizeAndTemperature)
         {
             auto background = sky();
+            background.sun.orbit.eccentricity = Zero<Float>();
             const auto closer = compiled(background).lights[0].angularRadius;
             background.sun.orbit.distance *= Two<Float>();
             const auto farther = compiled(background).lights[0];
@@ -148,6 +155,34 @@ namespace scenemodel::test
             const auto dark = luminanceOf(compiled(background).lights[1]) / full;
             Assert::IsTrue(dark > static_cast<Float>(0.5e-4) && dark < static_cast<Float>(3e-4), L"earthshine",
                            LINE_INFO());
+        }
+
+        // What the Sun gives the Moon warms it as it does: some 390 K where it stands above, the same with a sun of
+        // half the radius and four times the brightness, and less far away
+        TEST_METHOD(aSunWarmsAMoon)
+        {
+            auto background = sky();
+            background.time = Zero<Float>();
+            auto& moon = background.bodies.emplace_back();
+            moon.orbit.inclination = static_cast<Float>(3);
+            moon.orbit.period = static_cast<Float>(1e6);
+            moon.rotationPeriod = static_cast<Float>(27.3);
+            moon.plains = Zero<Float>();
+            moon.craters = Zero<Float>();
+            moon.orbit.start = startNearSun(background, NegativeOne<Float>());
+            const auto noon = [&]
+            {
+                const auto body = compiled(background).bodies.front();
+                return body.heat(body.getDirection(), Zero<Float>()).surface;
+            };
+            const auto near390 = noon();
+            Assert::AreEqual(static_cast<Float>(385), near390, static_cast<Float>(8), L"noon", LINE_INFO());
+            background.sun.radius *= Half<Float>();
+            background.sun.brightness = static_cast<Float>(4);
+            Assert::AreEqual(near390, noon(), static_cast<Float>(0.1), L"as much power", LINE_INFO());
+            background.sun.orbit.distance *= static_cast<Float>(4);
+            moon.orbit.start = startNearSun(background, NegativeOne<Float>());
+            Assert::AreEqual(Half<Float>() * near390, noon(), static_cast<Float>(6), L"a sixteenth", LINE_INFO());
         }
 
         // A moon before the sun takes its light away by the share of its disc that it covers
