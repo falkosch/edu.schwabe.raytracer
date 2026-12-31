@@ -10,6 +10,7 @@
 #include "raytracing/PixelRays.h"
 #include "raytracing/RenderProgress.h"
 #include "raytracing/SubSampleSpread.h"
+#include "raytracing/even_pixel_contexts.h"
 #include "raytracing/pixel_context.h"
 
 #include "raytracing/scene/SceneObject.h"
@@ -986,14 +987,7 @@ namespace raytracer
                 takeOutputBuffers();
                 logFramePart("buffers", started);
             }
-            {
-                auto runProgress = std::make_shared<RenderProgress>(
-                    running.runId, running.image, ImageTiles(running.resolution, running.tileSize),
-                    running.cancellable
-                );
-                std::lock_guard lock(mutex);
-                progress = std::move(runProgress);
-            }
+            startProgress();
 
             LARGE_INTEGER frequency, start, stop;
             QueryPerformanceFrequency(&frequency);
@@ -1237,6 +1231,24 @@ namespace raytracer
         }
     }
 
+    void Raytracer::startProgress()
+    {
+        // (tiles show of the cancellable renders only; a thermal camera's contexts are all alike)
+        const auto contexts = contextsPerSubSample(
+            PixelRays(running).pixelSubSamplesCount(), running.denoise && isDistributed(running)
+        );
+        const auto isThermal = running.sensor && running.sensor->getRange().isThermal();
+        shownTiles = running.cancellable && contexts > One<ASizeT>() && !isThermal
+            ? std::make_shared<HDRImage>(running.resolution)
+            : nullptr;
+        auto runProgress = std::make_shared<RenderProgress>(
+            running.runId, shownTiles ? shownTiles : running.image, ImageTiles(running.resolution, running.tileSize),
+            running.cancellable
+        );
+        std::lock_guard lock(mutex);
+        progress = std::move(runProgress);
+    }
+
     // What the passes of a frame share: the pixels' rays and tiles, the hero wavelengths, the irradiance cache, the
     // adaptive sampling's errors and the denoiser's guides, and the run's progress
     struct Raytracer::Frame
@@ -1292,6 +1304,8 @@ namespace raytracer
         // the light the fog scatters towards the pixels' primary rays, filtered apart from the image; null without fog
         // or denoising
         FogImage* fogImage;
+        // what the tiles show in place of the image (Raytracer::shownTiles), or null
+        HDRImage* shownTiles;
 
         Frame(
             Raytracer& raytracer, const RaytraceConfiguration& configuration, RenderProgress& progressIn,
@@ -1338,7 +1352,8 @@ namespace raytracer
                   denoising && configuration.sceneShader->getFog() && !spectralContexts.front().heat
                       ? &raytracer.fogImage
                       : nullptr
-              )
+              ),
+              shownTiles(raytracer.shownTiles.get())
         {
             if (fogImage)
             {
@@ -1416,6 +1431,15 @@ namespace raytracer
         [[nodiscard]] bool isSlow() const noexcept
         {
             return std::chrono::steady_clock::now() > slowFrom;
+        }
+
+        // The tile's pixels are traced: they show without the pattern of their contexts, where they have one
+        void showTile(const HDRImage& image, const Size2& tileStart, const Size2& tileExtent) const noexcept
+        {
+            if (shownTiles)
+            {
+                evenPixelContexts(image, guides, albedos, tileStart, tileExtent, perSubSample, *shownTiles);
+            }
         }
 
         void addMoments(const ASizeT imageIndex, const Float4& rgb) noexcept
@@ -1732,9 +1756,10 @@ namespace raytracer
             const auto cancelled = [&frame] { return frame.cancelled(); };
             forEachTile(
                 frame.tiles, cache, frame.progress, cancelled,
-                [&frame, &cache](const Size2& tileStart, const Size2& tileExtent)
+                [this, &frame, &cache](const Size2& tileStart, const Size2& tileExtent)
                 {
                     traceFirstRound(frame, tileStart, tileExtent, cache);
+                    frame.showTile(*running.image, tileStart, tileExtent);
                     return true;
                 }
             );
@@ -1755,9 +1780,14 @@ namespace raytracer
             {
                 forEachTile(
                     frame.tiles, cache, frame.progress, cancelled,
-                    [&frame, &cache](const Size2& tileStart, const Size2& tileExtent)
+                    [this, &frame, &cache](const Size2& tileStart, const Size2& tileExtent)
                     {
-                        return traceFurtherRounds(frame, tileStart, tileExtent, cache);
+                        const auto refined = traceFurtherRounds(frame, tileStart, tileExtent, cache);
+                        if (refined)
+                        {
+                            frame.showTile(*running.image, tileStart, tileExtent);
+                        }
+                        return refined;
                     }
                 );
             }

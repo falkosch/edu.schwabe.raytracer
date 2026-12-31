@@ -20,6 +20,7 @@ set(SOURCES
         src/raytracing/RaytracerCache.cpp
         src/raytracing/RenderProgress.cpp
         src/raytracing/SubSampleSpread.cpp
+        src/raytracing/even_pixel_contexts.cpp
         src/raytracing/pixel_context.cpp
         src/raytracing/common/Bitmap.cpp
         src/raytracing/common/lane_random.cpp
@@ -358,6 +359,7 @@ set(HEADERS
         include/raytracing/RaytracerCache.h
         include/raytracing/RenderProgress.h
         include/raytracing/SubSampleSpread.h
+        include/raytracing/even_pixel_contexts.h
         include/raytracing/pixel_context.h
         include/raytracing/common/Bitmap.h
         include/raytracing/common/EXRPixelType.h

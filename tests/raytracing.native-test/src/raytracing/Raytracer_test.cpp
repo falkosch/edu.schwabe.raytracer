@@ -261,8 +261,8 @@ namespace raytracer::test {
     }
 
     // Renders renderPanelMean's view at the resolution with the parameters, which ask for the pixels' spectra or not
-    // (spectralOutput); the observer keeps the image, its spectra and the primary rays
-    static void renderView(
+    // (spectralOutput); the observer keeps the image, its spectra and the primary rays. The render's progress
+    static std::shared_ptr<const RenderProgress> renderView(
         Scene &scene, RaytraceParameters parameters, const ASizeT resolution, const ASizeT superSampling,
         ImageObserver &observer
     ) {
@@ -289,6 +289,7 @@ namespace raytracer::test {
       std::unique_lock lock(observer.mutex);
       raytracer.trigger(parameters);
       observer.rendered.wait(lock, [&] { return observer.image != nullptr; });
+      return raytracer.getProgress();
     }
 
     // The sums of the CIE 1931 functions over 1 nm cells of each bin of the spectral image (lane k from 380 + 50 k to
@@ -3134,7 +3135,7 @@ namespace raytracer::test {
         parameters.adaptiveRounds = rounds;
         parameters.adaptiveThreshold = Zero<Float>();
         ImageObserver observer{};
-        renderView(scene, parameters, 32, 1, observer);
+        (void)renderView(scene, parameters, 32, 1, observer);
         secondaryRays = observer.secondaryRays;
         return meanOf(*observer.image);
       };
@@ -3328,7 +3329,7 @@ namespace raytracer::test {
         parameters.sensor = spectral::builtInSensor(spectral::Sensor::GalliumArsenideIntensifier);
         parameters.areaLightRays = 1;
         parameters.denoise = true;
-        renderView(scene, parameters, 24, superSampling, observer);
+        (void)renderView(scene, parameters, 24, superSampling, observer);
       };
       ImageObserver preview{};
       render(0, preview);
@@ -3380,6 +3381,47 @@ namespace raytracer::test {
       Assert::AreEqual(Zero<Float>(), spread, L"undenoised: the same wavelengths", LINE_INFO());
     }
 
+    TEST_METHOD(theTilesOfADenoisedPreviewShowNoPatternOfTheirWavelengths) {
+      // the window shows a slow preview's tiles before the denoiser averages their pixels' wavelengths: a saturated red
+      // came as a checker
+      Scene scene{};
+      setUpEmpty(scene, Zero<RGBS>(), One<RGBS>());
+      scene.getSceneObjects().push_back(panel(
+          Float3(Two<Float>(), Two<Float>(), static_cast<Float>(0.001)),
+          Float3(Zero<Float>(), Zero<Float>(), NegativeOne<Float>()),
+          Float4(static_cast<Float>(0.9), static_cast<Float>(0.05), static_cast<Float>(0.05), Zero<Float>())
+      ));
+      RaytraceParameters parameters{};
+      parameters.areaLightRays = 1;
+      parameters.denoise = true;
+      parameters.tileSize = 8;
+      parameters.cancellable = true;
+      ImageObserver observer{};
+      const auto progress = renderView(scene, parameters, 20, 0, observer);
+      Assert::IsTrue(progress->image().get() != observer.image.get(), L"an image of their own", LINE_INFO());
+      const auto finished = x(Float4(observer.image->getData() + 210));
+      for (auto i = Zero<ASizeT>(); i < 400; ++i) {
+        Assert::AreEqual(
+            finished, x(Float4(progress->image()->getData() + i)), static_cast<Float>(0.03) * finished, L"red",
+            LINE_INFO()
+        );
+      }
+
+      // quick previews show no tiles, and undenoised ones have no pattern: their image itself
+      parameters.cancellable = false;
+      ImageObserver quick{};
+      Assert::IsTrue(
+          renderView(scene, parameters, 20, 0, quick)->image().get() == quick.image.get(), L"quick", LINE_INFO()
+      );
+      parameters.cancellable = true;
+      parameters.denoise = false;
+      ImageObserver undenoised{};
+      Assert::IsTrue(
+          renderView(scene, parameters, 20, 0, undenoised)->image().get() == undenoised.image.get(), L"undenoised",
+          LINE_INFO()
+      );
+    }
+
     TEST_METHOD(theSpectraOfAFlatBackgroundAreFlatAndKeepItsLuminance) {
       // a background of a flat spectrum (a measured table of 0.5 as a light): every bin of every pixel 0.5, the
       // image's luminance 0.5, and the layout's conversion of the bins gives that luminance; its chromaticity differs
@@ -3397,7 +3439,7 @@ namespace raytracer::test {
       ImageObserver observer{};
       RaytraceParameters parameters{};
       parameters.spectralOutput = true;
-      renderView(scene, parameters, 4, 2, observer);
+      (void)renderView(scene, parameters, 4, 2, observer);
       Assert::IsNotNull(observer.spectralImage.get(), L"the render keeps its spectra", LINE_INFO());
       for (auto i = Zero<ASizeT>(); i < 16; ++i) {
         const auto bins = (*observer.spectralImage)[i];

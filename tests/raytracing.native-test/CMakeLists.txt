@@ -91,6 +91,7 @@ set(SOURCES
         src/raytracing/IrradianceCache_test.cpp
         src/raytracing/Raytracer_test.cpp
         src/raytracing/SubSampleSpread_test.cpp
+        src/raytracing/even_pixel_contexts_test.cpp
         src/raytracing/pixel_context_test.cpp
         src/raytracing/shading/BoxLightFaces_test.cpp
         src/raytracing/shading/LightSurface_test.cpp

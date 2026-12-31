@@ -50,7 +50,8 @@ namespace raytracer
         // RaytraceConfiguration::runId of the render
         [[nodiscard]] ASizeT runId() const noexcept;
 
-        // The image the render writes to
+        // What the rendered tiles show: the image the render writes to, or where the denoiser takes a pattern out of it
+        // that of the tiles without it (evenPixelContexts)
         [[nodiscard]] const std::shared_ptr<const HDRImage>& image() const noexcept;
 
         [[nodiscard]] const ImageTiles& tiles() const noexcept;

@@ -63,6 +63,10 @@ namespace raytracer
         // the running render's, replaced (under the mutex) when the next one starts
         std::shared_ptr<RenderProgress> progress;
 
+        // what the running render's tiles show until it is denoised, where their pixels take their wavelengths in turn
+        // (evenPixelContexts); null where they show the image itself (worker thread only, the progress has it too)
+        std::shared_ptr<HDRImage> shownTiles;
+
         // whether a newer request stopped the render before the running one (worker thread only): the running one then
         // renders the middle of its image before it can be stopped
         bool previousCancelled{false};
@@ -139,6 +143,9 @@ namespace raytracer
         // Gives the running render its output buffers: a set of outputSets that is free, as its render left it (the
         // first round writes every pixel), or new ones
         void takeOutputBuffers();
+
+        // The running render's progress, for the UI to read from here on
+        void startProgress();
 
         // what the passes of a frame share
         struct Frame;
