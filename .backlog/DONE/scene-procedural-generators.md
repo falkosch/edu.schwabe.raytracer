@@ -1,7 +1,16 @@
-# Live procedural generators: trees, landscapes and skies from a seed (done parts)
+# Live procedural generators: trees, landscapes and skies from a seed
 
-Carved out of `.backlog/scene-procedural-generators.md`. Cuts into landscapes and landscapes as a form of their own stay
-open there.
+## Motivation
+
+Trees, landscapes and skies that a random seed and a few parameters generate, live:
+
+- when the scene is loaded, from the parameters in the scene file, into memory; or
+- for each ray, as Perlin and Simplex noise are for each hit today.
+
+Not by a script that generates the data once and stores it in the scene file, as `tools/make_outdoors_scene.py` writes
+`outdoors.json` (219 KB). Another seed there means running a script; here it is a number in the scene explorer.
+
+The parts follow in the order in which they were done, then what they have in common, the decisions and the limits.
 
 ## Common parts and stars; the Space Station's stars (step 1)
 
@@ -618,6 +627,389 @@ The station's skylights showed little of its generated galaxy. A window beside t
 it look at the sky now, and the sky is turned so that the galaxy's band runs along them (`tools/make_station_models.py`,
 `tools/make_station_scene.py`). Its preview takes 9.4 s for 9.1 to 9.4 s.
 
+## Cuts into landscapes; no dark triangles under a low sun (after the station's windows)
+
+A generated landscape has to leave room for a house that was modelled by hand, also after its seed changes, without
+anyone checking for overlaps.
+
+What CSG forms do today: the operands are part of the CSG form, solids placed in its space; a form can't name another
+object of the scene. Taking the landscape and subtracting the house with its interior would mean:
+
+- the house twice, since what is subtracted doesn't show, only the cut it leaves;
+- rooms full of earth, since the walls are subtracted and not the air between them;
+- closed solids only, without their files' materials, which a mesh loses as an operand.
+
+So the house stays what it is, objects of the scene beside the landscape, and the landscape gets **clearings**: simple
+volumes that say where it must not be. This stays flat: no nesting, however much stands in the house. Those that level
+the ground are done: a rectangle, a disc, an outline or named objects, which they follow.
+
+- **Cut:** the exact volume is taken out, for cellars, tunnels and houses built into a slope. Any solid form will do.
+  The scene compiler builds a `CSGLayer` with the landscape as its one positive and the cuts as its cutouts, side by
+  side. Rays pay for this: a closed mesh as an operand costs about 1.8 times its nearest hit (`Mesh::SpanCostsRatio`).
+- **Dark triangles under a low sun:** a facet that faces away from the sun lies in its own shadow, while the smoothed
+  normals around it still show light. It shows on hills seen from a few cells away, on a finer grid in smaller
+  triangles, and on any coarse smooth mesh. The shadow rays could start from the smoothed surface instead of the facet.
+
+### Resolution
+
+- **Cuts** (`LandscapeModel::cuts`, `raytracer::CutMesh`): any finite solid, repeated on a grid if asked, or the upright
+  box around named objects, which it follows. The walls have the ground's material or one of their own. Plants keep off
+  the openings, objects on the ground stand on a cut's floor. Not a `CSGLayer` with the mesh as its positive, which
+  would take all of the mesh's spans: a ray takes the mesh's nearest hit, and the next one only where that lies in a
+  cut.
+- **Dark triangles:** the shadow rays of meshes and lathes start from the curved surface that the smoothed normals tell
+  of (Hanika 2021), by half of his offset, which is exact on a sphere.
+
+### Checks
+
+- A hill of 299520 facets with a pit, a cellar and a tunnel takes 19 % more CPU time than without them, 1 % where trees
+  stand on it. The three check scenes were byte-identical with and without the code for cuts.
+- Shadow rays from the curved surface: 33 pixels of Cornell Box, 21 of Light Colors and 222 of Studio differ by more
+  than 8 of 255, at 1.009, 0.998 and 0.986 of the CPU time. Bare hills take 8 % more (19 % more shadow rays: facets in
+  their own shadow needed none).
+
+### Sources
+
+- Hanika 2021, "Hacking the Shadow Terminator": https://jo.dreggn.org/home/2021_terminator.pdf
+
+## Bark along branches, a forest at once, fungi, storms by place, glowing plants (after the cuts)
+
+- **Bark along the branches:** its solid noise lies in the object's space, so its grooves run along the trunk and
+  across the branches. The mesh has texture coordinates along and around each of them; the noise would have to take
+  those.
+- **A forest's trees at the same time:** each uses all threads for its KD-tree alone and grows after the one before it.
+  The Interior's 50 take 1.6 s of its loading.
+- **Mushrooms** on old trunks: a form of their own that grows out of the bark.
+- **Storms by place:** every tree of a landscape gets the same wind but for gusts. Real ones fell swathes, more at the
+  edges of a wood and behind a gap, where nothing shelters a tree any more.
+- **Glowing plants** light no fog, and warm ones have no plume: they take no part in what looks at each object of the
+  model.
+
+### Resolution
+
+- **Bark:** `TubeNoiseShader`, the solid noise wound around each stem by its texture coordinates; a solid noise with a
+  `tubeRadius` in the scene. The presets and the Interior's trees use it.
+- **At once:** `Resources::growTrees`, a tree per thread from 6 trees on. The Interior loads 0.65 s sooner.
+- **Fungi:** level half-round shelves in groups on dead trunks, by how far they have rotted
+  (`TreeConditionModel::fungi`, per metre of trunk), with a material of their own.
+- **Storms:** `WoodShelter`, ForestGALES' edge and gap factors. The storm goes from tree to tree downwind, and one that
+  falls shelters no other. Behind a gap 23 % of a test's trees fall, deep in the wood 8 %. The Interior's storm uproots
+  58 trees for 54 and needed no other wind.
+- **Glowing plants** light the fog. Warm ones: nothing to do, a plant has no temperature of its own.
+
+### Sources
+
+- The package fgr's edge and gap factors: https://rdrr.io/github/tom-locatelli/fgr/src/R/edge_gap_factor.R,
+  https://rdrr.io/github/tom-locatelli/fgr/src/R/edge_gap_gust_factor.R and
+  https://rdrr.io/github/tom-locatelli/fgr/src/R/max_gap_factor.R, after Gardiner, Peltola and Kellomäki 2000 and Hale
+  et al. 2015
+
+## The planet's own orbit, heat without air, twilight and the night (after the trees' rest)
+
+- **Night:** a full moon gives about 2.1e-3 W/m^2, the sun 1.3e3 (Jensen et al. 2000): 19 stops. Hosek and Wilkie's
+  model ends at the horizon, and below it the sky is only dimmed. The starlit ground shows black: the model's ground
+  reflects the sky's and the sun's light, not the stars'. The air glows by itself too, brighter than the stars together.
+- **Heat without air:** a sky without air counts as a room for the thermal camera. In space a surface radiates to 3 K
+  and loses nothing to the air.
+- **The planet's own orbit** is the Earth's ellipse in every scene (`sunPosition`), and the first sun's distance stays
+  the same over the year: its light doesn't change by the Earth's 7 %. An orbit of its own would be a period, an
+  eccentricity and where it comes nearest, as the moons and further suns have them.
+
+### Resolution
+
+- **Orbit:** the first sun has an `OrbitModel` as the others do; its period is the year. The Earth's by default, so the
+  sun's light is 3.4 % stronger in January and as much weaker in July, also in the older scenes.
+- **Heat without air:** `HeatModel::pressure`; thin air takes less heat, none takes none. Space has 2.7 K all around.
+  The Space Station's scene says that its rooms have air and that its walls are insulated: without that the window's
+  frame was 5 K colder than the walls, and seams and lamp housings were colder still.
+- **Twilight** (`sky::Twilight`): the zenith as measured on Paranal, spread over the sky by single scattering with the
+  Earth's shadow and the ozone: blue above, an orange arch where the sun went down.
+- **The air's glow** (`sky::airglow`, `BackgroundModel::airglow`), 22 magnitudes per square arcsecond at the zenith, and
+  a ground that the stars and it light.
+
+### Checks
+
+- Alien Sky and Outdoors take as long as before (13.44 and 13.48 s, 17.03 and 17.06 s of CPU time); a night's preview
+  2.98 and 3.28 s, one at dusk 3.05 and 3.48 s.
+
+### Sources
+
+- Patat, Ugolnikov and Postylyakov 2006, "UBVRI Twilight Sky Brightness at ESO-Paranal":
+  https://arxiv.org/abs/astro-ph/0604128; Ougolnikov and Maslov 2002 (the share that has scattered once); the constants
+  of Bruneton's precomputed atmospheric scattering, 2017
+- Masana et al., GAMBONS: https://arxiv.org/pdf/2101.01500 (van Rhijn's function after Leinert et al. 1998); Patat 2003,
+  Cuby et al. 2000, Willmer 2018
+- Fixsen 2009, the temperature of the cosmic microwave background
+
+## Clouds for the thermal camera, from above and inside, rain and thunderstorms (after the night)
+
+- **Clouds for the thermal camera:** they warm the sky's temperature and take their share of the day's sun as a whole;
+  the camera sees an even sky, not the clouds, and the ground doesn't know where their shadows were.
+- **Clouds from above or inside:** all rays start at the ground, so a camera can't fly into a layer or over it. Hills
+  higher than a layer's base don't reach into it.
+- **More kinds:** rain (a fog under a cloud's base), a thunderstorm's anvil, fibres that hang down from cirrus.
+
+### Resolution
+
+- **Thermal camera:** clouds are black bodies as cold as the air at their height, half as deep as for light. Surfaces
+  remember where their shadows were (`CloudWarmth`, `CloudCourse`).
+- **From above and inside:** every ray starts where it does (`sky::AirPath`), over a round planet. Clouds before a hill
+  hide it, the ground from above lies behind the air and the clouds.
+- **More kinds:** cumulonimbus with anvils, and what falls from any kind (`CloudsModel::rain`, `sky::Precipitation`):
+  rain, snow, virga that the air takes up on its way, the hooks of cirrus. Part of the clouds, not a fog.
+
+### Found on the way
+
+- **Cameras far from the origin** had blocky shadows and edges: a pixel's step got lost in the digits of the frustum's
+  corners. These are seen from the camera now, so every image changes by rounding.
+- **Arcs in the rain** came from steps, a last point and light depths across the clouds' base: what falls is a part of
+  the way of its own.
+
+### Checks
+
+- Alien Sky from the ground: the same picture; its CPU time grew by 1 to 2 % with the ways from above.
+- Rain over a view costs a quarter more there (3.8 and 4.75 s). A thermal preview under clouds takes 4.2 for 2.7 s.
+
+### Sources
+
+- Garnier et al. 2015: https://amt.copernicus.org/articles/8/2759/2015/; Shaw and Nugent 2013:
+  https://www.montana.edu/jshaw/documents/Physics_IRCloudImaging_EJP2013.pdf; ITU-R P.835
+- Montero-Martínez and García-García 2025, on Marshall and Palmer 1948 and Atlas 1953:
+  https://scielo.org.mx/j/atm/a/PgTvDyPxczk3vbRSX37fkSq/?lang=en
+- Takemi 1999, on Kessler's evaporation by Klemp and Wilhelmson 1978:
+  https://www.jstage.jst.go.jp/article/jmsj1965/77/2/77_2_387/_article
+
+## Landscapes while dragging, bumps and heat, water; no form of their own (after the clouds)
+
+- **As a form of its own**, where the mesh's memory or time limits it (512 x 512 cells: 93 MB and 0.38 s, 1024 x 1024:
+  364 MB and 1.5 s, of which the heights take 0.1 and 0.4 s): the heights (4 MB for 1024 x 1024) with a
+  maximum mipmap over them that a ray descends through (Tevs et al. 2008). As a solid, it could be cut by CSG and bound
+  a fog.
+- **While dragging:** a coarser one, the full one after it, where 0.4 s and more per edit are too slow. The hills stay
+  where they are on a coarser grid, the rivers don't: its valleys run elsewhere.
+- **Bumps and heat:** a thermal camera shows stones with fine bumps as noise under a low sun (Alien Sky): each point
+  takes the sun by its bumped normal, but a pebble's lit and unlit side don't differ in temperature like that.
+- **Water:** a transmissive plane at the water level; its waves are bumps (a `BumpShader`). Alien Sky's is a black
+  mirror.
+
+### Resolution
+
+- **While dragging:** the same heights and rivers, a mesh of every n-th grid point, at most 128 cells a side; the full
+  one when the mouse button is released. 512 x 512 cells: 0.18 s per step for 0.49; with a clearing moved 0.02 s.
+- **Bumps and heat:** the samples of heat walk along the smooth surface and see the bumps filtered over how far they
+  walked. Pebbles are one temperature (1.1 K apart), boulders keep a warm and a cold side.
+- **Water:** nothing to build (then; waves by the wind came with the last part). A `dielectric` plane with an absorption
+  and a solid noise as its bumps shows waves at the price of flat water; `sources/scenemodel/CLAUDE.md` has the values.
+- **A form of its own: decided against** (2026-12-31). Four times the facets take 9 and 16 % more CPU time (a bare
+  hill's preview: 13.0 s with 256 x 256 cells, 14.2 with 512, 16.4 with 1024), so there is little to win for the rays.
+  It would save memory (23, 94 and 364 MB), as Dick et al. 2009 have it for maximum mipmaps, but pits are finer than the
+  cells and can't be heights. Tevs et al. 2008 couldn't be read (the server refuses).
+
+### Sources
+
+- Dick, Krüger and Westermann 2009, "GPU Ray-Casting for Scalable Terrain Rendering":
+  https://www.cs.cit.tum.de/fileadmin/w00cfj/cg/Research/Publications/2009/GPU_Ray-Casting/EG09AreasTerrain.pdf
+
+### Checks of all parts since the station's windows together
+
+- **Tests:** MSVC, clang-cl and high precision pass all six suites (6482 tests each).
+- **CPU time before and after** (previews, 6 E-cores, two or three runs each): Cornell Box 13.7 and 13.5 s, Light Colors
+  9.4 and 9.2, Studio 17.1 and 17.0, Outdoors 17.3 and 17.4, Procedural 92.6 and 93.1, the Interior's former scene file
+  160.6 and 161.2 (165 to 168 with its new bark), the Space Station 243.7 and 242.3.
+- **Images:** the same to the eye; every one changes by rounding (the camera's corners), at coarse meshes by the shadow
+  rays' start, Interior by other trees that the storm felled.
+
+## Haze before surfaces, light of glowing parts, moons' heat, faster drags, water with waves (after the clouds' rest)
+
+What the parts before had left open.
+
+- **Haze:** far surfaces fade into the sky's air as the background does, and clouds, air and fog lie before each other
+  as they do. An endless ground meets the horizon. Paired runs: 1 to 2 % more CPU time for Outdoors and Alien Sky.
+- **Glowing parts** of a mesh or a CSG form light the fog, each glowing material by a light of its own facets.
+- **Moons and planets** shine by their own heat for the thermal camera: the sunlit Moon 390 K, its night about 100.
+- **Drags of large landscapes:** the rivers run in parallel, by blocks of the grid. Heights of 1024 x 1024 cells take
+  0.2 s for 0.48; a step of a drag 0.09 s (512 cells) and 0.27 (1024) for 0.18 and 0.65.
+- **Water with waves:** a channel for bumps (`ChannelKind::Waves`) by the wind, where it comes from, how far it has
+  blown over the water, a time and a seed. A sum of about 240 sines from the spectrum of Elfouhaily et al. 1997; what of
+  them is finer than a pixel is roughness. The slopes lie within a quarter of Cox and Munk's, the heights of a lake
+  within 0.1 m of JONSWAP's. Outdoors' sea has them under 7 m/s; Alien Sky's lake stays still, for its mirror (0.7 m/s
+  already blur the planet).
+- **Found with them, older faults:** rays inside glass or water saw only the far sides of what lies in there, so a
+  pool's floor or a cork in a bottle's neck was missing, and light leaked in at the edges of window panes; an endless
+  water plane kept the sun from the ground below it, a sun's light on what lies in a pool was taken as if the water had
+  no end. The scene's units per metre, by which clouds, haze and waves go, showed with the thermal camera alone.
+- **Tried and left out:** photons for what lies in water. A pool's floor then shows their noise (131072 photons), and
+  the net of light only faintly with 2 million.
+
+### Checks
+
+- **Tests:** MSVC, clang-cl and high precision pass all six suites (6510 tests each).
+- **CPU time, new over old** (previews in pairs, 6 rounds, 3 for Procedural, the median): Cornell Box 1.02, Light Colors
+  1.00, Studio 1.01, Outdoors with its former sea 1.01, Alien Sky 1.01, Procedural 1.01. Single runs scatter by 5 %.
+- **Images:** 15 of 22 scenes compared are pixel for pixel the same, Studio and Thermal Kitchen but for 0.05 and 0.5 %
+  of their pixels. The others change by the haze (Infrared Garden's and the Interior's far ground) and by what lies in
+  or touches glass (Dispersion's puddle, the Interior's panes, Halloween's bottle, the edges of the Space Station's
+  windows).
+
+### Sources
+
+- Elfouhaily, Chapron, Katsaros and Vandemark 1997, "A unified directional spectrum for long and short wind-driven
+  waves": https://archimer.ifremer.fr/doc/00091/20226
+- Cox and Munk 1954, "Measurement of the Roughness of the Sea Surface from Photographs of the Sun's Glitter":
+  https://data-ww3.ifremer.fr/BIB/Cox_Munk_JOSA1954.pdf
+- Bruneton, Neyret and Holzschuch 2010, "Real-time Realistic Ocean Lighting using Seamless Transitions from Geometry to
+  BRDF" (abstract and slides): https://evasion.inrialpes.fr/Publications/2010/BNH10
+- Hayne et al. 2017, "Global Regolith Thermophysical Properties of the Moon from the Diviner Lunar Radiometer
+  Experiment"
+
+## Waves that stand up, the net of light, lamps' light through the air, a camera under water (after the haze)
+
+The three things that the part before had left open, and what showed with them.
+
+- **Waves that stand up:** the large waves of a level top (a plane's, a box's, a disc's) are its form (`WavyForm`), with
+  crests sharpened by the water's own circling (Nouguier et al. 2009), so the water's outline, the shore and what
+  floats in it follow them. The ripples stay normals and roughness. Where the waves crowd the water, whitecaps
+  (`WaterFoam`, `FoamShader`: a shader in the diffusion and specular channels), as much as was counted at sea by the
+  wind.
+- **The net of light:** how much of a lamp's light the waves gather at each point in the water (`CausticNets`), by the
+  slopes of a patch of water laid down at the depth (Yuksel and Keyser 2009). No noise: nothing is drawn at random.
+  Against the light counted beam by beam the correlation is 0.96 to 0.99, the contrast 0.42 for 0.42, 0.62 for 0.59,
+  0.65 for 0.68 and, 1.3 m deep, 0.36 for 0.44.
+- **Lamps' light through the air:** the sky's haze and clouds dim a lamp by the way its light goes, for surfaces and in
+  fog. Not the suns', whose light has passed the air already.
+- **A camera under water** (or in a block of glass) sees the walls, the ground and what lies in there, through the
+  water's colour, and the surface from below with its total reflection (`ViewMedium`). The water was as good as not
+  there for it.
+- **Tried and left out:** photons for the net (noise, see the part before); narrower cones behind waves, for a sharper
+  net through ripples: hardly any gain for 45 % more CPU time; coarser cells for waves too short for a tile: half of
+  the net's contrast in a deep pool.
+- **A slowdown found by the review:** Cornell Box, without any water, took 2.7 % more CPU time. The linker no longer
+  inlined three small functions of every object's test (`SceneObject::missesBounding`, `primitives::toObjectSpace`, the
+  box's `nearestIntersection`), as code elsewhere had grown. `ARCH_INLINE_CALLS` marks their calls and
+  `SceneShader::throughAir`'s, which every shadow ray runs: 0.9 % are left (+- 0.2).
+
+### Checks
+
+- **Tests:** MSVC, clang-cl and high precision pass all six suites (6530 tests each).
+- **Images:** pixel for pixel the same as before this part, but for Outdoors (its sea has waves), Infrared Garden and
+  the Interior (1 % of their pixels by at most 13 of 255: diffuse rays see the haze before far surfaces now; the
+  lamps' light through the air is 3 pixels of the Interior's by one level).
+- **CPU time, new over old** (previews in pairs, the median): Cornell Box 1.01, Light Colors 1.01, Studio 1.00, Alien
+  Sky 1.00, Infrared Garden 1.02, Outdoors 1.19, pools with waves 1.24 to 1.32: what the waves and the net cost.
+- **Measuring 1 %:** four builds at once, one thread each on a core of another cluster of E-cores, turned every round,
+  one of them the baseline's copy as a control. 14 to 24 rounds give +- 0.2 to 0.4 %; six threads per build gave ratios
+  from 0.98 to 1.03 for the same two builds and led to two wrong culprits. The profiles of both states side by side
+  found the right one.
+
+### Sources
+
+- Nouguier, Guérin and Chapron 2009, ""Choppy wave" model for nonlinear gravity waves":
+  https://archimer.ifremer.fr/doc/00000/6832/
+- Dupuy and Bruneton 2012, "Real-time Animation and Rendering of Ocean Whitecaps":
+  https://liris.cnrs.fr/Documents/Liris-5812.pdf
+- Callaghan et al. 2008, how much of the sea whitecaps cover, as Albert et al. 2016 have it:
+  https://acp.copernicus.org/articles/16/13725/2016/acp-16-13725-2016.pdf
+- Monahan et al. 1986, how long they last
+- Yuksel and Keyser 2009, "Fast Real-time Caustics from Height Fields":
+  https://www.cemyuksel.com/research/heightfield_caustics/fastcaustics.pdf
+
+## Limits
+
+- **Assumptions, as no measurements were found:** where a trunk breaks (a tenth to half of its height), how fast moss
+  covers dead wood (`mossYears`, 40 by default) and how long a pit shows bare earth (6 years).
+- **More assumptions:** the fungi's sizes and numbers, how far snow and ice crystals fall, how the wind falls with the
+  height below a cloud, an anvil's shape.
+- **Heights of 1024 x 1024 cells** take 0.27 s per step of a drag, above the goal of 0.1.
+- **Haze:** the first 20 m around a ray's start don't count, as nothing tells a room's air from the sky's.
+- **Waves** are a height over the still water: foam shows where they break, but none curls over, and none runs up a
+  beach. On a tilted top, a mesh or a CSG form they stay bumps. Shadow and diffuse rays see the large ones alone.
+- **The net of light** comes from lamps and suns above the water, not from the sky's light, and only one surface bends
+  it: a glass over a pool throws none of its own onto the floor.
+
+## What there is to build on
+
+- **A seed that gives the same result with every compiler:** `SeededRandom` (raytracing, the Procedural scene): integer
+  hashes, a sequence of its own per part of the city, and `shading::deriveSeeds`, 8 hashes at a time. The std library's
+  distributions differ between compilers.
+- **Noise per hit:** `NoiseGeneratorMap` (Perlin, Simplex, up to 8 octaves), one point at a time and as a grey only.
+  `SolidNoiseShader`: up to 8 octaves with their gradient at once on any form, faded by the ray's width; `BumpShader`:
+  bumps from any channel as a height; `LayeredShader`: channels over each other by height, slope and patches.
+  `WispNoise` is a table built from a seed in half a millisecond, 8 points per lookup: a scene with a mist took 118 s
+  of CPU time with it and 200 s with the materials' generators.
+- **Meshes in memory:** a mesh with materials per facet, cutouts, normal maps and tangents (`setUpModel`, for OBJ and
+  glTF files), shared by all objects that name it. 175 bytes per facet; the fir's 157402 facets load in 0.3 s.
+- **Landscapes:** `LandscapeModel`, `generateLandscape`, kept by their parameters (`Resources::getLandscape`), with the
+  clearings' heights and the time as readouts (`CompiledLandscapeInfo`).
+- **Trees and plants:** `TreeModel`, `growTree`, `PlantsModel`, `placePlants`; `Anchor::Ground`.
+- **Skies:** `SkyShader` (Hosek and Wilkie, with the sun as a directional light that shows its disc), the sun's place by
+  latitude, day, time and axial tilt (`sunPosition`), `EnvironmentLight` with its sampler, and
+  `BackgroundQuery::spread`, the angle over which a ray filters the background. Stars behind the air or without air
+  (`StarsModel`, `sky::StarField`), several suns, moons and planets by their orbits (`celestialPlaces`,
+  `sky::CelestialBody`). Clouds before it (`CloudsModel`, `CloudedSkyShader`).
+
+## Common to all three
+
+- **Scene file:** the generator's kind, its seed and its parameters, nothing generated. Saving writes these back. The
+  UX model holds them (`FormModel`, `BackgroundModel`); the raytracer gets meshes, forms and shaders as before.
+- **Seed:** Each part (a branch, a cell of the sky) hashes its own number, so that a changed parameter doesn't reshuffle
+  everything else. What decides the structure (how many branches, which cell has a star) comes from integers.
+- **Kept by parameters:** what a build generates is held like a file's mesh (`Resources`), by its parameters in place of
+  a file name, shared by equal objects, released by the same rule. An edit generates only what it changes, in the
+  render's work queue (`enqueueWork`), where the last of several quick edits wins.
+- **Explorer:** the seed with a button for another one (`seedRow`); every valid value allowed; controls without effect
+  hidden; the result's size (facets, memory, time to generate) as a readout.
+- **Time to generate:** goal, below 100 ms for a tree or a sky, so that dragging a slider stays fluid. A landscape with
+  erosion may take longer: a coarser one while dragging, the full one after it.
+
+## Skies
+
+What a ray sees that leaves the scene, evaluated by its direction, in layers from the back: stars, planets, suns
+and moons, air, clouds (done). Each layer is optional: without air it is space.
+
+- **Light on the scene:** suns and bright moons are directional lights, dimmed by the clouds before them; the rest goes
+  through the `EnvironmentSampler`. A sky without air is no light unless it says so; one with air takes shadow rays at
+  every hit also at night, however dark it is.
+- **Behind glass** the denoiser smooths what an environment image shows, as every pixel there has the pane's guides;
+  clouds, stars, moons and planets have their light in the guides (`Shader::showsPoints`).
+
+## Checks
+
+- The same seed gives the same mesh and heights with MSVC and clang-cl (a checksum in the tests); another seed
+  gives others; a saved and reloaded scene is the same.
+- Landscapes as a form: its hits against those of the mesh. Skies: the sampler's light against an integral over all
+  directions.
+- Clearings: over many seeds, no ground inside a cut and no plant in it.
+- Scenes without generators stay byte-identical, with the three check renders.
+- Performance review as in the root `CLAUDE.md`: noise 8 points at a time, no virtual call per octave, what is constant
+  per frame computed there.
+
+## Decided (2026-12-28)
+
+- **Exposure at night:** physical by default, with a brightness per layer, as lights have one.
+- **Generated and prepared parts** must fit together without overlaps, and the scenes above get the generators.
+
+## Sources
+
+Found by search; read them before the design of each part.
+
+- Galin et al. 2019, "A Review of Digital Terrain Modeling":
+  https://www.cs.purdue.edu/homes/bbenes/papers/Galin19CGF.pdf
+- Cordonnier et al. 2016, "Large Scale Terrain Generation from Tectonic Uplift and Fluvial Erosion":
+  https://www.cs.purdue.edu/homes/bbenes/papers/Cordonier16CGF.pdf
+- Tevs, Ihrke and Seidel 2008, "Maximum Mipmaps for Fast, Accurate, and Scalable Dynamic Height Field Rendering":
+  https://pure.mpg.de/pubman/item/item_1325622_5/component/file_3590464/i3d08.pdf
+- Jensen et al. 2001, "A Physically-Based Night Sky Model":
+  https://graphics.cs.yale.edu/sites/default/files/nightsky.pdf, and its report of 2000, "Night Rendering":
+  https://users.cs.utah.edu/docs/techreports/2000/pdf/UUCS-00-016.pdf
+
+## Related backlog items
+
+- `illumination-environment-light.md`: the physical sky, the sun's place and the sampler; a colour background as a
+  light with a sun of its own (part 9)
+- `rendering-volumetric-fog.md`: marching through wisps, `WispNoise`
+- `scene-textured-models.md`: meshes with materials, cutouts and normal maps
+- `../illumination-polarized-spectral.md`: the polarized sky, which would build on the same background
+
 ## Commits
 
 - `998f7886` fix(raytracing): the sun in a mirror or behind glass stays as small as it is in previews
@@ -630,3 +1022,8 @@ it look at the sky now, and the sky is turned so that the galaxy's band runs alo
 - `6d3668b5` feat: clouds that a seed generates in a sky's air, with their shadows
 - `6f08f806` feat: dead and storm-damaged trees, with pits, moss and dried out crowns
 - `ad3b4080` feat(scenes): windows to the stars in the Space Station
+- `e8582e91` fix(raytracing): a camera far from the origin sees sharp edges and shadows
+- `a0882cbf` feat(ui): Dispersion Rays says that one ray doesn't split
+- `a2d0a1a8` feat: landscapes with cuts, skies by night and in rain, water with waves
+- `82201ac1` perf: the hot calls that the linker left out of line are inlined again
+- `fa41e811` fix(scenes): the Space Station's walls keep the cold of space out
