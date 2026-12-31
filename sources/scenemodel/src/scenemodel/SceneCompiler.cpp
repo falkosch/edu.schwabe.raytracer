@@ -4,6 +4,7 @@
 #include "scenemodel/celsius.h"
 #include "scenemodel/color_conversion.h"
 #include "scenemodel/droplet_heat_share.h"
+#include "scenemodel/clouds_compilation.h"
 #include "scenemodel/form_compilation.h"
 #include "scenemodel/HeldForm.h"
 #include "scenemodel/lamp_heat.h"
@@ -825,10 +826,11 @@ namespace scenemodel
             case LightUpdate::NeedsRebuild: return false;
             }
         }
-        const auto otherBackground = model.background != applied->background;
+        const auto otherBackground = model.background != applied->background
+            || (!model.background.clouds.empty() && model.heat.unitsPerMeter != applied->heat.unitsPerMeter);
         if (otherBackground)
         {
-            setBackground(model.background);
+            setBackground(model.background, model.heat.unitsPerMeter);
         }
         // (after the background that it may follow)
         if (model.ambient != applied->ambient || (otherBackground && model.ambient.backgroundShare))
@@ -951,7 +953,7 @@ namespace scenemodel
         // nothing points at a mesh any more; from here to finishBuild the scene fetches all it uses
         resources->startBuild();
 
-        setBackground(model.background);
+        setBackground(model.background, model.heat.unitsPerMeter);
         setAmbientLight(model.ambient, model.background);
         setFogs(model.fogs);
         setHeat(model.heat, model.background);
@@ -2301,7 +2303,7 @@ namespace scenemodel
         return mesh && mesh->getFaceCount() > Zero<ASizeT>() ? mesh : nullptr;
     }
 
-    void SceneCompiler::setBackground(const BackgroundModel& background)
+    void SceneCompiler::setBackground(const BackgroundModel& background, const Float unitsPerMeter)
     {
         // without the portals of the background before: their tables of its brightness are built once, with the
         // new background's portals below, not for the old ones first
@@ -2314,6 +2316,8 @@ namespace scenemodel
         {
             surfaceNoises.clear();
         }
+        auto layers = cloudLayersOf(background);
+        auto passage = One<Float>();
         if (background.kind == BackgroundKind::Environment)
         {
             if (const auto* image = resources->getTexture(background.texture))
@@ -2345,16 +2349,32 @@ namespace scenemodel
         else if (background.kind == BackgroundKind::Sky)
         {
             auto compiled = compiledSky(background);
+            const auto* const clouded = dynamic_cast<const CloudedSkyShader*>(scene->environment());
             auto shader = std::make_unique<SkyShader>(
                 compiled.lights, background.turbidity, groundOf(background), background.brightness,
-                dynamic_cast<const SkyShader*>(scene->environment())
+                clouded ? &clouded->getClearSky() : dynamic_cast<const SkyShader*>(scene->environment())
             );
             shader->setHeavens(
                 sky::Heavens(stars, std::move(compiled.bodies), std::max(background.brightness, Zero<Float>()))
             );
-            light = shader->daylight(OneY<Float4>()) / Pi<Float>();
-            skyLightInfos = shader->directionalLights();
-            scene->setBackgroundShader(std::move(shader));
+            if (layers.empty())
+            {
+                light = shader->daylight(OneY<Float4>()) / Pi<Float>();
+                skyLightInfos = shader->directionalLights();
+                scene->setBackgroundShader(std::move(shader));
+            }
+            else
+            {
+                auto withClouds = std::make_unique<CloudedSkyShader>(
+                    std::move(shader), std::move(layers), max(unitsPerMeter, std::numeric_limits<Float>::min()),
+                    clouded
+                );
+                light = withClouds->daylight(OneY<Float4>()) / Pi<Float>();
+                skyLightInfos = withClouds->directionalLights();
+                const auto& ofSun = skyLightInfos.front().shade;
+                passage = ofSun ? ofSun->mean() : withClouds->getClouds().meanTransmittance();
+                scene->setBackgroundShader(std::move(withClouds));
+            }
         }
         else
         {
@@ -2422,6 +2442,41 @@ namespace scenemodel
         std::lock_guard lock(infosMutex);
         environmentBrightness = light;
         starBrightness = stars ? stars->meanLuminance() : Zero<Float>();
+        cloudPassage = passage;
+    }
+
+    std::vector<std::shared_ptr<const sky::CloudLayer>>
+    SceneCompiler::cloudLayersOf(const BackgroundModel& background)
+    {
+        std::vector<std::shared_ptr<const sky::CloudLayer>> layers;
+        if (background.hasAir())
+        {
+            for (const auto& clouds : background.clouds)
+            {
+                const auto parameters = compileClouds(clouds, background);
+                // (its noises take 10 milliseconds: other layers of the seed have them)
+                std::shared_ptr<const sky::CloudNoises> noises;
+                std::shared_ptr<const sky::CloudLayer> found;
+                for (const auto& known : {std::cref(cloudLayers), std::cref(layers)})
+                {
+                    for (const auto& layer : known.get())
+                    {
+                        noises = layer->getParameters().seed == parameters.seed ? layer->getNoises() : noises;
+                        found = layer->shows(parameters) ? layer : found;
+                    }
+                }
+                if (!found)
+                {
+                    noises = noises ? noises : std::make_shared<const sky::CloudNoises>(parameters.seed);
+                    found = std::make_shared<const sky::CloudLayer>(parameters, std::move(noises));
+                }
+                layers.push_back(std::move(found));
+            }
+        }
+        cloudLayers = layers;
+        // (one without clouds, of a cover of 0, changes nothing)
+        std::erase_if(layers, [](const std::shared_ptr<const sky::CloudLayer>& layer) { return layer->empty(); });
+        return layers;
     }
 
     CompiledSky SceneCompiler::compiledSky(const BackgroundModel& background)
@@ -2672,7 +2727,9 @@ namespace scenemodel
     {
         constexpr auto ClearSky = static_cast<Float>(40);
         return !heat.sky && background.hasAir()
-                   ? std::optional(max(heat.air - ClearSky, AbsoluteZero + One<Float>()))
+                   ? std::optional(
+                         max(heat.air - ClearSky * clearShareForHeat(background), AbsoluteZero + One<Float>())
+                     )
                    : heat.sky;
     }
 
@@ -2707,6 +2764,8 @@ namespace scenemodel
             // the suns every half an hour back
             constexpr ASizeT Times = 48;
             constexpr auto Hours = static_cast<Float>(24);
+            // (the clouds take of the last day what they take now: what passes them straight, and half of the rest)
+            const auto clouded = Half<Float>() + Half<Float>() * throughClouds();
             std::vector<std::vector<sky::SkyLight>> times;
             times.reserve(Times);
             auto then = background;
@@ -2717,6 +2776,10 @@ namespace scenemodel
                 then.day = yesterday ? background.day - One<Float>() : background.day;
                 then.time = yesterday ? time + Hours : time;
                 times.push_back(compileSuns(then, [this](const UInt_32 seed) { return surfaceNoise(seed); }));
+                for (auto& sun : times.back())
+                {
+                    sun.uncovered *= clouded;
+                }
             }
             surroundings.skyCourse = std::make_shared<const raytracer::SkyCourse>(
                 std::move(times), background.turbidity, groundOf(background), background.brightness
@@ -2877,6 +2940,12 @@ namespace scenemodel
     {
         std::lock_guard lock(infosMutex);
         return starBrightness;
+    }
+
+    Float SceneCompiler::throughClouds() const
+    {
+        std::lock_guard lock(infosMutex);
+        return cloudPassage;
     }
 
     Float SceneCompiler::ambientLight() const

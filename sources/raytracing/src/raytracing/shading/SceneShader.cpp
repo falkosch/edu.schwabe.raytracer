@@ -1956,6 +1956,11 @@ namespace raytracer
         incidence.attenuatedDiffuseIntensity =
             directional ? incidence.diffuseIntensity
                         : inverseSquareIntensity(incidence.distance, incidence.diffuseIntensity);
+        if (light.shade)
+        {
+            incidence.attenuatedDiffuseIntensity =
+                incidence.attenuatedDiffuseIntensity * Float4(light.shade->at(intersection.vertex));
+        }
         if (light.isPhotometric())
         {
             incidence.attenuatedDiffuseIntensity =

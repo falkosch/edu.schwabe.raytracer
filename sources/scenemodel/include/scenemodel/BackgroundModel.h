@@ -2,6 +2,7 @@
 
 #include "BackgroundKind.h"
 #include "CelestialBodyModel.h"
+#include "CloudsModel.h"
 #include "Color.h"
 #include "PortalModel.h"
 #include "StarsModel.h"
@@ -63,6 +64,8 @@ namespace scenemodel
         std::vector<CelestialBodyModel> bodies;
         // Sky: the stars behind the air (none: a sky without)
         std::optional<StarsModel> stars;
+        // Sky with air: its layers of clouds
+        std::vector<CloudsModel> clouds;
 
         // The portals an environment light comes into rooms through (PortalModel): an image's, a sky's or a colour's
         // that lights as one (isEnvironmentLight). Another colour's don't count: it lights by the diffuse rays alone.

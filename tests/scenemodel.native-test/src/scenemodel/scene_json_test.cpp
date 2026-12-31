@@ -577,6 +577,10 @@ namespace scenemodel::test
             assertError(R"({"background": {"sky": {"suns": [{"distance": 3e7}]}}})",
                         "background.sky.suns[0]: a further sun needs its 'distance' and its 'period' around the first "
                         "one");
+            assertError(R"({"background": {"sky": {"clouds": [{}, {"cover": 2}]}}})",
+                        "background.sky.clouds[1].cover: expected a number from 0 to 1");
+            assertError(R"({"background": {"sky": {"air": false, "clouds": [{}]}}})",
+                        "background.sky: 'clouds' need 'air'");
             assertError(R"({"background": {"sky": {"bodies": [{}, {"inclination": 181}]}}})",
                         "background.sky.bodies[1].inclination: expected a number from 0 to 180");
             assertError(R"({"background": {"sky": {"bodies": [{"bands": 0.5}]}}})",
@@ -727,6 +731,37 @@ namespace scenemodel::test
             Assert::IsTrue(written.find("air") == std::string::npos, wide(written).c_str(), LINE_INFO());
             Assert::IsFalse(readOk(R"({"background": {"sky": {}}})").background.stars.has_value(), L"none",
                             LINE_INFO());
+        }
+
+        // A sky's clouds with every value they have, and by their kinds' defaults
+        TEST_METHOD(readsAndWritesASkysClouds)
+        {
+            const auto scene = readOk(
+                R"({"background": {"sky": {"clouds": [{"name": "veil", "size": 5000, "kind": "cirrus", "seed": 3,)"
+                R"( "cover": 0.25, "height": 8000, "thickness": 700, "distance": 900, "windSpeed": 12,)"
+                R"( "windDirection": 90}, {"kind": "stratocumulus"}, {}]}}})"
+            );
+            const auto& clouds = scene.background.clouds;
+            using raytracer::sky::CloudKind;
+            Assert::AreEqual(static_cast<ASizeT>(3), clouds.size(), L"three layers", LINE_INFO());
+            const auto expected = CloudsModel{
+                "veil", CloudKind::Cirrus, 3, static_cast<Float>(0.25), static_cast<Float>(8000),
+                static_cast<Float>(700), static_cast<Float>(5000), static_cast<Float>(900), static_cast<Float>(12),
+                static_cast<Float>(90)
+            };
+            Assert::IsTrue(clouds[0] == expected, L"the veil", LINE_INFO());
+            Assert::IsTrue(clouds[1] == CloudsModel::of(CloudKind::Stratocumulus), L"a kind's own", LINE_INFO());
+            Assert::IsTrue(clouds[2] == CloudsModel{}, L"cumulus", LINE_INFO());
+            const auto text = writeSceneJson(scene);
+            Assert::IsTrue(readOk(text) == scene, wide(text).c_str(), LINE_INFO());
+            Assert::IsTrue(text.find(R"({"kind": "stratocumulus", "seed": 1})") != std::string::npos,
+                           wide(text).c_str(), LINE_INFO());
+
+            // without air they stay with the model alone
+            auto space = scene;
+            space.background.air = false;
+            const auto written = writeSceneJson(space);
+            Assert::IsTrue(written.find("clouds") == std::string::npos, wide(written).c_str(), LINE_INFO());
         }
 
         // A sky's suns, moons and planets with every value they have, and by their defaults

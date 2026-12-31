@@ -52,6 +52,8 @@ set(SOURCES
         src/scenemodel/spot_angles.cpp
         src/scenemodel/celestial_places.cpp
         src/scenemodel/sky_compilation.cpp
+        src/scenemodel/clouds_compilation.cpp
+        src/scenemodel/CloudsModel.cpp
         src/scenemodel/true_anomaly.cpp
         src/scenemodel/star_orientation.cpp
         src/scenemodel/sun_position.cpp
@@ -142,9 +144,11 @@ set(HEADERS
         include/scenemodel/OrbitModel.h
         include/scenemodel/RingsModel.h
         include/scenemodel/StarsModel.h
+        include/scenemodel/CloudsModel.h
         include/scenemodel/SunModel.h
         include/scenemodel/celestial_places.h
         include/scenemodel/sky_compilation.h
+        include/scenemodel/clouds_compilation.h
         include/scenemodel/true_anomaly.h
         include/scenemodel/star_orientation.h
         include/scenemodel/sun_position.h

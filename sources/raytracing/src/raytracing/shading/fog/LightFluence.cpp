@@ -251,12 +251,13 @@ namespace raytracer
         }
 
         // A direction to a directional light's disc, evenly in its cone: its emittance is the irradiance across it
-        [[nodiscard]] LightFluence distantFluence(const LightInfo& light, const Float4& xi) noexcept
+        [[nodiscard]] LightFluence
+        distantFluence(const LightInfo& light, const Float4& point, const Float4& xi) noexcept
         {
             LightFluence fluence;
             fluence.direction = light.direction;
             fluence.distance = std::numeric_limits<Float>::max();
-            fluence.factor = One<Float>();
+            fluence.factor = light.shade ? light.shade->at(point) : One<Float>();
             if (light.angularRadius() > Zero<Float>())
             {
                 const auto cosine = One<Float>() - x(xi) * (One<Float>() - light.angularRadiusCosine());
@@ -278,7 +279,7 @@ namespace raytracer
     {
         if (light.isDirectional())
         {
-            return distantFluence(light, Float4(x1(xiX), x1(xiY), Zero<Float>(), Zero<Float>()));
+            return distantFluence(light, point, Float4(x1(xiX), x1(xiY), Zero<Float>(), Zero<Float>()));
         }
         const auto areaSpot = light.isSpot() && !light.spot->pointEmitter();
         if (!areaSpot && !light.isShape() && !light.isForm() && !light.isBox() && !(light.radius > Zero<Float>()))

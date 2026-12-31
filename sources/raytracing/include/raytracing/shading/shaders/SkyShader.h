@@ -72,7 +72,7 @@ namespace raytracer
         [[nodiscard]] Float8 lightOfHeavens(const BackgroundQuery& query) const noexcept;
 
         // The luminance of the irradiance by the stars' glow on a surface facing the unit direction, and the linear
-        // sRGB of its radiance averaged over all directions
+        // sRGB of its radiance averaged over all directions (of a sky with stars)
         [[nodiscard]] Float starIrradiance(const Float4& normal) const noexcept;
         [[nodiscard]] Float4 meanStarRGB() const noexcept;
 
@@ -165,5 +165,27 @@ namespace raytracer
 
         // The first light's
         [[nodiscard]] const sky::HosekWilkieSky& getModel() const noexcept;
+
+        // Its parts, for what stands before it (CloudedSkyShader), all brightened:
+        // the radiance per band towards a unit direction of the world, the ground's below the horizon, without what
+        // stands behind the air
+        [[nodiscard]] sky::HosekWilkieSky::BandBlocks clearSky(const Float4& direction) const noexcept;
+        // what stands behind the air, as a ray finds it through the air
+        [[nodiscard]] Float8 behindTheAir(const BackgroundQuery& query) const noexcept;
+        // the lights as given, and the exposure of their light outside the air
+        [[nodiscard]] std::span<const sky::SkyLight> getLights() const noexcept;
+        [[nodiscard]] Float getExposure() const noexcept;
+        // whether a light above the horizon lights the ground
+        [[nodiscard]] bool isSunlit() const noexcept;
+        // the irradiance per band by the sky on a surface facing up, and by a light on one facing it (none by one below
+        // the horizon or one that doesn't count)
+        [[nodiscard]] sky::HosekWilkieSky::BandBlocks skyIrradiance() const noexcept;
+        [[nodiscard]] sky::HosekWilkieSky::BandBlocks sunlightFacing(ASizeT index) const noexcept;
+        // the stars' part of daylight and of meanRGB, 0 without stars
+        [[nodiscard]] Float starlight(const Float4& normal) const noexcept;
+        [[nodiscard]] Float4 meanStarlight() const noexcept;
+
+        // The linear sRGB of band values, no channel below 0
+        [[nodiscard]] static Float4 displayRGB(const sky::HosekWilkieSky::BandBlocks& bands) noexcept;
     };
 }

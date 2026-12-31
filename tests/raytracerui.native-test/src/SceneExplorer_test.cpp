@@ -1988,6 +1988,26 @@ namespace raytracerui::test
                 IM_CHECK(!shows(moon + "/Craters") && shows(moon + "/Turbulence"));
                 click((moon + "/Remove").c_str());
                 IM_CHECK(sky.bodies.size() == 1 && counted.scene.getLights().size() == lampCount + 2);
+                ctx->ItemClose(ctx->GetID("Bodies/###list", background));
+
+                open("Clouds/###list");
+                IM_CHECK(!shows("Clouds/###list/Sunlight"));
+                click("Clouds/###list/Add cumulus");
+                click("Clouds/###list/Add cirrus");
+                IM_CHECK(sky.clouds.size() == 2 && session.throughClouds() < One<Float>());
+                const std::string layer = "Clouds/###list/$$0/###entry";
+                open(layer.c_str());
+                ctx->ItemInputValue(ctx->GetID((layer + "/Base height/##value").c_str(), background), 900.f);
+                IM_CHECK(sky.clouds[0].height == static_cast<Float>(900));
+                click((layer + "/Kind/##value").c_str());
+                ctx->ItemClick("//$FOCUSED/Altocumulus");
+                IM_CHECK(sky.clouds[0].height == CloudsModel::of(sky.clouds[0].kind).height);
+                ctx->ItemInputValue(ctx->GetID((layer + "/Cover/##value").c_str(), background), 0.f);
+                IM_CHECK(!shows(layer + "/Base height"));
+                click((layer + "/Remove").c_str());
+                IM_CHECK(sky.clouds.size() == 1);
+                click("Air/##value");
+                IM_CHECK(!shows("Clouds/###list"));
             });
             Assert::IsTrue(failure.empty(), failure.c_str(), LINE_INFO());
         }

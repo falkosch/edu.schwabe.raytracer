@@ -1,7 +1,7 @@
 {
   "$schema": "scene.schema.json",
   "name": "Alien Sky",
-  "description": "Dusk on the moon of a ringed giant: a white sun and an orange one that circles it go down together between eroded hills, two small moons stand in other phases, the first stars come out, and a still lake shows it all once more. Orbits, sizes and the time put them all where they are: move the time or the day in the background's settings, and the suns rise and set, the rings follow, and the moons go through their phases",
+  "description": "Dusk on the moon of a ringed giant: a white sun and an orange one that circles it go down together between eroded hills, two small moons stand in other phases, the first stars come out, clouds glow from below, and a still lake shows it all once more. Orbits, sizes and the time put them all where they are: move the time or the day in the background's settings, and the suns rise and set, the rings follow, the moons go through their phases, and the wind carries the clouds on",
   "camera": {"position": [0, 1.5, 8.5], "lookAt": [0, 1.6, 0], "fieldOfView": 78},
   "background": {
     "sky": {
@@ -76,7 +76,19 @@
           "brightness": 12
         }
       ],
-      "stars": {"seed": 5, "brightness": 500000.0}
+      "stars": {"seed": 5, "brightness": 500000.0},
+      "clouds": [
+        {"name": "ice veils", "kind": "cirrus", "seed": 5, "cover": 0.35},
+        {
+          "name": "evening heaps",
+          "kind": "cumulus",
+          "seed": 5,
+          "cover": 0.33,
+          "height": 1400,
+          "thickness": 900,
+          "size": 1100
+        }
+      ]
     }
   },
   "objects": [

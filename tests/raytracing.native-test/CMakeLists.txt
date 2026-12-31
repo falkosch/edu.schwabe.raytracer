@@ -136,6 +136,7 @@ set(SOURCES
         src/raytracing/shading/brdf/SpecularAlbedo_test.cpp
         src/raytracing/shading/brdf/SpecularFresnel_test.cpp
         src/raytracing/shading/shaders/BoxFacesShader_test.cpp
+        src/raytracing/shading/shaders/CloudedSkyShader_test.cpp
         src/raytracing/shading/shaders/ColorEnvironmentShader_test.cpp
         src/raytracing/shading/shaders/ColorSpectrumBackgroundShader_test.cpp
         src/raytracing/shading/shaders/HDRImageChannelShader_test.cpp
@@ -151,6 +152,9 @@ set(SOURCES
         src/raytracing/shading/sky/Heavens_test.cpp
         src/raytracing/shading/sky/StarField_test.cpp
         src/raytracing/shading/sky/air_transmittance_test.cpp
+        src/raytracing/shading/sky/clouds/CloudLayer_test.cpp
+        src/raytracing/shading/sky/clouds/Clouds_test.cpp
+        src/raytracing/shading/LightShade_test.cpp
         src/raytracing/shading/sky/sunlight_test.cpp
         src/raytracing/shading/sky/uncovered_share_test.cpp
         src/raytracing/shading/sky/daylight_beyond_test.cpp

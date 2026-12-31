@@ -16,6 +16,7 @@
 #include <raytracing/scene/Scene.h>
 #include <raytracing/shading/fog/WispNoise.h>
 #include <raytracing/shading/sky/PlacedStars.h>
+#include <raytracing/shading/sky/clouds/CloudLayer.h>
 
 #include <map>
 #include <memory>
@@ -86,8 +87,12 @@ namespace scenemodel
         // them, without air and shadows, is lit to; 0 without stars. Safe to call from any thread
         [[nodiscard]] Float starLight() const;
 
+        // The share of the first sun's light that the sky's clouds as applied last let through on average (while it is
+        // below the horizon, of light from straight above); 1 without clouds. Safe to call from any thread
+        [[nodiscard]] Float throughClouds() const;
+
         // An open sky's apparent temperature at the zenith (degrees Celsius): the given one, a clear sky's, 40 degrees
-        // below the air's, over a physical sky, or none
+        // below the air's, over a physical sky, less where clouds cover it (clearShareForHeat), or none
         [[nodiscard]] static std::optional<Float>
         skyTemperature(const HeatModel& heat, const BackgroundModel& background) noexcept;
 
@@ -152,6 +157,8 @@ namespace scenemodel
         // surfaces, by their seeds
         std::shared_ptr<const raytracer::sky::StarField> starField;
         std::map<UInt_32, std::shared_ptr<const raytracer::WispNoise>> surfaceNoises;
+        // The background's layers of clouds
+        std::vector<std::shared_ptr<const raytracer::sky::CloudLayer>> cloudLayers;
         // The mean radiance of a sky without air, its suns' light with it (linear sRGB)
         Float4 lightOfSpace{Zero<Float4>()};
 
@@ -195,6 +202,7 @@ namespace scenemodel
         std::vector<CompiledObjectInfo> volumeInfos;
         Float environmentBrightness{};
         Float starBrightness{};
+        Float cloudPassage{One<Float>()};
         Float ambientBrightness{};
 
         void rebuild(const SceneModel& model);
@@ -343,7 +351,13 @@ namespace scenemodel
         // The background's shader; an environment of the same image in the same projection as the scene's keeps its
         // sampler (turning or brightening it builds no new grid). An ambient light that follows the background is set
         // after it
-        void setBackground(const BackgroundModel& background);
+        // unitsPerMeter: how large the scene is, for the clouds' shadows
+        void setBackground(const BackgroundModel& background, Float unitsPerMeter);
+
+        // The clouds of a sky with air as the raytracer generates them: layers and noises are kept while what they are
+        // made of stays
+        [[nodiscard]] std::vector<std::shared_ptr<const raytracer::sky::CloudLayer>>
+        cloudLayersOf(const BackgroundModel& background);
 
         // The stars of a sky as they stand at its place and time, times both their brightnesses; none for others
         [[nodiscard]] std::optional<raytracer::sky::PlacedStars> placedStars(const BackgroundModel& background);

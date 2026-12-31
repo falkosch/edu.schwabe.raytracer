@@ -2,6 +2,7 @@
 
 #include "EmitterKind.h"
 #include "FormLightGeometry.h"
+#include "LightShade.h"
 #include "LightSurface.h"
 #include "PhotometricLightGeometry.h"
 #include "ShapeLightGeometry.h"
@@ -127,6 +128,10 @@ namespace raytracer
 
         // The sun's behind the air (ASTM G173's direct light)
         static constexpr auto SunInfrared = static_cast<Float>(1.25);
+
+        // How much of a directional light reaches each point past what stands far before it: a sky's clouds. Null for
+        // all of it
+        std::shared_ptr<const LightShade> shade{};
 
         // Its place among the scene's lights (SceneShader::getLights), set by who puts it there, so that a hit on its
         // glowing object finds its spectrum without a search (SceneShader::lightIndexOf, which checks it and searches

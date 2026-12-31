@@ -43,6 +43,7 @@
 #include "raytracing/shading/shaders/SpaceShader.h"
 #include "raytracing/shading/shaders/HDRImageChannelShader.h"
 #include "raytracing/shading/shaders/HDRImageShader.h"
+#include "raytracing/shading/shaders/CloudedSkyShader.h"
 #include "raytracing/shading/shaders/ColorEnvironmentShader.h"
 #include "raytracing/shading/shaders/ColorSpectrumBackgroundShader.h"
 #include "raytracing/shading/shaders/RGBBackgroundShader.h"

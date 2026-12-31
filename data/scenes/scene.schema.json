@@ -307,8 +307,15 @@
                 "sun": {"$ref": "#/$defs/sun"},
                 "suns": {"description": "Further suns, which circle the first one", "type": "array", "items": {"$ref": "#/$defs/furtherSun"}},
                 "bodies": {"description": "Moons and planets", "type": "array", "items": {"$ref": "#/$defs/celestialBody"}},
-                "stars": {"$ref": "#/$defs/stars"}
-              }
+                "stars": {"$ref": "#/$defs/stars"},
+                "clouds": {
+                  "description": "Layers of clouds, lit by the suns and moons, which shade the scene; with air alone",
+                  "type": "array",
+                  "items": {"$ref": "#/$defs/clouds"}
+                }
+              },
+              "if": {"properties": {"air": {"const": false}}, "required": ["air"]},
+              "then": {"not": {"required": ["clouds"]}}
             },
             "environmentLight": {
               "description": "Without air: whether the stars light the scene as an environment does, by shadow rays, through portals and in the fog; else by the diffuse and glossy rays that find them alone",
@@ -417,6 +424,56 @@
         "galaxyTilt": {"type": "number", "minimum": 0, "maximum": 180, "default": 62.87, "description": "Degrees between the band's plane and the planet's equator"},
         "galaxyNode": {"type": "number", "default": 282.86, "description": "The right ascension in degrees at which the band crosses the equator northwards"},
         "galaxyCenter": {"type": "number", "default": -32.93, "description": "Where along the band its middle lies, its brightest part: degrees from that crossing"}
+      }
+    },
+    "clouds": {
+      "description": "A layer of clouds, generated from a seed. What isn't given is as usual for its kind",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string"},
+        "kind": {
+          "enum": ["cumulus", "stratocumulus", "altocumulus", "cirrus"],
+          "default": "cumulus",
+          "description": "Heaps with flat bases; a low, broken blanket; a thin sheet of small puffs; high veils of ice in strands along the wind"
+        },
+        "seed": {"type": "integer", "minimum": 0, "maximum": 1073741824, "default": 1, "description": "Other clouds"},
+        "cover": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "The share of the sky that they cover: 0.4 (cumulus), 0.7, 0.5, 0.6 (cirrus) by default"
+        },
+        "height": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Their base above the ground in metres: 1200 (cumulus), 1000, 4000, 9000 (cirrus) by default"
+        },
+        "thickness": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "How thick the layer is in metres: 1500 (cumulus), 600, 400, 1000 (cirrus) by default"
+        },
+        "size": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "How large its clouds are in metres: 1500 (cumulus), 1500, 700, 9000 (cirrus) by default"
+        },
+        "distance": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "The metres over which light falls to 1/e in the middle of a cloud: 25 (cumulus), 30, 100, 1500 (cirrus) by default"
+        },
+        "windSpeed": {
+          "type": "number",
+          "minimum": 0,
+          "description": "How fast the wind carries them from midnight on, in m/s: 8 (cumulus), 8, 15, 30 (cirrus) by default"
+        },
+        "windDirection": {
+          "type": "number",
+          "default": 270,
+          "description": "Where the wind comes from: degrees from north towards east, 270 a west wind"
+        }
       }
     },
     "portals": {

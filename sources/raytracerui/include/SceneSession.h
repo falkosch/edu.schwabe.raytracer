@@ -100,6 +100,9 @@ namespace raytracerui
         // without stars); any thread
         [[nodiscard]] Float starLight() const;
 
+        // The share of the first sun's light that the sky's clouds let through (SceneCompiler::throughClouds)
+        [[nodiscard]] Float throughClouds() const;
+
         // How bright the ambient light lights a white surface, as compiled last (what it takes of the background where
         // it follows that); any thread
         [[nodiscard]] Float ambientLight() const;

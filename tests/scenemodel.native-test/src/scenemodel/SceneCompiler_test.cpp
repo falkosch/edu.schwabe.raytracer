@@ -3730,6 +3730,98 @@ namespace scenemodel::test
             Assert::AreEqual(Zero<Float>(), compiler.ambientLight(), L"nor ambient light", LINE_INFO());
         }
 
+        // Clouds come and go in place; the wind carries them on with the time, and their noises stay
+        TEST_METHOD(aSkysCloudsShadeItsSun)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            model.background.kind = BackgroundKind::Sky;
+            model.background.time = static_cast<Float>(12);
+            model.ambient.backgroundShare = One<Float>();
+            compiler.apply(model);
+            const auto shown = [&] { return dynamic_cast<const raytracer::CloudedSkyShader*>(scene.environment()); };
+            const auto& sun = *scene.getLights().front();
+            Assert::IsTrue(!shown() && !sun.shade, L"a clear sky", LINE_INFO());
+            Assert::AreEqual(One<Float>(), compiler.throughClouds(), L"all its light", LINE_INFO());
+            const auto clearLight = compiler.environmentLight();
+            const auto clearAmbient = compiler.ambientLight();
+
+            model.background.clouds.emplace_back();
+            compiler.apply(model);
+            Assert::IsNotNull(shown(), L"clouds", LINE_INFO());
+            Assert::IsTrue(&sun == scene.getLights().front().get() && sun.shade, L"in place", LINE_INFO());
+            const auto passed = compiler.throughClouds();
+            Assert::IsTrue(passed > Zero<Float>() && passed < One<Float>(), L"a part of it", LINE_INFO());
+            Assert::AreEqual(sun.shade->mean(), passed, L"the sun's", LINE_INFO());
+            Assert::IsTrue(compiler.environmentLight() != clearLight, L"another day", LINE_INFO());
+            Assert::IsTrue(compiler.ambientLight() != clearAmbient, L"another ambient light", LINE_INFO());
+            const auto layer = shown()->getClouds().getLayers().front();
+
+            // what leaves the sky as it is keeps them
+            model.background.portals.emplace_back();
+            compiler.apply(model);
+            Assert::IsTrue(layer == shown()->getClouds().getLayers().front(), L"kept", LINE_INFO());
+
+            model.background.time = static_cast<Float>(13);
+            compiler.apply(model);
+            const auto later = shown()->getClouds().getLayers().front();
+            Assert::AreEqual(
+                static_cast<Float>(8 * 13 * 3600), later->getParameters().drift, L"carried on", LINE_INFO()
+            );
+            Assert::IsTrue(layer->getNoises() == later->getNoises(), L"their noises kept", LINE_INFO());
+
+            // a scene of another size takes other shades
+            const auto before = sun.shade;
+            model.heat.unitsPerMeter = static_cast<Float>(0.01);
+            compiler.apply(model);
+            Assert::IsFalse(before == sun.shade, L"another size", LINE_INFO());
+
+            // a cover of nothing is a clear sky; without air there are none
+            model.background.clouds.front().cover = Zero<Float>();
+            compiler.apply(model);
+            Assert::IsTrue(!shown() && scene.environment() && !sun.shade, L"none left", LINE_INFO());
+            model.background.clouds.front().cover = Half<Float>();
+            model.background.air = false;
+            compiler.apply(model);
+            Assert::IsTrue(!shown() && !scene.getLights().front()->shade, L"space", LINE_INFO());
+            Assert::AreEqual(One<Float>(), compiler.throughClouds(), L"nothing before it", LINE_INFO());
+        }
+
+        // The wind blows from where it is said to come, against north; clouds warm the sky for the thermal camera
+        TEST_METHOD(cloudsTakeTheWindAndTheSkysCold)
+        {
+            BackgroundModel background;
+            background.kind = BackgroundKind::Sky;
+            background.time = One<Float>();
+            CloudsModel clouds;
+            clouds.windSpeed = static_cast<Float>(10);
+            const auto windOf = [&] { return compileClouds(clouds, background); };
+            const auto assertWind = [&](const double alongX, const double alongZ)
+            {
+                const auto parameters = windOf();
+                Assert::AreEqual(static_cast<Float>(alongX), x(parameters.wind), static_cast<Float>(1e-5), L"x",
+                                 LINE_INFO());
+                Assert::AreEqual(static_cast<Float>(alongZ), y(parameters.wind), static_cast<Float>(1e-5), L"z",
+                                 LINE_INFO());
+            };
+            // from the west towards the east: +x with north towards -z
+            assertWind(1.0, 0.0);
+            clouds.windDirection = Zero<Float>();
+            assertWind(0.0, 1.0);
+            background.north = static_cast<Float>(90);
+            assertWind(-1.0, 0.0);
+            Assert::AreEqual(static_cast<Float>(36000), windOf().drift, L"an hour of it", LINE_INFO());
+
+            const HeatModel heat;
+            const auto clear = SceneCompiler::skyTemperature(heat, background).value();
+            clouds.cover = One<Float>();
+            background.clouds = {clouds};
+            const auto overcast = SceneCompiler::skyTemperature(heat, background).value();
+            Assert::IsTrue(clear < overcast && overcast < heat.air, L"warmer than a clear one", LINE_INFO());
+        }
+
         // The sky's suns, moons and planets are the scene's last lights: they move in place, one more rebuilds
         TEST_METHOD(aSkysSunsAndMoonsAreTheLastLights)
         {

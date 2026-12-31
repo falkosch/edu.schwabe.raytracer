@@ -3,6 +3,7 @@
 
 #include "raytracing/shading/SpectralContext.h"
 #include "raytracing/shading/sky/air_transmittance.h"
+#include "raytracing/shading/sky/band_wavelengths.h"
 #include "raytracing/shading/sky/daylight_beyond.h"
 #include "raytracing/shading/sky/sky_direction.h"
 #include "raytracing/shading/sky/sunlight.h"
@@ -32,17 +33,7 @@ namespace raytracer
             );
         }
 
-        // The model's bands' wavelengths in two blocks of 8: 320 nm on, 40 nm apart (the lanes beyond the last band
-        // unused)
-        [[nodiscard]] Float8 bandWavelengths(const ASizeT block) noexcept
-        {
-            alignas(YMM_ALIGNMENT) std::array<Float, 8> wavelengths;
-            for (auto lane = Zero<ASizeT>(); lane < wavelengths.size(); ++lane)
-            {
-                wavelengths[lane] = static_cast<Float>(320 + 40 * static_cast<int>(8 * block + lane));
-            }
-            return Float8(wavelengths.data());
-        }
+        using sky::bandWavelengths;
 
         // The bands' values of two blocks as the model takes them
         [[nodiscard]] std::array<double, sky::HosekWilkieBands> bandValues(const Float8& lower, const Float8& upper)
@@ -400,9 +391,7 @@ namespace raytracer
         const auto& context = query.spectralContext;
         const auto radiance = sky::HosekWilkieSky::spectrum(radianceTowards(direction), context.wavelengths)
             * Float8(getBrightness());
-        // (a branch: few skies have stars and moons)
-        const auto ofHeavens = !heavens.empty() && (starsLight || !query.gathersLight) ? lightOfHeavens(query)
-                                                                                       : Zero<Float8>();
+        const auto ofHeavens = behindTheAir(query);
         if (context.range.isVisible())
         {
             return spectral::Spectrum{radiance + ofHeavens};
@@ -454,17 +443,7 @@ namespace raytracer
                 bands[1] += plain ? sunLight[1] * sunShare : sunLight[1] * sources[index].weights[1] * sunShare;
             }
         }
-        alignas(YMM_ALIGNMENT) std::array<Float, 16> values;
-        store(bands[0], values.data());
-        store(bands[1], values.data() + 8);
-        // held beyond the bands, as HosekWilkieSky::spectrum
-        const auto mean = spectral::CumulativeSpectrum::measured(
-            static_cast<Float>(320), static_cast<Float>(40),
-            std::span<const Float>(values.data(), sky::HosekWilkieBands)
-        );
-        // (a spectrum beyond sRGB's gamut keeps no negative channel)
-        const auto ofSky =
-            max(zeroW(spectral::xyzToDisplayRGB(mean.xyz()).value), Zero<Float4>()) * Float4(getBrightness());
+        const auto ofSky = displayRGB(bands) * Float4(getBrightness());
         return heavens.getStars() ? ofSky + meanStarRGB() : ofSky;
     }
 
@@ -633,5 +612,97 @@ namespace raytracer
     const sky::HosekWilkieSky& SkyShader::getModel() const noexcept
     {
         return *models.front();
+    }
+
+    sky::HosekWilkieSky::BandBlocks SkyShader::clearSky(const Float4& direction) const noexcept
+    {
+        const auto radiance = radianceTowards(toFrame(direction));
+        const auto factor = Float8(getBrightness());
+        return {radiance[0] * factor, radiance[1] * factor};
+    }
+
+    Float8 SkyShader::behindTheAir(const BackgroundQuery& query) const noexcept
+    {
+        // (a branch: few skies have stars and moons)
+        return !heavens.empty() && (starsLight || !query.gathersLight) ? lightOfHeavens(query) : Zero<Float8>();
+    }
+
+    std::span<const sky::SkyLight> SkyShader::getLights() const noexcept
+    {
+        return skyLights;
+    }
+
+    Float SkyShader::getExposure() const noexcept
+    {
+        return exposed;
+    }
+
+    bool SkyShader::isSunlit() const noexcept
+    {
+        return sunlit;
+    }
+
+    sky::HosekWilkieSky::BandBlocks SkyShader::skyIrradiance() const noexcept
+    {
+        const auto factor = Float8(getBrightness());
+        if (sources.empty())
+        {
+            const auto& bands = models.front()->skyIrradiance();
+            return {bands[0] * factor, bands[1] * factor};
+        }
+        sky::HosekWilkieSky::BandBlocks sum{Zero<Float8>(), Zero<Float8>()};
+        for (const auto& source : sources)
+        {
+            const auto& bands = source.model->skyIrradiance();
+            sum[0] += bands[0] * source.weights[0] * factor;
+            sum[1] += bands[1] * source.weights[1] * factor;
+        }
+        return sum;
+    }
+
+    sky::HosekWilkieSky::BandBlocks SkyShader::sunlightFacing(const ASizeT index) const noexcept
+    {
+        // (the light's elevation too: its model is that of the sun at the horizon below it)
+        const auto& itsModel = *models[index];
+        if (!lightsSky[index] || !(skyLights[index].elevation > Zero<Float>()))
+        {
+            return {Zero<Float8>(), Zero<Float8>()};
+        }
+        // the horizontal irradiance per the sine of the elevation
+        const auto& bands = itsModel.sunIrradiance();
+        const auto facing = Float8(getBrightness() / std::sin(itsModel.elevation()));
+        if (sources.empty())
+        {
+            return {bands[0] * facing, bands[1] * facing};
+        }
+        const auto source = static_cast<ASizeT>(
+            std::count(lightsSky.begin(), lightsSky.begin() + static_cast<std::ptrdiff_t>(index), true)
+        );
+        const auto& weights = sources[source].weights;
+        return {bands[0] * weights[0] * facing, bands[1] * weights[1] * facing};
+    }
+
+    Float SkyShader::starlight(const Float4& normal) const noexcept
+    {
+        return heavens.getStars() ? starIrradiance(normal) : Zero<Float>();
+    }
+
+    Float4 SkyShader::meanStarlight() const noexcept
+    {
+        return heavens.getStars() ? meanStarRGB() : Zero<Float4>();
+    }
+
+    Float4 SkyShader::displayRGB(const sky::HosekWilkieSky::BandBlocks& bands) noexcept
+    {
+        alignas(YMM_ALIGNMENT) std::array<Float, 16> values;
+        store(bands[0], values.data());
+        store(bands[1], values.data() + 8);
+        // held beyond the bands, as HosekWilkieSky::spectrum
+        const auto spectrum = spectral::CumulativeSpectrum::measured(
+            static_cast<Float>(320), static_cast<Float>(40),
+            std::span<const Float>(values.data(), sky::HosekWilkieBands)
+        );
+        // (a spectrum beyond sRGB's gamut keeps no negative channel)
+        return max(zeroW(spectral::xyzToDisplayRGB(spectrum.xyz()).value), Zero<Float4>());
     }
 }

@@ -205,6 +205,13 @@ namespace scenemodel
             Named{raytracer::sky::SurfaceKind::Gas, "gas"},
         };
 
+        constexpr std::array CloudKinds{
+            Named{raytracer::sky::CloudKind::Cumulus, "cumulus"},
+            Named{raytracer::sky::CloudKind::Stratocumulus, "stratocumulus"},
+            Named{raytracer::sky::CloudKind::Altocumulus, "altocumulus"},
+            Named{raytracer::sky::CloudKind::Cirrus, "cirrus"},
+        };
+
         constexpr std::array FogShapes{
             Named{raytracer::FogShape::Everywhere, "everywhere"},
             Named{raytracer::FogShape::Box, "box"},
@@ -2446,6 +2453,30 @@ namespace scenemodel
                 return stars;
             }
 
+            [[nodiscard]] CloudsModel clouds(const json::value& value)
+            {
+                CloudsModel clouds;
+                const auto* found = object(value);
+                if (!found)
+                {
+                    return clouds;
+                }
+                keys(*found, {"name", "kind", "seed", "cover", "height", "thickness", "size", "distance", "windSpeed",
+                              "windDirection"});
+                // (the kind first: the others' defaults are its own)
+                field(*found, "kind", [&](const auto& v) { clouds = CloudsModel::of(enumeration(v, CloudKinds)); });
+                field(*found, "name", [&](const auto& v) { clouds.name = string(v); });
+                field(*found, "seed", [&](const auto& v) { clouds.seed = integer(v, 0, CloudsModel::MaxSeed); });
+                field(*found, "cover", [&](const auto& v) { clouds.cover = within(v, Zero<Float>(), One<Float>()); });
+                field(*found, "height", [&](const auto& v) { clouds.height = nonNegative(v); });
+                field(*found, "thickness", [&](const auto& v) { clouds.thickness = positive(v); });
+                field(*found, "size", [&](const auto& v) { clouds.size = positive(v); });
+                field(*found, "distance", [&](const auto& v) { clouds.distance = positive(v); });
+                field(*found, "windSpeed", [&](const auto& v) { clouds.windSpeed = nonNegative(v); });
+                field(*found, "windDirection", [&](const auto& v) { clouds.windDirection = number(v); });
+                return clouds;
+            }
+
             // An orbit's values beside what circles it: all but the distance only where the orbit is the object's own
             void orbit(const json::object& found, OrbitModel& orbit)
             {
@@ -2629,7 +2660,7 @@ namespace scenemodel
                         return;
                     }
                     keys(*sky, {"latitude", "day", "time", "axialTilt", "north", "turbidity", "ground", "brightness",
-                                "air", "sun", "suns", "bodies", "stars"});
+                                "air", "sun", "suns", "bodies", "stars", "clouds"});
                     field(*sky, "latitude", [&](const auto& l)
                     {
                         background.latitude = within(l, static_cast<Float>(-90), static_cast<Float>(90));
@@ -2673,6 +2704,18 @@ namespace scenemodel
                         }
                     });
                     field(*sky, "stars", [&](const auto& s) { background.stars = stars(s); });
+                    if (sky->contains("clouds") && !background.air)
+                    {
+                        fail("'clouds' need 'air'");
+                        return;
+                    }
+                    field(*sky, "clouds", [&](const auto& c)
+                    {
+                        if (const auto* layers = array(c))
+                        {
+                            elements(*layers, [&](const auto& item) { background.clouds.push_back(clouds(item)); });
+                        }
+                    });
                 });
                 return background;
             }
@@ -4461,6 +4504,34 @@ namespace scenemodel
             return object;
         }
 
+        [[nodiscard]] json::value clouds(const CloudsModel& clouds)
+        {
+            const auto usual = CloudsModel::of(clouds.kind);
+            json::object object;
+            if (!clouds.name.empty())
+            {
+                object["name"] = text(clouds.name);
+            }
+            // (the kind and the seed also where they are the defaults: they are what the clouds are)
+            object["kind"] = nameOf(CloudKinds, clouds.kind);
+            object["seed"] = clouds.seed;
+            const auto write = [&object](const char* const name, const Float value, const Float usualValue)
+            {
+                if (value != usualValue)
+                {
+                    object[name] = number(value);
+                }
+            };
+            write("cover", clouds.cover, usual.cover);
+            write("height", clouds.height, usual.height);
+            write("thickness", clouds.thickness, usual.thickness);
+            write("size", clouds.size, usual.size);
+            write("distance", clouds.distance, usual.distance);
+            write("windSpeed", clouds.windSpeed, usual.windSpeed);
+            write("windDirection", clouds.windDirection, usual.windDirection);
+            return object;
+        }
+
         [[nodiscard]] json::value background(const BackgroundModel& background)
         {
             json::object object;
@@ -4556,6 +4627,16 @@ namespace scenemodel
                 if (background.stars)
                 {
                     sky["stars"] = stars(*background.stars);
+                }
+                // (without air a sky has none)
+                if (background.air && !background.clouds.empty())
+                {
+                    json::array layers;
+                    for (const auto& item : background.clouds)
+                    {
+                        layers.emplace_back(clouds(item));
+                    }
+                    sky["clouds"] = std::move(layers);
                 }
                 object["sky"] = std::move(sky);
                 return object;

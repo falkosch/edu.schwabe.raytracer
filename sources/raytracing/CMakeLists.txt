@@ -169,6 +169,7 @@ set(SOURCES
         src/raytracing/shading/EnvironmentPortal.cpp
         src/raytracing/shading/EnvironmentPortals.cpp
         src/raytracing/shading/LightInfo.cpp
+        src/raytracing/shading/LightShade.cpp
         src/raytracing/shading/LightSurface.cpp
         src/raytracing/shading/LightShading.cpp
         src/raytracing/shading/DispersedIndices.cpp
@@ -275,7 +276,14 @@ set(SOURCES
         src/raytracing/shading/sky/Heavens.cpp
         src/raytracing/shading/sky/PlacedStars.cpp
         src/raytracing/shading/sky/StarField.cpp
+        src/raytracing/shading/sky/air_depth.cpp
         src/raytracing/shading/sky/air_transmittance.cpp
+        src/raytracing/shading/sky/band_wavelengths.cpp
+        src/raytracing/shading/sky/clouds/BillowNoise.cpp
+        src/raytracing/shading/sky/clouds/CloudLayer.cpp
+        src/raytracing/shading/sky/clouds/CloudMap.cpp
+        src/raytracing/shading/sky/clouds/CloudNoises.cpp
+        src/raytracing/shading/sky/clouds/Clouds.cpp
         src/raytracing/shading/sky/sky_direction.cpp
         src/raytracing/shading/sky/sunlight.cpp
         src/raytracing/shading/sky/uncovered_share.cpp
@@ -290,6 +298,7 @@ set(SOURCES
         src/raytracing/shading/shaders/BumpShader.cpp
         src/raytracing/shading/shaders/SolidNoiseShader.cpp
         src/raytracing/shading/shaders/image_gradient.cpp
+        src/raytracing/shading/shaders/CloudedSkyShader.cpp
         src/raytracing/shading/shaders/ColorEnvironmentShader.cpp
         src/raytracing/shading/shaders/ColorSpectrumBackgroundShader.cpp
         src/raytracing/shading/shaders/RGBBackgroundShader.cpp
@@ -495,6 +504,7 @@ set(HEADERS
         include/raytracing/shading/EmitterKind.h
         include/raytracing/shading/EmitterSPD.h
         include/raytracing/shading/LightInfo.h
+        include/raytracing/shading/LightShade.h
         include/raytracing/shading/LightPolygon.h
         include/raytracing/shading/LightShading.h
         include/raytracing/shading/ObjectShader.h
@@ -540,6 +550,7 @@ set(HEADERS
         include/raytracing/shading/fog/LightFluence.h
         include/raytracing/shading/fog/PrimaryFog.h
         include/raytracing/shading/fog/WispNoise.h
+        include/raytracing/shading/fog/noise_cube.h
         include/raytracing/shading/fog/scatter_in_fog.h
         include/raytracing/shading/brdf/apply_brdf.h
         include/raytracing/shading/brdf/SpecularFresnel.h
@@ -635,7 +646,19 @@ set(HEADERS
         include/raytracing/shading/sky/SkyLight.h
         include/raytracing/shading/sky/StarField.h
         include/raytracing/shading/sky/SurfaceKind.h
+        include/raytracing/shading/sky/air_depth.h
         include/raytracing/shading/sky/air_transmittance.h
+        include/raytracing/shading/sky/band_wavelengths.h
+        include/raytracing/shading/sky/clouds/BillowNoise.h
+        include/raytracing/shading/sky/clouds/CloudKind.h
+        include/raytracing/shading/sky/clouds/CloudLayer.h
+        include/raytracing/shading/sky/clouds/CloudLayerParameters.h
+        include/raytracing/shading/sky/clouds/CloudLight.h
+        include/raytracing/shading/sky/clouds/CloudMap.h
+        include/raytracing/shading/sky/clouds/CloudNoises.h
+        include/raytracing/shading/sky/clouds/CloudSurroundings.h
+        include/raytracing/shading/sky/clouds/CloudView.h
+        include/raytracing/shading/sky/clouds/Clouds.h
         include/raytracing/shading/sky/sky_direction.h
         include/raytracing/shading/sky/sunlight.h
         include/raytracing/shading/sky/uncovered_share.h
@@ -652,6 +675,7 @@ set(HEADERS
         include/raytracing/shading/shaders/SolidNoiseShader.h
         include/raytracing/shading/shaders/image_gradient.h
         include/raytracing/shading/shaders/MultiplyByConstShader.h
+        include/raytracing/shading/shaders/CloudedSkyShader.h
         include/raytracing/shading/shaders/ColorEnvironmentShader.h
         include/raytracing/shading/shaders/ColorSpectrumBackgroundShader.h
         include/raytracing/shading/shaders/RGBBackgroundShader.h

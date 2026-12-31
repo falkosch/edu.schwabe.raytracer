@@ -31,6 +31,7 @@
 namespace raytracerui
 {
     using namespace scenemodel;
+    using raytracer::sky::CloudKind;
 
     namespace
     {
@@ -243,6 +244,10 @@ namespace raytracerui
         };
         constexpr std::array<Option<raytracer::sky::SurfaceKind>, 2> SurfaceKinds{
             {{raytracer::sky::SurfaceKind::Rock, "Rock"}, {raytracer::sky::SurfaceKind::Gas, "Gas"}}
+        };
+        constexpr std::array<Option<CloudKind>, 4> CloudKinds{
+            {{CloudKind::Cumulus, "Cumulus"}, {CloudKind::Stratocumulus, "Stratocumulus"},
+             {CloudKind::Altocumulus, "Altocumulus"}, {CloudKind::Cirrus, "Cirrus"}}
         };
         constexpr std::array<Option<raytracer::FogShape>, 4> FogShapes{
             {{raytracer::FogShape::Everywhere, "Everywhere"}, {raytracer::FogShape::Box, "Box"},
@@ -3146,6 +3151,99 @@ namespace raytracerui
             return changed;
         }
 
+        // The rows of a layer of clouds
+        bool cloudRows(CloudsModel& clouds)
+        {
+            auto changed = nameRow(clouds.name, "");
+            if (auto kind = clouds.kind; choiceRow(
+                "Kind", kind, CloudKinds,
+                "Cumulus: heaps with flat bases; stratocumulus: a low, broken blanket; altocumulus: a thin sheet of "
+                "small puffs; cirrus: high veils of ice in strands along the wind. Another kind begins with the "
+                "height, thickness, size and density that it usually has"
+            ))
+            {
+                auto usual = CloudsModel::of(kind);
+                usual.name = std::move(clouds.name);
+                usual.seed = clouds.seed;
+                usual.cover = clouds.cover;
+                usual.windDirection = clouds.windDirection;
+                clouds = std::move(usual);
+                changed = true;
+            }
+            changed |= seedRow("Cloud seed", clouds.seed, "Other clouds");
+            changed |= sliderRow("Cover", clouds.cover, 0.f, 1.f, "%.2f", "The share of the sky that they cover");
+            if (!(clouds.cover > Zero<Float>()))
+            {
+                return changed;
+            }
+            changed |= dragRow("Base height", clouds.height, 10.f, 0.f, FLT_MAX, "%.0f m",
+                               "How high they begin above the ground: cumulus at about 1 km, altocumulus at 4, cirrus "
+                               "at 9. After sunset the low sun reaches the high ones the longest",
+                               ImGuiSliderFlags_AlwaysClamp);
+            changed |= sizeRow("Thickness", clouds.thickness, "%.4g m", "How thick the layer is");
+            changed |= sizeRow("Cloud size", clouds.size, "%.4g m", "How large its clouds are");
+            changed |= sizeRow("Light falls in", clouds.distance, "%.4g m",
+                               "The distance over which light falls to 1/e in the middle of a cloud, as in a fog: 10 "
+                               "to 30 m in cumulus, over a kilometre in cirrus");
+            changed |= dragRow("Wind speed", clouds.windSpeed, 0.1f, 0.f, FLT_MAX, "%.1f m/s",
+                               "How fast the wind carries them on with the solar time",
+                               ImGuiSliderFlags_AlwaysClamp);
+            changed |= dragRow("Wind from", clouds.windDirection, 0.5f, -360.f, 360.f, "%.1f deg",
+                               "Where the wind comes from, from north towards east: 270 a west wind. Cirrus is drawn "
+                               "out along it");
+            return changed;
+        }
+
+        // The rows of a sky's layers of clouds, a button that removes each and those that add another; passed: the
+        // share of the first sun's light that they let through
+        bool cloudListRows(std::vector<CloudsModel>& clouds, const Float passed)
+        {
+            auto changed = false;
+            ImGui::PushID("Clouds");
+            if (groupNode(std::format("Clouds ({})###list", clouds.size()).c_str(), ""))
+            {
+                changed = entryNodes<CloudsModel>(
+                    clouds,
+                    [&](const ASizeT index)
+                    {
+                        return clouds[index].name.empty() ? std::format("Clouds {}", index + 1) : clouds[index].name;
+                    },
+                    [&](const ASizeT index)
+                    {
+                        const auto& layer = clouds[index];
+                        return std::format(
+                            "{}, {:.0f} %", nameOf(CloudKinds, layer.kind), layer.cover * static_cast<Float>(100)
+                        );
+                    },
+                    [&](const ASizeT index) { return cloudRows(clouds[index]); }
+                );
+                if (!clouds.empty())
+                {
+                    propertyRow("Sunlight", "How much of the first sun's light passes all clouds on average; the rest "
+                                            "comes down scattered, or goes back up");
+                    ImGui::TextUnformatted(
+                        std::format("{:.0f} % comes through", passed * static_cast<Float>(100)).c_str()
+                    );
+                }
+                propertyRow("", "A layer of clouds, lit by the suns and moons, from below too after sunset; it shades "
+                                "the scene");
+                if (ImGui::Button("Add cumulus"))
+                {
+                    clouds.push_back(CloudsModel::of(CloudKind::Cumulus));
+                    changed = true;
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Add cirrus"))
+                {
+                    clouds.push_back(CloudsModel::of(CloudKind::Cirrus));
+                    changed = true;
+                }
+                ImGui::TreePop();
+            }
+            ImGui::PopID();
+            return changed;
+        }
+
         // The rows of a sky's stars, which it may have or not; light: how bright they light a white surface
         bool starRows(std::optional<scenemodel::StarsModel>& stars, const Float light)
         {
@@ -3738,6 +3836,10 @@ namespace raytracerui
                 backgroundChanged |= sunListRows(background.suns, places);
                 backgroundChanged |= bodyListRows(background.bodies, places);
                 backgroundChanged |= starRows(background.stars, session.starLight());
+                if (background.air)
+                {
+                    backgroundChanged |= cloudListRows(background.clouds, session.throughClouds());
+                }
                 if (showsAnything(background))
                 {
                     backgroundChanged |= brightnessRow(
