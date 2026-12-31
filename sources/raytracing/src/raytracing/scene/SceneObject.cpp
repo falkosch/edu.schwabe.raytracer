@@ -194,7 +194,7 @@ namespace raytracer
       // (a branch: few rays start on the object they are tested against)
       const auto origin = ownOrigin ? ownOrigin->msVertex : rayCast.ray.origin * transposeInverseModelMatrix;
       RayCast objectSpaceRayCast;
-      objectSpaceRayCast = toObjectSpace(rayCast, transposeInverseModelMatrix, origin);
+      ARCH_INLINE_CALLS objectSpaceRayCast = toObjectSpace(rayCast, transposeInverseModelMatrix, origin);
       if (!ownOrigin)
       {
         objectSpaceRayCast.originIds = Zero<Size2>();
@@ -212,7 +212,7 @@ namespace raytracer
   ) const noexcept
   {
     // (inlined, as the way into the object's space below: left out of line, they took 2 to 3 % of a render)
-    if (missesBounding(r))
+    ARCH_INLINE_CALLS if (missesBounding(r))
     {
       return r.maxDistance;
     }
@@ -241,7 +241,7 @@ namespace raytracer
     const RayCast& r, const FacetIntersection* const originIntersection, FacetIntersection& intersectionOut
   ) const noexcept
   {
-    if (missesBounding(r))
+    ARCH_INLINE_CALLS if (missesBounding(r))
     {
       return r.maxDistance;
     }

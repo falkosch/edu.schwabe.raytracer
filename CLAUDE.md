@@ -475,6 +475,9 @@ done, besides the three renders above:
     - The shadow rays and the scene's tree are 50 to 75 % of a render: work that adds rays or object tests costs the
       most, and cheap tests go first (an object's box or plane in world space before its form's test, any-hit queries
       that stop at the first occluder).
+    - A change can slow scenes that never run it: whether the linker inlines a small hot function depends on the code
+      elsewhere (2.7 % of Cornell Box). Compare the profiles of both states, and mark the calls that a profile shows
+      left out of line with `ARCH_INLINE_CALLS`; no others.
     - Nothing per ray, hit or sample that reads as the tidy choice and pays for it: checked casts (`dynamic_cast`),
       heap allocations, copies of containers or large structs, hashing, linear searches; pointers and indices are set
       once (the environment's pointer, the hit's own light by its index). Each of these cost 1 to 5 % of a scene.

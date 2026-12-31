@@ -737,7 +737,7 @@ namespace raytracer
         const SpectralContext& spectralContext, const RayCast& shadowRay, const spectral::SpectralVector& fraction
     ) const noexcept
     {
-        return throughAir(
+        ARCH_INLINE_CALLS return throughAir(
             spectralContext, shadowRay.ray.origin, shadowRay.ray.direction, shadowRay.maxDistance, fraction
         );
     }
@@ -1110,7 +1110,7 @@ namespace raytracer
 #endif
             agreement.add(sampleFraction);
 #ifndef DISABLE_SHADOWING
-            sampleFraction = throughAir(spectralContext, shadowRay, sampleFraction);
+            ARCH_INLINE_CALLS sampleFraction = throughAir(spectralContext, shadowRay, sampleFraction);
 #endif
             const auto irradianceWeight = NoL / lightPdf;
             const auto litWeight = sampleFraction * spectral::SpectralVector(irradianceWeight);
@@ -2489,7 +2489,7 @@ namespace raytracer
             }
             auto rayFraction = traceTo(convert<Float4>(aos(directions, lane)), distances[lane]);
             agreement.add(rayFraction);
-            rayFraction = throughAir(
+            ARCH_INLINE_CALLS rayFraction = throughAir(
                 spectralContext, intersection.vertex, convert<Float4>(aos(directions, lane)), distances[lane],
                 rayFraction
             );
@@ -2981,7 +2981,7 @@ namespace raytracer
                 }
                 auto rayFraction = traceTo(convert<Float4>(aos(directions, lane)), shutterDistances[lane]);
                 agreement.add(rayFraction);
-                rayFraction = throughAir(
+                ARCH_INLINE_CALLS rayFraction = throughAir(
                     spectralContext, intersection.vertex, convert<Float4>(aos(directions, lane)),
                     shutterDistances[lane], rayFraction
                 );
@@ -3350,7 +3350,7 @@ namespace raytracer
                 agreed ? (agreement.lit ? One<spectral::SpectralVector>() : Zero<spectral::SpectralVector>())
                        : traceTo(convert<Float4>(aos(directions, lane)), distances[lane]);
             agreement.add(rayFraction);
-            rayFraction = throughAir(
+            ARCH_INLINE_CALLS rayFraction = throughAir(
                 spectralContext, intersection.vertex, convert<Float4>(aos(directions, lane)), distances[lane],
                 rayFraction
             );

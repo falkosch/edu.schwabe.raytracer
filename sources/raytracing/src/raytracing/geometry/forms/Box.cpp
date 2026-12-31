@@ -84,7 +84,7 @@ namespace raytracer {
   Float Box::findNearestIntersection(
       const RayCast &rayCast, const FacetIntersection *const, FacetIntersection &intersectionOut
   ) const noexcept {
-    return computeFacetIntersection(
+    ARCH_INLINE_CALLS return computeFacetIntersection(
         nearestIntersection(rayCast, bounding, reinterpret_cast<ASizeT>(this)), rayCast, *this, intersectionOut
     );
   }
@@ -92,7 +92,7 @@ namespace raytracer {
   Float Box::findAnyIntersection(
       const RayCast &rayCast, const FacetIntersection *const, FacetIntersection &intersectionOut
   ) const noexcept {
-    return computeFacetIntersection(
+    ARCH_INLINE_CALLS return computeFacetIntersection(
         nearestIntersection(rayCast, bounding, reinterpret_cast<ASizeT>(this)), rayCast, *this, intersectionOut
     );
   }

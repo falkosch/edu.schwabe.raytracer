@@ -52,7 +52,7 @@ namespace raytracer {
   Float Sphere::findNearestIntersection(
       const RayCast &rayCast, const FacetIntersection *const, FacetIntersection &intersectionOut
   ) const noexcept {
-    return computeFacetIntersection(
+    ARCH_INLINE_CALLS return computeFacetIntersection(
         nearestIntersection(rayCast, bounding, reinterpret_cast<ASizeT>(this)), rayCast, *this, intersectionOut
     );
   }
@@ -60,7 +60,7 @@ namespace raytracer {
   Float Sphere::findAnyIntersection(
       const RayCast &rayCast, const FacetIntersection *const, FacetIntersection &intersectionOut
   ) const noexcept {
-    return computeFacetIntersection(
+    ARCH_INLINE_CALLS return computeFacetIntersection(
         nearestIntersection(rayCast, bounding, reinterpret_cast<ASizeT>(this)), rayCast, *this, intersectionOut
     );
   }

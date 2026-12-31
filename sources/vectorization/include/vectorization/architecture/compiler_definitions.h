@@ -140,3 +140,19 @@
 #define DEBUG_BREAK __debugbreak()
 
 #endif
+
+// Before a statement or a block: the functions it calls are inlined there. For a call in a hot path that a profile
+// shows left out of line, as whether the linker inlines it changes with code elsewhere; not for what it does anyway
+#if defined(__clang__)
+
+#define ARCH_INLINE_CALLS [[clang::always_inline]]
+
+#elif defined(_MSC_VER)
+
+#define ARCH_INLINE_CALLS [[msvc::forceinline_calls]]
+
+#else
+
+#define ARCH_INLINE_CALLS
+
+#endif
