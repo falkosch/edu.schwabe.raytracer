@@ -65,12 +65,14 @@ MessageLoopBasedUI (abstract, Windows message loop)
   planets*: lists of nodes with *Remove* and *Add sun*, *Add moon*, *Add planet* (one like Saturn), each with its orbit,
   size and surface (an orbit's *Nearest at* only where it has an *Eccentricity*); where each stands, how wide it looks,
   how far away it is, a body's phase and how much of it lies in the planet's shadow are readouts, `celestialPlaces`,
-  also in the nodes' summaries; *Stars*: their seed with *Another*, brightness, *Galaxy*
-  and, with one, its tilt, node and middle, the starlight as a readout; the brightness; without air *Environment
-  light*), with the light it gives a white surface facing up (and a sky's illuminance in lux), and an environment
-  light's portals (*Portals*: each with its name, position, rotation and size and *Remove*; *Add portal* puts one at the
-  camera's look-at point; a click on a portal's label selects it, *Duplicate* and *Delete* take it, and a portal picked
-  in the window opens its node)), the fogs (*Fog*: each with its
+  also in the nodes' summaries; with air *Clouds*: a list of layers with *Add cumulus* and *Add cirrus*, each with its
+  kind (another starts with its defaults), seed, cover and, above 0, base height, thickness, size, how far light gets in
+  them and wind, and how much of the sun's light passes them, *Sunlight*, as a readout; *Stars*: their seed with
+  *Another*, brightness, *Galaxy* and, with one, its tilt, node and middle, the starlight as a readout; the brightness;
+  without air *Environment light*), with the light it gives a white surface facing up (and a sky's illuminance in lux),
+  and an environment light's portals (*Portals*: each with its name, position, rotation and size and *Remove*; *Add
+  portal* puts one at the camera's look-at point; a click on a portal's label selects it, *Duplicate* and *Delete* take
+  it, and a portal picked in the window opens its node)), the fogs (*Fog*: each with its
   name, distance, colour, anisotropy, shape, falloff height and wisps, and what these bring: a box's or an ellipsoid's
   position, rotation, size and softness, a form's position, rotation, scale, softness (hidden for a form without bounds)
   and the form itself (an operand's rows, without materials), the base height, the wisps' size and seed; *Remove* and
@@ -93,26 +95,30 @@ MessageLoopBasedUI (abstract, Windows message loop)
   layer's positives and cutouts, each with its form, placement, material and grid (count and spacing per axis), added
   and removed, a landscape's seed, sides, hills, erosion and resolution with its lowest and highest point, its time and
   memory as readouts, and its clearings by their shapes, the objects among them picked by name (renaming an object
-  renames it there), and its plants ("Plants": each kind's seed, density, spacing, sizes, variants, limits by height and
-  slope, form, material and leaves' material, with how many stand there), a tree's kind (`TreePreset`: takes the shape,
-  the bark and the leaves, keeps the seed), seed, trunk, crown, levels of branches and leaves with its time, memory and
-  parts as readouts, its leaves' material beside its own ("Leaves' material": the tree's until it is edited), faces and bounds from `SceneCompiler::objectInfos`), placement, material (type, parameters: an
-  emissive one's brightness, a translucent one's translucency, a dielectric's dispersion (none, by its Abbe number or a
-  named glass: the glass's index and Abbe number as readouts in place of the index's and the Abbe number's drags; with
-  an Abbe number, each of the two drags bounded by the other where Cauchy's law keeps every visible index above 0, typed
-  values clamped too), its film's thickness in nanometres and, with one, the film's index and channel, its absorption
-  colour (`colorRows`) and distance, its cloudiness with its colour above 0, the scattering distance and tint
-  (`colorRows`), the scattering method where it scatters and the anisotropy with a random walk; sliders span a
-  parameter's whole valid range, and a row that can't have an effect is hidden: the roughness without a specular lobe,
-  the anisotropy with the profile, the absorption distance of a white absorption colour, the scattering tint without a
-  scattering distance; the *Bump height* (0: none) and with one the *Bump* channel, a solid noise until it is
-  overridden; channel overrides down to the factors of products, with the images of `data/textures`, a *Solid noise*
-  (its size per axis, shape, octaves, detail and seed), and to *Layers by place*, listed from the top as
-  they lie: each with its channel and, above the lowest, the heights and slopes it lies between, their blends, its cover
-  and patches, *Raise* and *Remove layer*; *Add layer* puts one on top; *Beyond the visible*, its level
-  in the near infrared and the ultraviolet or a measured spectrum, and with a thermal camera its substance and
-  thickness, its emissivity, whether heat passes it, what glows its efficacy, and a mesh's or an operand's material a
-  temperature of its own), its
+  renames it there), and its plants ("Plants": each kind's seed, density, spacing, sizes, variants, share of dead ones,
+  limits by height and slope, form, material and leaves' material, with how many stand there, are dead, broken and
+  uprooted; the storm that went over all of them; the material of the earth in the pits), a tree's kind (`TreePreset`:
+  takes the shape, the bark and the leaves, keeps the seed and the condition), seed, trunk, crown, levels of branches
+  and leaves with its time, memory and parts as readouts, its condition ("Condition": shade, drought, the years it has
+  been dead and takes to rot, those that moss takes to cover it, a storm's wind, direction and age, anchorage and
+  strength with the winds that fell it and what became of it as readouts; rows that change nothing are hidden), its
+  leaves' material beside its own ("Leaves' material": the tree's until it is edited; those of withered leaves, broken
+  wood and the roots' earth where it has them), faces and bounds from `SceneCompiler::objectInfos`), placement, material
+  (type, parameters: an emissive one's brightness, a translucent one's translucency, a dielectric's dispersion (none, by
+  its Abbe number or a named glass: the glass's index and Abbe number as readouts in place of the index's and the Abbe
+  number's drags; with an Abbe number, each of the two drags bounded by the other where Cauchy's law keeps every visible
+  index above 0, typed values clamped too), its film's thickness in nanometres and, with one, the film's index and
+  channel, its absorption colour (`colorRows`) and distance, its cloudiness with its colour above 0, the scattering
+  distance and tint (`colorRows`), the scattering method where it scatters and the anisotropy with a random walk;
+  sliders span a parameter's whole valid range, and a row that can't have an effect is hidden: the roughness without a
+  specular lobe, the anisotropy with the profile, the absorption distance of a white absorption colour, the scattering
+  tint without a scattering distance; the *Bump height* (0: none) and with one the *Bump* channel, a solid noise until
+  it is overridden; channel overrides down to the factors of products, with the images of `data/textures`, a *Solid
+  noise* (its size per axis, shape, octaves, detail and seed), and to *Layers by place*, listed from the top as they
+  lie: each with its channel and, above the lowest, the heights and slopes it lies between, their blends, its cover and
+  patches, *Raise* and *Remove layer*; *Add layer* puts one on top; *Beyond the visible*, its level in the near infrared
+  and the ultraviolet or a measured spectrum, and with a thermal camera its substance and thickness, its emissivity,
+  whether heat passes it, what glows its efficacy, and a mesh's or an operand's material a temperature of its own), its
   temperature with its conductance and a map (a thermal camera's; a light has an efficacy and a temperature there, a fog
   its droplets' size; what isn't given is a readout of what it comes to) and texture transform. A form light's form is
   any of them but the plane, a CSG form's operands without materials there, a tube path's points dragged, added and
@@ -213,7 +219,10 @@ and glass under an image of a sky became today's Outdoors; Procedural was a grid
 
 - `space-station` (`scenes/space-station.json`) -- the inside of a space station above the Earth's night side: an
   octagonal corridor of white panels with dark gaps, bent once at a bellows of black rubber, with nobody in it. The low
-  sun comes through the large window beside the camera and lies hard on the ceiling; most of the lamps (tube lights in
+  sun comes through the large window beside the camera and lies hard on the ceiling. Three skylights ahead, in the
+  ceiling and its slopes, their hoods black and wide so that one sees out aslant, and a second large window in the
+  right wall beside the camera look away from the sun: at the stars (3e6 times as bright as beside the day's sky), whose
+  galaxy the place and the time lay along all of these windows. Most of the lamps (tube lights in
   troughs, LED-B5) are off, red beacons (a narrow band; a spot with a mirrored hull) turn at the far end in a thin haze,
   a screen (a box light with an image) reports the damage, one panel hangs open with its cables out, and a wrench and
   drops of water float past it. Three rooms branch off the corridor's rear leg, each behind a round hatch: on its left
@@ -225,11 +234,10 @@ and glass under an image of a sky became today's Outdoors; Procedural was a grid
   reflections (of magnesium fluoride, 105 nm); behind it the station's wing with its solar arrays, the planet (a sphere
   of radius 1000 with NASA's Blue Marble as its diffusion and Black Marble as its emittance, turned so that Sicily lies
   in the window's lower part, at night), its air (an ellipsoid of blue fog) and generated stars (the background, a
-  sky without air: no light, so no hit sends shadow rays to it; the galaxy's band stands behind the wing, by the
-  latitude and the time). The corridor's inside is one mesh with a material per part
-  (`station_interior.obj`, 176000 facets): the boxes of several meshes overlapped, and rays had to enter each of them.
-  Each room is a mesh too (49000 to 59000 facets) and the hull another; joined into one with the corridor, rays took 2
-  to 8 % longer.
+  sky without air: no light, so no hit sends shadow rays to it). The corridor's inside is one mesh with a material per
+  part (`station_interior.obj`, 184000 facets): the boxes of several meshes overlapped, and rays had to enter each of
+  them. Each room is a mesh too (49000 to 59000 facets) and the hull another; joined into one with the corridor, rays
+  took 2 to 8 % longer.
   What is dark is black: a surface without a diffuse colour takes no irradiance records, whose small radii in gaps and
   beside frames shrink the panels' (8 % of the time). The haze's boxes end at the walls: the sun would light a haze
   outside the window. 9.6 s as a preview (252 s CPU; 6.7 s and 175 s before the rooms and the hull, on the same busy
@@ -241,19 +249,20 @@ and glass under an image of a sky became today's Outdoors; Procedural was a grid
   wall and the back wall's left part) to a forest that a seed generates (a landscape of 70 x 70 whose clearing keeps the
   room's place level, with 3157 plants on it: pines, firs, young firs, shrubs and ferns, of 14 trees in all, 0.36 GB)
   in a thin haze (two fog boxes outside the glass) under a hazy physical sky, weathered boards hanging over an open fire
-  (emissive lathe flames over a tube light), a long black bench with a television, a wall of boards and dark tiles under a grazing strip, a table of
-  polished black marble, two leather sofas, two armchairs, an ottoman, pillows, a side table, two vases and a potted
-  plant (OBJ models of Poly Haven, CC0, in their files' materials and images) on a rug, a floor lamp (a spot with a
-  brass-lined housing on a tripod) and five downlights (photometric, with openings) in a ceiling slot. 85 objects, 8
-  lights, written by `tools/make_interior_scene.py`; its textures (`wood_planks`, `wood_floor_dark`, `marble_black`,
-  `rug_grey`: `tools/make_interior_textures.py`) and models (`tools/make_interior_models.py`, in Blender) are in
-  `data/`. The test scene for portals: the sky comes in through the glass alone, and the background has two, the left
-  wall's glass and the back wall's left part. They lower the noise of the sky's light on the floor and the walls by the
-  glass (the floor's 21 % to 16.5 % in the denoised preview) for 13 % more CPU time (their shadow rays pass the glass
-  into the forest), and 3 % more for their tables of the sky's brightness, which gain nothing here (trees hide the sky).
-  These numbers are of its former forest, 260 firs of one OBJ mesh on a plane; with this one it takes 6.1 s for 4.8 s
-  as a preview (160 s CPU for 130 s), 107 s for 89 s as a full render, at the same noise: the sky's light and the
-  flames', which only diffuse rays find, and the needles, finer than a pixel
+  (emissive lathe flames over a tube light), a long black bench with a television, a wall of boards and dark tiles under
+  a grazing strip, a table of polished black marble, two leather sofas, two armchairs, an ottoman, pillows, a side
+  table, two vases and a potted plant (OBJ models of Poly Haven, CC0, in their files' materials and images) on a rug, a
+  floor lamp (a spot with a brass-lined housing on a tripod) and five downlights (photometric, with openings) in a
+  ceiling slot. 85 objects, 8 lights, written by `tools/make_interior_scene.py`; its textures (`wood_planks`,
+  `wood_floor_dark`, `marble_black`, `rug_grey`: `tools/make_interior_textures.py`) and models
+  (`tools/make_interior_models.py`, in Blender) are in `data/`. The test scene for portals: the sky comes in through the
+  glass alone, and the background has two, the left wall's glass and the back wall's left part. They lower the noise of
+  the sky's light on the floor and the walls by the glass (the floor's 21 % to 16.5 % in the denoised preview) for 13 %
+  more CPU time (their shadow rays pass the glass into the forest), and 3 % more for their tables of the sky's
+  brightness, which gain nothing here (trees hide the sky). These numbers are of its former forest, 260 firs of one OBJ
+  mesh on a plane; with this one it takes 6.1 s for 4.8 s as a preview (160 s CPU for 130 s), 107 s for 89 s as a full
+  render, at the same noise: the sky's light and the flames', which only diffuse rays find, and the needles, finer than
+  a pixel
 - `halloween` (`scenes/halloween.json`) -- a Cornell box on Halloween night: a china bunny on a thin pedestal, bound by
   two taut loops of links around its body with a padlock, chained to the walls and to an iron ball, picked out by narrow
   spots; a neon sign (one mesh light), candles and a lantern (round cones as flames), a jack-o'-lantern lit from inside,
@@ -403,10 +412,12 @@ and glass under an image of a sky became today's Outdoors; Procedural was a grid
   suns, which go down in the gap. Sand lies on the hills' level parts, bare rock on their slopes, by layers; the stones
   are weathered, with bumps and paler patches, sand on their ledges and at their feet, the sand with ripples. The lake
   shows all of it once more: a plane at the height 0 through the hills. Its water is black, without any diffuse colour,
-  so that the preview's denoiser follows what it mirrors (`PixelFeatures`; a trace of blue smeared the suns). The orbits
-  put them there at day 262, 17:41 (45 degrees south, axial tilt 28): an hour later the suns are down and the stars are
-  out, two hours later the giant stands on the horizon. The layers' brightnesses are a photographer's: the moons 12,
-  the giant 2, the stars 5e5, under an exposure of 4. 0.5 s as a preview
+  so that the preview's denoiser follows what it mirrors (`PixelFeatures`; a trace of blue smeared the suns). Two layers
+  of clouds stand in the suns' last light, veils of ice 8 km up and small heaps lit from below, set so that the giant
+  and its reflection stay free. The orbits put them there at day 262, 17:41 (45 degrees south, axial tilt 28): an hour
+  later the suns are down and the stars are out, two hours later the giant stands on the horizon. The layers'
+  brightnesses are a photographer's: the moons 12, the giant 2, the stars 5e5, under an exposure of 4. 0.5 s as a
+  preview
 - `fog-shapes` (`scenes/fog-shapes.json`) -- fogs in the shape of solids, each with a light and an object of its own: a
   box without a ball (a CSG form) with a solid ball in the hollow, whose shadow falls into the fog; a ghost (a closed
   mesh) with an ember inside; a ring with a thin beam through its hole and a rod through it; a pierced cube (a CSG
@@ -491,7 +502,7 @@ option's value, 3 after an abort.
 - `--area-light-first-rays=<n>` -- replace `AREA_LIGHT_FIRST_RAYS`: in previews an area light whose first n shadow
   rays at a hit all reach it or all don't takes no more there (penumbrae and highlights keep all, as spots with a
   gobo, a honeycomb or a mirrored hull, lights with an image or a honeycomb and the environment do; 0 for all rays
-  everywhere: the previews of before; a Config slider). Full renders always take all
+  everywhere: the previews of before; a Config slider, *all* at its right end). Full renders always take all
 - `--diffuse-samples=<n>` -- replace `DIFFUSE_SAMPLES`, the most rays a diffuse hit gathers the light of other surfaces
   with (one bounce of interreflection, in place of the ambient light; 0 for none; a Config slider)
 - `--subsurface-samples=<n>` -- replace `SUBSURFACE_SAMPLES`, the most points around a hit on a subsurface material at
@@ -500,13 +511,14 @@ option's value, 3 after an abort.
   where its wavelengths spread apart by more than a pixel (up to one per wavelength of a context, 8; 1 for one ray by
   their mean index: no rainbow; a Config slider)
 - `--many-light-samples=<n>` -- replace `MANY_LIGHT_SAMPLES`, the most point lights a diffuse ray's hit traces shadow
-  rays to: with more, it picks that many by their light (the Procedural scene's 628; 0 for all; a Config slider)
+  rays to: with more, it picks that many by their light (the Procedural scene's 628; 0 for all; a Config slider, *all*
+  at its right end)
 - `--heat-bounces=<n>` -- replace `HEAT_BOUNCES` (1), the most rays in a row that the hits of a thermal camera's
   diffuse rays send on: heat that gets around by way of several surfaces (0 for one bounce, as light has; more for
   rooms of bare metal, at more rays; a Config slider, *Heat Bounces*, only with the thermal camera)
 - `--fog-samples=<n>` -- replace `FOG_SAMPLES`, the most samples of the lights' light that a scene's fog scatters
-  towards a ray, a shadow ray each (0 for fixed points without shadows: beams without shafts; a Config slider, *Fog
-  Points*, only in scenes with fog)
+  towards a ray, a shadow ray each (0 for an estimate without shadows, the fastest: beams without shafts and gobos'
+  patterns; a Config slider, *Fog Points*, only in scenes with fog)
 - `--caustic-photons=<n>` -- replace `CAUSTIC_PHOTONS`, how many photons the lights send at glass and mirrors for the
   light that these throw on diffuse surfaces (a lens's focus, a mirror's patch, a prism's rainbow; 0 for none: glass
   shadows as if it didn't bend the light; a Config slider, *Caustic Photons*, in thousands, up to 4 million: with
@@ -546,8 +558,13 @@ option's value, 3 after an abort.
 - `--adaptive-rounds=<n>`, `--adaptive-threshold=<x>` -- replace `ADAPTIVE_ROUNDS` and `ADAPTIVE_THRESHOLD`: a pixel
   of at least 2 x 2 subsamples (a full render) takes up to n further rounds of subsamples where the standard error
   of its neighbors' means exceeds x in display values (1/255 is about one 8-bit step), as many as bring it below x;
-  0 rounds is off (also sliders in the Config panel, the threshold in 8-bit steps). Whitted ray tracing doesn't
-  sample adaptively
+  0 rounds is off (also sliders in the Config panel, the threshold in 8-bit steps, the smallest at the right). Whitted
+  ray tracing doesn't sample adaptively
+
+The Config panel's sliders of what a render costs have the fastest render at their left end and the best at their right
+one, without exception: 0 at the left never means "all" and never takes longer than 1. Where 0 stands for all in the
+parameters, `sliderUpToAll` shows it as *all* at the right end; where less is slower, the range is reversed. A setting
+of 0 that turns out slower than 1 is a defect of what 0 does, not something to explain.
 
 ## Controls
 
@@ -637,7 +654,8 @@ from a request until that run is done (`PROGRESS_TIMER_ID`, 30 times a second, n
 `OpenGLWindowsRaytracerUI::onRenderProgress`
 reads `Raytracer::getProgress()` and `showRenderedTiles` uploads the tiles rendered or refined since the last tick
 (tone-mapped as the finished image will be) over the image shown before, stretched and dimmed to 80 %
-(`UNFINISHED_DIM`). The tiles come in a spiral from the center; a preview's tiles are not denoised yet. The finished
+(`UNFINISHED_DIM`). The tiles come in a spiral from the center; a preview's tiles are not denoised yet, but without the
+checker that their pixels' wavelengths make of saturated light (the raytracer's `evenPixelContexts`). The finished
 image replaces the texture as before. The Metrics panel shows the running render's pass and its share done.
 
 The same slow kinds of renders are cancellable (`RaytraceParameters::cancellable`): a newer request stops them at

@@ -158,7 +158,9 @@ magnitude and colour as the Earth's sky has, the faint ones as their galaxy's ba
 moons and planets (balls of rock or gas with a surface from noise, their phase, rings, eclipses of the sun and of moons,
 red in the planet's shadow) and several suns, placed by their orbits (ellipses), behind the sky's air or without air as
 space, which takes no shadow rays but to its suns and
-moons,
+moons, clouds that a seed generates in the sky's air (thin layers of cirrus and altocumulus, thick ones of stratocumulus
+and cumulus that the camera's rays march through, lit by the suns, the sky and the ground, carried on by the wind; their
+shadows on the scene and in its fog),
 shadows through transmissive objects, caustics
 (the light of the lamps that glass and mirrors throw on diffuse surfaces: a lens's focus, a prism's rainbow; by
 photons), one bounce of diffuse interreflection (cosine-weighted rays in place of the ambient light, or interpolated
@@ -188,8 +190,10 @@ halos and round image, a thermal camera's pixels and noise)
   two outlines), CSGNode (union, intersection or difference of two placed solids,
   closed meshes among them, by the spans of the ray inside them; an operand may have a material of its own), CSGLayer
   (many positive solids minus many cutouts, front to back through a KD-tree over them, up to the first hit), landscapes
-  (meshes that a seed generates: noise, worn down by rivers, with level clearings), trees, bushes, ferns and grass
-  (meshes that a seed grows by levels of branches, after Weber and Penn 1995) and the places of plants on a landscape
+  (meshes that a seed generates: noise, worn down by rivers, with level clearings and the pits of uprooted trees), trees,
+  bushes, ferns and grass (meshes that a seed grows by levels of branches, after Weber and Penn 1995; dead, dried,
+  rotted, broken and uprooted ones)
+  and the places of plants on a landscape
 - **KD-Tree**: Balancers (ObjectSAH, the meshes' and the scene's default: splits the geometry, not space;
   BruteForceSAH, FixedIterationsSAH, Median, ArithmeticMean, MaxAxis, RotatingAxis) and traversers (Naive with an
   explicit stack, Wide over the tree's eight-wide view for meshes and the scene, Voxelization debug view) over a
@@ -200,9 +204,10 @@ halos and round image, a thermal camera's pixels and noise)
   diffusion, reflectance, specular, roughness, transmittance, refractionEta, emittance, subsurface, translucency, a
   film's thickness, metalness, the normal),
   concrete shaders (Const,
-  HDRImage, Environment with five projections, Sky, Space, IntersectionNormal, MultiplyByConst, Concatenating,
-  NoiseGeneratorMap, SolidNoise: up to 8 octaves in the object's space, in one vector, BoxFaces, Layered: channels over
-  each other by height, slope and patches of noise, Bump: a normal channel by the slope of any other shader as a height)
+  HDRImage, Environment with five projections, Sky, CloudedSky, Space, IntersectionNormal, MultiplyByConst,
+  Concatenating, NoiseGeneratorMap, SolidNoise: up to 8 octaves in the object's space, in one vector, BoxFaces, Layered:
+  channels over each other by height, slope and patches of noise, Bump: a normal channel by the slope of any other
+  shader as a height)
 - **Color**: sRGB/Rec.2020 primaries, Bradford chromatic adaptation, AgX and ACES filmic view transforms
 - **Utilities**: RGBS color type, Bitmap, HDRImage, Perlin/Simplex noise, gradient noise 8 points at a time,
   StatisticsCookie, PixelRays, ImageTiles, PassLoad, RenderProgress
@@ -220,44 +225,40 @@ goes into `LightInfo`, `SceneObject` or the shaders. See `sources/scenemodel/CLA
 
 Win32+OpenGL+ImGui application. Predefined scenes (dropdown, or `--scene=<id>`; `--scene=<file>.json` opens a scene
 file), in groups of related ones: the reference scenes Cornell Box (default) and Studio (a glass dragon, metals, two
-softboxes); the showcases Space Station (a corridor above the Earth's night side, the low sun and generated stars
-through its window, red
-beacons in a haze, a control room, a laboratory and a storage room behind its hatches), Interior (a dark living room with a glass front to a forest that a seed generates, lit by the sky through the glass,
-a fire and lamps) and Halloween (with fog); geometry: Forms, Meshes, Procedural (a city at night that a seed
-generates, 10000 objects and 628 point lights in a haze); materials: Materials & Noise, Textures,
-Scattering, Dispersion (prisms, a spectroscope, cut stones, and thin films: a soap bubble, oil on a puddle); light
-color: Light Colors, Color Rendering (lamps over measured colour patches: metamerism); light sources: Light Shapes,
-Light Textures (images and honeycombs on lights), Form Lights, Mesh Lights (fine meshes and a tube along a path as
-lights), Neon; spots: Spots, Spot Optics, Spot Projections, Spot Reflectors; photometric lights: Photometric,
-Luminaires (with a size); sky and air: Outdoors (a terrace with a sundial under a physical sky with its sun), Alien Sky
-(dusk with two suns, two moons, a ringed planet and the first stars, placed by their orbits), Fog Shapes
-(fogs in the shape of CSG forms and a mesh); sensors: Night Yard (an image intensifier, an infrared illuminator),
-Infrared Garden (colour infrared), Thermal Kitchen (heat). All but Procedural and Meshes (built in code) are scene files
-in
-`data/scenes`; none has an ambient light. Measurements name scenes as they were called then: Lighting is Light Colors
-now, Shading is Textures, Showcase is Studio, Lamps is Color Rendering, Clear Sky is part of Outdoors, and Procedural
-was a grid of 8000 spheres and boxes with 343 point lights. Opening a scene moves the view to its camera, R resets it
-there.
-`--exit-after-render` renders without showing a window and exits once the image is saved as `ray-traced.png`;
-`--save-hdr=<file>` saves that image also scene-referred (PFM, Radiance HDR or OpenEXR, by the extension),
-`--save-spectral=<file>.exr` its spectra (8 bins of 50 nm, the spectral OpenEXR layout of Fichet et al. 2021);
-`--sensor=<name>` (the camera's sensor, also in the explorer),
-`--full-render`, `--exposure=<stops>` and `--max-trace-depth=<n>` are listed in `sources/raytracerui/CLAUDE.md`. With
-`--exit-after-render`, an option whose value doesn't read ends the app before it renders (exit code 2), and a file that
-isn't saved gives the exit code 1.
-Runtime-configurable: KD-tree balancer, trace depth, super-sampling, tile size, FOV, interaction mode
-(Camera/Object/Light), display mode (image/timing/depth/spectral: each render keeps all four, a switch repaints
-without rendering, Save As saves the shown one). ImGui panels toggled via F1-F5; F5 is the scene explorer
-(camera, background, ambient light, fog, lights and objects with their materials edited live, lights and objects added,
-duplicated and deleted, scene files opened, reloaded and saved; its selection is what Light and Object mode drag, a
-fog in Object mode).
-Object and Light mode outline every object's or light's box over the image, the hovered one and the selection
-highlighted; a left click selects the object or light under the cursor, by the render's pass index map (point lights and
-directional lights' anchors by a box of 20 pixels around them; Light mode the background's portals too, by their
-rectangles, Object mode the fogs, by a box at their middle or their bounds). Camera mode leaves objects and lights
-alone. The Metrics panel shows the selection's faces, bounds and KD-tree. Renders that take longer than half a second
-(by the average of the last ones) show their tiles while they run, over the dimmed previous image (Progressive display
-in `sources/raytracerui/CLAUDE.md`).
+softboxes); the showcases Space Station (a corridor above the Earth's night side, the low sun
+through its window, a generated galaxy in its skylights, red
+beacons in a haze, a control room, a laboratory and a storage room behind its hatches), Interior (a dark living room
+with a glass front to a forest that a seed generates, with trees that a storm felled, lit by the sky through the glass,
+a fire and lamps) and Halloween (with fog); geometry: Forms, Meshes, Procedural (a city at night that a seed generates,
+10000 objects and 628 point lights in a haze); materials: Materials & Noise, Textures, Scattering, Dispersion (prisms, a
+spectroscope, cut stones, and thin films: a soap bubble, oil on a puddle); light color: Light Colors, Color Rendering
+(lamps over measured colour patches: metamerism); light sources: Light Shapes, Light Textures (images and honeycombs on
+lights), Form Lights, Mesh Lights (fine meshes and a tube along a path as lights), Neon; spots: Spots, Spot Optics, Spot
+Projections, Spot Reflectors; photometric lights: Photometric, Luminaires (with a size); sky and air: Outdoors (a
+terrace with a sundial under a physical sky with its sun), Alien Sky (dusk with two suns, two moons, a ringed planet and
+the first stars, placed by their orbits, and clouds lit from below), Fog Shapes (fogs in the shape of CSG forms and a
+mesh); sensors: Night Yard (an image intensifier, an infrared illuminator), Infrared Garden (colour infrared), Thermal
+Kitchen (heat). All but Procedural and Meshes (built in code) are scene files in `data/scenes`; none has an ambient
+light. Measurements name scenes as they were called then: Lighting is Light Colors now, Shading is Textures, Showcase is
+Studio, Lamps is Color Rendering, Clear Sky is part of Outdoors, and Procedural was a grid of 8000 spheres and boxes
+with 343 point lights. Opening a scene moves the view to its camera, R resets it there. `--exit-after-render` renders
+without showing a window and exits once the image is saved as `ray-traced.png`; `--save-hdr=<file>` saves that image
+also scene-referred (PFM, Radiance HDR or OpenEXR, by the extension), `--save-spectral=<file>.exr` its spectra (8 bins
+of 50 nm, the spectral OpenEXR layout of Fichet et al. 2021); `--sensor=<name>` (the camera's sensor, also in the
+explorer), `--full-render`, `--exposure=<stops>` and `--max-trace-depth=<n>` are listed in
+`sources/raytracerui/CLAUDE.md`. With `--exit-after-render`, an option whose value doesn't read ends the app before it
+renders (exit code 2), and a file that isn't saved gives the exit code 1. Runtime-configurable: KD-tree balancer, trace
+depth, super-sampling, tile size, FOV, interaction mode (Camera/Object/Light), display mode
+(image/timing/depth/spectral: each render keeps all four, a switch repaints without rendering, Save As saves the shown
+one). ImGui panels toggled via F1-F5; F5 is the scene explorer (camera, background, ambient light, fog, lights and
+objects with their materials edited live, lights and objects added, duplicated and deleted, scene files opened, reloaded
+and saved; its selection is what Light and Object mode drag, a fog in Object mode). Object and Light mode outline every
+object's or light's box over the image, the hovered one and the selection highlighted; a left click selects the object
+or light under the cursor, by the render's pass index map (point lights and directional lights' anchors by a box of 20
+pixels around them; Light mode the background's portals too, by their rectangles, Object mode the fogs, by a box at
+their middle or their bounds). Camera mode leaves objects and lights alone. The Metrics panel shows the selection's
+faces, bounds and KD-tree. Renders that take longer than half a second (by the average of the last ones) show their
+tiles while they run, over the dimmed previous image (Progressive display in `sources/raytracerui/CLAUDE.md`).
 
 ### logging (`sources/logging/`)
 
@@ -422,6 +423,14 @@ the performance review below takes scenes of its own.
   `--glossy-samples=0 --area-light-rays=0 --diffuse-samples=0` turns the distribution ray tracing off (Whitted:
   mirror reflections, hard shadows, no interreflection: the scenes have no ambient light, its stand-in), which also
   makes renders much faster.
+- Screenshots for the README (`docs/screenshots`), always so: a full render at level 2 of super-sampling
+  (`--super-sampling=2`, 3 x 3 samples per pixel, no higher) on 6 cores only, at low priority and in the background, as
+  others work on the same machine. The affinity below is 6 of the i9-14900KF's E-cores; the image doesn't depend on the
+  number of threads. Thermal images are denoised (`--full-render-denoise=1`). From `data/` in Git Bash:
+
+  ```bash
+  OMP_NUM_THREADS=6 cmd //c "start /affinity FC000000 /low /b /wait ..\build-release\sources\raytracerui\raytracerui.exe --scene=<id> --exit-after-render --full-render --super-sampling=2"
+  ```
 - Noise, also only when asked: render the same image with `--seed=0` and `--seed=1` (other sample patterns) and
   compare them, previews with `--denoise=0` to see their noise; a full render with `--super-sampling=7
   --glossy-clamp=0 --adaptive-rounds=0 --irradiance-caching=0` serves as a reference.

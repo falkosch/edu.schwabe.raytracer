@@ -81,6 +81,16 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   heat's course: every half an hour of the last 24. The planet's own orbit is the Earth's ellipse, whatever the scene,
   and the first sun's distance stays the same over the year. They are the scene's last lights, after the model's
   (`skyLightCount`; `SceneCompiler::skyLights`): another number of them rebuilds the scene, else they change in place
+- A sky's clouds (`BackgroundModel::clouds`, `CloudsModel`s, only with air): a name, the kind (`CloudsModel::of(kind)`
+  has a kind's defaults), a seed, the cover (the share of the sky from below), the base's height, the thickness and the
+  clouds' size in metres, the distance over which light falls to 1/e in the middle of one, and the wind's
+  speed and where it comes from in degrees (270 west). It carries them on from midnight (`drift`), so another hour shows
+  others. `compileClouds` (`clouds_compilation.h`) makes the
+  raytracer's `CloudLayerParameters`; the compiler keeps layers by these and their noises by the seed (`cloudLayers`),
+  makes a `CloudedSkyShader` where a layer has clouds, and changes them in place. `HeatModel::unitsPerMeter` says how
+  large their shadows are in the scene. `SceneCompiler::throughClouds` tells how much of the first sun's light passes on
+  average. For the heat they cover the sky (`clearShareForHeat`: `skyTemperature` nears the air's) and take their share
+  of the suns' light of the last day
 - `CameraModel` -- position, look-at point (level with the horizon: no roll) and vertical field of view; the defaults
   are the start camera the scenes were composed for. `camera_compilation.h` turns it into the raytracer camera's view
   matrix (`compileCamera`) and a view back into a model (`cameraOfView`, at a look-at distance). The UI applies it,
@@ -295,7 +305,22 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   file's. `treePreset` (`tree_presets.h`) gives the form, bark and leaves of a broadleaf (the model's defaults), a
   conifer, a birch, a bush, a fern and grass: where to start from, not in the file. Bark is a solid noise in the
   object's space, so its grooves run along the trunk and not along the branches. A tree has no inside: no CSG operand
-  and no fog; as a light it glows. `SceneCompiler` changes it in place (`updateTrees`), as a landscape
+  and no fog; as a light it glows. `SceneCompiler` changes it in place (`updateTrees`), as a landscape.
+  Its `condition` (`TreeConditionModel`) is what it went through, by cause: the shade its lower branches died in, the
+  drought that dries its crown out from the top, how long it has been dead and how long its kind takes to rot, how long
+  moss takes to cover its dead wood (`mossYears`, 0: none), a `StormModel` (the wind at the treetops, where it came
+  from, how long ago), how well its roots hold and how strong its wood is. `tree_damage.h` computes the raytracer's
+  `TreeDamage` of it: `decayAfter` (the wood's lost density over the years), `criticalWinds` (the winds that uproot and
+  that break it, by its shape), `treeDamage`. The wood where it broke, the roots' earth and its withered leaves are
+  materials of the mesh as its leaves are (`TreeModel::WoodMaterial`, `EarthMaterial`, `DeadLeavesMaterial`).
+  Moss is a layer over the bark's, the wood's and the earth's own colour and bumps where they face up (`mossy`,
+  `moss.h`, a `ChannelKind::Layers`), which the compiler adds to what it compiles, never to the model
+- Trees of their own on a landscape (`Anchor::Ground`): one that its storm fells comes to lie along the slope and beside
+  what stands there, as the landscape's plants do (`fellTrees`, `falling_trees.h`); its object stays where it is, its
+  mesh takes the fall. They fall before the plants, which keep off their trunks. The order in the compiler: the ground
+  without pits, the trees of their own (`CompiledLandscape::felled`), the plants, the pits of both, all plants onto the
+  dug ground (`settlePlants`), then the trees' meshes (`showTrees`; `CompiledTree::parameters` as on level ground,
+  `shown` as it lies). A tree that nothing leaves room for stands and lost branches (`CompiledTreeInfo::held`)
 - `PlantsModel` (`ObjectModel::plants`, a landscape's alone) -- a kind of plant on a landscape: any finite form with its
   materials (`PlantModel`), a seed, how many different ones (`variants`, trees by the seeds from their own on), density,
   spacing, sizes, limits by the ground's height and slope. Where they stand is computed (the raytracer's `placePlants`,
@@ -304,7 +329,15 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   list. The compiler places them as `SceneObject`s after the model's, with the landscape's pass index (a click on one
   selects the landscape), each variant's mesh shared, sizes in the landscape's units and turned with it
   (`plantTransform`); `updatePlants` places them anew where the ground, the clearings or what `samePlaces` compares
-  changed, else only shades them (`shadePlants`). They have no part in fog glows, heat plumes and scattering groups
+  changed, else only shades them (`shadePlants`). They have no part in fog glows, heat plumes and scattering groups.
+  `PlantsModel::dead` is the share of a kind's trees that died, as many each year, and `ObjectModel::storm` (a
+  landscape's) the storm that all its trees of one trunk went through; bushes, ferns and grass bend. `damagePlants`
+  (`plant_damage.h`) gives each tree its fate by where it stands (`TreeChances`: how its ground, its trunk and its gusts
+  differ) and turns what fell to where it lies (`findFall`; one that has no place to fall lost branches only): a
+  `PlantFate` with its damage, its moss and the pit it left (the landscape's bare earth is its material "earth", which
+  its `meshMaterials` replace). A drought hits some of a kind's variants harder than others. Damages come in steps, so
+  that many trees share a mesh: a `PlantPlace::variant` of the compiled plants is the index of its form, one per variant
+  and state (`damageForms`). A tree of a kind keeps its kind's own `condition` too (shade)
 - `MaterialModel` -- a `MaterialType` (matte, plastic, metal, dielectric, subsurface, emissive, translucent) sets the
   channels from its parameters (`typeChannel`); `ChannelModel` overrides replace them (constant, texture, as its colour or one of
   its channels as a grey, `imageChannel`: a roughness packed in an image's green, an `HDRImageChannelShader`; noise,
@@ -381,72 +414,71 @@ clearing also with a `"margin"`, a `"blend"` and a `"height"`), a tree `{"type":
 "trunkRadius", "flare", "stems", "stemVariation", "lean", "leanVariation", "forks", "forkAngle", "bend", "wobble",
 "crown": "cone" | "sphere" | ..., "thinning", "branches": [{"count", "perWhorl", "arrangement": "around" | "flat",
 "bare", "length", "lengthVariation", "angle", "tipAngle", "angleVariation", "turn", "bend", "wobble"}, ...], "leaves":
-{"shape": "oval" | "lobed" | "needle", "count", "share", "size", ...}, "detail"}` (all optional, the seed always
-written; without `"branches"` a broadleaf's two levels). A landscape's object may have `"plants": [{"name", "form",
-"material", "materials", "seed": 1, "variants": 3, "density": 0.05, "spacing": 1, "size": [0.8, 1.2], "height": [from,
-to], "slope": [0, 45]}, ...]` (null for no limit of a height), an object's anchor may be `"ground"`. A colour
-may be a lamp, `{"lamp": "F11"}` (`sodium`, `mercury`, `neon`, the CIE's names: `F1`
-... `F12`, `FL3.1` ... `FL3.15`, `HP1` ... `HP5`, `LED-B1` ... `LED-V2`), or a narrow band, `{"band": {"peak": nm,
-"width": nm}}` (the width 0 by default: a line), or a measured spectrum, `{"spectrum": "cie-tcs09"}` (the file
-`data/spectra/cie-tcs09.csv` from the working directory, read once per scene file: a wavelength in nm and a value per
-line, by commas, semicolons or white space, `#` comments, evenly spaced; the first comment line before the values its
-name in the explorer, `spectrumLabel`; its values fractions within 0 and 1, `SpectrumQuantity::Fraction`: a file in
-percent or with a negative value doesn't read, the error names the line and the value) or
-`{"spectrum": {"start": nm, "step": nm, "values": [...]}}` (the step needed for two values or more), or a measured emission, `{"emission": "cie-d50"}` (a file of `data/emissions`, the same format,
-its values 0 or more, `SpectrumQuantity::Power`)
-or `{"emission": {"start": nm, "step": nm, "values": [...]}}`; either may be parametric, `{"bands": [{"peak": nm,
-"width": nm, "height": 1}], "edges": [{"wavelength": nm, "width": nm, "below": 0, "above": 1}]}` (the defaults written
-as here: left out; `{}` is 1 everywhere). A light's `"gel"` is a colour (any light's; a spot's was there before). A
-material's `"metal"` (metal: `"copper"`, `"gold"`, `"aluminium"`, `"iron"`, `"silver"`; written for a metal),
-`"translucency"` (translucent), `"cloudiness"` (dielectric; its `"color"` and `"scattering"` are written only above 0),
-`"brightness"` (emissive, written where it isn't 1), `"glass"` (dielectric: `"bk7"`, `"f2"`, `"sf11"`, `"water"`,
-`"diamond"`; its `"ior"` is the glass's index where the key is missing, and written only where it differs) and
-`"abbeNumber"` (dielectric, above 0 and, without a glass, above the least its ior allows; written where it is),
-`"film"` (dielectric: `{"ior": 1.33, "thickness": nm}`, written where the thickness is above 0),
-`"method"` (`"profile"`, `"randomWalk"`) and `"anisotropy"` (written where it scatters and they aren't the defaults).
-Its `"absorption"` is `{"color": ..., "distance": above 0}` (a dielectric's, left out for clear glass, also read as that
-without the key), its `"scattering"` `{"color": ..., "distance": 0 or more}` (the tint; written where it scatters).
-Any type's `"bumpHeight"` is a number (written where it isn't 0), its `"channels"` have a `"bump"`. A solid noise is
-`{"solidNoise": {"size": 0.2, "shape": "smooth" | "ridged", "octaves": 4, "detail": 0.5, "seed": 1}}` (all optional; the
-size a number or one per axis, above 0; size and seed always written). A channel
-in layers is `{"layers": [<lowest>, ...]}` from the bottom up, each `{"channel": <channel>, "height": [from, to],
-"heightBlend", "slope": [from, to], "slopeBlend", "cover", "patchSize", "patchSoftness", "seed"}` (null for no limit of
-a height; all but the channel optional and an error on the lowest).
-The camera's `"sensor"` (`"silicon"`, `"infrared"`, `"color-infrared"`, `"color-infrared-film"`, `"intensifier-2"`,
-`"intensifier-3"`, `"ultraviolet"`, `"thermal"`), `"palette"`, `"automaticGain"`, `"temperatureRange": [coldest,
-warmest]` and `"device"` (`{}` is a usual one; an intensifier's `"signalToNoise"`, `"resolution"`, `"haloDiameter"`,
-`"exposureTime"`, `"roundWindow"`, a thermal camera's `"pixels"`, `"noise"`; an error with the other sensors); a
-material's `"beyondVisible"` (`{"nearInfrared": 0.5, "ultraviolet": 0.05}` or `{"spectrum": "usgs-lawn-grass"}`) and
-`"heat"` (`{"substance": "wood", "thickness": mm, "emissivity": 0.2, "refractionIndex": 4, "efficacy": 12,
-"temperature": ...}`); an
-object's `"temperature"` (a number or `{"value": 22, "conductance": 5, "pattern": <channel>, "span": 9}`, a conductance
-only with a value), a light's (a number; not a point's or a directional one's, which have no glowing object) and its
-`"efficacy"` (not a directional one's); a fog's `"dropletSize"`; the scene's `"heat"` (`{"air": 8, "sky": -35, "wind":
-2, "whiteIlluminance": 500, "dailyRange": 11, "humidity": 50, "unitsPerMeter": 1}`). A colour background may have a
-`"brightness"` beside its `"color"` (written where it
-isn't 1; an image's and a sky's are inside theirs) and `"environmentLight": true` (an error with an image or a sky with
-air, which always are one). A sky's `"air": false` and `"stars": {"seed": 1, "brightness": 1e6, "galaxy": 1,
-"galaxyTilt": 62.87, "galaxyNode": 282.86, "galaxyCenter": -32.93}` (all optional, the seed always written; `{}` are
-the default ones), its `"sun": {"temperature": 5772, "radius": km, "brightness": 1, "distance": km}`, `"suns"` (a list
-of such with an orbit, `"distance"` and `"period"` required) and `"bodies"` (a list of `{"name", "around": "planet" |
+{"shape": "oval" | "lobed" | "needle", "count", "share", "size", ...}, "detail", "condition": {"shade", "drought",
+"yearsDead", "yearsToRot": 40, "mossYears": 40, "storm": {"speed": m/s, "direction": 270, "yearsAgo"}, "anchorage": 140,
+"strength": 40}}` (all
+optional, the seed always written; without `"branches"` a broadleaf's two levels). A landscape's object may have a
+`"storm"` too, and `"plants": [{"name", "form",
+"material", "materials", "seed": 1, "variants": 3, "dead": 0, "density": 0.05, "spacing": 1, "size": [0.8, 1.2],
+"height": [from, to], "slope": [0, 45]}, ...]` (null for no limit of a height), an object's anchor may be `"ground"`. A
+colour may be a lamp, `{"lamp": "F11"}` (`sodium`, `mercury`, `neon`, the CIE's names: `F1` ... `F12`, `FL3.1` ...
+`FL3.15`, `HP1` ... `HP5`, `LED-B1` ... `LED-V2`), or a narrow band, `{"band": {"peak": nm, "width": nm}}` (the width 0
+by default: a line), or a measured spectrum, `{"spectrum": "cie-tcs09"}` (the file `data/spectra/cie-tcs09.csv` from the
+working directory, read once per scene file: a wavelength in nm and a value per line, by commas, semicolons or white
+space, `#` comments, evenly spaced; the first comment line before the values its name in the explorer, `spectrumLabel`;
+its values fractions within 0 and 1, `SpectrumQuantity::Fraction`: a file in percent or with a negative value doesn't
+read, the error names the line and the value) or `{"spectrum": {"start": nm, "step": nm, "values": [...]}}` (the step
+needed for two values or more), or a measured emission, `{"emission": "cie-d50"}` (a file of `data/emissions`, the same
+format, its values 0 or more, `SpectrumQuantity::Power`) or `{"emission": {"start": nm, "step": nm, "values": [...]}}`;
+either may be parametric, `{"bands": [{"peak": nm, "width": nm, "height": 1}], "edges": [{"wavelength": nm, "width": nm,
+"below": 0, "above": 1}]}` (the defaults written as here: left out; `{}` is 1 everywhere). A light's `"gel"` is a colour
+(any light's; a spot's was there before). A material's `"metal"` (metal: `"copper"`, `"gold"`, `"aluminium"`, `"iron"`,
+`"silver"`; written for a metal), `"translucency"` (translucent), `"cloudiness"` (dielectric; its `"color"` and
+`"scattering"` are written only above 0), `"brightness"` (emissive, written where it isn't 1), `"glass"` (dielectric:
+`"bk7"`, `"f2"`, `"sf11"`, `"water"`, `"diamond"`; its `"ior"` is the glass's index where the key is missing, and
+written only where it differs) and `"abbeNumber"` (dielectric, above 0 and, without a glass, above the least its ior
+allows; written where it is), `"film"` (dielectric: `{"ior": 1.33, "thickness": nm}`, written where the thickness is
+above 0), `"method"` (`"profile"`, `"randomWalk"`) and `"anisotropy"` (written where it scatters and they aren't the
+defaults). Its `"absorption"` is `{"color": ..., "distance": above 0}` (a dielectric's, left out for clear glass, also
+read as that without the key), its `"scattering"` `{"color": ..., "distance": 0 or more}` (the tint; written where it
+scatters). Any type's `"bumpHeight"` is a number (written where it isn't 0), its `"channels"` have a `"bump"`. A solid
+noise is `{"solidNoise": {"size": 0.2, "shape": "smooth" | "ridged", "octaves": 4, "detail": 0.5, "seed": 1}}` (all
+optional; the size a number or one per axis, above 0; size and seed always written). A channel in layers is `{"layers":
+[<lowest>, ...]}` from the bottom up, each `{"channel": <channel>, "height": [from, to], "heightBlend", "slope": [from,
+to], "slopeBlend", "cover", "patchSize", "patchSoftness", "seed"}` (null for no limit of a height; all but the channel
+optional and an error on the lowest). The camera's `"sensor"` (`"silicon"`, `"infrared"`, `"color-infrared"`,
+`"color-infrared-film"`, `"intensifier-2"`, `"intensifier-3"`, `"ultraviolet"`, `"thermal"`), `"palette"`,
+`"automaticGain"`, `"temperatureRange": [coldest, warmest]` and `"device"` (`{}` is a usual one; an intensifier's
+`"signalToNoise"`, `"resolution"`, `"haloDiameter"`, `"exposureTime"`, `"roundWindow"`, a thermal camera's `"pixels"`,
+`"noise"`; an error with the other sensors); a material's `"beyondVisible"` (`{"nearInfrared": 0.5, "ultraviolet":
+0.05}` or `{"spectrum": "usgs-lawn-grass"}`) and `"heat"` (`{"substance": "wood", "thickness": mm, "emissivity": 0.2,
+"refractionIndex": 4, "efficacy": 12, "temperature": ...}`); an object's `"temperature"` (a number or `{"value": 22,
+"conductance": 5, "pattern": <channel>, "span": 9}`, a conductance only with a value), a light's (a number; not a
+point's or a directional one's, which have no glowing object) and its `"efficacy"` (not a directional one's); a fog's
+`"dropletSize"`; the scene's `"heat"` (`{"air": 8, "sky": -35, "wind": 2, "whiteIlluminance": 500, "dailyRange": 11,
+"humidity": 50, "unitsPerMeter": 1}`). A colour background may have a `"brightness"` beside its `"color"` (written where
+it isn't 1; an image's and a sky's are inside theirs) and `"environmentLight": true` (an error with an image or a sky
+with air, which always are one). A sky's `"air": false` and `"stars": {"seed": 1, "brightness": 1e6, "galaxy": 1,
+"galaxyTilt": 62.87, "galaxyNode": 282.86, "galaxyCenter": -32.93}` (all optional, the seed always written; `{}` are the
+default ones), its `"sun": {"temperature": 5772, "radius": km, "brightness": 1, "distance": km}`, `"suns"` (a list of
+such with an orbit, `"distance"` and `"period"` required) and `"bodies"` (a list of `{"name", "around": "planet" |
 "sun", "distance", "period", "inclination", "node", "start", "eccentricity", "nearest", "radius", "surface": "rock" |
 "gas", "color", "seed", "brightness", "plains", "craters", "axialTilt", "rotationPeriod", "rings": {"inner", "outer",
 "color", "opacity"}}`, all optional; a gas one's `"bands"` and `"turbulence"` in place of the plains and craters, an
-error with the other surface).
-An environment light's background may have `"portals"` beside it, a list of `{"name", "position",
-"rotation", "size": [width, height]}` (the position and a size above 0 required, the rotation written where it isn't 0);
-with a `"color"` or an airless sky that isn't an environment light they are an error, and a model's portals aren't
-written for one. The
-`"ambient"` light has a `"color"` and a `"brightness"`, or a `"backgroundShare"` in their place. A directional light's
-`"showsDisc"` is written with an angular radius alone. The scene's `"fog"` is a list of `{"name", "distance", "color",
-"anisotropy", "shape": "everywhere" | "box" | "ellipsoid"
-| "form", "position", "rotation", "size", "softness", "form", "scale", "falloffHeight", "baseHeight", "wisps",
-"wispSize", "wispSeed"}`, all optional but a form shape's `"form"` (as an object's, not a disc); the size needs a box
-or an ellipsoid, the form and scale the shape `"form"`, the position, rotation and softness any of the three (an error
-without).
-Deprecated and still read: both as a number or `[r, g, b]` of lengths, whose largest becomes the distance, with the
-absorption color exp(-distance / length) (0 for a length of 0; without a length above 0 black after 1) or the tint
-length / distance (white without one), in linear sRGB; the writer writes the new form. Boost.JSON's reader opts the
+error with the other surface). Its `"clouds"` are a list of `{"name", "kind": "cirrus" | "altocumulus" | "stratocumulus"
+| "cumulus", "seed", "cover", "height", "thickness", "size", "distance", "windSpeed", "windDirection"}` (all optional,
+the rest its kind's defaults; an error without air). An environment light's background may have `"portals"` beside it, a
+list of `{"name", "position", "rotation", "size": [width, height]}` (the position and a size above 0 required, the
+rotation written where it isn't 0); with a `"color"` or an airless sky that isn't an environment light they are an
+error, and a model's portals aren't written for one. The `"ambient"` light has a `"color"` and a `"brightness"`, or a
+`"backgroundShare"` in their place. A directional light's `"showsDisc"` is written with an angular radius alone. The
+scene's `"fog"` is a list of `{"name", "distance", "color", "anisotropy", "shape": "everywhere" | "box" | "ellipsoid" |
+"form", "position", "rotation", "size", "softness", "form", "scale", "falloffHeight", "baseHeight", "wisps", "wispSize",
+"wispSeed"}`, all optional but a form shape's `"form"` (as an object's, not a disc); the size needs a box or an
+ellipsoid, the form and scale the shape `"form"`, the position, rotation and softness any of the three (an error
+without). Deprecated and still read: both as a number or `[r, g, b]` of lengths, whose largest becomes the distance,
+with the absorption color exp(-distance / length) (0 for a length of 0; without a length above 0 black after 1) or the
+tint length / distance (white without one), in linear sRGB; the writer writes the new form. Boost.JSON's reader opts the
 library into exceptions (`/EHsc`); only its non-throwing overloads are used. vcpkg builds Boost.JSON with MSVC: under
 clang-cl, `scene_json.cpp` undefines `BOOST_JSON_NO_DESTROY` before the headers, so that they declare the default memory
 resource as the library defines it (else clang-cl doesn't link).

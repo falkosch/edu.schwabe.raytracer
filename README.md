@@ -13,10 +13,11 @@ Private hobby and learning project, licensed under Creative Commons CC-BY-NC-SA.
 
 **Space Station** (`space-station`): a corridor above the Earth's night side, with nobody in it. The low sun falls hard
 through the window, whose glass has a film against reflections; outside, the station's wing, the cities' lights and the
-planet's air, a shell of blue fog. Most of the lamps are off, a red beacon in a mirrored hull and an alarm lamp light
+planet's air, a shell of blue fog. Three skylights and a window in the other wall look out on the stars, a galaxy's band
+that a seed generates. Most of the lamps are off, a red beacon in a mirrored hull and an alarm lamp light
 the haze at the far end, a screen lights the wall with its image, and beside an open panel a wrench and drops of water
 drift. Behind its hatches lie a control room, whose wall display shows from here, a laboratory and a storage room.
-Rendered at 1024 x 1024 with 6 x 6 samples per pixel, more where the pixels are noisy.
+Rendered at 1024 x 1024 with 3 x 3 samples per pixel, more where the pixels are noisy.
 
 ![Halloween](./docs/screenshots/halloween.png)
 
@@ -24,11 +25,11 @@ Rendered at 1024 x 1024 with 6 x 6 samples per pixel, more where the pixels are 
 with a padlock and a ball, its shadow on a tombstone. Its light comes from narrow spots, a neon sign, candles, a
 lantern, a jack-o'-lantern lit from inside and a glowing brew; a projector paints the moon and the shadow of a bat on
 the wall. The beams show in a thin haze, mist lies over the floor and steam rises from the cauldron. Rendered at 1024 x
-1024 with 5 x 5 samples per pixel, more where the pixels are noisy.
+1024 with 3 x 3 samples per pixel, more where the pixels are noisy.
 
 | ![Studio](./docs/screenshots/studio.png) | ![Cornell box](./docs/screenshots/cornell-box.png) | ![Interior](./docs/screenshots/interior.png) |
 |---|---|---|
-| **Studio** (`studio`): an amber glass dragon, a gold bunny, a chrome sphere on a marble pedestal and a diamond on black lacquer, lit by two softboxes | **Cornell box**: lit only by the box light in the ceiling, the glowing front wall the camera looks through (Goral et al. 1984) and the light the walls throw back; mirror and rough mirror spheres, a glass teapot | **Interior** (`interior`): a dark living room in the woods, lit by a hazy sky through its glass front, an open fire, a floor lamp and downlights; weathered boards, black marble and leather sofas, armchairs and plants as textured models, and a forest of 260 firs |
+| **Studio** (`studio`): an amber glass dragon, a gold bunny, a chrome sphere on a marble pedestal and a diamond on black lacquer, lit by two softboxes | **Cornell box**: lit only by the box light in the ceiling, the glowing front wall the camera looks through (Goral et al. 1984) and the light the walls throw back; mirror and rough mirror spheres, a glass teapot | **Interior** (`interior`): a dark living room in the woods, lit by a hazy sky through its glass front, an open fire, a floor lamp and downlights; weathered boards, black marble and leather sofas, armchairs and potted plants as textured models, and a forest that a seed generates, with the trunks a storm left lying |
 
 ## Gallery
 
@@ -124,6 +125,12 @@ Rendered as the gallery is, the thermal images denoised.
   torus, link, pyramid, prisms, wedge, octahedron, quartic sphere, Goursat's surface and lathes (a profile turned around
   an axis: vases, glasses), intersected analytically, and triangle meshes (OFF files, and OBJ and glTF files with their
   texture coordinates, normals and materials), each with its texture mapping
+* Landscapes that a seed generates when the scene loads: hills from noise, valleys that rivers cut into them while they
+  rise (Cordonnier et al. 2016), with level clearings for the objects that stand on them
+* Trees, bushes, ferns and grass that a seed grows (Weber and Penn 1995), on their own or as a forest over a landscape:
+  by density, distance, height and slope, beside its clearings; dead ones in every stage of decay, crowns that a drought
+  dries out from the top, and a storm that breaks trees or tears them out with their roots, by the wind, their shape and
+  their ground (Peytavie et al. 2024); they leave pits in the ground, and moss grows over them with the years
 * Constructive solid geometry: the union, intersection or difference of two solids, each placed on its own, nested
   (a lens, a death star, a box with a hole), exact like the forms: the ray's spans inside the operands merged
 * Eleven material channels per object (diffusion, reflectance, specular, roughness, transmittance, refraction index,
@@ -135,7 +142,8 @@ Rendered as the gallery is, the thermal images denoised.
   a colour, an image or a physical sky (Hosek and Wilkie 2012) with its sun lights the scene, indoors through portals in
   the windows (Bitterli et al. 2015's rectified coordinates)
 * Skies from causes and seeds: suns by their temperature, moons and planets with generated surfaces, phases, rings and
-  eclipses by their orbits, stars as many and as bright as the Earth's sky has; with air or without
+  eclipses by their orbits, stars as many and as bright as the Earth's sky has, clouds (cirrus, altocumulus,
+  stratocumulus, cumulus) that glow after sunset and cast their shadows on the land; with air or without
 * Fog: haze, ground mist with wisps, steam in a box, an ellipsoid or any solid form (CSG forms, closed meshes), in which
   every light's beam, halo and shadows show, the halos of glowing objects too, and whose light falls on the surfaces
   around it (single scattering, sampled by Kulla and Fajardo 2012's equi-angular distances)
@@ -368,7 +376,8 @@ Laboratory (not for commercial use without its permission).
 The light probes of St. Peter's Basilica and the Uffizi Gallery are Paul Debevec's, from his
 [Light Probe Image Gallery](https://www.pauldebevec.com/Probes/).
 
-The Interior scene's furniture, plants and firs are models of [Poly Haven](https://polyhaven.com/models) (CC0):
+The Interior scene's furniture and potted plants and the Sensors scenes' firs, ferns and shrubs are models of
+[Poly Haven](https://polyhaven.com/models) (CC0):
 Sofa 02 by Kirill Sannikov, Modern Arm Chair 01 by Vibrant Nordic, Ottoman 01 by Caspian Fortune, Throw Pillows 01 by
 Serhii Khromov, Side Table 01 and Ceramic Vase 03 by James Ray Cock, Brass Vase 02 by Rico Cilliers, Pachira Aquatica
 01, Fir Sapling, Fern 02 and Pine Sapling Small by Rob Tuytel and Rico Cilliers, Potted Plant 02 and Shrub 02 by Rico
@@ -389,9 +398,9 @@ The reflectances beyond the visible (`data/spectra/usgs-*.csv`) are from the [US
 7](https://doi.org/10.3133/ds1035) (Kokaly et al. 2017, public domain), skin's (`nist-skin*.csv`) from NIST's [Reference
 Data Set of Human Skin Reflectance](https://doi.org/10.18434/M38597) (Cooksey, Allen and Tsai 2017), water's
 transmittance (`water-1m.csv`) from Segelstein's index (1981) as [refractiveindex.info](https://refractiveindex.info)
-has it (CC0). The sun, the sky and the moonlight beyond the visible follow the reference spectra of ASTM G173-03, the
-Moon's reflectance Kieffer and Stone (2005), the dark sky Patat (2003). `built_in_sensor.cpp` names the data sheets of
-the sensors' responses.
+has it (CC0). The sun, the sky and the moonlight beyond the visible follow the reference spectra of ASTM G173-03
+(SMARTS, Gueymard 2004), the Moon's reflectance Kieffer and Stone (2005), the dark sky Patat (2003).
+`built_in_sensor.cpp` names the data sheets of the sensors' responses.
 
 The physical sky is Lukas Hosek and Alexander Wilkie's
 [sky model](https://cgg.mff.cuni.cz/projects/SkylightModelling/) with its coefficients (BSD license).
@@ -399,3 +408,126 @@ The physical sky is Lukas Hosek and Alexander Wilkie's
 The analytic forms' ray intersection tests and signed distance functions follow Inigo Quilez' articles on
 [iquilezles.org](https://iquilezles.org/) ([intersectors](https://iquilezles.org/articles/intersectors/),
 [distance functions](https://iquilezles.org/articles/distfunctions/)).
+
+### Methods
+
+The methods that the renderer implements are other people's work. The comments in the code name each one where it is
+used.
+
+**Light transport**
+
+- Ray tracing after Whitted (1980), distribution ray tracing after Cook, Porter and Carpenter (1984)
+- Hero wavelengths: Wilkie, Nawaz, Droske, Weidlich and Hanika 2014, "Hero Wavelength Spectral Sampling"
+- Multiple importance sampling with the power heuristic, and what bent normals make of a photon: Veach 1997, "Robust
+  Monte Carlo Methods for Light Transport Simulation"
+- Irradiance cache: Ward, Rubinstein and Clear 1988, "A Ray Tracing Solution for Diffuse Interreflection"; how its
+  records limit each other's reach: Křivánek et al. 2006
+- Caustics by photons: Jensen 1996, "Global Illumination using Photon Maps"
+- Sample sequences: Sobol's with the numbers of Joe and Kuo 2008, in Owen's scrambling by the hash of Laine and Karras
+  2011 with the constants of Burley 2020, "Practical Hash-based Owen Scrambling"
+- Denoiser: Dammertz et al. 2010, "Edge-Avoiding À-Trous Wavelet Transform for fast Global Illumination Filtering",
+  with the edge-stopping weights of Schied et al. 2017, "Spatiotemporal Variance-Guided Filtering"
+- Ratio estimator for the shadows of lights with a size: Heitz, Hill and McGuire 2018, "Combining Analytic Direct
+  Illumination and Stochastic Shadows"
+- Ray cones for texture filtering: Amanatides 1984, "Ray Tracing with Cones"; Akenine-Möller et al. 2021, "Improved
+  Shader and Texture Level of Detail Using Ray Cones"; the footprint of a sampled direction: Colbert and Křivánek 2007,
+  "GPU-Based Importance Sampling"
+
+**Materials**
+
+- GGX refraction and its microfacets: Walter, Marschner, Li and Torrance 2007, "Microfacet Models for Refraction through
+  Rough Surfaces"; sampling the visible normals: Heitz 2018, "Sampling the GGX Distribution of Visible Normals"
+- Schlick's approximation of the Fresnel reflectance; the F82 tint of metals: Kutz, Hašan and Edmondson 2021
+- Multiple scattering between microfacets: Turquin 2019, "Practical multiple scattering compensation for microfacet
+  models"; Kulla and Conty 2017, "Revisiting Physically Based Shading at Imageworks"
+- The diffuse base under a specular lobe: Kelemen and Szirmay-Kalos 2001
+- Colours as spectra: Jakob and Hanika 2019, "A Low-Dimensional Function Space for Efficient Spectral Upsampling"
+- Subsurface scattering by a profile: Christensen and Burley 2015, "Approximate Reflectance Profiles for Efficient
+  Subsurface Scattering"; its entry points: King et al. 2013, "BSSRDF Importance Sampling"
+- Subsurface scattering by a random walk: Wrenninge et al. 2017, with Henyey and Greenstein's phase function, van de
+  Hulst's inversion of the albedo and the guide of Dwivedi 1982 as Křivánek and d'Eon 2014 have it, "A
+  Zero-variance-based Sampling Scheme for Monte Carlo Subsurface Scattering"
+- Bumps: Blinn 1978, "Simulation of Wrinkled Surfaces"; the tangents of normal maps: Mikkelsen 2008, "Simulation of
+  Wrinkled Surfaces Revisited" (MikkTSpace)
+- Noise: Perlin 2002, "Improving Noise", and his simplex noise; how much of a surface a level of it covers: Bowling et
+  al. 2009, a logistic approximation of the normal distribution
+- Tangent frames: Duff et al. 2017, "Building an Orthonormal Basis, Revisited"
+- Metals' indices: Johnson and Christy 1972 and 1974, Rakić 1995; glasses: SCHOTT's data sheets; water: Daimon and
+  Masumura 2007; diamond: Peter 1923
+- The lines of sodium, mercury and neon: the NIST Atomic Spectra Database (Kramida, Ralchenko, Reader and NIST ASD Team)
+
+**Lights and fog**
+
+- Highlights of lights with a size: Karis 2013, "Real Shading in Unreal Engine 4"
+- A sphere's form factor at the horizon: Snyder 1996, "Area light sources for real-time graphics"; Lagarde and de
+  Rousiers 2014, "Moving Frostbite to PBR"; polygons cut by Sutherland and Hodgman's algorithm
+- Many facets as one light: Conty Estevez and Kulla 2018, "Importance Sampling of Many Lights with Adaptive Tree
+  Splitting"; a triangle's solid angle: Arvo 1995, "Stratified Sampling of Spherical Triangles"
+- Portals: Bitterli, Novák and Jarosz 2015, "Portal-Masked Environment Map Sampling"
+- Light in fog: Kulla and Fajardo 2012, "Importance Sampling Techniques for Path Tracing in Participating Media"; Talbot
+  et al. 2005, "Importance Resampling for Global Illumination"; its falloff with the height: Wenzel 2006; the distance
+  to the edge of a fog's shape: Rong and Tan 2006, by jump flooding
+- Photometric files: Ian Ashdown's "Parsing the IESNA LM-63 photometric data file"
+- View transforms: AgX by Troy Sobotka, the ACES curve as fitted by Narkowicz 2015; Bradford's chromatic adaptation
+
+**Geometry**
+
+- Triangles: Havel and Herout, "Yet Faster Ray-Triangle Intersection (Using SSE4)"; Möller and Trumbore 1997; the
+  watertight test of Woop, Benthin and Wald 2013
+- Trees over objects: Wald and Havran 2006, "On building fast kd-Trees for Ray Tracing, and on doing that in O(N log
+  N)"; Wald, Boulos and Shirley 2007, "Ray Tracing Deformable Scenes Using Dynamic Bounding Volume Hierarchies"; moved
+  objects: Bittner et al. 2013, "Fast Insertion-Based Optimization of Bounding Volume Hierarchies"
+- Boxes: Geimer and Müller, "A Cross-Platform Framework for Interactive Ray Tracing"; turned ones: Arvo 1990,
+  "Transforming Axis-Aligned Bounding Boxes"; convex solids by their planes: Haines 1991; small and distant spheres:
+  Haines et al. 2019, "Precision Improvements for Ray/Sphere Intersection"
+- Constructive solid geometry: Roth 1982, "Ray Casting for Modeling Solids"; many operands: Mostajabodaveh et al. 2017,
+  "CSG Ray Tracing Revisited"
+- The curvature of quartic surfaces: Goldman 2005, "Curvature formulas for implicit curves and surfaces"
+
+**Sky and space**
+
+- The sky by day: Hosek and Wilkie 2012 and 2013; under other suns: Wilkie and Hosek 2013, "Predicting Sky Dome
+  Appearance on Earth-like Extrasolar Worlds"; what the air takes from stars and moons: Preetham, Shirley and Smits
+  1999, Kasten and Young 1989
+- Stars: how many there are of each magnitude and colour by the [Bright Star
+  Catalogue](http://tdc-www.harvard.edu/catalogs/bsc5.html) and Megill and Roach 1961, "The Integrated Starlight over
+  the Sky"; their temperatures by their colours: Ballesteros 2012
+- The places of suns, moons and planets: Kepler's equation; the sun's by the Astronomical Almanac
+- The Moon's light: Jensen et al. 2001, ["A Physically-Based Night Sky
+  Model"](https://graphics.cs.yale.edu/sites/default/files/nightsky.pdf), with Lommel and Seeliger's law and the terms
+  of Hapke and Schoenberg; eclipses: Mallama 2022, ["Lunar Eclipse Phenomena: Modeled and
+  Explained"](https://arxiv.org/abs/2112.08966)
+- Clouds: Schneider and Vos 2015, ["The Real-time Volumetric Cloudscapes of Horizon Zero
+  Dawn"](https://www.slideshare.net/guerrillagames/the-realtime-volumetric-cloudscapes-of-horizon-zero-dawn), from
+  Perlin's and Worley's noises; Hillaire 2016, ["Physically Based Sky, Atmosphere and Cloud Rendering in
+  Frostbite"](https://media.contentapi.ea.com/content/dam/eacom/frostbite/files/s2016_pbs_frostbite_sky_clouds.pdf)
+
+**Landscapes and trees**
+
+- Rivers that cut into hills: Cordonnier et al. 2016, "Large Scale Terrain Generation from Tectonic Uplift and Fluvial
+  Erosion", solved as by Braun and Willett 2013, "A very efficient O(n), implicit and parallel method to solve the
+  stream power equation"; what methods there are: Galin et al. 2019, "A Review of Digital Terrain Modeling"
+- The growth of trees, bushes and ferns: Weber and Penn 1995, "Creation and Rendering of Realistic Trees"; how a trunk's
+  thickness follows from its branches': Runions, Lane and Prusinkiewicz 2007, "Modeling Trees with a Space Colonization
+  Algorithm"
+- Dead wood and its stages: Peytavie et al. 2024, ["DeadWood: Including Disturbance and Decay in the Depiction of
+  Digital Nature"](https://people.cs.uct.ac.za/~jgain/wp-content/papercite-data/pdf/peytavie2024.pdf)
+- The winds that uproot or break a tree: Seidl et al. 2014 and Hale et al. 2015 (ForestGALES, by the documentation of
+  the package [fgr](https://rdrr.io/github/tom-locatelli/fgr/f/vignettes/Critical_Resistive_Moments.Rmd)); how many
+  break and how large their root plates are: Krišāns et al. [2020](https://www.mdpi.com/1999-4907/11/11/1143) and
+  [2022](https://www.mdpi.com/2071-1050/14/12/7332)
+- The pits and mounds of uprooted trees: Norman, Schaetzl and Small 1995, "Effects of slope angle on mass movement by
+  tree uprooting", with what they take from Denny and Goodlett 1956
+- Crowns that dry out from the top: the [Pacific Northwest Plant Disease Management
+  Handbook](https://pnwhandbooks.org/plantdisease/host-disease/fir-true-abies-spp-drought-injury) on drought injury
+
+**Sensors and heat**
+
+- Infrared thermography: Minkina and Dudzik 2009, "Infrared Thermography"; metals in the infrared: Hagen and Rubens
+  1903; rough mirrors: Bennett and Porteus 1961; droplets: van de Hulst's anomalous diffraction with the index of water
+  by Hale and Querry 1973
+- Heat in what things are made of: Carslaw and Jaeger 1959, "Conduction of Heat in Solids"; what the air takes: Walton
+  1983, as EnergyPlus has it; the plumes of warm air: Morton, Taylor and Turner 1956, and Heskestad 1984
+- Image intensifiers' noise and halos: Chrzanowski et al. 2026, "Accuracy of measurement of signal-to-noise ratio of
+  image intensifier tubes"; normally distributed numbers: Box and Muller 1958
+- Spectral images as OpenEXR files: Fichet, Pacanowski and Wilkie 2021, "An OpenEXR Layout for Spectral Images"

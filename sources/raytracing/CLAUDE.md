@@ -43,7 +43,10 @@ Sky, five objects under an image of a sky and under a physical one, became one s
    stratum splits into 8 / n, and the pixels take them in turn (`pixelContext`: Roberts' R2 sequence over the pixels,
    every 5 x 5 pixels take all), since the same 8 wavelengths in every pixel are a fixed quadrature that shifts
    saturated colors (the Cornell box's red wall was +6 % in previews). Undenoised images (Whitted ray tracing,
-   `denoise` off) keep that quadrature: their pixels' dither would show on saturated colors. Per frame, the
+   `denoise` off) keep that quadrature: their pixels' dither would show on saturated colors. It does show in the tiles
+   of a slow preview, which the window has before the denoiser: they get it taken out (`evenPixelContexts`, into an
+   image of their own, `Raytracer::shownTiles`, which the `RenderProgress` hands out; the denoiser and the finished
+   image know nothing of it). Per frame, the
    raytracer builds one `SpectralContext` per subsample and pixel context (wavelengths, upsampling, the observer's or a
    sensor's weights (`signal`, see 14),
    ambient and light spectra), and every `Raytrace` points to the context of its subsample and pixel. Each wavelength
@@ -602,7 +605,22 @@ Sky, five objects under an image of a sky and under a physical one, became one s
       to 202 s before, 86 to 100 s after, on a busy machine), with the same light (the means of the 8-bit values within
       0.03) and the same noise between two seeds (1.43, 1.46 and 1.17 of 255 for 1.40, 1.43 and 1.14). Fogs of fewer
       lights render as before, byte for byte (Halloween 1.1 % less CPU time, Fog Shapes the same, paired runs)
-    - 0 samples, as in Whitted renders: each light at the middles of its strata without shadows, no noise
+    - 0 samples, as in Whitted renders: an estimate without shadows and noise, the fastest setting. A ray does less
+      than with one sample whatever the fog and its lights: no shadow ray, no point of a light but the distant ones'.
+      The lights that shine from about their center in all directions (`FogLight::isEstimated`: points, spheres, whole
+      boxes) take no row, `FogLightLanes::estimates` integrates 8 at a time over each segment, even in the angle: one
+      point, two in the deepest segment, with the densities there and what the fog takes on the light's way. The others
+      (spots, one-sided lights, those of several parts, profiles) bring what their rows say times what the fog takes on
+      the way to their brightest stratum (`lightOfRows`), and those without a beam that are too faint to show a guess
+      (`FogLightLanes::guesses`). Only the environment and the suns, whose light has no spectrum per brightness, are
+      gathered at a point each, 8 in one call. So a beam has its cone, but not its gobo's, image's, honeycomb's or barn
+      doors' pattern: `UnsampledFogLight` keeps, once per frame, the mean share and colour that these let through (up to
+      70 microseconds per light, a mirrored pyramid 2 milliseconds) and gives a mirrored hull's light a cone.
+      Against the integral the light of a lamp is within 6 % as a rule and 23 % at worst (a forward scattering mist),
+      of 144 lamps within 9 % (`scatter_in_fog_test`, `FogLightLanes_test`, `LightFluence_test`). Two points in every
+      segment were as slow as a sample in Fog Shapes, one in every segment made a lamp in a dense cloud 40 % too bright.
+      With exact points for the lights that show, as before, 0 took up to 36 % longer than 1 (Halloween), and with all 8
+      or 16 points for every light it was the slowest setting (the times: `.backlog/DONE/rendering-volumetric-fog.md`)
     - `FogContext` (in the `SpectralContext`): the albedos per wavelength, the lights and the glows; `FogCache` (in the
       `RaytracerCache`): the rows' memory and a shadow cache of the fog's own
     - Denoised frames keep the primary rays' fog light apart (`PrimaryFog`, `Raytrace::fog`; `FogImage`): the
@@ -849,12 +867,13 @@ Sky, five objects under an image of a sky and under a physical one, became one s
   neither it nor the scene before fetched (each entry keeps the scene that fetched it last; the three built-in
   meshes stay). A landscape (`getLandscape`) is kept by its parameters as a mesh by its name; one that differs from a
   kept one in its clearings or depth alone takes over its ground; a tree (`getTree`) by its parameters too;
-  `releaseGenerated` drops those that nothing holds any more, which an edit in place leaves behind. A reload, edits and switching between two scenes load nothing again;
-  without `beginScene` nothing is released. A file that didn't load (an empty mesh, no texture, gobo or profile) is kept
-  as that for its scene, so it fails and is logged once, and is tried again by the next scene's build (`retriesLoads()`
-  asks the compiler for that build also where the structure stayed: a reload after the file was fixed). `counts()` tells
-  how many it holds. The catalog's 26 scenes opened in turn: 105 MB of private bytes at the end instead of 578, the most
-  429 instead of 587 (the Interior scene's own); Meshes, the Cornell box, Meshes again loads once (0.67 s, then 0.00 s)
+  `releaseGenerated` drops those that nothing holds any more, which an edit in place leaves behind. A reload, edits and
+  switching between two scenes load nothing again; without `beginScene` nothing is released. A file that didn't load (an
+  empty mesh, no texture, gobo or profile) is kept as that for its scene, so it fails and is logged once, and is tried
+  again by the next scene's build (`retriesLoads()` asks the compiler for that build also where the structure stayed: a
+  reload after the file was fixed). `counts()` tells how many it holds. The catalog's 26 scenes opened in turn: 105 MB
+  of private bytes at the end instead of 578, the most 429 instead of 587 (the Interior scene's own); Meshes, the
+  Cornell box, Meshes again loads once (0.67 s, then 0.00 s)
 
 ### Geometry (`geometry/`)
 
@@ -942,6 +961,11 @@ Sky, five objects under an image of a sky and under a physical one, became one s
     - `levelClearings`: within each `LevelClearing` (an outline, a margin) the ground is brought to its height, given
       or the mean of what it covers, every cell it touches whole, so that nothing stands above it; around it, it blends
       into the ground. Where clearings overlap, the lowest counts
+    - `digPits` (`LandscapeParameters::pits`, `GroundPit`s): where uprooted trees stood, the ground sinks by half an
+      ellipsoid and rises by a mound of what crumbled off their roots (`PitProfile`, after Norman et al. 1995). Pits are
+      as small as a cell, so the cells they reach are divided into up to 16 times 16 (`DugGround`), closed against those
+      around them. Facets that show bare earth name `Mesh::TreeEarthMaterial`. The kept ground is that without pits, so
+      another tree that falls doesn't generate it anew; `settlePlants` puts the plants there on the new ground
     - Time (i9-14900KF, all threads), with the mesh and its KD-tree: 0.14 s for 256 x 256 cells (134144 facets, 23 MB),
       0.38 s for 512 x 512 (93 MB), 1.5 s for 1024 x 1024 (364 MB); the ground alone 35, 104 and 409 ms
 - Trees, bushes, ferns, grass (`geometry/forms/tree/`): `growTree` grows a `TreeSkeleton` of `TreeParameters` by the
@@ -955,13 +979,27 @@ Sky, five objects under an image of a sky and under a physical one, became one s
       `common/lane_random.h`: one number per use), so an edit changes what it says and draws the rest no other numbers;
       fallen leaves move none of those that stay
     - At most `TreeParameters::MaxFacets` (2^24): beyond, each level grows fewer (`Tree::limited`)
+    - What shade, age and storms made of one (`TreeParameters::damage`, a `TreeDamage`; none: the tree's bytes are those
+      without this step): `damageTree` keeps a piece of each stem (`StemPart`) and moves what fell (`FallMotions`) before
+      the facets are made. The stages go by the share of the wood's density that is lost (Peytavie et al. 2024): leaves
+      wither and fall (to 0.1), twigs go (0.3), branches break to stubs (0.5) that fall off, the trunk breaks (0.7) and
+      a stump rots down. In the shade (`shaded`) the lower branches are as far gone as they lie low, of a crown that a
+      drought dries out (`dried`) the upper ones as they lie high, its leaves half living, half withered. A trunk that
+      snapped hangs from its stump or lies beside it, one that was uprooted lies with a plate of roots and earth
+      (`addRootPlate`), its crown on its branches. A piece keeps the rings of its stem (`TreeStems::parts`), so that
+      what grows on it stays within it; `TreeSkeleton::carriers` tells what stands on what. Broken ends are splinters
+      and a cap. The wood there, the earth and withered leaves have materials of their own (`Mesh::TreeWoodMaterial`,
+      `TreeEarthMaterial`, `TreeDeadLeavesMaterial`), each only where the tree has it
     - Needles as facets, not as cards with a mask: a conifer's twigs as two crossed cards that cover as much take rays
       as long (coherent 5.1 for 4.4 ms, incoherent 12.2 for 12.5 ms per 360000 rays) and need the mask's lookup
 - Plants on a landscape: `placePlants` (`geometry/forms/landscape/`) gives the `PlantPlace`s of kinds (`PlantSpread`:
-  density, spacing, sizes, limits by height and slope, crown radius, variants), at most `MaxPlants` = 2^20. Each square of the
-  landscape has up to 4 candidates by the kind's seed, so a larger landscape, other limits or a kind added at the end
-  leave the others where they are. A plant keeps its spacing to all before it (`PlantGrid`, 8 feet at a time) and its
-  crown out of the clearings (`outlineDistances`). Kinds of one seed have places of their own
+  density, spacing, sizes, limits by height and slope, crown radius, variants), at most `MaxPlants` = 2^20. Each square
+  of the landscape has up to 4 candidates by the kind's seed, so a larger landscape, other limits or a kind added at the
+  end leave the others where they are. A plant keeps its spacing to all before it (`PlantGrid`, 8 feet at a time) and
+  its crown out of the clearings (`outlineDistances`). Kinds of one seed have places of their own. `findFall` looks for
+  the way a tree falls that is nearest to the wind's: on the ground (`groundAt`), beside what stands there, not into a
+  clearing nor over the edge (a tree of its own may lie over it: `overEdge`); `PlantPlace::pitch` lays it along the
+  slope. `PlantGrid::addLine` keeps what falls later off a trunk that lies already
 - CSG (`geometry/forms/csg/`): `CSGNode` is the union, intersection or difference (`CSGOperation`) of two
   `CSGOperand`s, each a solid form (owned or borrowed) with its own `TransformInfo` (`transformMatrix`,
   `geometry/transform_matrix.h`, which `ObjectGeometry` places objects with too), by ray classification (Roth 1982).
@@ -1304,11 +1342,11 @@ Traversers (template on intersection type):
       scenes in previews: 2.3 and 2.4 % even, 2.5 and 2.6 % with n = 1, 2.8 and 3.0 % with n = 2; their CPU time a
       third and a sixth more with n = 1 on every light
     - a directional light (`LightInfo::direction`, a distant light like the sun: its emittance is its irradiance,
-      without falloff) into its cone (`setAngularRadius`, which keeps the sine and cosine the hits take; uniform in
-      solid angle), lighting from its direction; its
-      highlight is the lobe widened by the cone (Karis 2013), and it has no emitter. One that shows its disc
-      (`LightInfo::showsDisc`: a sky's sun, or a scene's own) shows it in the background to the rays that aren't glossy
-      (`Raytracer::trace`, `SpectralContext::discs`: its emittance spread evenly over its cone,
+      without falloff, times its `shade`'s share at the point where it has one, clouds' shadows) into its cone
+      (`setAngularRadius`, which keeps the sine and cosine the hits take; uniform in solid angle), lighting from its
+      direction; its highlight is the lobe widened by the cone (Karis 2013), and it has no emitter. One that shows its
+      disc (`LightInfo::showsDisc`: a sky's sun, or a scene's own) shows it in the background to the rays that aren't
+      glossy (`Raytracer::trace`, `SpectralContext::discs`: its emittance spread evenly over its cone,
       `angularSolidAngle`), and mirrors leave the highlight to that disc; glossy and diffuse rays skip it, the light's
       highlight and shadow rays are its light there. In a mirror or behind glass it has a guide of its own for the
       denoiser (`discLight`, `PixelFeatures`), which spread its one or few pixels over the surface as a white blot
@@ -1741,6 +1779,39 @@ Traversers (template on intersection type):
   no directional light. `directionalLights()` are the suns with their discs and the moons, whose discs the heavens show
   (`LightInfo::drawnByBackground`: a mirror leaves its highlight to them, as with `showsDisc`; `discShown` scales a
   partly hidden sun's disc). One sun as the model has it takes the path it always took: images stay the same bytes
+- `CloudedSkyShader` -- a `SkyShader` with clouds in its air, itself a background and a light: a clear sky keeps its
+  shader, its code and its bytes. Built from a clear sky, `sky::CloudLayer`s, the scene's units per metre and the
+  shader before it, whose clouds, map and shades it takes over where the layers and what lights them stay the same
+    - `sky::CloudLayer` -- the clouds of a kind in a layer by a field of noise: gatherings, clouds, billows and frills
+      (`WispNoise` and `sky::BillowNoise`, a periodic table of inverted cell noise, after Schneider and Vos 2015; both
+      of a seed in `sky::CloudNoises`, 11 ms to build), and clouds where it lies above a threshold. `survey` finds the
+      threshold that gives the cover asked for (4096 columns over several periods, in the clouds' own space, so that the
+      wind doesn't change them; within 0.015) and the mean transmittance, in 0.3 to 2 ms. A thin kind (`isThin`: cirrus,
+      altocumulus) is a sheet with an optical depth, a thick one (stratocumulus, cumulus) an extinction per metre. The
+      wind carries the field along (`drift`)
+    - `sky::Clouds` -- what a ray sees of them (`view`: the clouds' light, the share of the clear sky's that is left,
+      the transmittance), free of noise by itself, as the background isn't denoised: the planet is a ball, a thin layer
+      is met at a point, a thick one marched through 8 points at a time, by long steps where `mayHold` finds nothing and
+      short ones inside, which grow with the distance and the ray's width. Fewer steps left marbled patches. The light
+      at a point: that turned once by a phase function of two lobes, that turned a few times by a wider one, and that
+      which has lost its direction by a two-stream slab fitted to a Monte Carlo of these phase functions (`diffused`),
+      each by the depths along the light, up and down; then the sky's and the ground's by the depths above and below.
+      Lights shine from outside the air (`sky::AirDepth`: molecules and haze, each thinning with the height), so that
+      high clouds glow after the sun has set below. Over many places no kind sends more light down than arrives (tests);
+      one place between clouds may have more than under a clear sky, as outdoors. 0.5 us of CPU time per ray for thin
+      kinds, 10 to 35 for thick ones
+    - `sky::CloudMap` -- the clouded sky in 128 x 128 directions of its upper half (hemi-octahedral), 4 rays each. All
+      rays that gather light for a surface (`BackgroundQuery::gathersLight`) and the sampler read it, the camera's and
+      mirrors' rays march: what is weighed against each other sees the same sky. A lookup costs less than the clear
+      sky's models: Alien Sky with its clouds takes no longer than without. 25 to 40 ms to build with a thick layer, 2
+      with a thin one, a shade 10 to 17 or 1. The brightest 8 suns and moons light the clouds
+    - `LightShade` -- the share of a directional light that arrives, over a plane across it: 512 x 512 texels of 16 m,
+      mirrored beyond their edges, in the scene's units. `LightInfo::shade` has it for a sun or a moon behind clouds,
+      and whatever takes that light multiplies it: the surfaces (`SceneShader::pointLightIncidence`), the fog (beams
+      between clouds' shadows) and the caustics' photons (`LightFluence::sample`). Any directional light could have one
+    - The ground below the horizon has the light that the clouds leave it; `behindTheAir` (stars, moons, planets) is
+      dimmed by the transmittance, a sun's disc by `passesDiscs`. The heat takes the clouds from the scene's compiler
+      alone (`clearShareForHeat`): a thermal camera sees a warmer sky, not the clouds
 - `SpaceShader` -- the sky without air: its heavens all around, no ground. Not a light: only the diffuse and glossy rays
   that find it take its light, no hit sends it shadow rays (within a `ColorEnvironmentShader` it is one); its suns and
   moons are directional lights (`sky::lightWithoutAir`: the Sun 5772 K, 125 klx). `Shader::passesDiscs` lets a
