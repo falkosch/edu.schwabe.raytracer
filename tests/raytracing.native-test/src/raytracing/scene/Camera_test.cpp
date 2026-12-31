@@ -119,6 +119,22 @@ namespace raytracer::test {
                      L"90° fov is wider than 30°", LINE_INFO());
     }
 
+    // Kilometres from the origin a pixel's step is less than the last digit of a coordinate: the rays keep their
+    // directions all the same
+    TEST_METHOD(theRaysDirectionsAreTheSameAnywhere) {
+      const auto directionsFrom = [](const Float3& position) {
+        auto camera = projectedCamera();
+        camera.translate(position);
+        return std::pair{camera.getVFFarFromCamera() - camera.getVFNearFromCamera(), camera.getVFNearRightDirection()};
+      };
+      const auto [there, right] = directionsFrom(Zero<Float3>());
+      const auto [moved, rightMoved] = directionsFrom(
+          Float3{static_cast<Float>(12345.6), static_cast<Float>(-3500), static_cast<Float>(98765)}
+      );
+      Assert::IsTrue(allTrue3(there == moved), L"the corner's direction", LINE_INFO());
+      Assert::IsTrue(allTrue3(right == rightMoved), L"a row's", LINE_INFO());
+    }
+
     TEST_METHOD(translateMovesWorldPosition) {
       Camera camera{};
       camera.setProjection(static_cast<Float>(45), Two<Float2>(), Float2{static_cast<Float>(0.01), Two<Float>()});

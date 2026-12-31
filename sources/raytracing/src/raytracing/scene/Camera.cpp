@@ -67,9 +67,19 @@ namespace raytracer
     return worldPosition;
   }
 
+  Float4 Camera::getVFNearFromCamera() const noexcept
+  {
+    return vfNearFromCamera;
+  }
+
+  Float4 Camera::getVFFarFromCamera() const noexcept
+  {
+    return vfFarFromCamera;
+  }
+
   Float4 Camera::getVFNearTopLeft() const noexcept
   {
-    return vfNearTopLeft;
+    return worldPosition + vfNearFromCamera;
   }
 
   Float4 Camera::getVFNearRightDirection() const noexcept
@@ -84,7 +94,7 @@ namespace raytracer
 
   Float4 Camera::getVFFarTopLeft() const noexcept
   {
-    return vfFarTopLeft;
+    return worldPosition + vfFarFromCamera;
   }
 
   Float4 Camera::getVFFarRightDirection() const noexcept
@@ -100,7 +110,9 @@ namespace raytracer
   void Camera::updateView() noexcept
   {
     const MFloat4x4 tViewMatrix = this->viewMatrix;
-    const MFloat4x4 tInverseViewProjectionMatrix = inverse(this->projectionMatrix * tViewMatrix);
+    // the planes as seen from the camera, by its view without the translation
+    const MFloat4x4 turnedOnly = transpose(replaceRow<VectorIndices::W>(transpose(tViewMatrix), OneW<Float4>()));
+    const MFloat4x4 tInverseViewProjectionMatrix = inverse(this->projectionMatrix * turnedOnly);
 
     this->worldPosition = inverse(tViewMatrix) * OneW<Float4>();
 
@@ -116,8 +128,8 @@ namespace raytracer
     const Float4 nearTopLeft = unproject(NearZ, tInverseViewProjectionMatrix, viewport);
     const Float4 farTopLeft = unproject(FarZ, tInverseViewProjectionMatrix, viewport);
 
-    this->vfNearTopLeft = nearTopLeft;
-    this->vfFarTopLeft = farTopLeft;
+    this->vfNearFromCamera = zeroW(nearTopLeft);
+    this->vfFarFromCamera = zeroW(farTopLeft);
     this->vfNearRightDirection =
       unproject(x_yzw(viewportExtends, NearZ), tInverseViewProjectionMatrix, viewport) - nearTopLeft;
     this->vfNearBottomDirection =

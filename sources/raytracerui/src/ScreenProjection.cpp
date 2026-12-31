@@ -22,9 +22,9 @@ namespace raytracerui
     }
 
     ScreenProjection::ScreenProjection(const raytracer::Camera& camera, const Size2& windowSize) noexcept
-        : position(camera.getWorldPosition()), nearTopLeft(camera.getVFNearTopLeft()),
+        : position(camera.getWorldPosition()), nearCorner(camera.getVFNearFromCamera()),
           right(camera.getVFNearRightDirection()), bottom(camera.getVFNearBottomDirection()),
-          forward(normalize3(cross3(right, bottom))), nearDepth(dot3(nearTopLeft - position, forward)),
+          forward(normalize3(cross3(right, bottom))), nearDepth(dot3(nearCorner, forward)),
           windowWidth(static_cast<Float>(std::max(x(windowSize), One<Size2::ValueType>()))),
           windowHeight(static_cast<Float>(std::max(y(windowSize), One<Size2::ValueType>())))
     {
@@ -114,7 +114,7 @@ namespace raytracerui
         // windowOf the other way round
         const auto u = x(window) / windowWidth;
         const auto v = One<Float>() - y(window) / windowHeight;
-        return {position, nearTopLeft + right * Float4(u) + bottom * Float4(v)};
+        return {position, nearCorner + right * Float4(u) + bottom * Float4(v)};
     }
 
     Float ScreenProjection::pixelSize(const Float pointDepth) const noexcept
@@ -144,8 +144,7 @@ namespace raytracerui
     {
         // where the ray from the camera to the point crosses the near plane, in the frustum's right and bottom
         // directions: the image's column and row as fractions (row 0 at the bottom of the view)
-        const auto onNearPlane = position + (point - position) * Float4(nearDepth / pointDepth);
-        const auto offset = onNearPlane - nearTopLeft;
+        const auto offset = (point - position) * Float4(nearDepth / pointDepth) - nearCorner;
         const auto u = dot3(offset, right) / dot3(right, right);
         const auto v = dot3(offset, bottom) / dot3(bottom, bottom);
         return Float2(u * windowWidth, (One<Float>() - v) * windowHeight);

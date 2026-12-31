@@ -92,14 +92,13 @@ namespace raytracerui
     }
 
     std::optional<Float>
-    portalCrossing(const scenemodel::PortalModel& portal, const Float4& from, const Float4& through) noexcept
+    portalCrossing(const scenemodel::PortalModel& portal, const Float4& from, const Float4& way) noexcept
     {
         const auto corners = portalCorners(portal);
         const auto alongX = corners[1] - corners[0];
         const auto alongY = corners[3] - corners[0];
         const auto normal = cross3(alongX, alongY);
-        const auto direction = through - from;
-        const auto approach = dot3(direction, normal);
+        const auto approach = dot3(way, normal);
         if (approach == Zero<Float>())
         {
             return std::nullopt;
@@ -110,7 +109,7 @@ namespace raytracerui
             return std::nullopt;
         }
         // the crossing in the rectangle's own coordinates, 0 to 1 along each edge
-        const auto offset = from + direction * Float4(distance) - corners[0];
+        const auto offset = from + way * Float4(distance) - corners[0];
         const auto u = dot3(offset, alongX) / dot3(alongX, alongX);
         const auto v = dot3(offset, alongY) / dot3(alongY, alongY);
         if (!(u >= Zero<Float>() && u <= One<Float>() && v >= Zero<Float>() && v <= One<Float>()))

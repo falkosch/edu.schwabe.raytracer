@@ -19,7 +19,8 @@ namespace raytracer
         // x: sub-samples per row of a pixel, y: sub-samples of a pixel
         Size2 ssLength;
 
-        // top left origin of camera planes
+        // the camera's position, and the top left origin of its planes seen from there
+        Float4 position;
         Float4 nearTopLeft, farTopLeft;
         // a pixel's step on the camera's near and far plane, to the right
         Float4 nearRightDir, farRightDir;

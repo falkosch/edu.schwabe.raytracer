@@ -21,10 +21,10 @@ namespace raytracer
     Float4 worldPosition;
 
     // View frustum near-plane top left anchor point and near-plane extents (see the conventions above)
-    Float4 vfNearTopLeft, vfNearRightDirection, vfNearBottomDirection;
+    Float4 vfNearFromCamera, vfNearRightDirection, vfNearBottomDirection;
 
     // View frustum far-plane top left anchor point and near-plane extents (see the conventions above)
-    Float4 vfFarTopLeft, vfFarRightDirection, vfFarBottomDirection;
+    Float4 vfFarFromCamera, vfFarRightDirection, vfFarBottomDirection;
 
     void updateView() noexcept;
 
@@ -50,6 +50,12 @@ namespace raytracer
     void scale(const Float3& scale) noexcept;
 
     [[nodiscard]] Float4 getWorldPosition() const noexcept;
+
+    // The corners of the near and far plane as seen from the camera's position (w: 0). Rays take their directions from
+    // these: far from the origin a pixel's step gets lost in the corners' own digits
+    [[nodiscard]] Float4 getVFNearFromCamera() const noexcept;
+
+    [[nodiscard]] Float4 getVFFarFromCamera() const noexcept;
 
     [[nodiscard]] Float4 getVFNearTopLeft() const noexcept;
 

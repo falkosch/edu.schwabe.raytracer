@@ -115,12 +115,12 @@ namespace raytracerui
         // the first one its ray passes through
         if (picksLights && showsPortals(model))
         {
-            const auto [from, through] = projection.rayThrough(window);
+            const auto [from, way] = projection.rayThrough(window);
             auto nearest = std::numeric_limits<Float>::max();
             auto picked = SceneSelection{};
             for (auto index = Zero<ASizeT>(); index < model.background.portals.size(); ++index)
             {
-                if (const auto distance = portalCrossing(model.background.portals[index], from, through);
+                if (const auto distance = portalCrossing(model.background.portals[index], from, way);
                     distance && *distance < nearest)
                 {
                     nearest = *distance;
@@ -133,8 +133,8 @@ namespace raytracerui
         // Object mode: where the image shows no object, the fog whose box the cursor's ray meets first
         if (picksObjects && !model.fogs.empty())
         {
-            const auto [from, through] = projection.rayThrough(window);
-            const auto ray = primitives::Ray(from, through - from);
+            const auto [from, way] = projection.rayThrough(window);
+            const auto ray = primitives::Ray(from, way);
             const auto volumes = session.fogInfos();
             auto nearest = std::numeric_limits<Float>::max();
             auto picked = SceneSelection{};

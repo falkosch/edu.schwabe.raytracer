@@ -54,10 +54,10 @@ namespace raytracerui
     // The direction a portal faces (a unit vector): the room's side
     [[nodiscard]] Float4 portalNormal(const scenemodel::PortalModel& portal) noexcept;
 
-    // How far along the ray from the point through the other (1 at that one) it passes through the portal's
-    // rectangle, from either side; nullopt where it doesn't, or not beyond the second point
+    // How many times the way from the point the portal's rectangle lies, passed from either side; nullopt where it
+    // isn't on it, or nearer than the way's end
     [[nodiscard]] std::optional<Float>
-    portalCrossing(const scenemodel::PortalModel& portal, const Float4& from, const Float4& through) noexcept;
+    portalCrossing(const scenemodel::PortalModel& portal, const Float4& from, const Float4& way) noexcept;
 
     // The box of the selected light, object or fog, which the overlay draws; nullopt where it has none or names nothing
     // of the session's model

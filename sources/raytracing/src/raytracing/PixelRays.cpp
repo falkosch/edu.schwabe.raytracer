@@ -15,6 +15,7 @@ namespace raytracer
     }
 
     PixelRays::PixelRays(const RaytraceConfiguration& configuration)
+        : position(configuration.view.getWorldPosition())
     {
         const auto inverseResolution = reciprocal(convert<Float4>(configuration.resolution));
 
@@ -46,9 +47,9 @@ namespace raytracer
 
         // add an offset to the top-left-point to correct sample-positioning
         nearTopLeft =
-            multiplyAdd(Half<Float4>(), ssNearRightDir + ssNearBottomDir, configuration.view.getVFNearTopLeft());
+            multiplyAdd(Half<Float4>(), ssNearRightDir + ssNearBottomDir, configuration.view.getVFNearFromCamera());
         farTopLeft =
-            multiplyAdd(Half<Float4>(), ssFarRightDir + ssFarBottomDir, configuration.view.getVFFarTopLeft());
+            multiplyAdd(Half<Float4>(), ssFarRightDir + ssFarBottomDir, configuration.view.getVFFarFromCamera());
 
         // a sub-sample's square on the planes, as wide as its steps' geometric mean, and the planes' distance
         viewDirection = normalize3(zeroW(cross3(farBottomDir, farRightDir)));
@@ -85,7 +86,7 @@ namespace raytracer
             ssNearBottomDir, yyyy(sampleCoords), multiplyAdd(ssNearRightDir, xxxx(sampleCoords), pixelNearTopLeft)
         );
         return Ray(
-            origin,
+            position + origin,
             normalize(
                 multiplyAdd(
                     ssFarBottomDir, yyyy(sampleCoords),
