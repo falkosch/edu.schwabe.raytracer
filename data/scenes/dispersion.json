@@ -192,7 +192,7 @@
       "name": "crystal column",
       "description": "Flint F2",
       "form": {"type": "mesh", "name": "crystal.obj"},
-      "placement": {"scale": 0.3, "rotation": [0, 14, 0], "translation": [1, -0.9, 0.62], "anchor": "bottom"},
+      "placement": {"scale": 0.3, "rotation": [0, 14, 0], "translation": [1, -0.9, 0.72], "anchor": "bottom"},
       "material": {"type": "dielectric", "roughness": 0, "glass": "f2"}
     },
     {

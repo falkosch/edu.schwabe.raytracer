@@ -2,6 +2,8 @@
 #include "../../stdafx.h"
 
 #include "raytracing/scene/SceneObject.h"
+#include "raytracing/shading/RayMedia.h"
+#include "raytracing/shading/Raytrace.h"
 #include "raytracing/shading/SceneShader.h"
 #include "raytracing/shading/beer_lambert_transmittance.h"
 
@@ -49,6 +51,22 @@ namespace raytracer
     Float4::VectorBoolType ViewMedium::cullingMask(const Int cullingOrientation) const noexcept
     {
         return cullingOrientationToMask(object ? One<Int>() : cullingOrientation);
+    }
+
+    void ViewMedium::enter(Raytrace& raytrace, RayMedia& media) const noexcept
+    {
+        if (!object || !frontfaceCulled(raytrace.rayCast))
+        {
+            return;
+        }
+        RayMedium medium;
+        medium.id = reinterpret_cast<ASizeT>(static_cast<const ObjectGeometry*>(object));
+        medium.index = y(object->sampleRefractionEta(FacetIntersection()));
+        medium.indices = spectral::SpectralVector(medium.index);
+        medium.absorptionLengths = object->absorptionLengthsAt(FacetIntersection(), *raytrace.spectralContext).data;
+        media = RayMedia();
+        media.enter(medium);
+        raytrace.inMedia(&media);
     }
 
     spectral::SpectralVector

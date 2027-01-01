@@ -358,7 +358,9 @@ namespace raytracer
             RaytracerCache& cache, BRDFParameters& brdf
         );
 
-        // totalInternalReflection: the ray's light doesn't refract (at a dispersive interface: none of its lanes')
+        // totalInternalReflection: the ray's light doesn't refract (at a dispersive interface: none of its lanes').
+        // The refracted rays are in the media beyond the surface (RayMedia), and what they bring is absorbed over
+        // their way by the lengths of absorbing (the medium they are in; nullptr in air)
         static void traceTransmission(
             const Raytrace& incidentRaytrace, Float maxDistance, bool leavingMaterial,
             const Float4& transmittedDirection, bool totalInternalReflection, const Float4* microfacetEta,
@@ -368,13 +370,14 @@ namespace raytracer
         static void traceDispersedTransmission(
             const Raytrace& incidentRaytrace, Float maxDistance, bool leavingMaterial,
             const spectral::SpectralVector& smoothTransmission, Float transmissionVisibilityIndex,
-            Float transmissionImportance, PixelFeatures* features, RaytracerCache& cache, BRDFParameters& brdf
+            Float transmissionImportance, PixelFeatures* features, const RayMedia& beyond,
+            const spectral::SpectralVector* absorbing, RaytracerCache& cache, BRDFParameters& brdf
         );
 
         static void traceRoughTransmission(
             const Raytrace& incidentRaytrace, Float maxDistance, bool leavingMaterial, const Float4& interfaceEta,
-            Float transmissionVisibilityIndex, Float transmissionImportance, RaytracerCache& cache,
-            BRDFParameters& brdf
+            Float transmissionVisibilityIndex, Float transmissionImportance, const RayMedia& beyond,
+            const spectral::SpectralVector* absorbing, RaytracerCache& cache, BRDFParameters& brdf
         );
     };
 }

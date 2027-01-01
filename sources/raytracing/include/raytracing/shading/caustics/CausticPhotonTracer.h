@@ -5,6 +5,7 @@
 
 #include "raytracing/RaytracerCache.h"
 #include "raytracing/geometry/SceneIntersection.h"
+#include "raytracing/shading/RayMedia.h"
 
 #include <primitives.h>
 #include <span>
@@ -45,11 +46,10 @@ namespace raytracer
             spectral::SpectralVector flux;
             // its mean flux at its start, by which it is dim
             Float started;
-            // what the material it is inside of absorbs
-            spectral::SpectralVector absorptionLengths;
-            // the object it is inside of (null outside): where it leaves another one in there, a glass ball in water,
-            // it stays inside this one, which goes on absorbing, up to this one's own surface
-            const ObjectGeometry* medium;
+            // the objects it is inside of (none outside), each with what it absorbs and its indices: in a glass ball
+            // in water it is in the ball, by the two indices, and behind it in the water again, which goes on
+            // absorbing up to its own surface
+            RayMedia media;
             // the outer normal where it entered the object it is inside of, or reflected there
             Float4 entryNormal;
             UInt_32 lanes;
@@ -86,9 +86,10 @@ namespace raytracer
         // Whether the light's shadow rays bring the light of a photon that came straight
         [[nodiscard]] bool litStraight(const SceneIntersection& hit, const Source& source) const noexcept;
 
-        // Sends the flight on from the hit; false where it ends there
+        // Sends the flight on from the hit; false where it ends there. The surface's indices become those against
+        // the medium the photon is in
         [[nodiscard]] bool sendOn(
-            Flight& flight, const SceneIntersection& hit, const SurfaceShading& surface, const Source& source
+            Flight& flight, const SceneIntersection& hit, SurfaceShading& surface, const Source& source
         );
 
         // Refracts the flight, and leaves the parts whose wavelengths part from it to the flights

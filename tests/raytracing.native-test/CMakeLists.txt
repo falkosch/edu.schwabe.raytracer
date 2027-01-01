@@ -119,6 +119,7 @@ set(SOURCES
         src/raytracing/shading/PhotometricSolid_test.cpp
         src/raytracing/shading/FacetTreeEmitter_test.cpp
         src/raytracing/shading/FormLightGeometry_test.cpp
+        src/raytracing/shading/RayMedia_test.cpp
         src/raytracing/shading/ViewMedium_test.cpp
         src/raytracing/shading/ShapeLightGeometry_test.cpp
         src/raytracing/shading/SpotGobo_test.cpp

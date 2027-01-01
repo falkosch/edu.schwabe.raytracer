@@ -179,5 +179,19 @@ namespace primitives::test {
           L"stretched across the ray", LINE_INFO()
       );
     }
+
+    TEST_METHOD(aRayKnowsTheObjectsItIsInsideOf) {
+      auto rayCast = RayCast(Ray(OneW<Float4>(), OneZ<Float4>()), Zero<Float4::VectorBoolType>(), Zero<Size2>(),
+                             One<Float>());
+      Assert::IsTrue(rayCast.insideIds == nullptr, L"none by default", LINE_INFO());
+      const auto ids = Size4(11, 12, 0, 0);
+      rayCast.insideIds = &ids;
+      Assert::IsTrue(insideOf(rayCast, 11), L"the first", LINE_INFO());
+      Assert::IsTrue(insideOf(rayCast, 12), L"the second", LINE_INFO());
+      Assert::IsFalse(insideOf(rayCast, 13), L"another", LINE_INFO());
+      // the ray in an object's space is tested by the object's form, which doesn't ask
+      const MFloat4x4 identity{OneX<Float4>(), OneY<Float4>(), OneZ<Float4>(), OneW<Float4>()};
+      Assert::IsTrue(toObjectSpace(rayCast, identity).insideIds == nullptr, L"in object space", LINE_INFO());
+    }
   };
 }

@@ -248,13 +248,15 @@ namespace raytracer::test
 
         TEST_METHOD(glassAroundGlassAbsorbsBehindTheInnerOneToo)
         {
-            // The block reaches from z = -1 to 1, the ball to 0.3: the light is 2 deep in the block, a little more or
-            // less by the angle at which it leaves the ball, and with an absorption length of 0.5 exp(-4) = 0.018 of it
-            // is left. (A photon that counted as outside once it left the ball lost only what 1.3 take: 0.074)
+            // The block reaches from z = -1 to 1, the ball to 0.3: the light is 0.7 deep in the block before the
+            // ball and 0.7 behind it, a little more by the angle at which it leaves the ball, and with an absorption
+            // length of 0.5 at most exp(-2.8) = 0.061 of it is left, 0.045 by the angles. Inside the ball it is in the
+            // ball's clear glass, not in the block. (A photon that counted as outside once it left the ball lost
+            // only what 0.7 take, 0.25; one that was in the block all the way what 2 take, 0.018)
             const auto clear = lightThroughBallIn(static_cast<Float>(1e6));
             const auto tinted = lightThroughBallIn(Half<Float>());
             Assert::IsTrue(clear > 0.0, L"the ball throws light on the screen", LINE_INFO());
-            Assert::AreEqual(0.018, tinted / clear, 0.008, L"what the block leaves", LINE_INFO());
+            Assert::AreEqual(0.045, tinted / clear, 0.012, L"what the block leaves", LINE_INFO());
         }
 
         TEST_METHOD(aSceneWithoutGlassAndMirrorsHasNone)

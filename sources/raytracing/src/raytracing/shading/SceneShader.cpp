@@ -15,6 +15,7 @@
 #include "raytracing/shading/SpotLightPatch.h"
 #include "raytracing/shading/beer_lambert_transmittance.h"
 #include "raytracing/shading/caustics/CausticMap.h"
+#include "raytracing/common/RefractionIndices.h"
 #include "raytracing/shading/caustics/bends_light.h"
 #include "raytracing/shading/fog/Fog.h"
 #include "raytracing/shading/fog/FogContext.h"
@@ -1151,19 +1152,32 @@ namespace raytracer
     }
 
     bool SceneShader::findOpaqueInside(
-        const RayCast& chord, const SceneIntersection& entry, SceneIntersection& occluder
+        const RayCast& chord, const SceneIntersection& entry, const Float4& aroundEta,
+        const SpectralContext& spectralContext, const bool passesBent, SceneIntersection& occluder,
+        spectral::SpectralVector& passing, Float& innerDistance
     ) const noexcept
     {
         constexpr ASizeT MaxObjects = 8;
+        passing = One<spectral::SpectralVector>();
+        innerDistance = Zero<Float>();
         occluder = entry;
         if (outOfReach(chord, findAnyIntersection(chord, &entry, occluder)))
         {
             return false;
         }
         // the any hit may be transmissive with something opaque before or behind it: then one after the other
+        if (!transmissiveShader(occluder))
+        {
+            return true;
+        }
+        const auto& direction = chord.ray.direction;
+        const auto insideCulling = cullingOrientationToMask(One<Int>());
         auto ray = chord;
         auto origin = entry;
-        for (auto object = Zero<ASizeT>(); transmissiveShader(occluder); ++object)
+        // how far along the chord the hits lie, and up to where it is inside a transmissive thing already
+        auto travelled = Zero<Float>();
+        auto coveredUntil = Zero<Float>();
+        for (auto object = Zero<ASizeT>();; ++object)
         {
             occluder = origin;
             const auto distance = findNearestIntersection(ray, &origin, occluder);
@@ -1171,14 +1185,57 @@ namespace raytracer
             {
                 return false;
             }
+            const auto* const shader = transmissiveShader(occluder);
+            if (!shader)
+            {
+                return true;
+            }
+            travelled += distance;
+            const auto rest = ray.maxDistance - distance;
+            // Its part of the chord is its medium's, not that of the object around: what its two surfaces let pass,
+            // by its index against that object's, and what it absorbs between them. (One within another in there
+            // counts as that one's medium.)
+            if (!(travelled < coveredUntil))
+            {
+                shader->bendNormal(occluder, direction);
+                const auto eta =
+                    RefractionIndices::refractionEta(y(aroundEta), y(shader->sampleRefractionEta(occluder)));
+                passing *= interfaceTransmission(*shader, occluder, eta, spectralContext, occluder.smoothedNdotI);
+                if (occluder.object->isFilled())
+                {
+                    const auto through = RayCast(
+                        Ray(occluder.vertex, direction), insideCulling,
+                        Size2(reinterpret_cast<ASizeT>(occluder.object), reinterpret_cast<ASizeT>(occluder.node)),
+                        rest
+                    );
+                    auto exit = occluder;
+                    const auto innerChord = occluder.object->findNearestIntersection(through, &occluder, exit);
+                    const auto inside = min(innerChord, rest);
+                    passing *= beerLambertTransmittance(
+                        spectral::SpectralVector(inside), shader->absorptionLengthsAt(occluder, spectralContext).data
+                    );
+                    if (!outOfReach(through, innerChord))
+                    {
+                        shader->bendNormal(exit, direction);
+                        // the photons bring what it sends elsewhere, as for an object in air
+                        if (!passesBent && bendsLight(occluder.smoothedNormal, exit.smoothedNormal, eta))
+                        {
+                            passing = Zero<spectral::SpectralVector>();
+                        }
+                        passing *= interfaceTransmission(
+                            *shader, exit, eta, spectralContext, dot3v(exit.smoothedNormal, direction)
+                        );
+                    }
+                    innerDistance += inside;
+                    coveredUntil = travelled + inside;
+                }
+            }
             ray = RayCast(
-                Ray(occluder.vertex, ray.ray.direction), ray.cullingMask,
-                Size2(reinterpret_cast<ASizeT>(occluder.object), reinterpret_cast<ASizeT>(occluder.node)),
-                ray.maxDistance - distance
+                Ray(occluder.vertex, direction), ray.cullingMask,
+                Size2(reinterpret_cast<ASizeT>(occluder.object), reinterpret_cast<ASizeT>(occluder.node)), rest
             );
             origin = occluder;
         }
-        return true;
     }
 
     spectral::SpectralVector SceneShader::transmitShadowRay(
@@ -1276,8 +1333,6 @@ namespace raytracer
             );
             auto exit = entry;
             const auto chord = entry.object->findNearestIntersection(inside, &entry, exit);
-            const auto absorbingDistance = spectral::SpectralVector(min(chord, inside.maxDistance));
-            fraction *= beerLambertTransmittance(absorbingDistance, absorptionLengths);
             const auto leaves = !outOfReach(inside, chord);
             if (leaves)
             {
@@ -1292,10 +1347,21 @@ namespace raytracer
             auto way = inside;
             way.cullingMask = outsideCulling;
             way.maxDistance = min(chord, inside.maxDistance);
-            if (auto occluder = SceneIntersection(); findOpaqueInside(way, entry, occluder))
+            auto passingInside = One<spectral::SpectralVector>();
+            auto innerDistance = Zero<Float>();
+            if (auto occluder = SceneIntersection();
+                findOpaqueInside(way, entry, eta, spectralContext, passesBent, occluder, passingInside, innerDistance))
             {
                 shadowCache[lightIndex] = PerLightShadowCache(*occluder.node, *occluder.object);
                 return Zero<spectral::SpectralVector>();
+            }
+            fraction *= beerLambertTransmittance(
+                spectral::SpectralVector(way.maxDistance - innerDistance), absorptionLengths
+            );
+            // (a branch: few objects have transmissive ones inside)
+            if (innerDistance > Zero<Float>())
+            {
+                fraction *= passingInside;
             }
             if (!leaves)
             {

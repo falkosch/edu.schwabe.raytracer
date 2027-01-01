@@ -193,6 +193,8 @@ namespace raytracer
         const auto* const fog = scene.getFog();
         while (true)
         {
+            // (its ids are the flight's own, which was copied)
+            flight.ray.insideIds = flight.inside && frontfaceCulled(flight.ray) ? flight.media.ids() : nullptr;
             auto hit = SceneIntersection();
             const auto distance = scene.findNearestIntersection(
                 flight.ray, flight.origin.object ? &flight.origin : nullptr, hit
@@ -205,7 +207,8 @@ namespace raytracer
             }
             if (flight.inside)
             {
-                flight.flux *= beerLambertTransmittance(Float8(distance), flight.absorptionLengths);
+                flight.flux *=
+                    beerLambertTransmittance(Float8(distance), flight.media.innermost()->absorptionLengths);
             }
             else if (fog)
             {
@@ -220,7 +223,7 @@ namespace raytracer
             // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast)
             const auto& shader = *static_cast<const ObjectShader*>(hit.object);
             shader.bendNormal(hit, flight.ray.ray.direction);
-            const auto surface = shader.shade(hit, context);
+            auto surface = shader.shade(hit, context);
 
             // It lands on a diffuse surface once it went another way than the shadow rays do. (Inside glass or water
             // the shadow rays of what lies in it pass its surface straight: from one side, which any light is bent by,
@@ -289,15 +292,18 @@ namespace raytracer
     }
 
     bool CausticPhotonTracer::sendOn(
-        Flight& flight, const SceneIntersection& hit, const SurfaceShading& surface, const Source& source
+        Flight& flight, const SceneIntersection& hit, SurfaceShading& surface, const Source& source
     )
     {
         const auto& context = *source.context;
         // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast)
         const auto& shader = *static_cast<const ObjectShader*>(hit.object);
         const auto direction = flight.ray.ray.direction;
-        // (inside glass it finds where it leaves it, and the outside of what lies in there)
-        const auto leaving = flight.inside && shader.mayTransmit();
+        // Inside glass it finds where it leaves it, and the outside of what lies in there: glass within its glass it
+        // enters, by the two indices (RayMedia; a photon whose rays don't cull faces leaves at every face in there)
+        const auto id = reinterpret_cast<ASizeT>(hit.object);
+        const auto entersWithin = flight.ray.insideIds && flight.media.meet(id, surface);
+        const auto leaving = flight.inside && shader.mayTransmit() && !entersWithin;
         // The first thing on its way that sends it another way is its caster: others have photons of their own. What
         // lets it pass straight before that takes its share
         const auto met = flight.cast || hit.object == &source.caster->object();
@@ -415,15 +421,14 @@ namespace raytracer
         else
         {
             flight.entryNormal = hit.smoothedNormal;
-            flight.absorptionLengths = surface.transmittance.data;
-            flight.medium = hit.object;
+            flight.media.enter(RayMedium::of(id, surface, entersWithin ? flight.media.innermost() : nullptr));
         }
-        // (front faces are culled inside, so what it leaves is the object it entered or one within that)
-        const auto staysInside = !leaving || (flight.medium && hit.object != flight.medium);
-        if (!staysInside)
+        // (it is outside again behind the last of the objects it entered; leaving another one, it stays inside)
+        if (leaving)
         {
-            flight.medium = nullptr;
+            flight.media.leave(id);
         }
+        const auto staysInside = !flight.media.empty();
         flight.cast = met;
         flight.dispersed = flight.dispersed || flight.lanes != refracting;
         flight.lanes = refracting;

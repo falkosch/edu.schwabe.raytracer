@@ -7,7 +7,7 @@ Ray-casting geometric primitives with SIMD-accelerated intersection tests. Stati
 | Type                     | Purpose                                                                         |
 |--------------------------|---------------------------------------------------------------------------------|
 | `Ray`                    | Origin + direction + precomputed reciprocal direction                           |
-| `RayCast`                | Ray + culling mask + origin IDs (self-occlusion) + max distance (+ a width)     |
+| `RayCast`                | Ray + culling mask + origin IDs (self-occlusion) + max distance (+ a width, + the ids of the objects it is inside of, `insideIds`, for whoever tests objects: the forms' tests don't read them) |
 | `AxisAlignedBoundingBox` | Min/max AABB with ray-box slab test (Geimer & Mueller), box-box overlap         |
 | `BoundingSphere`         | Center (XYZ) + radius (W) with geometric ray-sphere test                        |
 | `Facet`                  | 3-vertex triangle; Havel et al. ray-triangle test via precomputed plane normals |

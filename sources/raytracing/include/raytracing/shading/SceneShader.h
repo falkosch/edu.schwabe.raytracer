@@ -588,14 +588,19 @@ namespace raytracer
         ) const noexcept;
 
         // Whether something opaque lies on a shadow ray's chord through the transmissive object it entered at entry,
-        // and what: transmissive things in there (a liquid in its glass) are passed as if they weren't there
+        // and what. Transmissive things in there (a liquid in its glass, a bubble) have their parts of the chord:
+        // innerDistance is how much of it lies in them, and passing what their surfaces (their indices against the
+        // object's, aroundEta) and their absorption let pass; nothing where one bends the light and !passesBent.
         [[nodiscard]] bool findOpaqueInside(
-            const RayCast& chord, const SceneIntersection& entry, SceneIntersection& occluder
+            const RayCast& chord, const SceneIntersection& entry, const Float4& aroundEta,
+            const SpectralContext& spectralContext, bool passesBent, SceneIntersection& occluder,
+            spectral::SpectralVector& passing, Float& innerDistance
         ) const noexcept;
 
         // Follows a shadow ray through transmissive objects up to the light: each object lets the Fresnel transmission
         // of its entry and exit pass (the exact equations, at the ray's angle on the outer side) and absorbs along the
-        // straight chord between them (Beer-Lambert). The ray isn't refracted: an object that bends the light
+        // straight chord between them (Beer-Lambert), but for the parts of it in transmissive objects inside it,
+        // which absorb there themselves. The ray isn't refracted: an object that bends the light
         // (bendsLight) passes it as if it didn't where passesBent, else blocks it. An opaque object blocks the light,
         // also inside a transmissive one.
         spectral::SpectralVector transmitShadowRay(

@@ -126,6 +126,7 @@ Core engine. Rendering pipeline: hero-wavelength spectral sampling (Wilkie 2014)
 reflections by VNDF importance sampling (Heitz 2018), rough refraction (Walter et al. 2007), one spectral Fresnel
 reflectance for highlights and reflections (measured metals by their complex refraction indices, F82-tint), multiple
 scattering compensation (Turquin 2019), a diffuse base coupled to the specular lobe above it, Beer-Lambert absorption,
+glass within glass (a ray knows the objects it is in: an ice cube in a drink, a bubble in water),
 dispersion (a dielectric's index per wavelength: named glasses by their Sellmeier equations, others by an Abbe number;
 a refraction whose wavelengths spread apart by more than a pixel splits into groups of them), thin films on
 dielectrics (oil on water, soap bubbles: the interference of the light that a film's two sides reflect, per wavelength),

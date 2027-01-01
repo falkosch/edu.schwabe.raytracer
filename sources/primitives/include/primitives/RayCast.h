@@ -31,6 +31,13 @@ namespace primitives
         Float width;
         Float spread;
 
+        /**
+         * The objects the ray is inside of: their ids as originIds.x has them, 0 in the lanes without one, or null
+         * for a ray that isn't known to be inside anything. Whoever tests objects against the ray may show it the
+         * back faces of these and the front faces of the others (glass within glass); the forms' tests don't read it.
+         */
+        const Size4* insideIds;
+
         RayCast() noexcept;
         explicit RayCast(
             const Ray& ray, const Float4::VectorBoolType& cullingMask, const Size2& originIds, Float maxDistance
@@ -55,6 +62,9 @@ namespace primitives
     [[nodiscard]] Int cullingOrientation(const RayCast& rayCast) noexcept;
 
     Float4::VectorBoolType cullingOrientationToMask(Int cullingOrientation) noexcept;
+
+    /** Whether the object of the id is one of those the ray is inside of (RayCast::insideIds, which isn't null) */
+    [[nodiscard]] bool insideOf(const RayCast& rayCast, Size2::ValueType id) noexcept;
 
     [[nodiscard]] bool selfOcclusion(const RayCast& rayCast, Size2::ValueType toCheckId) noexcept;
 

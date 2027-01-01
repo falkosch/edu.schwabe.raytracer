@@ -194,6 +194,8 @@ set(SOURCES
         src/raytracing/shading/ObjectShader.cpp
         src/raytracing/shading/PerLightShadowCache.cpp
         src/raytracing/shading/PortalView.cpp
+        src/raytracing/shading/RayMedia.cpp
+        src/raytracing/shading/RayMedium.cpp
         src/raytracing/shading/Raytrace.cpp
         src/raytracing/shading/RayCone.cpp
         src/raytracing/shading/RaytraceBaseParameters.cpp
@@ -558,6 +560,8 @@ set(HEADERS
         include/raytracing/shading/ObjectShader.h
         include/raytracing/shading/PerLightShadowCache.h
         include/raytracing/shading/BackgroundQuery.h
+        include/raytracing/shading/RayMedia.h
+        include/raytracing/shading/RayMedium.h
         include/raytracing/shading/Raytrace.h
         include/raytracing/shading/RayCone.h
         include/raytracing/shading/DispersedIndices.h

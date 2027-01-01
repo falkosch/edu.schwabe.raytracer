@@ -2420,6 +2420,125 @@ namespace raytracer::test {
       return pane;
     }
 
+    // A smooth dielectric of the refraction index that absorbs over the length, nothing else
+    static std::unique_ptr<SceneObject> glass(
+        std::unique_ptr<Form> form, const Float3 &halfExtents, const Float3 &center, const Float index,
+        const Float absorptionLength = static_cast<Float>(1e6)
+    ) {
+      auto object = std::make_unique<SceneObject>("glass");
+      object->setForm(std::move(form));
+      object->scale(halfExtents);
+      object->translate(center);
+      const auto none = Zero<Float4>();
+      object->setDiffusionShader(std::make_unique<Resources::ConstMaterialShader>(none));
+      object->setReflectanceShader(std::make_unique<Resources::ConstMaterialShader>(zeroW(One<Float4>())));
+      object->setSpecularShader(std::make_unique<Resources::ConstMaterialShader>(none));
+      object->setRoughnessShader(std::make_unique<Resources::ConstMaterialShader>(none));
+      object->setEmittanceShader(std::make_unique<Resources::ConstMaterialShader>(none));
+      object->setTransmittanceShader(
+          std::make_unique<Resources::ConstMaterialShader>(zeroW(Float4(absorptionLength)))
+      );
+      object->setRefractionEtaShader(std::make_unique<Resources::ConstMaterialShader>(
+          RefractionIndices::refractionEta(RefractionIndices::Vacuum, index)
+      ));
+      return object;
+    }
+
+    // A panel of the wall's middle glowing white (1 wide: a ray that is sent far off its way misses it), seen
+    // through what the scene gets: the centre pixel's green (Whitted: one ray)
+    static Float throughToGlowingWall(const std::function<void(Scene &)> &add) {
+      Scene scene{};
+      setUpEmpty(scene);
+      scene.getSceneObjects().push_back(panel(
+          Float3(Half<Float>(), Half<Float>(), static_cast<Float>(0.001)),
+          Float3(Zero<Float>(), Zero<Float>(), NegativeOne<Float>()), Zero<Float4>(), zeroW(One<Float4>())
+      ));
+      add(scene);
+      RaytraceParameters parameters{};
+      parameters.glossySamples = 0;
+      parameters.areaLightRays = 0;
+      parameters.maxTraceDepth = 8;
+      return y(renderWallCenter(scene, parameters, 0));
+    }
+
+    TEST_METHOD(glassAroundGlassAbsorbsBehindTheInnerOneToo) {
+      // A block of tinted air (an index of 1: no reflection, no bend) from z = -0.5 to 0.5 with an absorption length
+      // of 0.5, and a clear ball of radius 0.2 in its middle: the ray is 0.6 deep in the block, and exp(-1.2) of the
+      // light is left. (A ray that took the ball's back face for the way out into air lost what 0.7 take, 0.247,
+      // and never was in the ball: with a ball as dark as the block around a clear one it is the other way round)
+      const auto open = throughToGlowingWall([](Scene &) {});
+      const auto half = Float3(Half<Float>());
+      const auto ball = Float3(static_cast<Float>(0.2));
+      const auto tinted = throughToGlowingWall([&](Scene &scene) {
+        scene.getSceneObjects().push_back(glass(std::make_unique<Box>(), half, Zero<Float3>(), One<Float>(), Half<Float>()));
+        scene.getSceneObjects().push_back(glass(std::make_unique<Sphere>(), ball, Zero<Float3>(), One<Float>()));
+      });
+      Assert::AreEqual(std::exp(-1.2), static_cast<double>(tinted / open), 0.01, L"the block around a ball", LINE_INFO());
+      const auto core = throughToGlowingWall([&](Scene &scene) {
+        scene.getSceneObjects().push_back(glass(std::make_unique<Box>(), half, Zero<Float3>(), One<Float>()));
+        scene.getSceneObjects().push_back(
+            glass(std::make_unique<Sphere>(), ball, Zero<Float3>(), One<Float>(), Half<Float>())
+        );
+      });
+      Assert::AreEqual(std::exp(-0.8), static_cast<double>(core / open), 0.01, L"a dark ball in the block", LINE_INFO());
+    }
+
+    TEST_METHOD(glassWithinGlassRefractsByTheTwoIndices) {
+      // A block of glass with a ball in it, which the ray meets 60 degrees off its normal (its centre 0.433 beside
+      // the ray, its radius 0.5). A ball of the block's index is no surface: the light passes both straight, but for
+      // what the block's two faces reflect, 4 % each. A bubble of air reflects all of it there (beyond 41.8 degrees
+      // glass keeps its light in), out through the block's side and past the panel
+      const auto open = throughToGlowingWall([](Scene &) {});
+      const auto inBlock = [](const Float index, const Float beside) {
+        return throughToGlowingWall([index, beside](Scene &scene) {
+          scene.getSceneObjects().push_back(glass(
+              std::make_unique<Box>(), Float3(One<Float>(), One<Float>(), static_cast<Float>(0.75)), Zero<Float3>(),
+              RefractionIndices::Glass
+          ));
+          scene.getSceneObjects().push_back(glass(
+              std::make_unique<Sphere>(), Float3(Half<Float>()), Float3(beside, Zero<Float>(), Zero<Float>()), index
+          ));
+        });
+      };
+      const auto beside = static_cast<Float>(0.433);
+      Assert::AreEqual(0.96 * 0.96, static_cast<double>(inBlock(RefractionIndices::Glass, beside) / open), 0.01,
+                       L"glass in glass", LINE_INFO());
+      Assert::IsTrue(inBlock(RefractionIndices::Vacuum, beside) < static_cast<Float>(0.02) * open, L"a bubble",
+                     LINE_INFO());
+      // A ball of water met in its middle reflects by the two indices, ((1.5 - 1.333) / (1.5 + 1.333))^2 = 0.35 % at
+      // each of its faces (2 % against air: 0.885 in all)
+      Assert::AreEqual(0.96 * 0.96 * 0.9965 * 0.9965,
+                       static_cast<double>(inBlock(RefractionIndices::Water, Zero<Float>()) / open), 0.005,
+                       L"water in glass", LINE_INFO());
+    }
+
+    TEST_METHOD(aShadowRayThroughGlassInGlassTakesEachOnesAbsorption) {
+      // A point light behind a ball of tinted air (radius 0.4, an absorption length of 0.5) with a clear ball of
+      // radius 0.15 in its middle, on the way to the wall's centre: 0.5 of the chord absorb, exp(-1) of the light is
+      // left (by the whole chord of 0.8: 0.202)
+      const auto render = [](const bool balls) {
+        Scene scene{};
+        setUpEmpty(scene);
+        scene.getSceneObjects().push_back(wall());
+        auto light = std::make_unique<LightInfo>();
+        light->position = Float4(Zero<Float>(), Two<Float>(), One<Float>(), One<Float>());
+        light->emittance = One<RGBS>();
+        scene.getLights().push_back(std::move(light));
+        if (balls) {
+          const auto middle = Float3(Zero<Float>(), One<Float>(), Zero<Float>());
+          scene.getSceneObjects().push_back(glass(
+              std::make_unique<Sphere>(), Float3(static_cast<Float>(0.4)), middle, One<Float>(), Half<Float>()
+          ));
+          scene.getSceneObjects().push_back(
+              glass(std::make_unique<Sphere>(), Float3(static_cast<Float>(0.15)), middle, One<Float>())
+          );
+        }
+        return y(renderWallCenter(scene, RaytraceParameters{}, 0));
+      };
+      Assert::AreEqual(std::exp(-1.0), static_cast<double>(render(true) / render(false)), 0.01, L"both balls",
+                       LINE_INFO());
+    }
+
     TEST_METHOD(aClearPaneKeepsAnEnvironmentsLight) {
       // The wall under an environment light: its shadow rays and the wall's diffuse rays share the background's
       // light. The shadow rays pass a pane, and the diffuse rays that refract on through it find the background too:

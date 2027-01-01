@@ -231,7 +231,8 @@ Rendered as the gallery is, the thermal images denoised.
   2018); rough refraction (Walter et al. 2007); exact Fresnel equations for dielectrics, Schlick's for conductors, with
   an edge term for metals by their measured refraction indices (F82-tint, Kutz et al. 2021); compensation of the
   multiple scattering between microfacets (Turquin 2019); a diffuse base coupled to the specular lobe above it (Kelemen
-  and Szirmay-Kalos 2001); Beer-Lambert absorption in transparent media
+  and Szirmay-Kalos 2001); Beer-Lambert absorption in transparent media, also of glass within glass (a liquid in
+  its glass, ice in a drink, a bubble in water: each surface by the indices of its two sides)
 * **Dispersion and thin films**: glass refracts each wavelength by its own index (named glasses by their Sellmeier
   equations, others by an Abbe number); soap bubbles and oil on water by the interference of the light that a film's two
   sides reflect

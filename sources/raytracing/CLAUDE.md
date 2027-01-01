@@ -354,6 +354,28 @@ Sky, five objects under an image of a sky and under a physical one, became one s
    is as bright as it (`Raytracer_test`, within 2 % at three roughnesses and shares).
    Milk glass is a transmissive surface with a diffusion and mean free paths: the diffusion takes its share of what
    the specular lobe lets pass and spreads it (profile or walk), the refraction the rest.
+   Glass within glass (`RayMedia`, `Raytrace::media`; an ice cube in a drink, a liquid in its glass, a bubble in
+   water): a ray that a surface refracts into an object knows the objects it is inside of, up to
+   `RayMedia::Capacity` = 4 within each other, each a `RayMedium` with its index (per wavelength) and absorption
+   lengths as its surface told where the ray entered. It sees the back faces of these objects alone and the front
+   faces of all others (`RayCast::insideIds`, `SceneObject`'s `cullingFor`), so it enters what lies in its medium,
+   and its reflections and diffuse rays stay in there (`Raytrace::within`). A hit's surface has its indices against
+   the medium on its other side (`RayMedia::meet`, in `Raytracer::trace` before anything reads them: the one the ray
+   is in where it enters an object, the one around where it leaves one), so glass in water refracts and reflects by
+   the ratio of the two, a ball of its surrounding's index is no surface, and a bubble reflects totally at its rim.
+   Behind an inner object the ray is in the outer one again, which absorbs along the refracted ray's way
+   (`traceTransmission`'s `beyond` and `absorbing`). Objects that overlap without one being inside the other: the
+   one entered last is the medium, and the other's exit within it is no surface (no priorities, Schmidt and Budge
+   2002). A ray in air has no media (one branch per hit), and scenes without glass in glass render byte for byte as
+   before. The camera's own medium is its primary rays' first (`ViewMedium::enter`, by the d line's index). A ray
+   that doesn't cull faces (`cullingOrientation` 0) knows none and tells its side by the normal, as before. As
+   before too: an object that isn't closed (a single sheet as a pane) has an inside without an end, and what a
+   surface reflects back into a medium isn't absorbed on that way (only a refracted ray's way is). The shadow rays
+   pass straight, as they do: the parts of an object's chord that lie in transmissive objects inside it are theirs
+   (`SceneShader::findOpaqueInside`: their absorption there and their surfaces' Fresnel transmission by the two
+   indices, in place of the outer object's absorption; one that bends the light blocks it, as in air, and the
+   photons bring it; one within another in there counts as that one's medium). A shadow ray that starts inside an
+   object (a stone in a pond) takes what lies between it and the surface as objects in air.
    Dispersion (`ObjectShader::Material::dispersion`, `spectral::Dispersion`): a dielectric's index per wavelength,
    n(lambda) = n_d + (n_d - 1) curve(lambda), n_d the index of its refraction eta (at the d line, 587.56 nm, so that a
    scene keeps its look). A named glass (`spectral::Glass`: SCHOTT's N-BK7, F2 and SF11, water by Daimon and Masumura,
@@ -697,11 +719,11 @@ Sky, five objects under an image of a sky and under a physical one, became one s
       microfacets, dispersion by splitting the wavelengths into groups where they spread by more than a quarter of a
       degree (up to `dispersionRays`; they never join again, as the rays' groups), Beer-Lambert's absorption on every
       way inside, the fog's part outside, Veach's correction for smoothed normals (1997, 5.3), roulette below a tenth of
-      the photon's flux. A photon knows the glass it is in (`Flight::medium`): inside, rays meet back faces alone, its
-      own exit or that of something within it, and only at its own is it outside again (glass within glass: by any
-      back face it went on through the outer glass as through air, without its absorption, 0.08 of the light behind a
-      ball in dark glass for 0.018). One medium at a time, as the camera's and the shadow rays have it:
-      `.backlog/rendering-nested-glass.md`
+      the photon's flux. A photon knows the objects it is in (`Flight::media`, a `RayMedia` as the camera's rays
+      have it, see 8): it enters glass within its glass by the two indices, is in the outer one again behind it,
+      and each absorbs on its part of the way (a ball of clear glass in a block of dark glass from z = -1 to 1 with
+      an absorption length of 0.5 leaves 0.045 of the light: 0.7 deep in the block before the ball and 0.7 or more
+      behind it)
     - Reading (`CausticPhotonTree`, `lightAt`): each photon spreads its flux over a disc (the kernel 1 - r^2), so a
       point's light is a sum over the discs that hold it. A disc holds K = 0.1 N^(2/3) of the N photons that landed, at
       least 24 and at most 128, and grows to four times as many as long as they lie evenly: a focus stays sharp, even
@@ -1834,7 +1856,8 @@ Traversers (template on intersection type):
       small waves in deep water blurs away, in the raytracer as in a pool
 - `ViewMedium` -- what the camera is in: the innermost filled object that lets light through (water, a block of glass).
   Its primary rays then cull front faces as rays inside glass do, and their light passes the way from the hit
-  (`Frame::seen`). Not for the thermal camera
+  (`Frame::seen`); the object is the first of their media (`ViewMedium::enter`, `RayMedia`), so they enter what
+  lies in the water with the camera. Not for the thermal camera
 - `OctaveNoise` -- up to 8 octaves in the lanes of one `gradientNoise` (`common/noise/`: Perlin's gradient noise at 8
   points with its analytic gradient, slopes from integer hashes, no table), each turned and shifted another way, smooth
   or ridged (`NoiseShape`: 1 - |noise|), scaled so that two deviations reach from -1/2 to 1/2. 1 to 8 octaves take the

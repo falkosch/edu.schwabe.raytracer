@@ -6,14 +6,15 @@ using namespace vectorization;
 
 namespace primitives
 {
-  RayCast::RayCast() noexcept : maxDistance(std::numeric_limits<Float>::max()), width(), spread()
+  RayCast::RayCast() noexcept : maxDistance(std::numeric_limits<Float>::max()), width(), spread(), insideIds()
   {
   }
 
   RayCast::RayCast(
     const Ray& ray, const Float4::VectorBoolType& cullingMask, const Size2& originIds, const Float maxDistance
   ) noexcept
-    : ray(ray), cullingMask(cullingMask), originIds(originIds), maxDistance(maxDistance), width(), spread()
+    : ray(ray), cullingMask(cullingMask), originIds(originIds), maxDistance(maxDistance), width(), spread(),
+      insideIds()
   {
   }
 
@@ -89,6 +90,11 @@ namespace primitives
     return convert<Float4::VectorBoolType>(
       cullingOrientation < Zero<Float4::BoolType>(), cullingOrientation > Zero<Float4::BoolType>()
     );
+  }
+
+  bool insideOf(const RayCast& rayCast, const Size2::ValueType id) noexcept
+  {
+    return anyTrue(*rayCast.insideIds == Size4(id));
   }
 
   bool selfOcclusion(const RayCast& rayCast, const Size2::ValueType toCheckId) noexcept

@@ -10,6 +10,7 @@ namespace raytracer
     using namespace vectorization;
     using namespace primitives;
 
+    class RayMedia;
     struct LightShare;
     struct PixelFeatures;
     struct PrimaryFog;
@@ -94,6 +95,10 @@ namespace raytracer
         // other rays: all of it.
         const LightShare* lightShare;
 
+        // The transmissive objects the ray is inside of (glass within glass), nullptr in air and for a ray that doesn't
+        // cull faces. Its ids are the ray cast's (RayCast::insideIds): set both by inMedia or within
+        const RayMedia* media;
+
         // How wide the ray is, for the filtering of the textures and the background it finds
         // (RaytraceBaseParameters::textureFiltering); without extent they are sampled at its point
         RayCone cone;
@@ -108,5 +113,11 @@ namespace raytracer
             Float visibilityIndex,
             const SpectralContext* spectralContext, UInt_32 seed = Zero<UInt_32>()
         ) noexcept;
+
+        // The ray is inside the media's objects (nullptr or none: in air)
+        void inMedia(const RayMedia* inside) noexcept;
+
+        // The ray stays in what the incident ray is in: one that its hit reflects, or sends on with its culling
+        void within(const Raytrace& incident) noexcept;
     };
 }

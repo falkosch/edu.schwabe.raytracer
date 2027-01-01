@@ -176,12 +176,18 @@ namespace raytracer
     }
 
     // What the ray sees of the object: one inside glass or water culls front faces, so that it finds where it leaves
-    // them, but what is opaque and lies in there it sees from outside, as other rays do
+    // them, but what is opaque and lies in there it sees from outside, as other rays do. A ray that knows the objects
+    // it is inside of (RayCast::insideIds) sees everything else from outside, so it enters the glass within its glass
     [[nodiscard]] Float4::VectorBoolType cullingFor(const SceneObject& object, const RayCast& rayCast) noexcept
     {
-      // (a branch: few rays are inside anything)
-      return !frontfaceCulled(rayCast) || object.mayTransmit() ? rayCast.cullingMask
-                                                               : cullingOrientationToMask(NegativeOne<Int>());
+      // (branches: few rays are inside anything)
+      if (!frontfaceCulled(rayCast))
+      {
+        return rayCast.cullingMask;
+      }
+      const auto inside =
+        rayCast.insideIds ? insideOf(rayCast, reinterpret_cast<ASizeT>(&object)) : object.mayTransmit();
+      return inside ? rayCast.cullingMask : cullingOrientationToMask(NegativeOne<Int>());
     }
 
     // A ray that starts on the object starts at its object-space vertex there. The form leaves out where the ray starts

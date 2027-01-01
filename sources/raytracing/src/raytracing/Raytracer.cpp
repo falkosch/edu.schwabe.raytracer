@@ -20,6 +20,7 @@
 #include "raytracing/shading/LightInfo.h"
 #include "raytracing/shading/LightShare.h"
 #include "raytracing/shading/ObjectShader.h"
+#include "raytracing/shading/RayMedia.h"
 #include "raytracing/shading/SpectralContext.h"
 #include "raytracing/shading/beer_lambert_transmittance.h"
 #include "raytracing/shading/brdf/apply_brdf.h"
@@ -263,6 +264,16 @@ namespace raytracer
             return raytrace.spectralContext->caustics && from && from->object && from->object->isFinite()
                 // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast)
                 && static_cast<const ObjectShader*>(from->object)->castsCaustics(*from);
+        }
+
+        // The faces that a ray refracted at a hit doesn't see, by the media beyond the surface (none: air): inside an
+        // object the front faces. A ray that doesn't cull faces goes on so, and tells its side by the normal
+        [[nodiscard]] Float4::VectorBoolType
+        cullingBeyond(const Raytrace& incidentRaytrace, const RayMedia& beyond) noexcept
+        {
+            return notCulled(incidentRaytrace.rayCast)
+                       ? incidentRaytrace.rayCast.cullingMask
+                       : cullingOrientationToMask(beyond.empty() ? NegativeOne<Int>() : One<Int>());
         }
 
         // Whether the way of a ray that is refracted at the hit is a bent one (Raytrace::bent): where it leaves an
@@ -1807,6 +1818,7 @@ namespace raytracer
                 auto cache = RaytracerCache(running);
                 cache.irradianceCache = frame.irradianceCache;
                 StatisticsCookie::current = &cache.statistics;
+                RayMedia viewMedia;
                 // chunks of records, each to the next free thread and with a fresh shadow cache, as the tiles
 #pragma omp for schedule(dynamic, recordsChunk) nowait
                 for (int i = 0; i < static_cast<int>(slots.size()); ++i)
@@ -1835,6 +1847,7 @@ namespace raytracer
                     );
                     raytrace.strataSeed = primarySeed(imageIndex, Zero<ASizeT>(), running.seedOffset);
                     raytrace.stratum = static_cast<UInt_32>(s);
+                    frame.viewMedium.enter(raytrace, viewMedia);
                     raytrace.cone = rays.coneOf(ray);
                     cache.recording = &slots[slot];
                     cache.recordingContexts = separateContexts ? &slotIrradiances[slot * perSubSample] : nullptr;
@@ -2002,6 +2015,7 @@ namespace raytracer
         const auto subSamplesCount = frame.subSamplesCount;
         const auto perSubSample = frame.perSubSample;
         const auto cullingMask = frame.viewMedium.cullingMask(configuration.cullingOrientation);
+        RayMedia viewMedia;
         const auto& resolution = configuration.image->getResolution();
         const auto throughLens = rays.throughLens;
         // the further rays of a blurred pixel count after those of the adaptive rounds (their seeds, strata and points
@@ -2104,6 +2118,7 @@ namespace raytracer
                         &frame.spectralContexts[gridSample * perSubSample + context],
                         primarySeed(imageIndex, sample, configuration.seedOffset)
                     );
+                    frame.viewMedium.enter(raytrace, viewMedia);
                     raytrace.strataSeed = strataSeed;
                     raytrace.stratum = static_cast<UInt_32>(sample);
                     raytrace.cone = throughLens ? rays.lensConeOf(rayCast.ray) : rays.coneOf(rayCast.ray);
@@ -2287,6 +2302,7 @@ namespace raytracer
         const auto nearTL = rays.pixelNearTopLeft(pixelXYf);
         const auto farTL = rays.pixelFarTopLeft(pixelXYf);
         const auto cullingMask = frame.viewMedium.cullingMask(configuration.cullingOrientation);
+        RayMedia viewMedia;
         const auto strataSeed = primarySeed(imageIndex, Zero<ASizeT>(), configuration.seedOffset);
         const auto context = pixelContext(pixel, perSubSample);
         const auto throughLens = rays.throughLens;
@@ -2318,6 +2334,7 @@ namespace raytracer
                     &frame.spectralContexts[subSample * perSubSample + context],
                     primarySeed(imageIndex, subSample, configuration.seedOffset)
                 );
+                frame.viewMedium.enter(raytrace, viewMedia);
                 raytrace.strataSeed = strataSeed;
                 raytrace.stratum = static_cast<UInt_32>(subSample);
                 raytrace.cone = throughLens ? rays.lensConeOf(rayCast.ray) : rays.coneOf(rayCast.ray);
@@ -2637,6 +2654,7 @@ namespace raytracer
                 Size2(reinterpret_cast<ASizeT>(origin.object), reinterpret_cast<ASizeT>(origin.node)),
                 behind.rayCast.maxDistance - distance
             );
+            behind.within(raytrace);
             behind.cone = behind.cone.after(distance);
             takeWidth(behind);
             behind.originIntersection = &origin;
@@ -3242,15 +3260,30 @@ namespace raytracer
             return {brdf.viewDistance, brdf.surface.emittance * spectral::SpectralVector(emitterWeight)};
         }
 
+        // Glass within glass: a ray inside an object meets the front face of what lies in there, and a surface's
+        // indices against the medium on its other side, not against air (a branch: few rays are inside anything)
+        auto faceCulling = raytrace.rayCast.cullingMask;
+        auto entersWithin = false;
+        if (raytrace.media)
+        {
+            entersWithin =
+                raytrace.media->meet(reinterpret_cast<ASizeT>(brdf.intersection.object), brdf.surface);
+            if (entersWithin)
+            {
+                faceCulling = cullingOrientationToMask(NegativeOne<Int>());
+            }
+        }
+
         // Whitted raytracing part, reflection and transmission
         const auto transmittedDirection = refract(
-            raytrace.rayCast.cullingMask, raytrace.rayCast.ray.direction, brdf.intersection.smoothedNormal,
+            faceCulling, raytrace.rayCast.ray.direction, brdf.intersection.smoothedNormal,
             brdf.intersection.smoothedNdotI, brdf.surface.refractionEta
         );
 
         // (inside glass or water a ray sees where it leaves them, and the outside of what lies in there)
-        const auto leavingMaterial = (frontfaceCulled(raytrace.rayCast) && objectShader.mayTransmit())
-            || (notCulled(raytrace.rayCast) && isNegative(-brdf.intersection.smoothedNdotI));
+        const auto leavingMaterial = !entersWithin
+            && ((frontfaceCulled(raytrace.rayCast) && objectShader.mayTransmit())
+                || (notCulled(raytrace.rayCast) && isNegative(-brdf.intersection.smoothedNdotI)));
 
         auto totalInternalReflection = allTrue3(!transmittedDirection);
         // One Fresnel reflectance for the whole specular lobe, its highlights and reflections alike: Schlick's of the
@@ -3490,6 +3523,7 @@ namespace raytracer
             reflectionVisibilityIndex, incidentRaytrace.spectralContext,
             reflectionSeed(incidentRaytrace.seed, Zero<ASizeT>())
         );
+        reflectedRaytrace.within(incidentRaytrace);
         reflectedRaytrace.importance = reflectionImportance;
         // a rough surface gets area lights by its highlight, also without glossy samples; a regularized path stays
         // glossy after a glossy reflection
@@ -3627,6 +3661,7 @@ namespace raytracer
                 reflectedRayCast, &intersection, incidentRaytrace.traceDepth + One<ASizeT>(), sampleVisibilityIndex,
                 incidentRaytrace.spectralContext, reflectionSeeds[lane]
             );
+            reflectedRaytrace.within(incidentRaytrace);
             // each ray estimates the whole reflection: the cutoffs see the reflection's importance, not its share
             reflectedRaytrace.importance = reflectionImportance;
             reflectedRaytrace.glossy = true;
@@ -4232,6 +4267,7 @@ namespace raytracer
                 &origin, incidentRaytrace.traceDepth + One<ASizeT>(), sampleVisibilityIndex,
                 incidentRaytrace.spectralContext, seeds[lane]
             );
+            raytrace.within(incidentRaytrace);
             raytrace.importance = importance;
             raytrace.glossy = true;
             raytrace.diffuseBounce = true;
@@ -4530,6 +4566,7 @@ namespace raytracer
                 diffuseRayCast, &intersection, incidentRaytrace.traceDepth + One<ASizeT>(), sampleVisibilityIndex,
                 rayContext, diffuseSeeds[lane]
             );
+            diffuseRaytrace.within(incidentRaytrace);
             // each ray estimates the whole irradiance: the cutoffs see the diffuse reflection's importance
             diffuseRaytrace.importance = diffuseImportance;
             diffuseRaytrace.glossy = true;
@@ -4665,12 +4702,40 @@ namespace raytracer
             return;
         }
 
+        // What the refracted rays are in: the object they enter, within those the ray is in already, or what is left
+        // of these behind the object it leaves; and what absorbs along their way, the object entered or the one
+        // around that left (glass within glass), nothing in air. A ray that doesn't cull faces knows no media
+        RayMedia beyond;
+        const auto* absorbing = leavingMaterial ? nullptr : &brdf.surface.transmittance.data;
+        if (!notCulled(incidentRaytrace.rayCast))
+        {
+            const auto id = reinterpret_cast<ASizeT>(brdf.intersection.object);
+            const auto* const media = incidentRaytrace.media;
+            // (a branch: few rays are inside anything)
+            if (media)
+            {
+                beyond = *media;
+            }
+            if (leavingMaterial)
+            {
+                beyond.leave(id);
+                if (const auto* const around = beyond.innermost())
+                {
+                    absorbing = &around->absorptionLengths;
+                }
+            }
+            else
+            {
+                beyond.enter(RayMedium::of(id, brdf.surface, media ? media->innermost() : nullptr));
+            }
+        }
+
         // a rough dielectric interface refracts through microfacets; otherwise one mirror refraction
         if (microfacetEta)
         {
             traceRoughTransmission(
                 incidentRaytrace, maxDistance, leavingMaterial, *microfacetEta, transmissionVisibilityIndex,
-                transmissionImportance, cache, brdf
+                transmissionImportance, beyond, absorbing, cache, brdf
             );
             return;
         }
@@ -4681,14 +4746,14 @@ namespace raytracer
         {
             traceDispersedTransmission(
                 incidentRaytrace, maxDistance, leavingMaterial, smoothTransmission, transmissionVisibilityIndex,
-                transmissionImportance, features, cache, brdf
+                transmissionImportance, features, beyond, absorbing, cache, brdf
             );
             return;
         }
 
         const auto refractedRay = Ray(brdf.intersection.vertex, transmittedDirection);
         const auto refractedRayCast = RayCast(
-            refractedRay, cullingOrientationToMask(-cullingOrientation(incidentRaytrace.rayCast)),
+            refractedRay, cullingBeyond(incidentRaytrace, beyond),
             Size2(reinterpret_cast<ASizeT>(brdf.intersection.object), reinterpret_cast<ASizeT>(brdf.intersection.node)),
             maxDistance
         );
@@ -4697,6 +4762,7 @@ namespace raytracer
             transmissionVisibilityIndex, incidentRaytrace.spectralContext,
             deriveSeed(incidentRaytrace.seed, TransmissionSeed)
         );
+        refractedRaytrace.inMedia(&beyond);
         refractedRaytrace.importance = transmissionImportance;
         refractedRaytrace.glossy = cache.configuration.regularizePaths && incidentRaytrace.glossy;
         refractedRaytrace.diffuseBounce = incidentRaytrace.diffuseBounce;
@@ -4717,10 +4783,9 @@ namespace raytracer
         const auto refractedHit = trace(refractedRaytrace, cache);
         brdf.lighting.transmitted = refractedHit.color * smoothTransmission;
         // now that we have the transmission distance through the material, recompute the fractionTransmitted coefficient
-        if (!leavingMaterial)
+        if (absorbing)
         {
-            brdf.fractionTransmitted = beerLambertTransmittance(
-                Float8(refractedHit.depth), brdf.surface.transmittance.data);
+            brdf.fractionTransmitted = beerLambertTransmittance(Float8(refractedHit.depth), *absorbing);
         }
 
         cache.statistics.secondaryRays += One<ASizeT>();
@@ -4740,7 +4805,8 @@ namespace raytracer
     void Raytracer::traceDispersedTransmission(
         const Raytrace& incidentRaytrace, const Float maxDistance, const bool leavingMaterial,
         const spectral::SpectralVector& smoothTransmission, const Float transmissionVisibilityIndex,
-        const Float transmissionImportance, PixelFeatures* const features, RaytracerCache& cache, BRDFParameters& brdf
+        const Float transmissionImportance, PixelFeatures* const features, const RayMedia& beyond,
+        const spectral::SpectralVector* const absorbing, RaytracerCache& cache, BRDFParameters& brdf
     )
     {
         const auto& context = *incidentRaytrace.spectralContext;
@@ -4804,7 +4870,7 @@ namespace raytracer
             }
         }
 
-        const auto culling = cullingOrientationToMask(-cullingOrientation(incidentRaytrace.rayCast));
+        const auto culling = cullingBeyond(incidentRaytrace, beyond);
         const auto bent = bendsOn(incidentRaytrace, leavingMaterial, brdf);
         auto transmitted = Zero<spectral::SpectralVector>();
         auto fractionTransmitted = brdf.fractionTransmitted;
@@ -4838,6 +4904,7 @@ namespace raytracer
                 transmissionVisibilityIndex * share, incidentRaytrace.spectralContext,
                 deriveSeed(incidentRaytrace.seed, DispersionSeeds + static_cast<UInt_32>(groupFirst))
             );
+            refractedRaytrace.inMedia(&beyond);
             refractedRaytrace.importance = groupImportance;
             refractedRaytrace.glossy = cache.configuration.regularizePaths && incidentRaytrace.glossy;
             refractedRaytrace.diffuseBounce = incidentRaytrace.diffuseBounce;
@@ -4855,12 +4922,10 @@ namespace raytracer
             const auto refractedHit = trace(refractedRaytrace, cache);
 
             transmitted = select(groupLanes, refractedHit.color.data * smoothTransmission, transmitted);
-            if (!leavingMaterial)
+            if (absorbing)
             {
                 fractionTransmitted = select(
-                    groupLanes,
-                    beerLambertTransmittance(Float8(refractedHit.depth), brdf.surface.transmittance.data),
-                    fractionTransmitted
+                    groupLanes, beerLambertTransmittance(Float8(refractedHit.depth), *absorbing), fractionTransmitted
                 );
             }
 
@@ -4889,7 +4954,8 @@ namespace raytracer
     void Raytracer::traceRoughTransmission(
         const Raytrace& incidentRaytrace, const Float maxDistance, const bool leavingMaterial,
         const Float4& interfaceEta, const Float transmissionVisibilityIndex, const Float transmissionImportance,
-        RaytracerCache& cache, BRDFParameters& brdf
+        const RayMedia& beyond, const spectral::SpectralVector* const absorbing, RaytracerCache& cache,
+        BRDFParameters& brdf
     )
     {
         const auto& intersection = brdf.intersection;
@@ -4916,7 +4982,7 @@ namespace raytracer
         const auto sampleVisibilityIndex = transmissionVisibilityIndex / static_cast<Float>(samples);
         const auto sequenceOffset =
             sequenceOffset2D(deriveSeed(incidentRaytrace.strataSeed, TransmissionSequenceSeed));
-        const auto culling = cullingOrientationToMask(-cullingOrientation(incidentRaytrace.rayCast));
+        const auto culling = cullingBeyond(incidentRaytrace, beyond);
         const auto bent = bendsOn(incidentRaytrace, leavingMaterial, brdf);
 
         // a dispersive interface (not after a diffuse bounce, as the mirror refraction): the lanes the ray carries are
@@ -5018,6 +5084,7 @@ namespace raytracer
                 incidentRaytrace.spectralContext,
                 deriveSeed(incidentRaytrace.seed, RoughTransmissionSeeds + static_cast<UInt_32>(sample))
             );
+            refractedRaytrace.inMedia(&beyond);
             // each ray estimates the whole transmission, at every lane the ray carries
             refractedRaytrace.importance = transmissionImportance;
             refractedRaytrace.glossy = cache.configuration.regularizePaths && incidentRaytrace.glossy;
@@ -5032,10 +5099,9 @@ namespace raytracer
                                          .withLobeShare(samples, sampleDensities[lane]);
             const auto refractedHit = trace(refractedRaytrace, cache);
 
-            const auto absorption = leavingMaterial
-                                        ? One<spectral::SpectralVector>()
-                                        : beerLambertTransmittance(
-                                            Float8(refractedHit.depth), brdf.surface.transmittance.data);
+            const auto absorption = absorbing
+                                        ? beerLambertTransmittance(Float8(refractedHit.depth), *absorbing)
+                                        : One<spectral::SpectralVector>();
             transmitted += spectral::Spectrum{refractedHit.color.data * absorption * weight};
 
             cache.statistics.secondaryRays += One<ASizeT>();
