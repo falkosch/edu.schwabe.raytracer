@@ -24,18 +24,19 @@ namespace raytracer
 
         if (geometrySize & One<ASizeT>())
         {
-            // list-size isn't even, median is at "geometrySize / 2 + 1"
+            // the list's size is odd: the median is its middle element, of the index "geometrySize / 2" from 0
             return sampleSplittingPlane(
                 maxAxis, bounding.minimum, boundingExtents,
-                geometryNodeMinimumPredicate(*sortedGeometry[(geometrySize >> 1) + One<ASizeT>()])
+                geometryNodeMinimumPredicate(*sortedGeometry[geometrySize >> 1])
             );
         }
 
-        // list-size is even, median is average of nodes at "geometrySize / 2" and "geometrySize / 2 + 1"
+        // the list's size is even: the median is the mean of its two middle elements, of the indices
+        // "geometrySize / 2 - 1" and "geometrySize / 2" from 0
         const ASizeT geometrySizeHalf = geometrySize >> 1;
         const Float4 medianCoords = Half<Float>()
-            * (geometryNodeMinimumPredicate(*sortedGeometry[geometrySizeHalf])
-                + geometryNodeMinimumPredicate(*sortedGeometry[geometrySizeHalf + One<ASizeT>()]));
+            * (geometryNodeMinimumPredicate(*sortedGeometry[geometrySizeHalf - One<ASizeT>()])
+                + geometryNodeMinimumPredicate(*sortedGeometry[geometrySizeHalf]));
 
         return sampleSplittingPlane(maxAxis, bounding.minimum, boundingExtents, medianCoords);
     }

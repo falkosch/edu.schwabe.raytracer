@@ -176,6 +176,27 @@ namespace raytracer::test {
       Assert::IsTrue(!KDTreeRoot::isLeaf(root->rootLink), L"64 boxes should force a split", LINE_INFO());
     }
 
+    TEST_METHOD(theMedianSplitsAtTheMiddleElement) {
+      // 65 boxes one apart along x: the plane lies at the start of the middle one, the 33rd, at 31.6 (by the element
+      // after the middle one it lay at 32.6)
+      const auto balancer = MedianKDTreeBalancer{};
+      auto storage = manyBoxesAlongX(65);
+
+      auto root = balancer.build(storage.nodes);
+      Assert::IsTrue(!KDTreeRoot::isLeaf(root->rootLink), L"split", LINE_INFO());
+      const auto &links = root->childLinks[root->rootLink];
+      const auto &boxes = root->childBoundings[root->rootLink];
+      const auto lowerIsA = x(boxes.boundingA.minimum) < x(boxes.boundingB.minimum);
+      const auto &upper = lowerIsA ? boxes.boundingB : boxes.boundingA;
+      Assert::AreEqual(
+          static_cast<Float>(31.6), x(upper.minimum), static_cast<Float>(0.001), L"from the median on", LINE_INFO()
+      );
+      Assert::IsTrue(
+          countLeafGeometry(*root, lowerIsA ? links.childB : links.childA) >= ASizeT{33}, L"the upper half",
+          LINE_INFO()
+      );
+    }
+
     TEST_METHOD(rootBoundingCoversAllPrimitives) {
       const auto balancer = MedianKDTreeBalancer{};
       auto storage = manyBoxesAlongX(64);

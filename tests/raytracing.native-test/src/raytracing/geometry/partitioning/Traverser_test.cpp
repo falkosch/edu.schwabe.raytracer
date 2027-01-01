@@ -361,12 +361,12 @@ namespace raytracer::test {
     }
 
     TEST_METHOD(naiveTraverserSkipsSubtreeWhenBothChildBoxesAreMissed) {
-      // Two clusters of small boxes (22 and 20), 20 units apart on x. The median of the 42 box minima falls into the
+      // Two clusters of small boxes (21 each), 20 units apart on x. The median of the 42 box minima falls into the
       // gap, so the median balancer splits the root there and each child box shrinks to its cluster. A ray crossing
       // the root box between the clusters misses both child boxes and must not reach any leaf.
       BoxTreeFixture fix;
       const Float4 size{zeroW(Float4(static_cast<Float>(0.02)))};
-      for (const auto &[offset, count] : {std::pair{Zero<Float>(), 22}, std::pair{static_cast<Float>(20), 20}}) {
+      for (const auto &[offset, count] : {std::pair{Zero<Float>(), 21}, std::pair{static_cast<Float>(20), 21}}) {
         for (int i = 0; i < count; ++i) {
           const auto center = Float4{
               offset + static_cast<Float>(i) * static_cast<Float>(0.05), Zero<Float>(), Zero<Float>(), Zero<Float>()
@@ -408,7 +408,7 @@ namespace raytracer::test {
     }
 
     TEST_METHOD(naiveTraverserNearestEntersNearerChildFirst) {
-      // The two clusters of naiveTraverserSkipsSubtreeWhenBothChildBoxesAreMissed, each an inner node with two leaves.
+      // Two clusters of small boxes (22 and 20), 20 units apart on x, each an inner node with two leaves.
       // A ray from +x along the boxes enters child B first. Taking B first, its hit shortens the ray, and A's leaf
       // boxes then lie beyond it: only B's two leaves are called. Taking A first would also call A's two leaves.
       BoxTreeFixture fix;
