@@ -31,7 +31,7 @@ The data is compiled in already (`HosekWilkieLimbDarkening`, a polynomial per ba
 ## Related backlog items
 
 - `DONE/illumination-environment-light.md`: the sun's mean, and why
-- `illumination-camera-lens.md`: the other thing that makes a visible sun look real
+- `DONE/illumination-camera-lens.md`: the other thing that makes a visible sun look real
 
 ## Key files
 

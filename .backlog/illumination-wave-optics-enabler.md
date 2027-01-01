@@ -108,6 +108,8 @@ struct WaveSpectrum {
   signature, but implement only as an identity passthrough. Real diffraction integrals
   are an open research area; ship the API surface so the implementation item can plug in
   Fraunhofer / Fresnel approximations later.
+- The camera's opening has its far field as a filter over the image since `DONE/illumination-camera-lens.md`
+  (`DiffractionKernel`, incoherent, per wavelength bin): nothing of it needs this stub.
 
 ### 5. Tests
 
