@@ -1187,21 +1187,31 @@ namespace raytracer
             {
                 unsampledFog.emplace(sceneShader.getLights(), sceneShader.getGlows());
             }
-            auto contexts = SpectralContexts();
-            contexts.reserve(strata * (rounds + One<ASizeT>()));
-            for (auto round = Zero<ASizeT>(); round <= rounds; ++round)
+            // Each by a thread of its own: a context depends on nothing but its wavelengths, and with hundreds of lights
+            // in a fog (their lanes, their tree, the fog's lights) one takes milliseconds. One after the other, the
+            // Procedural scene's 8 took 65 ms of every frame, Halloween's 17, the Cornell box's 2.7
+            const auto count = strata * (rounds + One<ASizeT>());
+            auto built = std::vector<std::optional<SpectralContext>>(count);
+#pragma omp parallel for schedule(dynamic, 1)
+            for (int i = 0; i < static_cast<int>(count); ++i)
             {
+                const auto index = static_cast<ASizeT>(i);
+                const auto round = index / strata;
+                const auto stratum = index % strata;
                 const auto shift = round == Zero<ASizeT>()
                                        ? Half<Float>()
                                        : fract(Half<Float>() + GoldenRatioFraction * static_cast<Float>(round));
-                for (auto stratum = Zero<ASizeT>(); stratum < strata; ++stratum)
-                {
-                    const auto heroLambda =
-                        range.heroAt((static_cast<Float>(stratum) + shift) / static_cast<Float>(strata));
-                    contexts.push_back(sceneShader.createSpectralContext(
-                        heroLambda, bandwidth, sensor, unsampledFog ? &*unsampledFog : nullptr
-                    ));
-                }
+                const auto heroLambda =
+                    range.heroAt((static_cast<Float>(stratum) + shift) / static_cast<Float>(strata));
+                built[index].emplace(sceneShader.createSpectralContext(
+                    heroLambda, bandwidth, sensor, unsampledFog ? &*unsampledFog : nullptr
+                ));
+            }
+            auto contexts = SpectralContexts();
+            contexts.reserve(count);
+            for (auto& context : built)
+            {
+                contexts.push_back(std::move(*context));
             }
             return contexts;
         }
@@ -1515,7 +1525,11 @@ namespace raytracer
         (void)spectral::SigmoidTable::tables();
         const auto traceLoad = PassLoad("trace", running.logPassLoad);
 
+        // (the frame's set-up: above all its spectral contexts, each with the lights' spectra, the point lights' lanes
+        // and tree and the fog's lights)
+        const auto frameStarted = std::chrono::steady_clock::now();
         auto frame = Frame(*this, running, *progress, previousCancelled, stopToken);
+        logFramePart("set-up", frameStarted);
         setUpCausticNets(frame);
         traceCaustics(frame);
         if (!frame.cancelled())
@@ -2802,7 +2816,10 @@ namespace raytracer
         brdf.viewDistance = cache.configuration.sceneShader->findNearestIntersection(
             raytrace.rayCast, raytrace.originIntersection, brdf.intersection
         );
-        cache.statistics.intersectionTicks += __rdtsc() - intersectionStart;
+        // (three time stamps per surface, the middle one for both intervals: each takes some 20 cycles, and only the
+        // Metrics panel shows the two sums)
+        const auto shadingStart = __rdtsc();
+        cache.statistics.intersectionTicks += shadingStart - intersectionStart;
 
         // a thermal camera's ray: objects glow by their temperatures, and nothing else is light (a branch here and
         // there below: the rest is the same for all surfaces that reflect)
@@ -2869,8 +2886,9 @@ namespace raytracer
             return {raytrace.rayCast.maxDistance, background};
         }
 
-        // Sample surface properties and lighting at the intersection
-        const auto shadingStart = __rdtsc();
+        // Sample surface properties and lighting at the intersection. (The rays it traces on the way, those that tell
+        // how warm a surface is, count their own time: what they added isn't this surface's)
+        const auto ticksBefore = cache.statistics.intersectionTicks + cache.statistics.shadingTicks;
 
         assert(brdf.intersection.object);
         // every object that is shaded is an ObjectShader
@@ -3125,7 +3143,8 @@ namespace raytracer
                 * uniformDiffuseShare(brdf);
         }
 
-        cache.statistics.shadingTicks += __rdtsc() - shadingStart;
+        const auto tracedTicks = cache.statistics.intersectionTicks + cache.statistics.shadingTicks - ticksBefore;
+        cache.statistics.shadingTicks += __rdtsc() - shadingStart - tracedTicks;
 
         // the denoiser's guides: this hit's, unless a smooth mirror or glass passes them on to the hit whose image it
         // shows (glass: the refracted one)
