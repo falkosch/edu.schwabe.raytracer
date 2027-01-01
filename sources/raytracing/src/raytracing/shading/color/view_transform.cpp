@@ -27,10 +27,11 @@ namespace raytracer::color
         0.0423756549057051, 0.0784336050245193, 0.8791429738932040
     });
 
+    // the inset matrix's inverse, to all its digits (three entries were another variant's, 3.5e-5 off)
     static const MFloat4x4 g_AgXOutsetMatrix = colorMatrix({
-        1.1968790286181420, -0.0980208811401368, -0.0990581477979856,
-        -0.0528968517574562, 1.1519031031927860, -0.0989611768173100,
-        -0.0529716355144438, -0.0980434728690828, 1.1510347523642640
+        1.1968790052498341, -0.0980208839760795, -0.0990297438247548,
+        -0.0528968536541996, 1.1519031711960224, -0.0989611803809493,
+        -0.0529716350431238, -0.0980434602365692, 1.1510736733788740
     });
 
     // The transform itself: channel by channel, so colors beyond its range lose their hue on the way to white. Two

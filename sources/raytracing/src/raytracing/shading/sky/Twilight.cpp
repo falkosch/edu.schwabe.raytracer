@@ -40,11 +40,11 @@ namespace raytracer::sky
         };
 
         constexpr std::array Filters{
-            Filter{365.0, 11.78, 1.376, -0.039, 22.28, -25.98, 0.4},
-            Filter{445.0, 11.84, 1.411, -0.041, 22.64, -26.11, 0.6},
+            Filter{365.0, 11.78, 1.376, -0.039, 22.28, -25.97, 0.4},
+            Filter{445.0, 11.84, 1.411, -0.041, 22.64, -26.13, 0.6},
             Filter{551.0, 11.84, 1.518, -0.057, 21.61, -26.76, 0.7},
-            Filter{658.0, 11.40, 1.567, -0.064, 20.87, -27.28, 0.8},
-            Filter{806.0, 10.93, 1.470, -0.062, 19.71, -27.57, 0.85}
+            Filter{658.0, 11.40, 1.567, -0.064, 20.87, -27.14, 0.8},
+            Filter{806.0, 10.93, 1.470, -0.062, 19.71, -27.47, 0.85}
         };
 
         // The zenith's radiance per the Sun's irradiance outside the air (1 / sr), at sea level
@@ -151,11 +151,12 @@ namespace raytracer::sky
             explicit Air(const Float turbidity) noexcept
             {
                 // the molecules' (1.24062e-6 / m at a micrometre) and the ozone's cross-sections at the bands (m^2:
-                // Bruneton's, of 300 Dobson units; at 320 nm that of 360, where the air scatters most anyway)
+                // Bruneton's, of 300 Dobson units; at 320 nm, in the Huggins band, Serdyuchenko et al. 2014 at the
+                // ozone layer's 220 K: 2000 times that of 360)
                 constexpr auto OzonePerKilometer = 300.0 * 2.687e20 / 15000.0 * 1000.0;
                 alignas(YMM_ALIGNMENT) constexpr std::array<Float, 16> CrossSections = [&]
                 {
-                    constexpr std::array Values{1.18e-27, 1.18e-27, 1.527e-27, 1.582e-26, 7.752e-26, 2.139e-25,
+                    constexpr std::array Values{2.7e-24, 1.18e-27, 1.527e-27, 1.582e-26, 7.752e-26, 2.139e-25,
                                                 4.266e-25, 5.019e-25, 2.662e-25, 1.209e-25, 5.105e-26};
                     std::array<Float, 16> perKilometer{};
                     for (auto index = std::size_t{}; index < perKilometer.size(); ++index)

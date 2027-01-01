@@ -16,9 +16,10 @@ namespace raytracer::sky
         {
             // the middles of U, B, V, R, I and J, and by how many magnitudes the square arcsecond is darker there than
             // the Sun: 22 in V and the night's colours (Patat 2003; J: Cuby et al. 2000), less the Sun's magnitudes
-            // (Willmer 2018)
+            // (Willmer 2018, in Johnson's U, B and V, Cousins' R and I and 2MASS's J: -25.97, -26.13, -26.76, -27.14,
+            // -27.47, -27.90)
             constexpr std::array Middles{365.0, 445.0, 551.0, 658.0, 806.0, 1250.0};
-            constexpr std::array Darker{48.65, 49.14, 48.76, 48.54, 47.67, 44.4};
+            constexpr std::array Darker{48.64, 49.16, 48.76, 48.40, 47.57, 44.4};
             auto magnitudes = Float8(static_cast<Float>(Darker.front()));
             for (auto index = One<ASizeT>(); index < Middles.size(); ++index)
             {
@@ -31,7 +32,7 @@ namespace raytracer::sky
             }
             // 10^(-0.4 m) per square arcsecond, of which a steradian has 4.25e10
             constexpr auto NaturalPerMagnitude = static_cast<Float>(-0.4 * 2.302585092994046);
-            constexpr auto LogarithmOfSteradian = static_cast<Float>(24.47364);
+            constexpr auto LogarithmOfSteradian = static_cast<Float>(24.47383);
             return exp(magnitudes * Float8(NaturalPerMagnitude) + Float8(LogarithmOfSteradian));
         }
     }
