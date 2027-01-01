@@ -1,7 +1,4 @@
-# Open points of the code review of 2026-12-29 (done parts)
-
-Carved out of `.backlog/code-review-leftovers.md`. A few findings of the second reading that cost nothing today stay
-open there.
+# Open points of the code review of 2026-12-29
 
 ## Motivation
 
@@ -155,6 +152,118 @@ Checks: all six test DLLs in the `release`, `high-precision` and `clang-release`
 Colors and Studio byte for byte as before with the same counters; Form Lights differs in 68 pixels by more than 10 of
 255 (the Goursat light's facets).
 
+## 6. The second reading's open points
+
+What the second reading found and no scene shows, kept open at first and done on 2027-01-01.
+
+### 6.1 Rays in the plane of a cap
+
+A ray that lies exactly in the plane of a cylinder's cap, a rounded cylinder's or a round box's face gets half of its
+chord as its span, and its reverse the other half (`CappedConeGeometry.cpp:73`, `RoundedCylinderGeometry.cpp:85`,
+`RoundBoxGeometry.cpp:73`: the cap's lane lands at the closest approach). `sources/primitives/CLAUDE.md` says that a
+ray in the plane of a box's face meets the box. A light or a camera at exactly a cylinder's top's height, or a CSG
+inside test, can have such a ray.
+
+- The same lines divide by `Nudge + dy`, which is 0 for `dy == -1e-12`.
+
+### 6.2 Latent
+
+- `addTubeSpans` (`tube_spans.cpp:42`) sorts an entry before an exit at the same distance, and would drop the second
+  of two spans that touch there. No form gives such spans today.
+- The sliver test of `form_facets.cpp` (`addFacing`) would drop the sides of a revolved form thinner than 1e-5 of its
+  height.
+- `pow(1, infinity)` and `pow(NaN, 0)` of the vector types are NaN, `std::pow`'s 1: what `exp(exponent * log(v))`
+  gives. Not documented.
+- The 8-lane 64-bit types have no `swizzledBlendMasked`, `v_i32_8` and `v_ui32_8` do: code that used it with `Int8`
+  wouldn't build in high precision. Nothing uses it.
+
+### 6.3 Decisions to look at again when a scene asks for it
+
+- CSG hits that ask for a footprint search their bound again (G7), and `CausticPairs` has an entry per caster and
+  light (F3): the reasons not to build them are in the done file.
+- The spectral contexts are built anew per frame, by the threads (R7: 13 ms of the Procedural scene's frames, 8 ms of
+  Halloween's). Kept between frames they would cost nothing where the view alone changed: what of a context depends
+  on the frame would have to be split from the lights' set-up first. Not looked into.
+
+### 6.4 Not read
+
+The data tables, most headers, `Mesh::findSpans`' watertight test and the machine code beyond `packedConstant`'s.
+
+### Resolution
+
+#### 6.1 Rays in the plane of a cap
+
+A ray along a pair of planes is between them everywhere or nowhere: `CappedConeGeometry`, `RoundedCylinderGeometry`
+and `RoundBoxGeometry` set that pair's lanes to -infinity and infinity (or the other way round) in a branch that other
+rays skip (`abs(dy) <= Nudge`, a reach of `FarAway`), which also takes the ray whose `Nudge + dy` is 0.
+`SlabSolidGeometry` had the same defect by its clamped reciprocal (a reader's finding) and the same fix.
+`assertSameSpanBothWays` checks a ray and its reverse; a test per form. `sources/primitives/CLAUDE.md` has the rule.
+
+#### 6.2 Latent
+
+- `addTubeSpans` walks its crossings in groups of one distance and leaves out a group with an entry and an exit: two
+  spans that touch are one, a graze is none (`tube_spans_test.cpp`).
+- The sliver test stays, a decision: a cross product rounds by about eps times the coordinates' size per edge length,
+  so a facet thinner than 1e-5 of its longest edge has no normal to rely on and no area that a light or a CSG cut
+  would miss. A revolved form that thin is a line.
+- `pow`'s two cases are in `sources/vectorization/CLAUDE.md`.
+- `v_i64_8` and `v_ui64_8` have `swizzledBlendMasked`, with tests.
+
+#### 6.3 Decisions
+
+- The spectral contexts are kept (R7): they depend on the scene, the sensor, the numbers of sub-samples and rounds and
+  the fog's samples, not on the view, so a frame that keeps the irradiance records keeps them too
+  (`Raytracer::keptContexts`, `Frame::contextsOf`, `contextsOutdated` as `recordsOutdated`). `Frame set-up` of a
+  camera move: the Cornell box 2.1 ms to 0.014 ms, Halloween 31 ms to 0.02 ms; four frames of each byte for byte as
+  before (`--camera-moves=3`). The tests of kept records (`Raytracer_test`: anew after work, after a stopped render)
+  pass with them; none of its own.
+- G7 and F3 stay as decided, for the reasons in 3 above: no scene pays for either. Not open points any more: a scene
+  that does would show it in its profile.
+
+#### 6.4 Not read
+
+Four readers. Fixed:
+
+- `Mesh::findSpans` counted crossings at one distance as one by their net way. That is right for the two facets at an
+  edge, which the watertight test gives both, but two shells whose faces coincide are entered twice, and the ray was
+  outside between them: only crossings on an edge (`Crossing::onEdge`, the edge function exactly 0) count once now.
+  A facet in several leaves of a tree whose planes split the facets was also counted per leaf once the list was full
+  and left it out: a table of 256 facets (`twoShellsEnteredThroughOneFaceAreEnteredTwice`, both balancers).
+- `CSGLayer`'s sweep held back the events of operands the ray starts in (at -infinity, where the frontier's
+  difference is no number): taken at once.
+- vectorization: `minv` and `maxv` of `v_f32_8` and `v_f64_4` reduced each lane with the operands in another order,
+  so the lanes differed for NaN and for zeros of either sign, and between the levels: one reduction, then a
+  broadcast. `modulo` of `v_i64_4` and `v_ui64_4` (and through them the 8-lane types') divided lane by lane with the
+  scalar operator and trapped on 0: the types' `%`. `convert<v_ui32_8>(v_f64_8)` joins its halves by `joinHalves`.
+  `swizzledBlend1x1` of two doubles checks its indices against two lanes.
+- Tables: x-bar at 485 nm was 0.058000 for the CIE's 0.057950; the airglow's logarithm of the square arcseconds in a
+  steradian 24.47364 for 24.47383; AgX's outset matrix differed from the inset's inverse in three entries (3.5e-5;
+  now the inverse to all digits); the Sun's magnitudes in R and I were Johnson's for Patat's Cousins filters
+  (Willmer 2018: -27.14 and -27.47 for -27.28 and -27.57, U and B by 0.01 and 0.02), so twilight and airglow were 10
+  to 13 % too dim in the red; ozone at 320 nm had the cross-section of 360 nm, 2300 times too little (Serdyuchenko et
+  al. 2014 at 220 K: 2.7e-24 m^2), which only an ultraviolet sensor's twilight shows.
+
+Read and found right: the CIE's colour matching functions and D65 value by value, the 41 lamp tables by their
+chromaticities, the sodium, mercury and neon lines against NIST, the metals' n and k against refractiveindex.info,
+the Sellmeier terms, Hosek and Wilkie's 33066 values, the colour matrices, the physical constants, the substances;
+the headers of primitives, shading, raytracing, scenemodel, raytracerui, logging and the benchmarks (defaults agree
+with the schema), `SpanList`, `mergeSpans`, the lathe, the truncated pyramid, `HDRImage::buildMipLevels` for odd
+sizes, the cutout masks. The machine code: the executable's own code (its first 3 MB) has no instruction without a
+VEX prefix; the 29560 legacy SSE instructions are all in the libraries linked to it and the CRT.
+
+Left as they are: the airglow's J band (Cuby's 16.5 less the Sun's -27.90, without the 0.39 that takes the other
+bands to a V of 22: its light is OH's, not the continuum's); neon's intensities, NIST's, which its comment calls
+rough; a ray that starts somewhere on a borrowed mesh takes the crossing nearest to its start within 1e-4 of the
+extent as its own, a thinner wall's far side too (documented); `takeNumber` reads by `strtod`, in the C locale the
+app never leaves; the traversers' stacks are guarded by `assert`. Not compared: the sensors' curves with their data
+sheets, ASTM G173's values with its file, Patat's polynomials and the star counts with their papers, the files of
+`data/`.
+
+Checks: all six test DLLs in `release`, `high-precision` and `clang-release`, the vectorization tests at the AVX and
+SSE 4.2 levels; Cornell box, Light Colors, Studio, Outdoors, Alien Sky and Night Yard within 1 of 255 of before (the
+matrix's and the table's digits) with the same counters but for a few rays, Interior 111 pixels beyond 2; render
+times the same (Forms 0.97 +- 0.03 of the CPU time over 8 pairs). No screenshot changes visibly.
+
 ## Commits
 
 - `4fcc41dc` fix(vectorization): 64-bit integer divisions don't trap
@@ -173,3 +282,13 @@ Colors and Studio byte for byte as before with the same counters; Form Lights di
 - `8b029cdd` feat(raytracerui): unsaved edits ask before they are dropped, typed values stay within their bounds
 - `c838a197` fix(benchmarks): serialized time stamps
 - `30693888` docs: the code review's fixes
+- `8b290001` docs(backlog): the code review's open points done, glass within glass as an item of its own
+- `3db5f116` fix(primitives): a ray in a cap's or a face's plane is inside the same both ways
+- `695a9c5e` fix(vectorization): minv and maxv with one result in all lanes, 64-bit modulo without a trap,
+  swizzledBlendMasked for the 8-lane 64-bit types
+- `a77c65bd` fix(raytracing): mesh spans of coincident shells, a layer's sweep from inside an operand, tube spans that
+  touch
+- `765b7e6a` perf(raytracing): a camera move keeps the frame's spectral contexts
+- `eb1e1d27` fix(raytracing): table values (x-bar at 485 nm, the Sun's R and I magnitudes, ozone at 320 nm, AgX's
+  outset matrix)
+- `1282ea90` docs(raytracing): kept contexts, mesh spans, the layer's sweep
