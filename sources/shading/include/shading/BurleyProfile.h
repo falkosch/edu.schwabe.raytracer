@@ -12,9 +12,10 @@ namespace shading
     //   R(r) = A (e^(-r / d) + e^(-r / (3 d))) / (8 pi d r)
     // with the surface albedo A (what the medium reflects of the light in all, the diffusion channel) and the width
     // d = l / s of the mean free path l (the subsurface channel) and the scale s(A) fitted to Monte Carlo references
-    // (their equation 6, for light that enters diffusely). Here without the albedo, which the diffusion brings: the
-    // profile integrates to 1 over the plane. One width per wavelength; a profile is cut off at Truncation widths
-    // and scaled to keep its integral (0.4 % of it lies beyond).
+    // (their equation 6, for light that enters diffusely; the references count every order of scattering, so the
+    // profile includes the single scattering and takes no term for it). Here without the albedo, which the diffusion
+    // brings: the profile integrates to 1 over the plane. One width per wavelength; a profile is cut off at Truncation
+    // widths and scaled to keep its integral (0.4 % of it lies beyond).
     struct BurleyProfile
     {
         // The radius a profile is cut off at, in its widths, and the share of the uncut profile within it:
@@ -52,7 +53,8 @@ namespace shading
 
         // Radii with the density 2 pi r R(r) of profiles of the widths, one per lane, from uniform numbers xi: the
         // inverse of cdf(r) = 1 - e^(-r / d) / 4 - 3 e^(-r / (3 d)) / 4 (with x = e^(-r / (3 d)) the cubic
-        // x^3 + 3 x = 4 (1 - xi), whose real root is 2 sinh(asinh(2 (1 - xi)) / 3)), within the cut
+        // x^3 + 3 x = 4 (1 - xi), whose real root is 2 sinh(asinh(2 (1 - xi)) / 3); the memo knew no closed form, its
+        // page's updates and Golubev's "Sampling Burley's Normalized Diffusion Profiles" give this one), within the cut
         static Float8 sampleRadii(const Float8& widths, const Float8& xi) noexcept;
     };
 }
