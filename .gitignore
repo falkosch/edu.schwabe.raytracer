@@ -5,3 +5,4 @@ build_*/
 build/
 .idea/
 imgui.ini
+__pycache__/
