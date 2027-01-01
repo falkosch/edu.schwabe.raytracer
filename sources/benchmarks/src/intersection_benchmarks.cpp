@@ -1,4 +1,5 @@
 #include "intersection_benchmarks.h"
+#include "time_stamp.h"
 
 #include <chrono>
 #include <cmath>
@@ -353,9 +354,9 @@ namespace benchmarks
       const auto timeFactor = reciprocal(static_cast<Float_64>(4 * runs));
       Log.info([name] { return "Running: " + name; });
       const auto wallStart = std::chrono::steady_clock::now();
-      const auto start = __rdtsc();
+      const auto start = timeStamp();
       sink = sink + static_cast<double>(benchmarkFn(rayCasts, runs));
-      const auto cycles = static_cast<Float_64>(__rdtsc() - start) * timeFactor;
+      const auto cycles = static_cast<Float_64>(timeStamp() - start) * timeFactor;
       const auto wallSeconds =
         std::chrono::duration<double>(std::chrono::steady_clock::now() - wallStart).count();
       Log.info([name, cycles, wallSeconds]

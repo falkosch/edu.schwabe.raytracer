@@ -1,4 +1,5 @@
 #include "timing.h"
+#include "time_stamp.h"
 
 #include <algorithm>
 #include <chrono>
@@ -29,12 +30,12 @@ namespace benchmarks
             {
                 const auto begin = chunk * ChunkSize;
                 const auto end = std::min(begin + ChunkSize, rayCasts.size());
-                const auto start = __rdtsc();
+                const auto start = timeStamp();
                 for (auto i = begin; i < end; ++i)
                 {
                     distanceSum += trace(query, mesh, rayCasts[i], intersection);
                 }
-                chunkTicks[chunk] = __rdtsc() - start;
+                chunkTicks[chunk] = timeStamp() - start;
             }
             sink = sink + distanceSum;
         }
@@ -56,12 +57,12 @@ namespace benchmarks
             auto fastestTicks = std::numeric_limits<std::uint64_t>::max();
             for (auto piece = std::uint64_t{0}; piece < pieces; ++piece)
             {
-                const auto start = __rdtsc();
+                const auto start = timeStamp();
                 for (auto i = std::uint64_t{0}; i < pieceLength; ++i)
                 {
                     value = value * multiplier ^ (value >> 7);
                 }
-                fastestTicks = std::min(fastestTicks, __rdtsc() - start);
+                fastestTicks = std::min(fastestTicks, timeStamp() - start);
             }
 
             integerSink = value;

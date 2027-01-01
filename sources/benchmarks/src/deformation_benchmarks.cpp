@@ -1,4 +1,5 @@
 #include "deformation_benchmarks.h"
+#include "time_stamp.h"
 
 #include "query_result.h"
 #include "ray_set.h"
@@ -184,17 +185,17 @@ namespace benchmarks
                 const auto part = frame < Frames ? Half<Float>() * (One<Float>() - std::cos(phase)) : Zero<Float>();
                 const auto positions = pose(scenario, part, rest, bounding, noise);
 
-                const auto start = __rdtsc();
+                const auto start = timeStamp();
                 const auto refitted = mesh->deform(positions);
-                deformations.push_back(__rdtsc() - start);
+                deformations.push_back(timeStamp() - start);
                 rebuilds += static_cast<ASizeT>(!refitted);
 
                 if (frame % FramesPerTrace == 0)
                 {
                     fresh->deform(positions);
-                    const auto startBuild = __rdtsc();
+                    const auto startBuild = timeStamp();
                     fresh->setTreeBalancer(std::make_unique<ObjectSAHKDTreeBalancer>());
-                    builds.push_back(__rdtsc() - startBuild);
+                    builds.push_back(timeStamp() - startBuild);
 
                     const auto rays = createIncoherentRays(mesh->getBounding()).rayCasts;
                     otherHits += countOtherHits(*mesh, *fresh, rays);

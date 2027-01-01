@@ -1,4 +1,5 @@
 #include "scene_benchmarks.h"
+#include "time_stamp.h"
 
 #include "ray_set.h"
 
@@ -124,13 +125,13 @@ namespace benchmarks
             for (auto repetition = Zero<ASizeT>(); repetition < repetitions; ++repetition)
             {
                 auto distanceSum = Zero<Float>();
-                const auto start = __rdtsc();
+                const auto start = timeStamp();
                 for (const auto& rayCast : rayCasts)
                 {
                     auto intersection = SceneIntersection();
                     distanceSum += scene.findNearestIntersection(rayCast, nullptr, intersection);
                 }
-                best = std::min(best, __rdtsc() - start);
+                best = std::min(best, timeStamp() - start);
                 sink = sink + distanceSum;
             }
             const auto rayCount = static_cast<double>(rayCasts.size());
@@ -190,9 +191,9 @@ namespace benchmarks
                         moved[i]->translate(velocities[i]);
                     }
                 }
-                const auto start = __rdtsc();
+                const auto start = timeStamp();
                 scene.updateSceneGraph(moved);
-                updates.push_back(__rdtsc() - start);
+                updates.push_back(timeStamp() - start);
             }
             const auto [updatedCycles, updatedNodesVisited, updatedHits, updatedDistanceSum] =
                 traceRays(scene, rayCasts, repetitions);
@@ -200,9 +201,9 @@ namespace benchmarks
             std::vector<std::uint64_t> builds;
             for (auto build = Zero<ASizeT>(); build < repetitions; ++build)
             {
-                const auto start = __rdtsc();
+                const auto start = timeStamp();
                 scene.buildSceneGraph();
-                builds.push_back(__rdtsc() - start);
+                builds.push_back(timeStamp() - start);
             }
             const auto [builtCycles, builtNodesVisited, builtHits, builtDistanceSum] =
                 traceRays(scene, rayCasts, repetitions);

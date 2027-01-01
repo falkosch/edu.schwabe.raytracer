@@ -1,4 +1,5 @@
 #include "csg_benchmarks.h"
+#include "time_stamp.h"
 
 #include "allocation_counter.h"
 
@@ -235,12 +236,12 @@ namespace benchmarks
             do
             {
                 auto sum = Zero<Float>();
-                const auto passStart = __rdtsc();
+                const auto passStart = timeStamp();
                 for (const auto& cast : casts)
                 {
                     sum += form->findNearestIntersection(cast, nullptr, hit);
                 }
-                cycles += __rdtsc() - passStart;
+                cycles += timeStamp() - passStart;
                 sink = sum;
                 ++passes;
             } while (std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() < MinimumSeconds);

@@ -14,6 +14,7 @@ set(SOURCES
         src/query_result.cpp
         src/ray_set.cpp
         src/scene_benchmarks.cpp
+        src/time_stamp.cpp
         src/timing.cpp
 )
 
@@ -30,6 +31,7 @@ set(HEADERS
         include/query_result.h
         include/ray_set.h
         include/scene_benchmarks.h
+        include/time_stamp.h
         include/timing.h
 )
 
