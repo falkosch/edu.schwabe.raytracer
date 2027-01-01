@@ -23,6 +23,7 @@ namespace raytracerui::test
                 names.insert(name);
             }
             Assert::AreEqual(static_cast<ASizeT>(count), names.size(), L"each its own", LINE_INFO());
+            Assert::AreEqual("water's nets of light", renderPassName(Pass::WaterNets), L"the water", LINE_INFO());
             Assert::AreEqual("caustics", renderPassName(Pass::CausticPhotons), L"the photons", LINE_INFO());
             Assert::AreEqual("denoising", renderPassName(Pass::Denoising), L"the last", LINE_INFO());
         }

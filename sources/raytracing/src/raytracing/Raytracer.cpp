@@ -1569,6 +1569,11 @@ namespace raytracer
 
     void Raytracer::setUpCausticNets(Frame& frame)
     {
+        if (causticNets)
+        {
+            // (the release of a large window's patches of waves takes up to half a second)
+            frame.progress.beginPass(RenderProgress::Pass::WaterNets, Zero<ASizeT>());
+        }
         causticNets = CausticNets::of(*running.sceneShader, std::move(causticNets));
         for (auto& context : frame.spectralContexts)
         {

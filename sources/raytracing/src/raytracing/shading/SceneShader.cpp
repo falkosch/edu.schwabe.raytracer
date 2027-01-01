@@ -1235,21 +1235,26 @@ namespace raytracer
             {
                 // The point lies inside the object, on the ground of a pond, and the light comes straight through its
                 // surface: no photon lands in there. Waves gather it to a net, for the rest they are as still water
-                if (spectralContext.causticNets && spectralContext.causticNets->has(entry.node))
+                const auto netted = spectralContext.causticNets && spectralContext.causticNets->has(entry.node);
+                if (!netted)
+                {
+                    shader->bendNormal(entry, direction);
+                }
+                const auto through =
+                    beerLambertTransmittance(spectral::SpectralVector(entryDistance), absorptionLengths)
+                    * interfaceTransmission(
+                        *shader, entry, shader->sampleRefractionEta(entry), spectralContext,
+                        dot3v(entry.smoothedNormal, direction)
+                    );
+                // (water that lets none of the light through needs no net of it: a dark lake's under a low sun took
+                // 50000 patches of waves, 4.9 GB, and 20 s of a preview of 2194 x 1163 pixels, for nothing to see)
+                if (netted && anyTrue(through > Epsilon<spectral::SpectralVector>()))
                 {
                     fraction *= spectral::SpectralVector(spectralContext.causticNets->at(
                         entry.node, lightIndex, intersection.vertex, intersection.width
                     ));
                 }
-                else
-                {
-                    shader->bendNormal(entry, direction);
-                }
-                fraction *= beerLambertTransmittance(spectral::SpectralVector(entryDistance), absorptionLengths)
-                    * interfaceTransmission(
-                        *shader, entry, shader->sampleRefractionEta(entry), spectralContext,
-                        dot3v(entry.smoothedNormal, direction)
-                    );
+                fraction *= through;
                 ray = RayCast(
                     Ray(entry.vertex, direction), outsideCulling,
                     Size2(reinterpret_cast<ASizeT>(entry.object), reinterpret_cast<ASizeT>(entry.node)),

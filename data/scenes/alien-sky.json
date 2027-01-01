@@ -1,7 +1,7 @@
 {
   "$schema": "scene.schema.json",
   "name": "Alien Sky",
-  "description": "Dusk on the moon of a ringed giant: a white sun and an orange one that circles it go down together between eroded hills, two small moons stand in other phases, the first stars come out, clouds glow from below, and a still lake shows it all once more. Orbits, sizes and the time put them all where they are: move the time or the day in the background's settings, and the suns rise and set, the rings follow, the moons go through their phases, and the wind carries the clouds on",
+  "description": "Dusk on the moon of a ringed giant: a white sun and an orange one that circles it go down together between eroded hills, two small moons stand in other phases, the first stars come out, clouds glow from below, and a lake that a breath of wind ripples gives its light back in streaks. Orbits, sizes and the time put them all where they are: move the time or the day in the background's settings, and the suns rise and set, the rings follow, the moons go through their phases, and the wind carries the clouds on",
   "camera": {"position": [0, 1.5, 8.5], "lookAt": [0, 1.6, 0], "fieldOfView": 78},
   "background": {
     "sky": {
@@ -156,11 +156,12 @@
       "form": "plane",
       "placement": {"rotation": [-90, 0, 0]},
       "material": {
-        "type": "plastic",
-        "color": {"linear-srgb": [0, 0, 0]},
-        "specular": 0.02,
+        "type": "dielectric",
         "roughness": 0,
-        "heat": {"substance": "water"}
+        "glass": "water",
+        "absorption": {"color": {"linear-srgb": [0.02, 0.07, 0.08]}, "distance": 0.01},
+        "heat": {"substance": "water"},
+        "channels": {"bump": {"waves": {"wind": 1, "fetch": 100}}}
       }
     },
     {

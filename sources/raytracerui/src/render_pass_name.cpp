@@ -9,6 +9,7 @@ namespace raytracerui
         switch (pass)
         {
         case Pass::Pending: return "starting";
+        case Pass::WaterNets: return "water's nets of light";
         case Pass::CausticPhotons: return "caustics";
         case Pass::IrradianceRecords: return "irradiance records";
         case Pass::FirstRound: return "first round";

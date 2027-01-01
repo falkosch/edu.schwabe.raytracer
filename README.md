@@ -136,6 +136,16 @@ the pixels are noisy).
       glass ball full of smoke
     </td>
   </tr>
+  <tr>
+    <td width="33%" valign="top">
+      <img src="./docs/screenshots/alien-sky.png" alt="Alien Sky" width="100%"><br>
+      <b>Alien Sky</b> (<code>alien-sky</code>): dusk on the moon of a ringed giant, two suns going down between
+      eroded hills, clouds lit from below, and standing stones in a lake that a breath of wind ripples; orbits,
+      the day and the time put them all where they are
+    </td>
+    <td width="33%" valign="top"></td>
+    <td width="33%" valign="top"></td>
+  </tr>
 </table>
 
 ## Other sensors

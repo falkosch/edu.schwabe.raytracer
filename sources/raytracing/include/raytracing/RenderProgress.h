@@ -23,6 +23,8 @@ namespace raytracer
         enum class Pass : UInt_32
         {
             Pending,
+            // the nets of light in water with waves: those of the frame before go (CausticNets)
+            WaterNets,
             CausticPhotons,
             IrradianceRecords,
             FirstRound,

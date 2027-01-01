@@ -420,16 +420,20 @@ and glass under an image of a sky became today's Outdoors; Procedural was a grid
 - `alien-sky` (`scenes/alien-sky.json`) -- everything a sky can show in one view: dusk on the moon of a ringed gas
   giant, with a white sun (7500 K) and an orange one (3700 K) that circles it, both just above the horizon on the left,
   the giant 14 degrees wide with rings of 33, two small moons in other phases, the first stars; standing stones and a
-  slab in a still lake between hills, a landscape of 240 x 240 that a seed generates (512 x 512 cells, eroded: 0.4 s to
+  slab in a lake between hills, a landscape of 240 x 240 that a seed generates (512 x 512 cells, eroded: 0.4 s to
   load), with two clearings for the lake's bed, on which the stones stand: the lake itself and an arm of it towards the
   suns, which go down in the gap. Sand lies on the hills' level parts, bare rock on their slopes, by layers; the stones
   are weathered, with bumps and paler patches, sand on their ledges and at their feet, the sand with ripples. The lake
-  shows all of it once more: a plane at the height 0 through the hills. Its water is black, without any diffuse colour,
-  so that the preview's denoiser follows what it mirrors (`PixelFeatures`; a trace of blue smeared the suns). Two layers
+  is a plane at the height 0 through the hills, of water (a dielectric of water's index, dark after 0.01: its bed lies
+  0.06 below, and no light gets there, so the waves' nets of light aren't built: dark after 0.1 they took 50000
+  patches of waves, 4.9 GB, in a window of 2194 x 1163 pixels, 18 s a preview for 12; no diffuse colour, so that the
+  preview's denoiser follows what it mirrors, `PixelFeatures`: a trace of blue smeared the suns) with the waves of a
+  wind of 1 m/s over 100 m: the sky's light in streaks, the stones' reflections broken. It was a black mirror that
+  showed the giant once more (12.5 s of CPU time as a preview; 32 s with the water and its waves). Two layers
   of clouds stand in the suns' last light, veils of ice 8 km up and small heaps lit from below, set so that the giant
   and its reflection stay free. The orbits put them there at day 262, 17:41 (45 degrees south, axial tilt 28): an hour
   later the suns are down and the stars are out, two hours later the giant stands on the horizon. The layers'
-  brightnesses are a photographer's: the moons 12, the giant 2, the stars 5e5, under an exposure of 4. 0.5 s as a
+  brightnesses are a photographer's: the moons 12, the giant 2, the stars 5e5, under an exposure of 4. 1.3 s as a
   preview
 - `fog-shapes` (`scenes/fog-shapes.json`) -- fogs in the shape of solids, each with a light and an object of its own: a
   box without a ball (a CSG form) with a solid ball in the hollow, whose shadow falls into the fog; a ghost (a closed

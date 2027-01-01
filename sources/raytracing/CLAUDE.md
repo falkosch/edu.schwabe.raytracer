@@ -1712,7 +1712,12 @@ Traversers (template on intersection type):
       counted beam by beam (`CausticNet_test`) the correlation is 0.96 to 0.99 now. Shadow rays that leave the water
       multiply by it and take its surface as still (`transmitShadowRay`), which also saves them the waves' sum. The log
       counts the tiles and patches kept (`Nets of light:`): a preview from above a pool takes 100 and up to 700 (80 MB),
-      one from within it 1700 and 2700; from 4096 patches or 16384 tiles on the next frame starts anew. The
+      one from within it 1700 and 2700; from 4096 patches or 16384 tiles on the next frame starts anew. A
+      lake to the horizon in a window of 2194 x 1163 pixels takes 50000 patches (98 KB each, 4.9 GB), 18 s a preview.
+      `SharedTiles` keeps its tiles in chunks of 4 MB that go as a whole: freed one by one, those patches kept the next
+      frame waiting 20 to 25 s before its first pass (29 to 38 s in a test, 0.5 s in chunks), unnamed and not to be
+      cancelled; a frame that has nets to take over or let go names that (`RenderProgress::Pass::WaterNets`). A shadow ray asks for the net only where the water lets any of its light through (above the machine
+      epsilon, so images stay what they were): water that is dark before its bed builds none. The
       sky's light has no net, nor has a lamp in the water or right over it. Seen from above through ripples, the net of
       small waves in deep water blurs away, in the raytracer as in a pool
 - `ViewMedium` -- what the camera is in: the innermost filled object that lets light through (water, a block of glass).

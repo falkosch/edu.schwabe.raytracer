@@ -413,7 +413,8 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   `TubeNoiseShader`: wound around a tree's trunk and branches (y along them)
 - Water is a `dielectric` plane (a lake, the sea) or box (a pool; let it reach into its walls and floor), no kind of its
   own: an `ior` of 1.333, an `absorption` (its colour after a distance), and waves. Deep water may be a black `plastic`
-  of a `specular` of 0.02 (Outdoors' sea, Alien Sky's lake)
+  of a `specular` of 0.02 (Outdoors' sea). Alien Sky's lake is water (dark after 0.01, so its shallow bed takes no light and no nets of it)
+  with the waves of a wind of 1 m/s over 100 m
 - `ChannelKind::Waves` (`WavesModel`, the raytracer's `WaterWavesShader`) -- the waves that a wind raises on water, for
   the bump channel, by their causes: the wind 10 m above it (m/s), where it comes from (270: the west), how far it has
   blown over the water (none: as far as the object reaches along the wind, for a plane the open sea), the time and a
