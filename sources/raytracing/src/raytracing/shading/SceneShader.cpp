@@ -591,7 +591,7 @@ namespace raytracer
                     && itsLight->angularSolidAngle() > Zero<Float>())
                 {
                     thermal.discs.push_back(SpectralContext::Disc{
-                        itsLight->direction, itsLight->angularRadiusCosine(),
+                        itsLight->direction, SpectralContext::chordSquaredOf(*itsLight),
                         thermal.heat->blackbody(SunKelvin) * thermal.heat->passedBySky(itsLight->direction),
                         itsLight->discDistance
                     });

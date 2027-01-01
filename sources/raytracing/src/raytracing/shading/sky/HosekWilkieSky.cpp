@@ -383,4 +383,67 @@ namespace raytracer::sky
         }
         return mean;
     }
+
+    double HosekWilkieSky::limbDarkeningAt(const ASizeT band, const double mu) noexcept
+    {
+        const auto& coefficients = HosekWilkieLimbDarkening[band];
+        auto value = coefficients.back();
+        for (auto k = coefficients.size() - One<ASizeT>(); k > Zero<ASizeT>(); --k)
+        {
+            value = value * mu + coefficients[k - One<ASizeT>()];
+        }
+        return value;
+    }
+
+    HosekWilkieSky::LimbDarkening
+    HosekWilkieSky::limbDarkening(const Float8& wavelengths, const Float angularRadius) noexcept
+    {
+        // The means of mu^k over the disc's solid angle. With a the sine of the angular radius and s the sine of the
+        // angle from the middle over a, the solid angle is a^2 s ds / sqrt(1 - a^2 s^2), and with mu^2 = 1 - s^2 that
+        // is mu dmu / sqrt(1 - a^2 + a^2 mu^2): for a small disc mu dmu, the projected area's 2 / (k + 2) of
+        // meanLimbDarkening. By Simpson's rule (the integrand is smooth, but for a disc that fills half the sky)
+        constexpr ASizeT Steps = 256;
+        const auto sine = std::sin(std::clamp(static_cast<double>(angularRadius), 0.0, std::numbers::pi / 2.0));
+        const auto sineSquared = sine * sine;
+        std::array<double, 7> sums{};
+        for (auto step = Zero<ASizeT>(); step <= Steps; ++step)
+        {
+            const auto mu = static_cast<double>(step) / static_cast<double>(Steps);
+            const auto weight = step == Zero<ASizeT>() || step == Steps ? 1.0 : step % 2 == 1 ? 4.0 : 2.0;
+            // (mu for the disc that fills half the sky, where the root is mu itself: 0 / 0 at the rim)
+            const auto root = std::sqrt(1.0 - sineSquared + sineSquared * mu * mu);
+            auto term = weight * (root > 0.0 ? mu / root : 1.0);
+            // sums[0] is the solid angle, sums[k + 1] the integral of mu^k
+            sums[0] += term;
+            for (auto k = One<ASizeT>(); k < sums.size(); ++k)
+            {
+                sums[k] += term;
+                term *= mu;
+            }
+        }
+        // each band's coefficients over its mean, as tables for the lanes' lookups
+        alignas(YMM_ALIGNMENT) std::array<std::array<Float, Lanes>, 6> tables;
+        for (auto lane = Zero<ASizeT>(); lane < Lanes; ++lane)
+        {
+            const auto& coefficients = HosekWilkieLimbDarkening[std::min(lane, HosekWilkieBands - One<ASizeT>())];
+            auto mean = 0.0;
+            for (auto k = Zero<ASizeT>(); k < coefficients.size(); ++k)
+            {
+                mean += coefficients[k] * sums[k + 1] / sums[0];
+            }
+            for (auto k = Zero<ASizeT>(); k < coefficients.size(); ++k)
+            {
+                tables[k][lane] = static_cast<Float>(coefficients[k] / mean);
+            }
+        }
+        const auto coordinates = spectral::tableCoordinates(
+            wavelengths, static_cast<Float>(FirstBand), static_cast<Float>(BandStep), HosekWilkieBands
+        );
+        LimbDarkening darkening;
+        for (auto k = Zero<ASizeT>(); k < darkening.size(); ++k)
+        {
+            darkening[k] = spectral::lookupTable(tables[k].data(), coordinates);
+        }
+        return darkening;
+    }
 }

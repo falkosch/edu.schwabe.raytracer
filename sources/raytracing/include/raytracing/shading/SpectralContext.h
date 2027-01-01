@@ -13,6 +13,7 @@
 #include "spectral/WavelengthRange.h"
 #include "spectral/wavelengths.h"
 
+#include <array>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -126,17 +127,27 @@ namespace raytracer
         sky::AirDepth air{Zero<Float8>(), Zero<Float8>()};
         Float2 yellowGreenAir{};
 
-        // A directional light's disc that shows in the background (LightInfo::showsDisc): its direction, the cosine of
-        // its angular radius, its radiance, the emittance spread evenly over its cone, and how far away it is
-        // (LightInfo::discDistance)
+        // A directional light's disc that shows in the background (LightInfo::showsDisc): its direction, the squared
+        // chord between its middle's and its rim's unit directions (4 sin^2 of half its angular radius, chordSquaredOf:
+        // a direction lies in the disc where its chord to the middle is shorter; by the cosine of the angle, which has
+        // no digits for half a degree in single precision, the sun's disc was up to 1 % too large or small), its
+        // radiance, the emittance spread evenly over its cone, and how far away it is
+        // (LightInfo::discDistance). A sun's (LightInfo::limbDarkened) has its limb darkening at the wavelengths too
+        // (sky::HosekWilkieSky::limbDarkening), which the radiance is the mean of, and 1 / sin^2 of its angular radius;
+        // 0 for a disc that is evenly bright
         struct Disc
         {
             Float4 direction;
-            Float cosine;
+            Float chordSquared;
             spectral::Spectrum radiance;
             Float distance;
+            Float inverseSineSquared{};
+            std::array<spectral::SpectralVector, 6> darkening{};
         };
         std::vector<Disc, AlignedAllocator<Disc>> discs;
+
+        // The squared chord across the angular radius of a directional light's disc (Disc::chordSquared)
+        [[nodiscard]] static Float chordSquaredOf(const LightInfo& light) noexcept;
 
         // Whether the lights' spectra are what they radiate in all, with the infrared beyond the range
         // (LightInfo::infrared): a radiometer's context, which tells how much their light warms (HeatContext::getLight)
@@ -237,7 +248,8 @@ namespace raytracer
         spectral::Spectrum absorptionLengthsOfColour(const AbsorptionColour& absorption) const noexcept;
 
         // The radiance of the disc that a unit direction points into (none: black), the nearest one's, and how far away
-        // it is; of several at one distance (those of lights that have none) their sum
+        // it is; of several at one distance (those of lights that have none) their sum. A sun's by where on the disc
+        // the direction lies: darker and redder towards the rim
         [[nodiscard]] std::pair<spectral::Spectrum, Float> discRadiance(const Float4& direction) const noexcept;
     };
 }

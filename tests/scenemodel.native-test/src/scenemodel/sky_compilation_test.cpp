@@ -1,6 +1,7 @@
 #include "scenemodel_tests.h"
 
 #include <raytracing/shading/sky/Heavens.h>
+#include <raytracing/shading/sky/HosekWilkieSky.h>
 #include <raytracing/shading/sky/sunlight.h>
 
 #include <cmath>
@@ -14,6 +15,24 @@ namespace scenemodel::test
         {
             static const auto noise = std::make_shared<const raytracer::WispNoise>(static_cast<UInt_32>(1));
             return compileSky(background, [](UInt_32) { return noise; });
+        }
+
+        // The share of the sun's light that a disc before its middle hides, its radius per the sun's: the sun is
+        // darker towards its rim (by rings, at 560 nm)
+        [[nodiscard]] static Float hiddenMiddle(const double ratio)
+        {
+            constexpr auto Rings = 2000;
+            auto hidden = 0.0;
+            auto whole = 0.0;
+            for (auto ring = 0; ring < Rings; ++ring)
+            {
+                const auto share = (ring + 0.5) / Rings;
+                const auto light =
+                    share * raytracer::sky::HosekWilkieSky::limbDarkeningAt(6, std::sqrt(1.0 - share * share));
+                whole += light;
+                hidden += share < ratio ? light : 0.0;
+            }
+            return static_cast<Float>(hidden / whole);
         }
 
         [[nodiscard]] static BackgroundModel sky()
@@ -201,15 +220,16 @@ namespace scenemodel::test
             moon.orbit.start += static_cast<Float>(30);
             Assert::AreEqual(One<Float>(), compiled(background).lights[0].uncovered, L"beside it", LINE_INFO());
 
-            // half as large as the sun: a quarter of it, whatever the sun's brightness
+            // half as large as the sun: a quarter of its disc, the brighter middle, whatever the sun's brightness
             moon.radius = static_cast<Float>(3.8e6 * 0.00445 / 2);
             moon.orbit.start = startNearSun(background, One<Float>());
             const auto places = celestialPlaces(background);
             const auto apart = length3(places.suns[0].direction - places.bodies[0].place.direction);
             if (apart < static_cast<Float>(0.002))
             {
-                Assert::AreEqual(static_cast<Float>(0.75), compiled(background).lights[0].uncovered,
+                Assert::AreEqual(One<Float>() - hiddenMiddle(0.5), compiled(background).lights[0].uncovered,
                                  static_cast<Float>(0.02), L"a quarter of it", LINE_INFO());
+                Assert::IsTrue(hiddenMiddle(0.5) > static_cast<Float>(0.29), L"more than its area", LINE_INFO());
             }
         }
 
@@ -290,14 +310,14 @@ namespace scenemodel::test
                 }
                 return best;
             };
-            // before it: by the ratio of their discs, (300000 / 1.196e8) / (695700 / 1.496e8) squared
+            // before it: by the ratio of their discs, (300000 / 1.196e8) / (695700 / 1.496e8), of the sun's light
             dwarf.orbit.start = alignedTo(NegativeOne<Float>());
             auto lights = compiled(background).lights;
             const auto places = celestialPlaces(background);
             const auto distance = places.suns[1].distance / places.suns[0].distance;
             const auto ratio = static_cast<Float>(300000.0 / 695700.0) / distance;
-            Assert::AreEqual(One<Float>() - ratio * ratio, lights[0].uncovered, static_cast<Float>(0.01), L"before it",
-                             LINE_INFO());
+            Assert::AreEqual(One<Float>() - hiddenMiddle(static_cast<double>(ratio)), lights[0].uncovered,
+                             static_cast<Float>(0.01), L"before it", LINE_INFO());
             Assert::AreEqual(One<Float>(), lights[1].uncovered, L"nothing before the nearer one", LINE_INFO());
             // the moon, at its quarter, sees the same
             auto& moon = background.bodies.emplace_back();
@@ -330,7 +350,8 @@ namespace scenemodel::test
             // (before the disc that the sky's model has, somewhat smaller than the Sun's)
             const auto covering = celestialPlaces(background).bodies[0].place.angularRadius * Pi<Float>()
                 / (static_cast<Float>(180) * compiled(background).lights[0].angularRadius);
-            Assert::AreEqual(One<Float>() - covering * covering, compiled(background).lights[0].uncovered,
+            Assert::AreEqual(One<Float>() - hiddenMiddle(static_cast<double>(covering)),
+                             compiled(background).lights[0].uncovered,
                              static_cast<Float>(0.01), L"and before it", LINE_INFO());
         }
 

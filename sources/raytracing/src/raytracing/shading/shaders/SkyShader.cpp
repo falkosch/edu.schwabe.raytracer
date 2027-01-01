@@ -626,6 +626,7 @@ namespace raytracer
         light.drawnByBackground = skyLight.isBody;
         light.discShown = skyLight.uncovered;
         light.discDistance = skyLight.distance;
+        light.limbDarkened = true;
         light.ofSky = skyLight.hasCourse;
         light.kind = EmitterKind::Tabulated;
         light.spectrum = skyLight.perSunlight ? std::make_shared<const spectral::TabulatedSpectrum>(

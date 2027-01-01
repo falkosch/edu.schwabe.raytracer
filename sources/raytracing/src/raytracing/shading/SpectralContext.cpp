@@ -5,6 +5,7 @@
 #include "raytracing/shading/LightInfo.h"
 #include "raytracing/shading/SpotLightGeometry.h"
 #include "raytracing/shading/heat/radiometer.h"
+#include "raytracing/shading/sky/HosekWilkieSky.h"
 #include "raytracing/shading/spectral/CumulativeSpectrum.h"
 #include "raytracing/shading/spectral/SensorResponse.h"
 #include "raytracing/shading/spectral/cmf.h"
@@ -166,12 +167,17 @@ namespace raytracer
             const auto shown = light->angularSolidAngle() * light->discShown;
             if (light->showsDisc && light->isDirectional() && shown > Zero<Float>())
             {
-                discs.push_back(
-                    Disc{
-                        light->direction, light->angularRadiusCosine(), emittance * (One<Float>() / shown),
-                        light->discDistance
-                    }
-                );
+                auto disc = Disc{
+                    light->direction, chordSquaredOf(*light), emittance * (One<Float>() / shown),
+                    light->discDistance
+                };
+                if (light->limbDarkened)
+                {
+                    const auto sine = light->angularRadiusSine();
+                    disc.inverseSineSquared = One<Float>() / (sine * sine);
+                    disc.darkening = sky::HosekWilkieSky::limbDarkening(wavelengths, light->angularRadius());
+                }
+                discs.push_back(disc);
             }
         }
         clampWeights = spectral::Spectrum{One<Float8>() / excess};
@@ -212,16 +218,51 @@ namespace raytracer
         return reflectanceFromRGB(spot.hullReflectance);
     }
 
+    Float SpectralContext::chordSquaredOf(const LightInfo& light) noexcept
+    {
+        // the cone's solid angle is 4 pi sin^2 of half its angular radius
+        return light.angularSolidAngle() / Pi<Float>();
+    }
+
+    namespace
+    {
+        // A sun's radiance where a unit direction meets its disc: the mean times the limb darkening there
+        [[nodiscard]] spectral::Spectrum
+        darkenedRadiance(const SpectralContext::Disc& disc, const Float4& chordSquared) noexcept
+        {
+            // the sine of the angle from the disc's middle by the chord c between the two directions, sin^2 = c^2 (1 -
+            // c^2 / 4). Over the angular radius's it is where on the disc the direction lies, and the cosine at the
+            // sun's surface is mu = sqrt(1 - that^2), for a sun at any distance. (the lanes are the same)
+            const auto sineSquared =
+                chordSquared * (One<Float4>() - Float4(static_cast<Float>(0.25)) * chordSquared);
+            const auto mu = sqrt(
+                max(One<Float4>() - sineSquared * Float4(disc.inverseSineSquared), Zero<Float4>())
+            );
+            const auto cosine = spectral::SpectralVector(x(mu));
+            auto darkening = disc.darkening[5];
+            for (auto k = static_cast<ASizeT>(5); k > Zero<ASizeT>(); --k)
+            {
+                darkening = darkening * cosine + disc.darkening[k - One<ASizeT>()];
+            }
+            return disc.radiance * max(darkening, Zero<spectral::SpectralVector>());
+        }
+    }
+
     std::pair<spectral::Spectrum, Float> SpectralContext::discRadiance(const Float4& direction) const noexcept
     {
         auto radiance = spectral::Spectrum{Zero<spectral::SpectralVector>()};
         auto distance = std::numeric_limits<Float>::infinity();
         for (const auto& disc : discs)
         {
-            if (dot3(direction, disc.direction) >= disc.cosine && disc.distance <= distance)
+            const auto chord = direction - disc.direction;
+            const auto chordSquared = dot3v(chord, chord);
+            if (x(chordSquared) <= disc.chordSquared && disc.distance <= distance)
             {
+                // (a branch: hardly a ray meets a disc, and not every disc is a sun's)
+                const auto own =
+                    disc.inverseSineSquared > Zero<Float>() ? darkenedRadiance(disc, chordSquared) : disc.radiance;
                 // (a nearer one hides those before)
-                radiance = disc.distance < distance ? disc.radiance : radiance + disc.radiance;
+                radiance = disc.distance < distance ? own : radiance + own;
                 distance = disc.distance;
             }
         }

@@ -10,6 +10,7 @@
 #include <raytracing/shading/sky/air_transmittance.h>
 #include <raytracing/shading/sky/airglow.h>
 #include <raytracing/shading/sky/daylight_beyond.h>
+#include <raytracing/shading/sky/hosek_wilkie_data.h>
 #include <raytracing/shading/sky/sunlight.h>
 #include <raytracing/shading/spectral/CumulativeSpectrum.h>
 #include <raytracing/shading/spectral/built_in_sensor.h>
@@ -20,6 +21,7 @@
 #include <cmath>
 #include <memory>
 #include <numbers>
+#include <utility>
 #include <vector>
 
 namespace raytracer::test
@@ -57,6 +59,25 @@ namespace raytracer::test
         {
             const StubSceneShader sceneShader{};
             return shader.sample(sceneShader, BackgroundQuery{direction, testContext()}).data;
+        }
+
+        // The mean radiance of a light's disc around the elevation and the azimuth over its solid angle: rings of the
+        // same solid angle, which are even in the cosine of the angle from the middle
+        [[nodiscard]] Float8 discMean(
+            const SpectralContext& context, const LightInfo& light, const Float elevation, const Float azimuth
+        )
+        {
+            constexpr auto Rings = 4000;
+            const auto rimCosine = std::cos(static_cast<double>(light.angularRadius()));
+            auto sum = Zero<Float8>();
+            for (auto ring = 0; ring < Rings; ++ring)
+            {
+                const auto cosine = 1.0 - (ring + 0.5) / Rings * (1.0 - rimCosine);
+                // (by the sine: the cosine of a small angle has no digits for it)
+                const auto angle = std::asin(std::sqrt((1.0 - cosine) * (1.0 + cosine)));
+                sum += context.discRadiance(towards(elevation + static_cast<Float>(angle), azimuth)).first.data;
+            }
+            return sum / Float8(static_cast<Float>(Rings));
         }
 
         void
@@ -368,8 +389,10 @@ namespace raytracer::test
             const SpectralContext context(spectral::LAMBDA_MIN + static_cast<Float>(17), Zero<RGBS>(), lights);
             Assert::AreEqual(One<ASizeT>(), context.discs.size(), L"one disc", LINE_INFO());
             const auto& sun = *lights.front();
-            const auto inside = context.discRadiance(sun.direction).first.data * Float8(sun.angularSolidAngle());
-            assertSameLanes(context.lightEmittance.front().data, inside, static_cast<Float>(1e-5), L"its light");
+            // (darker towards its rim: its mean over the solid angle)
+            const auto inside =
+                discMean(context, sun, radians(40.0), radians(-30.0)) * Float8(sun.angularSolidAngle());
+            assertSameLanes(context.lightEmittance.front().data, inside, static_cast<Float>(5e-3), L"its light");
             const auto solidAngle = Two<Float>() * Pi<Float>() * (One<Float>() - std::cos(sun.angularRadius()));
             Assert::AreEqual(
                 solidAngle, sun.angularSolidAngle(), solidAngle * static_cast<Float>(1e-3), L"solid angle", LINE_INFO()
@@ -707,6 +730,74 @@ namespace raytracer::test
                 allTrue(together.discRadiance(OneY<Float4>()).first.data
                         == context.discs[0].radiance.data + context.discs[1].radiance.data),
                 L"both", LINE_INFO()
+            );
+        }
+
+        TEST_METHOD(theSunsDiscIsDarkerAndRedderAtItsRim)
+        {
+            const SkyShader shader(
+                radians(40.0), radians(-30.0), static_cast<Float>(3), grey(static_cast<Float>(0.2)), One<Float>()
+            );
+            std::vector<std::unique_ptr<LightInfo>> lights;
+            lights.push_back(std::make_unique<LightInfo>(shader.sun()));
+            // lanes at 400 and 600 nm, two of the model's bands (2 and 7)
+            const SpectralContext context(static_cast<Float>(400), Zero<RGBS>(), lights);
+            const auto& sun = *lights.front();
+            Assert::IsTrue(sun.limbDarkened, L"a sun", LINE_INFO());
+            const auto mean = context.lightEmittance.front().data / Float8(sun.angularSolidAngle());
+            const auto expected = [](const ASizeT band, const double mu)
+            {
+                auto value = 0.0;
+                auto power = 1.0;
+                for (const auto coefficient : sky::HosekWilkieLimbDarkening[band])
+                {
+                    value += coefficient * power;
+                    power *= mu;
+                }
+                return value / HosekWilkieSky::meanLimbDarkening(band);
+            };
+            // at five radii: the model's polynomial over its mean
+            for (const auto share : {0.0, 0.25, 0.5, 0.75, 0.95})
+            {
+                const auto angle = std::asin(share * std::sin(static_cast<double>(sun.angularRadius())));
+                const auto seen =
+                    context.discRadiance(towards(radians(40.0) + static_cast<Float>(angle), radians(-30.0)))
+                        .first.data
+                    / mean;
+                const auto mu = std::sqrt(1.0 - share * share);
+                for (const auto& [lane, band] : {std::pair{0, 2}, std::pair{4, 7}})
+                {
+                    const auto value = static_cast<Float>(expected(static_cast<ASizeT>(band), mu));
+                    Assert::AreEqual(
+                        value, static_cast<Float>(seen[static_cast<ASizeT>(lane)]),
+                        value * static_cast<Float>(2e-3), L"the profile", LINE_INFO()
+                    );
+                }
+            }
+            // the middle 1.37 times the mean at 400 nm, and at the rim 12 % of the middle
+            const auto middle = context.discRadiance(sun.direction).first.data / mean;
+            Assert::AreEqual(static_cast<Float>(1.368), x1(middle), static_cast<Float>(2e-3), L"the middle", LINE_INFO());
+            Assert::IsTrue(middle[4] < x1(middle), L"redder: less in red", LINE_INFO());
+            // a sun seen from near by, 40 degrees across, keeps its light too; a disc that is no sun's stays even
+            auto close = std::make_unique<LightInfo>(LightInfo::d65(One<Float>()));
+            close->direction = towards(radians(40.0), radians(-30.0));
+            close->setAngularRadius(radians(20.0));
+            close->showsDisc = true;
+            close->limbDarkened = true;
+            lights.front() = std::move(close);
+            const SpectralContext large(static_cast<Float>(400), Zero<RGBS>(), lights);
+            const auto& nearSun = *lights.front();
+            assertSameLanes(
+                large.lightEmittance.front().data,
+                discMean(large, nearSun, radians(40.0), radians(-30.0)) * Float8(nearSun.angularSolidAngle()),
+                static_cast<Float>(5e-3), L"a large disc's light"
+            );
+            lights.front()->limbDarkened = false;
+            const SpectralContext even(static_cast<Float>(400), Zero<RGBS>(), lights);
+            const auto rim = towards(radians(40.0) + radians(19.0), radians(-30.0));
+            Assert::IsTrue(
+                allTrue(even.discRadiance(rim).first.data == even.discRadiance(nearSun.direction).first.data),
+                L"evenly bright", LINE_INFO()
             );
         }
 

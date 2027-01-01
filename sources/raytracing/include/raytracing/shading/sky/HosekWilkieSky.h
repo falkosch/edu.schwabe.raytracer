@@ -67,6 +67,18 @@ namespace raytracer::sky
         // integrated over the disc's projected area
         [[nodiscard]] static double meanLimbDarkening(ASizeT band) noexcept;
 
+        // The limb darkening for a band where the cosine at the sun's surface is mu (1 in the disc's middle, 0 at its
+        // rim): the polynomial's value, 1 in the middle
+        [[nodiscard]] static double limbDarkeningAt(ASizeT band, double mu) noexcept;
+
+        // The limb darkening at the wavelengths (nm; linear between the bands, held beyond them, so a sensor's infrared
+        // takes the curve of 720 nm, which is steeper than the infrared's own) as a polynomial in the cosine at the
+        // sun's surface, mu = sqrt(1 - sin^2(angle from the disc's middle) / sin^2(angular radius)): the coefficients
+        // of mu^0 to mu^5, over the polynomial's mean over the solid angle of a disc of the angular radius (radians).
+        // So a disc of the mean radiance times it keeps its light, a small one as a large one (a sun seen from near by)
+        using LimbDarkening = std::array<Float8, 6>;
+        [[nodiscard]] static LimbDarkening limbDarkening(const Float8& wavelengths, Float angularRadius) noexcept;
+
     private:
         // The model's parameters A to I and its radiance scale per band, in lanes: the mie term's 1 + I^2 and 2 I
         struct Parameters

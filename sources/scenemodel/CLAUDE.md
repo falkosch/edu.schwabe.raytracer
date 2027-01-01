@@ -79,7 +79,9 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   it librates), the share of them that the first sun lights and the share in the planet's shadow. `sky_compilation.h`
   (`compileSky`) makes the raytracer's `sky::SkyLight`s and `sky::CelestialBody`s: a sun's light by its temperature and
   size, what lights a body (all suns, and for a moon of the planet earthshine by the Earth's albedo), a sun hidden by
-  nearer moons, planets and suns by 256 points of its disc (eclipses), and the shadows on the bodies: `sky::BodyShadow`s
+  nearer moons, planets and suns by 256 points of its disc (eclipses; each point by the limb darkening there, at
+  560 nm, as the crescent that is left is the disc's darker rim: the share is the light's, not the area's, one for all
+  wavelengths, though the crescent's blue is up to a fifth less than that and its red a tenth more), and the shadows on the bodies: `sky::BodyShadow`s
   of the planet, whose air bends red light into it where the sky has air, and of the other bodies, and the nearer suns
   by `sky::uncoveredShare`. A body's own light may be a sky's (moonlight). `compileSuns` gives the suns alone, for the
   heat's course: every half an hour of the last 24. They are the scene's last lights, after the model's

@@ -62,6 +62,11 @@ namespace raytracer
         // that all share; infinite by default
         Float discDistance{std::numeric_limits<Float>::infinity()};
 
+        // Its disc is a sun's: darker and redder towards its rim (SpectralContext::discRadiance, by the Sun's limb
+        // darkening, HosekWilkieSky::limbDarkening, also for a star of another temperature, whose own curve differs:
+        // a cooler one's is steeper), its mean and so its light what they are without. Off: evenly bright
+        bool limbDarkened{};
+
         // A sky's sun (SkyShader::sun): what follows the daylight late takes the sun of its own time instead
         // (SkyCourse)
         bool ofSky{};

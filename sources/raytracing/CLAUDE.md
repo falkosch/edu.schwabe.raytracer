@@ -1505,7 +1505,9 @@ Traversers (template on intersection type):
       direction; its highlight is the lobe widened by the cone (Karis 2013), and it has no emitter. One that shows its
       disc (`LightInfo::showsDisc`: a sky's sun, or a scene's own) shows it in the background to the rays that aren't
       glossy (`Raytracer::trace`, `SpectralContext::discs`: its emittance spread evenly over its cone,
-      `angularSolidAngle`), and mirrors leave the highlight to that disc; glossy and diffuse rays skip it, the light's
+      `angularSolidAngle`; a direction lies in it by its chord to the middle, as the angle's cosine has no digits for
+      half a degree and made the disc up to 1 % too large or small; a sky's sun, `LightInfo::limbDarkened`, is darker
+      and redder towards its rim, see Sky), and mirrors leave the highlight to that disc; glossy and diffuse rays skip it, the light's
       highlight and shadow rays are its light there. In a mirror or behind glass it has a guide of its own for the
       denoiser (`discLight`, `PixelFeatures`), which spread its one or few pixels over the surface as a white blot
     - a spot light (`LightInfo::spot`, `SpotLightGeometry`: a Lambertian emitter, a disc or a rectangle, in a closed
@@ -1992,6 +1994,19 @@ Traversers (template on intersection type):
   no directional light. `directionalLights()` are the suns with their discs and the moons, whose discs the heavens show
   (`LightInfo::drawnByBackground`: a mirror leaves its highlight to them, as with `showsDisc`; `discShown` scales a
   partly hidden sun's disc). One sun as the model has it takes the path it always took: images stay the same bytes
+    - The suns' discs are limb darkened (`LightInfo::limbDarkened`, `SpectralContext::discRadiance`,
+      `HosekWilkieSky::limbDarkening`): the mean radiance times the model's polynomial in the cosine at the sun's
+      surface, mu = sqrt(1 - sin^2(angle from the middle) / sin^2(angular radius)), per wavelength (linear between the
+      bands, the infrared that of 720 nm), over its mean over the disc's solid angle, so a disc keeps its light at any
+      size (a sun seen from near by): the middle 1.37 times the mean at 400 nm and 1.19 at 680, the rim 12 and 36 % of
+      the middle. With and without air, and for every sun: a star of another temperature has another curve (a cooler
+      one's is steeper), which isn't modelled. Close-ups of the suns of Outdoors, Alien Sky and the Space Station: the
+      disc's sum within 0.07 % of the even disc's, the profile the polynomial's; a scene's own directional light with
+      a disc and a thermal camera's sun stay even. The shadow rays still take the cone evenly: weighed by the darkening
+      (over the weights' sum, as an unshadowed hit has noise otherwise) the penumbras' pixels of Outdoors, 4 % of the
+      image, differ by 1.5 % on average, 107 pixels by more than 5 %: not built in. An eclipse is where it counts: a
+      crescent of 6 % of the disc's area has two thirds of that share of the light, so the scene model's shown share
+      is the light's (`scenemodel`'s `shownShare`)
     - `sky::Twilight` -- how much of the sunset's sky is left per direction and band at a sun's depth below the horizon.
       The zenith has the brightness measured on Paranal (Patat et al. 2006, from 5 to 15 degrees, less the night's own
       light) and before that falls as single scattering does: 316 cd/m^2 at 0 degrees, 2.8 at 5, 0.0095 at 10, 1.5e-4 at

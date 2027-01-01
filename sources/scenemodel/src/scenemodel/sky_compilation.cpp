@@ -5,6 +5,7 @@
 #include "scenemodel/color_conversion.h"
 
 #include <raytracing/shading/sky/Heavens.h>
+#include <raytracing/shading/sky/HosekWilkieSky.h>
 #include <raytracing/shading/sky/sky_direction.h>
 #include <raytracing/shading/sky/sunlight.h>
 #include <raytracing/shading/sky/uncovered_share.h>
@@ -244,7 +245,11 @@ namespace scenemodel
             return Two<Float>() * std::sin(Half<Float>() * angle);
         }
 
-        // The share of a sun's disc that shows: before it stand bodies (what passes them) and nearer suns
+        // The share of a sun's light that shows: before its disc stand bodies (what passes them) and nearer suns. Of its
+        // light, not of its area: the disc is darker towards its rim (LightInfo::limbDarkened), so a thin crescent
+        // has less than its area tells (6 % of the area: two thirds of that). By the darkening at 560 nm, where the
+        // eye sees best: the crescent's blue is up to a fifth less than that and its red a tenth more, which the
+        // light doesn't show (one share for all wavelengths)
         [[nodiscard]] Float shownShare(
             const sky::SkyLight& light, const sky::Heavens& bodies, const std::span<const sky::SkyLight> nearer
         )
@@ -255,12 +260,19 @@ namespace scenemodel
             // points evenly spread over it (the golden angle)
             constexpr auto Points = 256;
             constexpr auto GoldenAngle = static_cast<Float>(2.39996323);
+            constexpr ASizeT YellowGreenBand = 6;
             const auto extent = std::tan(light.angularRadius);
             auto sum = Zero<Float>();
+            auto whole = Zero<Float>();
             for (auto point = 0; point < Points; ++point)
             {
-                const auto radius = extent
-                    * vectorization::sqrt((static_cast<Float>(point) + Half<Float>()) / static_cast<Float>(Points));
+                // (the squared share of the radius)
+                const auto share = (static_cast<Float>(point) + Half<Float>()) / static_cast<Float>(Points);
+                const auto weight = static_cast<Float>(sky::HosekWilkieSky::limbDarkeningAt(
+                    YellowGreenBand, std::sqrt(1.0 - static_cast<double>(share))
+                ));
+                whole += weight;
+                const auto radius = extent * vectorization::sqrt(share);
                 const auto turn = GoldenAngle * static_cast<Float>(point);
                 const auto direction = normalize3(
                     center + side * Float4(radius * std::cos(turn)) + up * Float4(radius * std::sin(turn))
@@ -269,9 +281,9 @@ namespace scenemodel
                 {
                     return length3(direction - middleOf(sun)) <= chordOf(sun.angularRadius);
                 });
-                sum += hidden ? Zero<Float>() : bodies.passes(direction, Zero<Float>(), light.distance);
+                sum += hidden ? Zero<Float>() : weight * bodies.passes(direction, Zero<Float>(), light.distance);
             }
-            return sum / static_cast<Float>(Points);
+            return sum / whole;
         }
 
         // The suns that shine, as far as nothing hides them; bodies: gives the sky's, asked for where one of them may
