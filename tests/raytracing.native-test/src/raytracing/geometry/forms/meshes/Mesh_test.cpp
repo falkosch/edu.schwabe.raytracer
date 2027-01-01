@@ -1405,6 +1405,40 @@ namespace raytracer::test {
       Assert::IsTrue(checked > 150, L"most rays cross the cube", LINE_INFO());
     }
 
+    TEST_METHOD(twoShellsEnteredThroughOneFaceAreEnteredTwice) {
+      // a square prism (x and z from -0.25 to 0.25) and a slab that begins in the prism's side at x = -0.25, both
+      // facing the ray there: taken as one entry, the two exits behind it left the ray inside before the mesh
+      const auto quarter = static_cast<Float>(0.25);
+      const std::vector square{Float2(-quarter), Float2(quarter, -quarter), Float2(quarter), Float2(-quarter, quarter)};
+      const auto low = -quarter, high = quarter;
+      const std::vector<std::array<Float4, 8>> slab{{
+          Float4(low, low, low, One<Float>()), Float4(One<Float>(), low, low, One<Float>()),
+          Float4(One<Float>(), high, low, One<Float>()), Float4(low, high, low, One<Float>()),
+          Float4(low, low, high, One<Float>()), Float4(One<Float>(), low, high, One<Float>()),
+          Float4(One<Float>(), high, high, One<Float>()), Float4(low, high, high, One<Float>())
+      }};
+      for (const auto splits : {false, true}) {
+        auto balancer = splits ? std::unique_ptr<KDTreeBalancer>(std::make_unique<BruteForceSAHKDTreeBalancer>())
+                               : std::unique_ptr<KDTreeBalancer>(std::make_unique<ObjectSAHKDTreeBalancer>());
+        const auto mesh = Mesh::buildLoftMesh(
+            square, square, std::make_unique<WideKDTreeTraverser<FacetIntersection>>(), std::move(balancer), nullptr,
+            slab
+        );
+        Assert::IsTrue(mesh->isSolid(), L"closed", LINE_INFO());
+        SpanList spans;
+        mesh->findSpans(
+            rayCast(Float4(static_cast<Float>(-3), static_cast<Float>(0.1), static_cast<Float>(0.05), One<Float>()),
+                    OneX<Float4>()),
+            spans
+        );
+        Assert::AreEqual(ASizeT{1}, spans.count, L"one span through both", LINE_INFO());
+        Assert::AreEqual(static_cast<Float>(2.75), spans.begin()->entry.distance, static_cast<Float>(1e-5), L"entry",
+                         LINE_INFO());
+        Assert::AreEqual(static_cast<Float>(4), spans.begin()->exit.distance, static_cast<Float>(1e-5), L"exit",
+                         LINE_INFO());
+      }
+    }
+
     TEST_METHOD(spansCountWhereTheMeshPassesThroughItselfOnce) {
       // a square prism (x and z from -0.25 to 0.25) and a slab through its side (x from 0 to 1), both closed: the line
       // along x enters the prism, then the slab inside it, leaves the prism inside the slab, then the slab

@@ -52,9 +52,20 @@ namespace raytracer
         // from outside the solid on: a second entry or exit in a row is the same crossing again
         auto in = false;
         auto entry = Zero<Float>();
-        for (auto index = Zero<ASizeT>(); index < count; ++index)
+        for (auto index = Zero<ASizeT>(), next = Zero<ASizeT>(); index < count; index = next)
         {
+            // An entry and an exit at one distance change nothing: inside, two spans touch there and are one, outside
+            // the line grazes the solid (taken one by one, the entry first, the second of two touching spans was lost)
             const auto& crossing = ordered[index];
+            auto both = false;
+            for (next = index + 1; next < count && ordered[next].distance == crossing.distance; ++next)
+            {
+                both |= ordered[next].exit != crossing.exit;
+            }
+            if (both)
+            {
+                continue;
+            }
             if (!crossing.exit)
             {
                 if (!in)

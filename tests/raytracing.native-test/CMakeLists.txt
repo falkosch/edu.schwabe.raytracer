@@ -35,6 +35,7 @@ set(SOURCES
         src/raytracing/geometry/forms/RoundedCylinder_test.cpp
         src/raytracing/geometry/forms/SlabSolid_test.cpp
         src/raytracing/geometry/forms/SpanList_test.cpp
+        src/raytracing/geometry/forms/tube_spans_test.cpp
         src/raytracing/geometry/forms/Sphere_test.cpp
         src/raytracing/geometry/forms/Torus_test.cpp
         src/raytracing/geometry/forms/TriangularPrism_test.cpp

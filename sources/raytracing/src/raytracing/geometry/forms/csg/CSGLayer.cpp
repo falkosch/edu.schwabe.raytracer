@@ -213,7 +213,10 @@ namespace raytracer
             while (!events.empty() && events.front().bound.distance < end)
             {
                 const auto distance = events.front().bound.distance;
-                if (!(distance + Two<Float>() * sameCrossing(distance) < until || until == Infinity<Float>()))
+                // (an operand the ray starts in: negative infinity, whose sum with its tolerance is no number, so it
+                // waited until nothing was deferred, and the ray paid for every operand along it)
+                if (!(distance == NegativeInfinity<Float>()
+                    || distance + Two<Float>() * sameCrossing(distance) < until || until == Infinity<Float>()))
                 {
                     break;
                 }
@@ -230,7 +233,8 @@ namespace raytracer
                     events.pop();
                 }
                 while (!events.empty() && events.front().bound.distance < end
-                       && events.front().bound.distance <= distance + sameCrossing(distance));
+                       && (events.front().bound.distance == distance
+                           || events.front().bound.distance <= distance + sameCrossing(distance)));
                 if (const auto after = positives > Zero<Int>() && cutouts == Zero<Int>();
                     before != after && onChange(after ? entering->bound : leaving->bound, after))
                 {

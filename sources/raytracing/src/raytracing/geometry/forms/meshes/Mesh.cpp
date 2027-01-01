@@ -826,9 +826,10 @@ namespace raytracer
         // one finds a line through it (both where it passes through the edge exactly, as the edge's function is then 0
         // in double precision too), whatever the rounding. Sets the distance and whether it enters (the facet faces the
         // ray). Scalar: it decides only the crossings near a facet's edges, where the facet block test's coordinates
-        // are too coarse, about 1 in 100 of those found.
+        // are too coarse, about 1 in 100 of those found. On an edge: where it passes through one exactly, and the facet
+        // beside it finds the same crossing.
         [[nodiscard]] bool watertightCrossing(
-            const WatertightRay& ray, const Facet& facet, Float& distanceOut, bool& entryOut
+            const WatertightRay& ray, const Facet& facet, Float& distanceOut, bool& entryOut, bool& onEdgeOut
         ) noexcept
         {
             const auto [kx, ky, kz] = ray.axes;
@@ -873,6 +874,7 @@ namespace raytracer
             }
             distanceOut = ray.shearZ * (u * az + v * bz + w * cz) / determinant;
             entryOut = determinant > Zero<Float>();
+            onEdgeOut = u == Zero<Float>() || v == Zero<Float>() || w == Zero<Float>();
             return true;
         }
 
@@ -882,6 +884,8 @@ namespace raytracer
             Float distance;
             UInt_32 facet;
             bool entry;
+            // exactly on an edge of its facet, where the facets that share the edge all find it
+            bool onEdge;
         };
 
         // The crossings ahead of the ray's start, nearest first, as many as fit: beyond those left out, crossings are
@@ -905,12 +909,21 @@ namespace raytracer
                 return crossings[index];
             }
 
+            // A facet that lies in several leaves (a tree whose planes split them) is found in each: once
             void add(const Crossing& crossing) noexcept
             {
                 if (!(crossing.distance < knownUntil))
                 {
                     leaveOut(crossing);
                     return;
+                }
+                for (auto index = count; index > Zero<ASizeT>()
+                     && crossings[index - One<ASizeT>()].distance >= crossing.distance; --index)
+                {
+                    if (crossings[index - One<ASizeT>()].facet == crossing.facet)
+                    {
+                        return;
+                    }
                 }
                 if (count == Mesh::MaxCrossings)
                 {
@@ -940,8 +953,27 @@ namespace raytracer
             std::array<Crossing, Mesh::MaxCrossings> crossings;
             ASizeT count = Zero<ASizeT>();
 
+            // The facets left out last, by their low bits (set up by the first one: few rays leave any out): a facet
+            // found again in another leaf counts once. Two facets of the same low bits left out in turn, each found
+            // twice, would still count twice.
+            static constexpr ASizeT LeftOutSlots = 256;
+            static constexpr UInt_32 NoFacet = ~UInt_32{0};
+            std::array<UInt_32, LeftOutSlots> leftOut;
+            bool leavesOut = false;
+
             void leaveOut(const Crossing& crossing) noexcept
             {
+                if (!leavesOut)
+                {
+                    leftOut.fill(NoFacet);
+                    leavesOut = true;
+                }
+                auto& slot = leftOut[crossing.facet % LeftOutSlots];
+                if (slot == crossing.facet)
+                {
+                    return;
+                }
+                slot = crossing.facet;
                 leftOutWinding += crossing.entry ? NegativeOne<Int>() : One<Int>();
             }
         };
@@ -1053,9 +1085,10 @@ namespace raytracer
         {
             auto distance = Zero<Float>();
             auto entry = false;
-            if (watertightCrossing(exactRay, corners(facet), distance, entry) && distance > lowest)
+            auto onEdge = false;
+            if (watertightCrossing(exactRay, corners(facet), distance, entry, onEdge) && distance > lowest)
             {
-                found.add(Crossing{distance, facet, entry});
+                found.add(Crossing{distance, facet, entry, onEdge});
             }
         };
         if (graph)
@@ -1114,7 +1147,7 @@ namespace raytracer
                         const auto facet = static_cast<UInt_32>(facetOfEntry(first + static_cast<ASizeT>(lane)));
                         if ((sure >> lane & 1u) != 0)
                         {
-                            found.add(Crossing{distance[lane], facet, (entries >> lane & 1u) != 0});
+                            found.add(Crossing{distance[lane], facet, (entries >> lane & 1u) != 0, false});
                         }
                         else
                         {
@@ -1157,7 +1190,7 @@ namespace raytracer
                 }
                 if (u >= roundingU && v >= roundingV && rest >= roundingU + roundingV)
                 {
-                    found.add(Crossing{distance, static_cast<UInt_32>(facet), x(determinant) < Zero<Float>()});
+                    found.add(Crossing{distance, static_cast<UInt_32>(facet), x(determinant) < Zero<Float>(), false});
                 }
                 else
                 {
@@ -1167,7 +1200,10 @@ namespace raytracer
         }
 
         // The crossings in groups of one distance, each entering or leaving by the way most of its crossings go (none
-        // where as many enter as leave: a ray that grazes the surface), at the first crossing that goes that way
+        // where as many enter as leave: a ray that grazes the surface), at the first crossing that goes that way. Those
+        // on an edge are one crossing that its facets all found, by the way most of them go; the others are a surface
+        // each (two shells whose faces coincide and face the same way are entered twice there: taken as one, the ray
+        // counted as inside before them)
         struct Group
         {
             Float distance;
@@ -1183,13 +1219,16 @@ namespace raytracer
             auto& group = groups[groupCount++];
             group = Group{found[next].distance, nullptr, nullptr, Zero<Int>()};
             const auto within = tolerance * max(vectorization::abs(group.distance), extent);
+            auto onEdges = Zero<Int>();
             for (; next < found.size() && found[next].distance - group.distance <= within; ++next)
             {
                 const auto& candidate = found[next];
-                group.net += candidate.entry ? One<Int>() : NegativeOne<Int>();
+                (candidate.onEdge ? onEdges : group.net) += candidate.entry ? One<Int>() : NegativeOne<Int>();
                 auto& firstOfWay = candidate.entry ? group.entry : group.exit;
                 firstOfWay = firstOfWay ? firstOfWay : &candidate;
             }
+            group.net += (onEdges > Zero<Int>() ? One<Int>() : Zero<Int>())
+                - (onEdges < Zero<Int>() ? One<Int>() : Zero<Int>());
         }
 
         // The ray's own crossing is left out: on a facet, by the facet and those at the start (the facets beside it at
@@ -1221,9 +1260,11 @@ namespace raytracer
             {
                 continue;
             }
-            changes[changeCount++] = Change{
-                group.net > Zero<Int>() ? group.entry : group.exit, group.net > Zero<Int>()
-            };
+            const auto change = Change{group.net > Zero<Int>() ? group.entry : group.exit, group.net > Zero<Int>()};
+            for (auto times = vectorization::abs(group.net); times > Zero<Int>(); --times)
+            {
+                changes[changeCount++] = change;
+            }
         }
 
         // inside the mesh where the winding number is positive: at the start, how often the line leaves it ahead more
