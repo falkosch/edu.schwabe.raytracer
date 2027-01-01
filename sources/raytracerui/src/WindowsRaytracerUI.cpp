@@ -548,6 +548,11 @@ namespace raytracerui
         return 0;
     }
 
+    bool WindowsRaytracerUI::confirmClose()
+    {
+        return true;
+    }
+
     LRESULT WindowsRaytracerUI::WndProc(const UINT message, const WPARAM wParam, const LPARAM lParam)
     {
         // a key is up whoever takes the message (a panel with the keyboard), and all are once the window has lost it:
@@ -572,6 +577,11 @@ namespace raytracerui
         switch (message)
         {
         case WM_CLOSE:
+            // (a render for a script has nobody to ask)
+            if (!exitAfterFirstImage && !confirmClose())
+            {
+                return LRESULT{0};
+            }
             PostQuitMessage(0);
             return DefWindowProc(hWnd, message, wParam, lParam);
 

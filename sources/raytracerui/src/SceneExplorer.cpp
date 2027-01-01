@@ -397,9 +397,15 @@ namespace raytracerui
             });
         }
 
-        // flags: ImGuiSliderFlags_AlwaysClamp where the bounds are a domain's, so that a typed value stays within them
+        // A row's bounds are its value's domain: a typed value (Ctrl + click) stays within them too, as the reader of
+        // scene files refuses what lies beyond (a scene saved with a typed brightness of -1 didn't open again). Values
+        // without bounds take -FLT_MAX and FLT_MAX, or 0 and 0.
+        // flags: ImGuiSliderFlags_AlwaysClamp where the bounds are 0 and 0 and mean that
+        constexpr ImGuiSliderFlags TypedWithinBounds = ImGuiSliderFlags_ClampOnInput;
+
         bool dragRow(const char* label, Float& value, const float speed, const float minimum, const float maximum,
-                     const char* format, const std::string& help = {}, const ImGuiSliderFlags flags = 0)
+                     const char* format, const std::string& help = {},
+                     const ImGuiSliderFlags flags = TypedWithinBounds)
         {
             return row(label, help, [&]
             {
@@ -414,7 +420,8 @@ namespace raytracerui
         }
 
         bool dragRow(const char* label, Float2& values, const float speed, const float minimum, const float maximum,
-                     const char* format, const std::string& help = {}, const ImGuiSliderFlags flags = 0)
+                     const char* format, const std::string& help = {},
+                     const ImGuiSliderFlags flags = TypedWithinBounds)
         {
             return row(label, help, [&]
             {
@@ -429,13 +436,14 @@ namespace raytracerui
         }
 
         bool dragRow(const char* label, Float3& values, const float speed, const float minimum, const float maximum,
-                     const char* format, const std::string& help = {})
+                     const char* format, const std::string& help = {},
+                     const ImGuiSliderFlags flags = TypedWithinBounds)
         {
             return row(label, help, [&]
             {
                 std::array shown{static_cast<float>(x(values)), static_cast<float>(y(values)),
                                  static_cast<float>(z(values))};
-                if (!ImGui::DragFloat3("##value", shown.data(), speed, minimum, maximum, format))
+                if (!ImGui::DragFloat3("##value", shown.data(), speed, minimum, maximum, format, flags))
                 {
                     return false;
                 }
@@ -475,13 +483,14 @@ namespace raytracerui
             });
         }
 
+        // (a slider spans its value's whole domain: typed values stay within it, as a drag row's)
         bool sliderRow(const char* label, Float& value, const float minimum, const float maximum, const char* format,
-                       const std::string& help = {})
+                       const std::string& help = {}, const ImGuiSliderFlags flags = ImGuiSliderFlags_AlwaysClamp)
         {
             return row(label, help, [&]
             {
                 auto shown = static_cast<float>(value);
-                if (!ImGui::SliderFloat("##value", &shown, minimum, maximum, format))
+                if (!ImGui::SliderFloat("##value", &shown, minimum, maximum, format, flags))
                 {
                     return false;
                 }
@@ -1476,7 +1485,7 @@ namespace raytracerui
             }
             if (spot.focus)
             {
-                changed |= dragRow("Focus", *spot.focus, 0.01f, 0.001f, 1000.f, "%.3f",
+                changed |= dragRow("Focus", *spot.focus, 0.01f, FLT_MIN, FLT_MAX, "%.3f",
                                    "Where the emitter's outline is sharp: its distance in front of the shutter, along "
                                    "the axis");
             }
@@ -1538,7 +1547,7 @@ namespace raytracerui
         // By how much a light's images are turned on its surface
         bool lightTextureRotationRow(Float& rotation, const bool tube)
         {
-            return dragRow("Image rotation", rotation, 0.5f, -360.f, 360.f, "%.1f deg",
+            return dragRow("Image rotation", rotation, 0.5f, -FLT_MAX, FLT_MAX, "%.1f deg",
                            tube ? "The image turned about the axis (shifted along its first coordinate)"
                                 : "The images turned counterclockwise as seen from outside, about each face's "
                                   "middle (a quarter turn fits a rectangle's image to it again); what a turned "
@@ -1601,7 +1610,7 @@ namespace raytracerui
                 changed |= choiceRow("Gobo plane", spot.gobo->plane, GoboPlanes,
                                      "In the gate over the emitter (a lens projects it sharp) or in the shutter's plane "
                                      "(a point emitter casts it as a sharp shadow)");
-                changed |= dragRow("Gobo rotation", spot.gobo->rotation, 0.5f, -360.f, 360.f, "%.1f deg",
+                changed |= dragRow("Gobo rotation", spot.gobo->rotation, 0.5f, -FLT_MAX, FLT_MAX, "%.1f deg",
                                    "About the spot's axis");
             }
             auto mirrored = spot.reflector.has_value();
@@ -1639,7 +1648,7 @@ namespace raytracerui
                                        "The hull's only opening", "0 closes it");
             if (spot.emitter.shape == SpotOutlineShape::Rectangle || spot.shutter.shape == SpotOutlineShape::Rectangle)
             {
-                changed |= dragRow("Roll (deg)", light.roll, 0.5f, -360.f, 360.f, "%.1f",
+                changed |= dragRow("Roll (deg)", light.roll, 0.5f, -FLT_MAX, FLT_MAX, "%.1f",
                                    "About its axis: turns the rectangles' sides");
             }
             changed |= dragRow("Length", spot.length, 0.001f, 0.f, FLT_MAX, "%.3f",
@@ -1704,15 +1713,15 @@ namespace raytracerui
             return object;
         }
 
-        // A proportion of a form within its range (ImGui doesn't clamp typed values): a slider where it has an upper
-        // end
+        // A proportion of a form within its range: a slider where it has an upper end
         bool proportionRow(const char* label, Float& value, const Float minimum, const Float maximum,
                            const std::string& help)
         {
             const auto shownMinimum = static_cast<float>(minimum), shownMaximum = static_cast<float>(maximum);
             const auto changed = shownMaximum < FLT_MAX
-                ? sliderRow(label, value, shownMinimum, shownMaximum, "%.3f", help)
-                : dragRow(label, value, 0.005f, shownMinimum, shownMaximum, "%.3f", help);
+                ? sliderRow(label, value, shownMinimum, shownMaximum, "%.3f", help, 0)
+                : dragRow(label, value, 0.005f, shownMinimum, shownMaximum, "%.3f", help, 0);
+            // (by the range itself, not by the rows' bounds as floats: in double precision those aren't its ends)
             value = changed ? std::clamp(value, minimum, maximum) : value;
             return changed;
         }
@@ -2057,7 +2066,7 @@ namespace raytracerui
                     clearing.size = max(clearing.size, Float2(static_cast<Float>(FLT_MIN)));
                     changed = true;
                 }
-                changed |= dragRow("Rotation (deg)", clearing.rotation, 0.5f, -360.f, 360.f, "%.1f",
+                changed |= dragRow("Rotation (deg)", clearing.rotation, 0.5f, -FLT_MAX, FLT_MAX, "%.1f",
                                    "About the y axis, as an object's");
                 break;
             case ClearingShape::Disc:
@@ -2533,7 +2542,8 @@ namespace raytracerui
                     {
                         for (const auto& [each, name] : TreePresets)
                         {
-                            if (ImGui::Selectable(name, preset == each))
+                            // (the kind it is already changes nothing: picked again it would drop its edits' marks)
+                            if (ImGui::Selectable(name, preset == each) && preset != each)
                             {
                                 const auto plant = treePreset(each);
                                 const auto seed = tree.seed;
@@ -2806,7 +2816,7 @@ namespace raytracerui
                 keepScale(placement.scale);
                 changed = true;
             }
-            changed |= dragRow("Rotation (deg)", placement.rotation, 0.5f, -360.f, 360.f, "%.1f",
+            changed |= dragRow("Rotation (deg)", placement.rotation, 0.5f, -FLT_MAX, FLT_MAX, "%.1f",
                                "About x, then y, then z");
             changed |= dragRow("Translation", placement.translation, 0.01f, -FLT_MAX, FLT_MAX, "%.3f");
             if (form.kind == FormKind::Landscape)
@@ -3080,7 +3090,7 @@ namespace raytracerui
                             "background's light comes in"
                         );
                         changed |= dragRow(
-                            "Rotation", portal.rotation, 0.5f, -360.f, 360.f, "%.1f deg",
+                            "Rotation", portal.rotation, 0.5f, -FLT_MAX, FLT_MAX, "%.1f deg",
                             "Degrees about x, y and z, as objects rotate. Unturned the rectangle lies in the xy plane "
                             "and faces +z: the side of the room, whose points it counts for"
                         );
@@ -3164,7 +3174,7 @@ namespace raytracerui
             if (fog.shape != raytracer::FogShape::Everywhere)
             {
                 changed |= dragRow("Position", fog.position, 0.01f, -FLT_MAX, FLT_MAX, "%.3f", "Its middle");
-                changed |= dragRow("Rotation", fog.rotation, 0.5f, -360.f, 360.f, "%.1f deg",
+                changed |= dragRow("Rotation", fog.rotation, 0.5f, -FLT_MAX, FLT_MAX, "%.1f deg",
                                    "Degrees about x, y and z, as objects rotate");
             }
             if (fog.shape == raytracer::FogShape::Form)
@@ -3226,7 +3236,7 @@ namespace raytracerui
                                    eccentricityHelp, ImGuiSliderFlags_AlwaysClamp);
             if (orbit.eccentricity > Zero<Float>())
             {
-                changed |= dragRow("Nearest at", orbit.nearest, 0.5f, -360.f, 360.f, "%.1f deg", nearestHelp);
+                changed |= dragRow("Nearest at", orbit.nearest, 0.5f, -FLT_MAX, FLT_MAX, "%.1f deg", nearestHelp);
             }
             return changed;
         }
@@ -3241,10 +3251,10 @@ namespace raytracerui
                                "Its orbit against the planet's around the sun: 0 in one plane with the sun, the "
                                "Moon's 5.14; beyond 90 it runs backwards",
                                ImGuiSliderFlags_AlwaysClamp);
-            changed |= dragRow("Node", orbit.node, 0.5f, -360.f, 360.f, "%.1f deg",
+            changed |= dragRow("Node", orbit.node, 0.5f, -FLT_MAX, FLT_MAX, "%.1f deg",
                                "Where it crosses the plane of the planet's orbit northwards: the longitude from the "
                                "vernal equinox");
-            changed |= dragRow("Start", orbit.start, 0.5f, -360.f, 360.f, "%.1f deg",
+            changed |= dragRow("Start", orbit.start, 0.5f, -FLT_MAX, FLT_MAX, "%.1f deg",
                                "Where on its orbit the year begins: degrees from that crossing");
             changed |= ellipseRows(
                 orbit,
@@ -3291,7 +3301,7 @@ namespace raytracerui
             {
                 changed |= sizeRow("Year", sun.orbit.period, "%.6g days",
                                    "How long the planet takes around it, in its own days: the Earth 365.2422");
-                changed |= dragRow("Year from", sun.orbit.start, 0.5f, -360.f, 360.f, "%.1f deg",
+                changed |= dragRow("Year from", sun.orbit.start, 0.5f, -FLT_MAX, FLT_MAX, "%.1f deg",
                                    "Where day 1 is: how far the sun has come from the vernal equinox then. The Earth's "
                                    "year begins at 280, shortly after the southern solstice (270)");
             }
@@ -3556,7 +3566,7 @@ namespace raytracerui
             changed |= dragRow("Wind speed", clouds.windSpeed, 0.1f, 0.f, FLT_MAX, "%.1f m/s",
                                "How fast the wind carries them on with the solar time",
                                ImGuiSliderFlags_AlwaysClamp);
-            changed |= dragRow("Wind from", clouds.windDirection, 0.5f, -360.f, 360.f, "%.1f deg",
+            changed |= dragRow("Wind from", clouds.windDirection, 0.5f, -FLT_MAX, FLT_MAX, "%.1f deg",
                                "Where the wind comes from, from north towards east: 270 a west wind. Cirrus is drawn "
                                "out along it");
             return changed;
@@ -3642,9 +3652,9 @@ namespace raytracerui
             {
                 changed |= dragRow("Galaxy tilt", stars->galaxyTilt, 0.2f, 0.f, 180.f, "%.2f deg",
                                    "The angle between the band and the planet's equator: 62.87 for the Milky Way");
-                changed |= dragRow("Galaxy node", stars->galaxyNode, 0.5f, -360.f, 360.f, "%.2f deg",
+                changed |= dragRow("Galaxy node", stars->galaxyNode, 0.5f, -FLT_MAX, FLT_MAX, "%.2f deg",
                                    "The right ascension at which the band crosses the equator northwards: 282.86");
-                changed |= dragRow("Galaxy middle", stars->galaxyCenter, 0.5f, -360.f, 360.f, "%.2f deg",
+                changed |= dragRow("Galaxy middle", stars->galaxyCenter, 0.5f, -FLT_MAX, FLT_MAX, "%.2f deg",
                                    "Where the band is brightest: degrees along it from that crossing, -32.93");
             }
             propertyRow("Starlight", "How bright all the stars light a white surface among them: comparable with the "
@@ -3844,16 +3854,18 @@ namespace raytracerui
         return changes;
     }
 
-    bool SceneExplorer::drawFileButtons(SceneSession& session) const
+    bool SceneExplorer::drawFileButtons(SceneSession& session)
     {
         auto changed = false;
         if (ImGui::Button("Open..."))
         {
-            if (const auto file = pickSceneFile(owner, false, ""))
+            changed |= discard.request(session.isDirty(), [this, &session]
             {
-                changed |= session.openFile(*file);
-            }
+                const auto file = pickSceneFile(owner, false, "");
+                return file && session.openFile(*file);
+            });
         }
+        changed |= discard.draw();
         const auto* reload = session.isDirty() ? "Reload (discard edits)" : "Reload";
         sameLineIfFits(buttonWidth(reload));
         if (ImGui::Button(reload))
@@ -3961,7 +3973,13 @@ namespace raytracerui
             );
             cameraChanged |= dragRow("Look at", camera.lookAt, 0.01f, -FLT_MAX, FLT_MAX, "%.3f",
                                      "The point in the middle of the view; the camera stays level with the horizon");
-            cameraChanged |= sliderRow("Field of view", camera.fieldOfView, 10.f, 120.f, "%.0f deg", "Vertical");
+            // (the slider's ends are those of usual lenses; a typed angle may be any between 0 and 180 degrees)
+            if (sliderRow("Field of view", camera.fieldOfView, 10.f, 120.f, "%.0f deg", "Vertical", 0))
+            {
+                camera.fieldOfView =
+                    std::clamp(camera.fieldOfView, static_cast<Float>(0.01), static_cast<Float>(179.99));
+                cameraChanged = true;
+            }
             changes.sensor = choiceRow(
                 "Sensor", camera.sensor, Sensors,
                 "What sees the scene: the eye, or a device that also sees infrared or ultraviolet light and shows it "
@@ -4188,7 +4206,7 @@ namespace raytracerui
                     backgroundChanged |= dragRow("Axial tilt", background.axialTilt, 0.05f, 0.f, 180.f, "%.2f deg",
                                                  "The planet's axis against its orbit, which brings the seasons: the "
                                                  "Earth's 23.44; beyond 90 the planet turns against its orbit");
-                    backgroundChanged |= dragRow("North", background.north, 0.5f, -360.f, 360.f, "%.1f deg",
+                    backgroundChanged |= dragRow("North", background.north, 0.5f, -FLT_MAX, FLT_MAX, "%.1f deg",
                                                  "Where north lies in the scene, about the vertical: 0 towards -z (the "
                                                  "start camera's view), 90 towards +x");
                 }
@@ -4268,7 +4286,7 @@ namespace raytracerui
                     backgroundChanged |= dragRow("Horizon radius", background.horizonRadius, 0.002f, 0.01f, 1.f, "%.3f",
                                                  "The horizon's radius in the image, half its width is 0.5");
                 }
-                backgroundChanged |= dragRow("Rotation", background.rotation, 0.5f, -360.f, 360.f, "%.1f deg",
+                backgroundChanged |= dragRow("Rotation", background.rotation, 0.5f, -FLT_MAX, FLT_MAX, "%.1f deg",
                                              "The image turned: degrees about x, y and z, as objects rotate");
                 backgroundChanged |= brightnessRow("Brightness", background.brightness,
                                                    "The factor of the image's radiance: 1 shows it as it is");
@@ -4504,7 +4522,7 @@ namespace raytracerui
         {
             changed |= dragRow("Target", light.target, 0.01f, -FLT_MAX, FLT_MAX, "%.3f",
                                "The point it aims at (its profile's nadir): it stays where it is when the light moves");
-            changed |= dragRow("Roll (deg)", light.roll, 0.5f, -360.f, 360.f, "%.1f",
+            changed |= dragRow("Roll (deg)", light.roll, 0.5f, -FLT_MAX, FLT_MAX, "%.1f",
                                "About its axis: turns its profile's plane C = 0");
             changed |= fileRow("Profile", light.profile, profiles,
                                "An IES file of data/ies: the intensity by the direction, its brightest direction at the "
@@ -4528,11 +4546,11 @@ namespace raytracerui
 
         if (light.type == LightType::Sphere)
         {
-            changed |= dragRow("Radius", light.radius, 0.002f, 0.001f, FLT_MAX, "%.3f");
+            changed |= dragRow("Radius", light.radius, 0.002f, FLT_MIN, FLT_MAX, "%.3f");
         }
         if (light.type == LightType::Disc || light.type == LightType::Tube)
         {
-            changed |= dragRow("Radius", light.radius, 0.002f, 0.001f, FLT_MAX, "%.3f");
+            changed |= dragRow("Radius", light.radius, 0.002f, FLT_MIN, FLT_MAX, "%.3f");
             if (light.type == LightType::Tube)
             {
                 changed |= dragRow("Length", light.length, 0.005f, 0.f, FLT_MAX, "%.3f", "Along its axis, y before the rotation");
@@ -4542,7 +4560,7 @@ namespace raytracerui
                 changed |= row("Two-sided", "Whether both sides glow, else its front: +y before the rotation",
                                [&] { return ImGui::Checkbox("##value", &light.twoSided); });
             }
-            changed |= dragRow("Rotation (deg)", light.rotation, 0.5f, -360.f, 360.f, "%.1f", "About x, then y, then z");
+            changed |= dragRow("Rotation (deg)", light.rotation, 0.5f, -FLT_MAX, FLT_MAX, "%.1f", "About x, then y, then z");
             changed |= fileRow("Image", light.texture.image, textures,
                                light.type == LightType::Tube
                                    ? "An image of data/textures around the tube's side (around the axis, then along "
@@ -4572,7 +4590,7 @@ namespace raytracerui
                 changed = true;
             }
             changed |=
-                dragRow("Rotation (deg)", light.rotation, 0.5f, -360.f, 360.f, "%.1f", "About x, then y, then z");
+                dragRow("Rotation (deg)", light.rotation, 0.5f, -FLT_MAX, FLT_MAX, "%.1f", "About x, then y, then z");
             changed |= fileRow("Image", light.texture.image, textures,
                                "An image of data/textures on the form by its texture coordinates (a sphere's around "
                                "its axis, a mesh file's own), repeated, whose colours colour the light",
@@ -4588,7 +4606,7 @@ namespace raytracerui
         {
             changed |= dragRow("Size", light.size, 0.005f, 0.f, FLT_MAX, "%.3f",
                                "0 along one axis gives a rectangle glowing from both sides");
-            changed |= dragRow("Rotation (deg)", light.rotation, 0.5f, -360.f, 360.f, "%.1f", "About x, then y, then z");
+            changed |= dragRow("Rotation (deg)", light.rotation, 0.5f, -FLT_MAX, FLT_MAX, "%.1f", "About x, then y, then z");
             changed |= row("Glowing faces", {}, [&]
             {
                 auto toggled = false;
@@ -4821,7 +4839,7 @@ namespace raytracerui
         if (groupNode("Texture transform", ""))
         {
             changed |= dragRow("Scale", transform.scale, 0.01f, -FLT_MAX, FLT_MAX, "%.3f");
-            changed |= dragRow("Rotation", transform.rotation, 0.5f, -360.f, 360.f, "%.1f deg");
+            changed |= dragRow("Rotation", transform.rotation, 0.5f, -FLT_MAX, FLT_MAX, "%.1f deg");
             changed |= dragRow("Translation", transform.translation, 0.005f, -FLT_MAX, FLT_MAX, "%.3f");
             ImGui::TreePop();
         }

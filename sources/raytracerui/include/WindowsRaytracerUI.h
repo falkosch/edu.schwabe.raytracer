@@ -151,6 +151,10 @@ namespace raytracerui
 
         virtual LRESULT forwardInputMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
+        // Whether the window may close now (WM_CLOSE): a UI that first asks about unsaved edits says no and closes it
+        // itself once that is answered
+        [[nodiscard]] virtual bool confirmClose();
+
     public:
         // A hidden window shows nothing (--exit-after-render: a render for a script)
         WindowsRaytracerUI(

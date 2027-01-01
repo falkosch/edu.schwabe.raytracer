@@ -125,6 +125,22 @@ namespace raytracerui
         ReleaseDC(hWnd, hDC);
     }
 
+    bool OpenGLWindowsRaytracerUI::confirmClose()
+    {
+        if (closeConfirmed || !session->isDirty())
+        {
+            return true;
+        }
+        discard.request(true, [this]
+        {
+            closeConfirmed = true;
+            PostMessage(hWnd, WM_CLOSE, 0, 0);
+            return false;
+        });
+        InvalidateRect(hWnd, nullptr, FALSE);
+        return false;
+    }
+
     void OpenGLWindowsRaytracerUI::reshape(const Size2& newSize)
     {
         WindowsRaytracerUI::reshape(newSize);
@@ -141,12 +157,10 @@ namespace raytracerui
 
     void OpenGLWindowsRaytracerUI::repaint()
     {
-        if (repainting)
+        if (!paintGate.enter())
         {
-            repaintAgain = true;
             return;
         }
-        repainting = true;
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
         // Render the raytraced image quad
@@ -173,10 +187,8 @@ namespace raytracerui
 
         wglSwapLayerBuffers(hDC, WGL_SWAP_MAIN_PLANE);
 
-        repainting = false;
-        if (repaintAgain)
+        if (paintGate.leave())
         {
-            repaintAgain = false;
             InvalidateRect(hWnd, nullptr, FALSE);
         }
     }
@@ -656,7 +668,10 @@ namespace raytracerui
                 auto sceneIndex = session->catalogIndex();
                 if (sceneCombo("Scene", sceneIndex))
                 {
-                    changed |= session->open(sceneCatalog()[static_cast<ASizeT>(sceneIndex)], sceneIndex);
+                    changed |= discard.request(session->isDirty(), [this, sceneIndex]
+                    {
+                        return session->open(sceneCatalog()[static_cast<ASizeT>(sceneIndex)], sceneIndex);
+                    });
                 }
 
                 ImGui::Separator();
@@ -782,6 +797,9 @@ namespace raytracerui
             }
             ImGui::End();
         }
+
+        // (the scene it opens is taken below; closing the window changes none)
+        discard.draw();
 
         // a scene opened or reloaded (the Config panel's dropdown, the explorer's Open and Reload) moves the view to
         // its camera

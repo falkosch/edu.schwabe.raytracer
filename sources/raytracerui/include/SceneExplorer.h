@@ -1,5 +1,6 @@
 #pragma once
 
+#include "DiscardPrompt.h"
 #include "SceneSession.h"
 
 #include <windows.h>
@@ -17,7 +18,8 @@ namespace raytracerui
     // each light and object a node whose properties are its children, as a table of two columns (the labels, the
     // values). It edits them all (lights, objects with their forms, placements and materials down to the channels),
     // adds, duplicates and deletes lights and objects, selects what Light and Object mode drag (a click on a node's
-    // label selects and opens it, its arrow opens and closes it), and opens, reloads and saves scene files.
+    // label selects and opens it, its arrow opens and closes it), and opens, reloads and saves scene files. Open asks
+    // before it drops edits that aren't saved (DiscardPrompt); Reload names it.
     class SceneExplorer
     {
     public:
@@ -56,6 +58,8 @@ namespace raytracerui
         std::vector<std::string> gobos;
         std::vector<std::string> profiles;
         bool listed{};
+        // Asks before Open drops the scene's edits
+        DiscardPrompt discard;
 
         // The selection the tree shows: one made elsewhere (added, duplicated, deleted) opens its node, scrolled to
         SceneSelection shownSelection{};
@@ -65,7 +69,7 @@ namespace raytracerui
 
         void listFiles();
 
-        bool drawFileButtons(SceneSession& session) const;
+        bool drawFileButtons(SceneSession& session);
         bool drawEditButtons(SceneSession& session, const View& view) const;
         Changes drawEnvironment(SceneSession& session, const View& view, bool reveal);
         bool drawLights(SceneSession& session, bool reveal);

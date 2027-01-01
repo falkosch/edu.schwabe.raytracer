@@ -13,6 +13,8 @@ set(SOURCES
         src/ScreenProjection.cpp
         src/SpectrumBars.cpp
         src/WindowsRaytracerUI.cpp
+        src/DiscardPrompt.cpp
+        src/PaintGate.cpp
         src/color_picker.cpp
         src/float_pixels.cpp
         src/form_name.cpp
@@ -56,6 +58,8 @@ set(HEADERS
         include/SpectrumBars.h
         include/TreeBalancerChoice.h
         include/WindowsRaytracerUI.h
+        include/DiscardPrompt.h
+        include/PaintGate.h
         include/color_picker.h
         include/float_pixels.h
         include/form_name.h

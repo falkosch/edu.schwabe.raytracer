@@ -93,6 +93,9 @@ namespace raytracerui::test
             std::unique_ptr<HiddenUI> ui;
             LONG width{};
             LONG height{};
+            // the renders asked for before start() and by it
+            int rendersConstructed{};
+            int rendersStarted{};
 
             WindowFixture()
             {
@@ -107,7 +110,9 @@ namespace raytracerui::test
                 parameters.samplingFactor = One<Float>();
                 parameters.camera = &camera;
                 ui = std::make_unique<HiddenUI>(raytracer, parameters, Size2(64, 64), session, true);
+                rendersConstructed = ui->renders;
                 ui->start();
+                rendersStarted = ui->renders;
 
                 RECT client{};
                 GetClientRect(ui->window(), &client);
@@ -157,6 +162,16 @@ namespace raytracerui::test
     {
         public
         :
+        // The first render starts once the window is constructed whole, by start(): one that the base class's
+        // constructor started went to the base class's handlers, not the derived window's, and its image to nobody
+        TEST_METHOD(theFirstRenderStartsWithStartNotWithTheConstructor)
+        {
+            enterDataDirectory();
+            const WindowFixture fixture;
+            Assert::AreEqual(0, fixture.rendersConstructed, L"none while it is constructed", LINE_INFO());
+            Assert::AreEqual(1, fixture.rendersStarted, L"the derived window's, once", LINE_INFO());
+        }
+
         // The cursor hovers what the mode picks; a left click selects it, or nothing
         TEST_METHOD(hoversAndClicksSelect)
         {

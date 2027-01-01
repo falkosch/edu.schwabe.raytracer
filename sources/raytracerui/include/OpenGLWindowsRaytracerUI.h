@@ -1,6 +1,7 @@
 #pragma once
 
 #include "LogPanel.h"
+#include "PaintGate.h"
 #include "SceneExplorer.h"
 #include "WindowsRaytracerUI.h"
 
@@ -36,10 +37,9 @@ namespace raytracerui
 
         bool hasPendingResult{false};
 
-        // Whether a frame is being drawn: a file dialog that one of its panels opens runs the window's messages, and
-        // what they ask to be painted waits for the frame's end (repaintAgain), as ImGui has one frame at a time
-        bool repainting{false};
-        bool repaintAgain{false};
+        // One frame at a time: a file dialog that one of a frame's panels opens runs the window's messages, and what
+        // they ask to be painted waits for the frame's end
+        PaintGate paintGate;
 
         // When the last finished render was on the window's texture: with the pass load logged, each render logs
         // the time since (the frame's period, with what lies between the renders) and what this thread took for it
@@ -72,11 +72,18 @@ namespace raytracerui
 
         SceneExplorer explorer;
 
+        // Asks before the Config panel's scene list or closing the window drops the scene's edits
+        DiscardPrompt discard;
+        // The window closes without a question: it was answered
+        bool closeConfirmed{false};
+
         // The Log panel's lines, kept between frames
         LogPanel logPanel;
 
     protected:
         void reshape(const Size2& newSize) override;
+
+        [[nodiscard]] bool confirmClose() override;
 
         void display() override;
 

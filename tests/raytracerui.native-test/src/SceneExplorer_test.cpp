@@ -735,6 +735,55 @@ namespace raytracerui::test
         }
 
         // A form light: from the menu, its form's kind and proportion, its scale; a sphere light turned into one
+        // A typed value (Ctrl + click) stays within its row's bounds, a drag's, a slider's and a vector's alike: what
+        // lies beyond them the reader of scene files refuses, so the scene that was saved didn't open again. An angle
+        // without a domain takes any number
+        TEST_METHOD(keepsTypedValuesWithinTheirBounds)
+        {
+            enterDataDirectory();
+            ImGuiFrames frames;
+            SceneExplorer explorer{nullptr};
+            CountedSession counted;
+            auto& session = counted.session;
+            session.open(sceneCatalog()[0], 0, true);
+            const auto index = session.model().lights.size();
+            PanelDriver driver{explorer, session};
+
+            const auto failure = driver.run("typed values", [&](ImGuiTestContext* ctx)
+            {
+                const auto light = [&]() -> const LightModel& { return session.model().lights[index]; };
+                ctx->SetRef("Scene (F5)");
+                ctx->ItemClick("Add light");
+                ctx->ItemClick("//$FOCUSED/Sphere");
+                const auto node = ctx->ItemInfo("**/sphere light").ID;
+                IM_CHECK(node != 0);
+                ctx->ItemInputValue(ctx->GetID("Brightness/##value", node), -1.f);
+                IM_CHECK(light().brightness == Zero<Float>());
+                ctx->ItemInputValue(ctx->GetID("Radius/##value", node), -2.f);
+                IM_CHECK(light().radius > Zero<Float>());
+
+                const auto camera = ctx->ItemInfo("**/Camera").ID;
+                IM_CHECK(camera != 0);
+                ctx->ItemInputValue(ctx->GetID("Field of view/##value", camera), 500.f);
+                IM_CHECK(session.model().camera.fieldOfView < static_cast<Float>(180));
+                ctx->ItemInputValue(ctx->GetID("Field of view/##value", camera), 150.f);
+                IM_CHECK(session.model().camera.fieldOfView == static_cast<Float>(150));
+
+                // (a box light's size, three values in a row; its rotation has no bounds)
+                ctx->ItemClick(ctx->GetID("Type/##value", node));
+                ctx->ItemClick("//$FOCUSED/Box");
+                IM_CHECK(light().type == LightType::Box);
+                ctx->ItemInputValue(ctx->GetID("Size/##value/$$0", node), -3.f);
+                IM_CHECK(x(light().size) == Zero<Float>());
+                ctx->ItemInputValue(ctx->GetID("Rotation (deg)/##value/$$0", node), 725.f);
+                IM_CHECK(x(light().rotation) == static_cast<Float>(725));
+
+                // what was typed reads back
+                IM_CHECK(scenemodel::readSceneJson(scenemodel::writeSceneJson(session.model())).has_value());
+            });
+            Assert::IsTrue(failure.empty(), failure.c_str(), LINE_INFO());
+        }
+
         TEST_METHOD(editsAFormLightThroughItsWidgets)
         {
             enterDataDirectory();
