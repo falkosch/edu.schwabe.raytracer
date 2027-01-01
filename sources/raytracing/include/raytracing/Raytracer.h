@@ -101,6 +101,13 @@ namespace raytracer
         // whether the running render adds to the records of the one before it (worker thread only)
         bool keepsRecords{false};
 
+        // The spectral contexts of the last render (worker thread only): they depend on the scene, the sensor and the
+        // numbers of sub-samples, not on the view, so a render that keeps the records takes them as they are
+        struct KeptContexts;
+        std::unique_ptr<KeptContexts> keptContexts;
+        bool contextsOutdated{true};
+        bool keepsContexts{false};
+
         // The same for the caustics: a render that is stopped after its photons and before its records leaves the
         // photons to the next one (worker thread only)
         bool causticsOutdated{true};

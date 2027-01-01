@@ -865,6 +865,17 @@ namespace raytracer
         }
     }
 
+    // What the kept contexts were built for
+    struct Raytracer::KeptContexts
+    {
+        std::vector<SpectralContext, AlignedAllocator<SpectralContext>> contexts;
+        const SceneShader* sceneShader;
+        Size2::ValueType subSamplesCount;
+        ASizeT perSubSample;
+        ASizeT rounds;
+        bool samplesFog;
+    };
+
     Raytracer::Raytracer()
         : runId(0), workerThread([this](const std::stop_token& stopToken) { workerLoop(stopToken); })
     {
@@ -1010,6 +1021,8 @@ namespace raytracer
                     const auto sameScene = !recordsStale && !work && running.sensor == keptSensor;
                     keepsRecords = sameScene && !recordsOutdated;
                     keepsCaustics = sameScene && !causticsOutdated;
+                    keepsContexts = sameScene && !contextsOutdated;
+                    contextsOutdated = !keepsContexts;
                     recordsStale = false;
                     recordsOutdated = !keepsRecords;
                     causticsOutdated = !keepsCaustics;
@@ -1328,7 +1341,7 @@ namespace raytracer
         // an odd number of sub-samples per row)
         UInt_32 passIndexSubSample;
         ASizeT perSubSample;
-        SpectralContexts spectralContexts;
+        SpectralContexts& spectralContexts;
         // the pixel contexts whose dither of a lamp's lines the denoiser takes out of its first pass's luminance
         // (ATrousDenoiser::denoise): a sub-sample's, where their tents hold lines; else 1
         ASizeT lineContexts;
@@ -1378,12 +1391,7 @@ namespace raytracer
               subSampleMoments(denoising && subSamplesCount > One<Size2::ValueType>()),
               passIndexSubSample(static_cast<UInt_32>(subSamplesCount / 2)),
               perSubSample(contextsPerSubSample(subSamplesCount, denoising)),
-              spectralContexts(
-                  createSpectralContexts(
-                      *configuration.sceneShader, subSamplesCount, perSubSample, adaptiveRounds,
-                      configuration.sensor.get(), configuration.fogSamples > Zero<ASizeT>()
-                  )
-              ),
+              spectralContexts(contextsOf(raytracer, configuration, subSamplesCount, perSubSample, adaptiveRounds)),
               lineContexts(
                   perSubSample > One<ASizeT>() && concentratesLines(spectralContexts) ? perSubSample : One<ASizeT>()
               ),
@@ -1410,6 +1418,33 @@ namespace raytracer
             {
                 viewMedium = ViewMedium::around(*configuration.sceneShader, view().eye);
             }
+        }
+
+        // The frame's spectral contexts: those of the render before where nothing but the view changed since
+        // (Raytracer::keepsContexts: they are 1.7 to 1.9 ms of the check scenes' frames, 8 of Halloween's and 13 of the
+        // Procedural scene's), else new ones, which the raytracer keeps
+        [[nodiscard]] static SpectralContexts& contextsOf(
+            Raytracer& raytracer, const RaytraceConfiguration& configuration, const Size2::ValueType subSamplesCount,
+            const ASizeT perSubSample, const ASizeT rounds
+        )
+        {
+            const auto samplesFog = configuration.fogSamples > Zero<ASizeT>();
+            auto& kept = raytracer.keptContexts;
+            if (!raytracer.keepsContexts || !kept || kept->sceneShader != configuration.sceneShader
+                || kept->subSamplesCount != subSamplesCount || kept->perSubSample != perSubSample
+                || kept->rounds != rounds || kept->samplesFog != samplesFog)
+            {
+                kept.reset();
+                kept = std::make_unique<KeptContexts>(KeptContexts{
+                    createSpectralContexts(
+                        *configuration.sceneShader, subSamplesCount, perSubSample, rounds, configuration.sensor.get(),
+                        samplesFog
+                    ),
+                    configuration.sceneShader, subSamplesCount, perSubSample, rounds, samplesFog
+                });
+                raytracer.contextsOutdated = false;
+            }
+            return kept->contexts;
         }
 
         // A primary ray's light as it comes to the camera, through what that is in
@@ -1603,6 +1638,11 @@ namespace raytracer
             || !isDistributed(running))
         {
             caustics.reset();
+            // (kept contexts still point to the last map)
+            for (auto& context : frame.spectralContexts)
+            {
+                context.caustics = nullptr;
+            }
             return;
         }
         if (!keepsCaustics || !caustics || causticPhotons != running.causticPhotons)
@@ -1621,6 +1661,10 @@ namespace raytracer
             {
                 // not all of the photons, or not the newer request's: the next render sends them anew
                 caustics.reset();
+                for (auto& context : frame.spectralContexts)
+                {
+                    context.caustics = nullptr;
+                }
                 return;
             }
             causticsOutdated = false;
