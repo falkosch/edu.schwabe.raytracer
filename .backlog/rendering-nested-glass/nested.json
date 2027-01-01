@@ -1,0 +1,300 @@
+{
+ "$schema": "scene.schema.json",
+ "name": "Nested glass",
+ "camera": {
+  "position": [
+   0,
+   0.7,
+   5.2
+  ],
+  "lookAt": [
+   0,
+   -0.4,
+   0
+  ],
+  "fieldOfView": 36
+ },
+ "background": {
+  "color": {
+   "linear-srgb": [
+    0.25,
+    0.28,
+    0.32
+   ]
+  }
+ },
+ "lights": [
+  {
+   "name": "key",
+   "type": "sphere",
+   "position": [
+    -1.5,
+    3,
+    2.5
+   ],
+   "radius": 0.4,
+   "brightness": 3
+  },
+  {
+   "name": "fill",
+   "type": "directional",
+   "direction": [
+    3,
+    2,
+    3
+   ],
+   "color": {
+    "illuminant": "D65"
+   },
+   "brightness": 0.15
+  }
+ ],
+ "objects": [
+  {
+   "name": "floor",
+   "form": "plane",
+   "placement": {
+    "rotation": [
+     -90,
+     0,
+     0
+    ],
+    "translation": [
+     0,
+     -1,
+     0
+    ]
+   },
+   "material": {
+    "type": "matte",
+    "color": {
+     "linear-srgb": [
+      0.8,
+      0.8,
+      0.8
+     ]
+    },
+    "channels": {
+     "diffusion": {
+      "texture": "checker"
+     }
+    }
+   },
+   "textureTransform": {
+    "scale": 0.5
+   }
+  },
+  {
+   "name": "wall",
+   "form": "plane",
+   "placement": {
+    "translation": [
+     0,
+     0,
+     -2.5
+    ]
+   },
+   "material": {
+    "type": "matte",
+    "color": {
+     "linear-srgb": [
+      0.7,
+      0.65,
+      0.55
+     ]
+    },
+    "channels": {
+     "diffusion": {
+      "texture": "checker"
+     }
+    }
+   },
+   "textureTransform": {
+    "scale": 0.25
+   }
+  },
+  {
+   "name": "tumbler",
+   "form": "cylinder",
+   "placement": {
+    "scale": [
+     0.5,
+     0.6,
+     0.5
+    ],
+    "translation": [
+     -1.3,
+     -0.38,
+     0
+    ]
+   },
+   "material": {
+    "type": "dielectric",
+    "roughness": 0,
+    "ior": 1.5
+   }
+  },
+  {
+   "name": "water",
+   "form": "cylinder",
+   "placement": {
+    "scale": [
+     0.44,
+     0.45,
+     0.44
+    ],
+    "translation": [
+     -1.3,
+     -0.45,
+     0
+    ]
+   },
+   "material": {
+    "type": "dielectric",
+    "roughness": 0,
+    "ior": 1.33,
+    "absorption": {
+     "color": {
+      "linear-srgb": [
+       0.55,
+       0.8,
+       0.95
+      ]
+     },
+     "distance": 1
+    }
+   }
+  },
+  {
+   "name": "ice",
+   "form": "box",
+   "placement": {
+    "scale": [
+     0.14,
+     0.14,
+     0.14
+    ],
+    "translation": [
+     -1.4,
+     -0.18,
+     0.1
+    ],
+    "rotation": [
+     20,
+     30,
+     10
+    ]
+   },
+   "material": {
+    "type": "dielectric",
+    "roughness": 0,
+    "ior": 1.31
+   }
+  },
+  {
+   "name": "bubble",
+   "form": "sphere",
+   "placement": {
+    "scale": 0.08,
+    "translation": [
+     -1.15,
+     -0.58,
+     0.2
+    ]
+   },
+   "material": {
+    "type": "dielectric",
+    "roughness": 0,
+    "ior": 1.0
+   }
+  },
+  {
+   "name": "dark ball",
+   "form": "sphere",
+   "placement": {
+    "scale": 0.5,
+    "translation": [
+     0,
+     -0.49,
+     0
+    ]
+   },
+   "material": {
+    "type": "dielectric",
+    "roughness": 0,
+    "ior": 1.5,
+    "absorption": {
+     "color": {
+      "linear-srgb": [
+       0.15,
+       0.5,
+       0.25
+      ]
+     },
+     "distance": 1
+    }
+   }
+  },
+  {
+   "name": "clear core",
+   "form": "sphere",
+   "placement": {
+    "scale": 0.28,
+    "translation": [
+     0,
+     -0.49,
+     0
+    ]
+   },
+   "material": {
+    "type": "dielectric",
+    "roughness": 0,
+    "ior": 1.5
+   }
+  },
+  {
+   "name": "dark ball with a bubble",
+   "form": "sphere",
+   "placement": {
+    "scale": 0.5,
+    "translation": [
+     1.25,
+     -0.49,
+     0
+    ]
+   },
+   "material": {
+    "type": "dielectric",
+    "roughness": 0,
+    "ior": 1.5,
+    "absorption": {
+     "color": {
+      "linear-srgb": [
+       0.6,
+       0.25,
+       0.15
+      ]
+     },
+     "distance": 1
+    }
+   }
+  },
+  {
+   "name": "air",
+   "form": "sphere",
+   "placement": {
+    "scale": 0.25,
+    "translation": [
+     1.25,
+     -0.49,
+     0
+    ]
+   },
+   "material": {
+    "type": "dielectric",
+    "roughness": 0,
+    "ior": 1.0
+   }
+  }
+ ]
+}
