@@ -16,9 +16,7 @@
 
 #if defined(USE_THIRD_PARTY)
 
-#define USE_SSE2 1
 #include <sse_mathfun.h>
-#undef USE_SSE2
 
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
 // #include <avx_mathfun.h>
