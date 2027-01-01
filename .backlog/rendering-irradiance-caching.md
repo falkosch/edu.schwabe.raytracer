@@ -82,6 +82,13 @@ frames. Answers causes 1 to 5, and 6 as far as noise goes. Open: they take 56 to
 than unfiltered for the same error, which is more than a preview traces today (about 23 secondary rays per pixel in the
 Cornell box); contact shadows are blurred, as the width has a least distance (2 % of the scene).
 
+Kontkanen, Räsänen and Keller (2004) did the same against this very kind of cache, with irradiance gradients: about five
+times faster at a like quality (5531 s for 29830 s, 15.7 for 137 million samples; 15267 s for 79672 s in a second
+scene). Their width comes from Ward's measure (the harmonic mean distance and the normals), 10 to 60 pixels, and a pixel
+gets more samples where its filter covers few. What stays is noise of low frequency, which flickers in motion unless it
+is filtered over time as well. For the filter the albedo must be divided out first, and the diffuse light kept apart
+from the highlights: both have a noise and a width of their own.
+
 **D. Probes that keep the radiance per direction** (Lumen's final gather; AMD's GI-1.0, 2023). Each probe holds 8 x 8
 directions with radiance and hit distance; neighbours are filtered per direction, only where their hits agree, so that
 small occluders stay; pixels integrate the probes around them; the next rays go where the light was. Made for motion,
@@ -89,9 +96,22 @@ and the probes could give further bounces. Could answer all seven causes, but is
 published results rest on many frames of history that a single image doesn't have. Only if B and C both fail the
 yardstick, or when animations come.
 
+**E. Gradients between pixels, for full renders** (Kettunen et al. 2015). Beside each pixel's indirect light its
+difference to four neighbours is sampled, by the same rays moved over by a pixel. Differences are nearly free of noise
+where light is smooth. The image is then solved from both (Poisson, in the L1 norm so that it stays free of blotches).
+5 to 12 times less squared error in the same time, with samples that cost 2.5 times as much; worse on glossy surfaces.
+
+- It fits a full render without records (A): all pixels have the same sub-pixel offsets, so the neighbours' rays are
+  there already, and a moved ray only needs a shadow ray to its hit. Calculated per diffuse ray: 1.5 times the cost in
+  the Interior, 2.9 times in the Cornell Box.
+- That shadow ray is the reuse of hits in `rendering-path-guiding.md`: measure both in one go.
+- Open: their rays are random, ours stratified, so there is less to win; neighbours need the same wavelengths, one
+  common clamp and the same number of rounds. The solver must add in a fixed order.
+
 Beside any of them: **rays towards the light**. All of these are noisy where one ray in 60 finds the patch of sunlight.
 Coarse records or the first rays of neighbouring pixels know its direction; a part of the rays could go there, weighed
-by multiple importance sampling. That would take the limit on bright rays away (cause 3's largest part).
+by multiple importance sampling. That would take the limit on bright rays away (cause 3's largest part). An item of its
+own now: `rendering-path-guiding.md`.
 
 Not in the list: adaptive caching by the difference between neighbouring records (Krivanek et al. 2006): for irradiance
 its authors found 1.3 times fewer records and times like the plain cache's, as sharp features are rare there.
@@ -148,10 +168,19 @@ Read for this item in the parts quoted above, not from end to end:
 - AMD 2023, *GI-1.0*: https://arxiv.org/abs/2310.19855 (as a summary). It builds on Wright 2021, *Radiance Caching for
   Real-Time Global Illumination* (Lumen), https://advances.realtimerendering.com/s2021/index.html, whose slides are
   still to be read before D
+- Kontkanen, Räsänen, Keller 2006, *Irradiance Filtering for Monte Carlo Ray Tracing*, in the MCQMC 2004 proceedings,
+  p. 259 (`.documents/sampling/niederreiter-2006-mcqmc-2004-proceedings.pdf`)
+- Kettunen, Manzi, Aittala, Lehtinen, Durand, Zwicker 2015, *Gradient-Domain Path Tracing*:
+  https://doi.org/10.1145/2766997
+  (`.documents/adaptive-sampling-denoising/kettunen-2015-gradient-domain-path-tracing.pdf`)
 - Ward, Heckbert 1992, *Irradiance Gradients*: by the two papers above, not read itself
 
 ## Related backlog items
 
+- `rendering-tracing-modes.md`: a path tracer as the reference for step 1, and the records in a mode of their own
+- `rendering-path-guiding.md`: rays towards the light, by what earlier rays found; it needs step 1's yardstick too
+- `rendering-further-bounces.md`: cause 7, whichever method wins here
+- `rendering-full-render-denoising.md`: the other way to fewer samples in full renders
 - `DONE/rendering-irradiance-clamp.md`, `DONE/rendering-irradiance-ray-limit.md`: the last two repairs, their methods of
   measuring and their pictures
 - `DONE/rendering-distribution-noise.md`: the cache's first version and what it replaced
