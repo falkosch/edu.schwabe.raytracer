@@ -36,7 +36,7 @@ wanted.
 
 ## Related backlog items
 
-- `rendering-subsurface-profile-source.md`
+- `DONE/rendering-subsurface-profile-source.md`: the profile checked against Christensen and Burley's memo
 - `DONE/rendering-subsurface-scattering.md`: the walk, its guide, where it ends
 
 ## Key files
