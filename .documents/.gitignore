@@ -1,3 +1,5 @@
 DriverSrc*
 PMCTest
 TestScripts
+# Papers and patents are kept locally only: never commit an original PDF
+*.[pP][dD][fF]
