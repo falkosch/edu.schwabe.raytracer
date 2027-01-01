@@ -41,7 +41,7 @@ namespace vectorization::test {
     }
 
     TEST_METHOD(powOfZeroFollowsTheExponentsSign) {
-      const auto result = pow(Zero<v_f32_3>(), v_f32_3{2.0f, 0.0f, -1.0f});
+      const auto result = pow(opaque(Zero<v_f32_3>()), opaque(v_f32_3{2.0f, 0.0f, -1.0f}));
       Assert::AreEqual(0.0f, x(result), L"0^2", LINE_INFO());
       Assert::AreEqual(1.0f, y(result), L"0^0", LINE_INFO());
       Assert::AreEqual(Infinity<Float_32>(), z(result), L"0^-1", LINE_INFO());

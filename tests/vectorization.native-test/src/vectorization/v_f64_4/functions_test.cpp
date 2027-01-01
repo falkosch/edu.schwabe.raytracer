@@ -208,8 +208,8 @@ namespace vectorization::test
 
         TEST_METHOD(detectsNaN)
         {
-            const v_f64_4 a{NotANumber<Float_64>(), 1.0, 2.0, 3.0};
-            const v_f64_4 b{2.0, NotANumber<Float_64>(), 2.0, NotANumber<Float_64>()};
+            const auto a = opaque(v_f64_4{NotANumber<Float_64>(), 1.0, 2.0, 3.0});
+            const auto b = opaque(v_f64_4{2.0, NotANumber<Float_64>(), 2.0, NotANumber<Float_64>()});
             Assert::IsTrue(allTrue(isNaN(a) == v_i64_4{-1LL, 0LL, 0LL, 0LL}), L"isNaN", LINE_INFO());
             Assert::IsTrue(allTrue(isNaN(a, b) == v_i64_4{-1LL, -1LL, 0LL, -1LL}), L"isNaN of either", LINE_INFO());
         }

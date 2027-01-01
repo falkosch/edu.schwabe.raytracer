@@ -254,12 +254,12 @@ namespace vectorization::test {
     TEST_METHOD(isNegativeIgnoresTheFourthLane) {
       Assert::AreEqual(0, isNegative(withNegativeInfinityInFourthLane(1.0f, 2.0f, 3.0f)));
       Assert::AreEqual(0, isNegative(v_f32_3(_mm_set_ps(-1.0f, 3.0f, 2.0f, 1.0f))));
-      const v_f32_3 negativeZ{_mm_set_ps(-NotANumber<Float_32>(), -3.0f, 2.0f, 1.0f)};
+      const auto negativeZ = opaque(v_f32_3{_mm_set_ps(-NotANumber<Float_32>(), -3.0f, 2.0f, 1.0f)});
       Assert::AreEqual(static_cast<Int_32>(VectorBits::Z), isNegative(negativeZ));
     }
 
     TEST_METHOD(isNaNMarksTheNaNComponents) {
-      const v_f32_3 given{1.0f, NotANumber<Float_32>(), 3.0f};
+      const auto given = opaque(v_f32_3{1.0f, NotANumber<Float_32>(), 3.0f});
       const auto mask = isNaN(given);
       Assert::AreEqual(0, x(mask));
       Assert::AreEqual(-1, y(mask));
@@ -267,7 +267,7 @@ namespace vectorization::test {
       Assert::IsTrue(anyTrue(mask));
       Assert::IsFalse(anyTrue(isNaN(withNaNInFourthLane(1.0f, 2.0f, 3.0f))), L"fourth lane counted", LINE_INFO());
 
-      const auto either = isNaN(given, v_f32_3(NotANumber<Float_32>(), 2.0f, 3.0f));
+      const auto either = isNaN(given, opaque(v_f32_3(NotANumber<Float_32>(), 2.0f, 3.0f)));
       Assert::AreEqual(-1, x(either));
       Assert::AreEqual(-1, y(either));
       Assert::AreEqual(0, z(either));
@@ -297,8 +297,9 @@ namespace vectorization::test {
     }
 
     TEST_METHOD(computesAbs) {
-      assertComponents(1.0f, 2.0f, 0.0f, abs(v_f32_3(-1.0f, 2.0f, -0.0f)));
-      Assert::AreEqual(0, isNegative(abs(v_f32_3(-1.0f, 2.0f, -0.0f))));
+      const auto v = opaque(v_f32_3(-1.0f, 2.0f, -0.0f));
+      assertComponents(1.0f, 2.0f, 0.0f, abs(v));
+      Assert::AreEqual(0, isNegative(abs(v)));
     }
 
     TEST_METHOD(clamps) {

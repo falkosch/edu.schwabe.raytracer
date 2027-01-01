@@ -290,8 +290,9 @@ namespace vectorization::test {
     }
 
     TEST_METHOD(computesAbs) {
-      assertComponents(1.0, 2.0, 0.0, abs(v_f64_3(-1.0, 2.0, -0.0)));
-      Assert::AreEqual(Int_64{0}, isNegative(abs(v_f64_3(-1.0, 2.0, -0.0))));
+      const auto v = opaque(v_f64_3(-1.0, 2.0, -0.0));
+      assertComponents(1.0, 2.0, 0.0, abs(v));
+      Assert::AreEqual(Int_64{0}, isNegative(abs(v)));
     }
 
     TEST_METHOD(clamps) {

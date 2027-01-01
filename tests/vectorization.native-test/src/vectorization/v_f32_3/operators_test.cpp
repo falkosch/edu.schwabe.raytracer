@@ -59,7 +59,7 @@ namespace vectorization::test {
     }
 
     TEST_METHOD(logicalNotMarksZeroComponents) {
-      assertMask(true, false, true, !v_f32_3(0.0f, 1.0f, -0.0f));
+      assertMask(true, false, true, !opaque(v_f32_3(0.0f, 1.0f, -0.0f)));
     }
 
     TEST_METHOD(adds) {

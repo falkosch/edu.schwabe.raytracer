@@ -70,7 +70,7 @@ namespace vectorization::test {
     }
 
     TEST_METHOD(negateOfZeroProducesNegativeZero) {
-      const auto v = _mm_set_ps1(0.0f);
+      const auto v = opaque(_mm_set_ps1(0.0f));
       alignas(YMM_ALIGNMENT) std::array<Float_32, VectorSizes::W> actual{};
       _mm_store_ps(actual.data(), negate(v));
       Assert::IsTrue(std::signbit(actual[0]), L"negate(0) should have negative sign", LINE_INFO());

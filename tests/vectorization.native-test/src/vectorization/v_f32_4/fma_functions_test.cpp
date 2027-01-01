@@ -82,24 +82,55 @@ namespace vectorization::test
 
     TEST_METHOD(multiplyAddWithSignedZero)
     {
-      const v_f32_4 a{1.0f, -1.0f, 0.0f, -0.0f};
-      const v_f32_4 b{0.0f, 0.0f, 1.0f, 1.0f};
-      const v_f32_4 c = Zero<v_f32_4>();
-      const auto r = multiplyAdd(a, b, c);
-      Assert::AreEqual(0.0f, x(r), L"1*0+0=0", LINE_INFO());
-      Assert::AreEqual(0.0f, y(r), L"-1*0+0=0 (may be -0)", LINE_INFO());
-      Assert::AreEqual(0.0f, z(r), L"0*1+0=0", LINE_INFO());
-      Assert::AreEqual(0.0f, w(r), L"-0*1+0=0 (may be -0)", LINE_INFO());
+      const auto a = opaque(v_f32_4{1.0f, -1.0f, 0.0f, -0.0f});
+      const auto b = opaque(v_f32_4{0.0f, 0.0f, 1.0f, 1.0f});
+      const auto positive = multiplyAdd(a, b, opaque(Zero<v_f32_4>()));
+      // The product's sign is the XOR of its factors' signs; (-0) + (+0) is +0 when rounding to nearest
+      Assert::AreEqual(0.0f, x(positive), L"1*0+0=0", LINE_INFO());
+      Assert::AreEqual(0.0f, y(positive), L"-1*0+0=0", LINE_INFO());
+      Assert::AreEqual(0.0f, z(positive), L"0*1+0=0", LINE_INFO());
+      Assert::AreEqual(0.0f, w(positive), L"-0*1+0=0", LINE_INFO());
+      Assert::IsFalse(std::signbit(x(positive)), L"(+0)+(+0) is +0", LINE_INFO());
+      Assert::IsFalse(std::signbit(y(positive)), L"-1*0 is -0, (-0)+(+0) is +0", LINE_INFO());
+      Assert::IsFalse(std::signbit(z(positive)), L"(+0)+(+0) is +0", LINE_INFO());
+      Assert::IsFalse(std::signbit(w(positive)), L"-0*1 is -0, (-0)+(+0) is +0", LINE_INFO());
+
+      // Only (-0) + (-0) is -0
+      const auto negative = multiplyAdd(a, b, opaque(NegativeZero<v_f32_4>()));
+      Assert::AreEqual(0.0f, x(negative), L"1*0+(-0)=0", LINE_INFO());
+      Assert::AreEqual(0.0f, y(negative), L"-1*0+(-0)=-0", LINE_INFO());
+      Assert::AreEqual(0.0f, z(negative), L"0*1+(-0)=0", LINE_INFO());
+      Assert::AreEqual(0.0f, w(negative), L"-0*1+(-0)=-0", LINE_INFO());
+      Assert::IsFalse(std::signbit(x(negative)), L"(+0)+(-0) is +0", LINE_INFO());
+      Assert::IsTrue(std::signbit(y(negative)), L"-1*0 is -0, (-0)+(-0) is -0", LINE_INFO());
+      Assert::IsFalse(std::signbit(z(negative)), L"(+0)+(-0) is +0", LINE_INFO());
+      Assert::IsTrue(std::signbit(w(negative)), L"-0*1 is -0, (-0)+(-0) is -0", LINE_INFO());
     }
 
     TEST_METHOD(multiplySubWithSignedZero)
     {
-      const v_f32_4 a{2.0f, 2.0f, 2.0f, 2.0f};
-      const v_f32_4 b{3.0f, 3.0f, 3.0f, 3.0f};
-      const v_f32_4 c = NegativeZero<v_f32_4>();
-      const auto r = multiplySub(a, b, c);
-      // 2*3 - (-0) = 6.0 (IEEE: subtracting -0 gives +0 result)
-      Assert::AreEqual(6.0f, x(r), L"2*3-(-0)", LINE_INFO());
+      const auto two = opaque(v_f32_4{2.0f, 2.0f, 2.0f, 2.0f});
+      const auto three = opaque(v_f32_4{3.0f, 3.0f, 3.0f, 3.0f});
+      const auto r = multiplySub(two, three, opaque(NegativeZero<v_f32_4>()));
+      // 2*3 - (-0) = 6: subtracting -0 leaves the product as it is
+      Assert::AreEqual(6.0f, x(r), L"2*3-(-0) x", LINE_INFO());
+      Assert::AreEqual(6.0f, y(r), L"2*3-(-0) y", LINE_INFO());
+      Assert::AreEqual(6.0f, z(r), L"2*3-(-0) z", LINE_INFO());
+      Assert::AreEqual(6.0f, w(r), L"2*3-(-0) w", LINE_INFO());
+
+      // A product of zero: a*b - c is a*b + (-c), and only (-0) + (-0) is -0
+      const auto a = opaque(v_f32_4{1.0f, -1.0f, 1.0f, -1.0f});
+      const auto b = opaque(Zero<v_f32_4>());
+      const auto c = opaque(v_f32_4{0.0f, 0.0f, -0.0f, -0.0f});
+      const auto zero = multiplySub(a, b, c);
+      Assert::AreEqual(0.0f, x(zero), L"1*0-0=0", LINE_INFO());
+      Assert::AreEqual(0.0f, y(zero), L"-1*0-0=-0", LINE_INFO());
+      Assert::AreEqual(0.0f, z(zero), L"1*0-(-0)=0", LINE_INFO());
+      Assert::AreEqual(0.0f, w(zero), L"-1*0-(-0)=0", LINE_INFO());
+      Assert::IsFalse(std::signbit(x(zero)), L"(+0)-(+0) is +0", LINE_INFO());
+      Assert::IsTrue(std::signbit(y(zero)), L"-1*0 is -0, (-0)-(+0) is -0", LINE_INFO());
+      Assert::IsFalse(std::signbit(z(zero)), L"(+0)-(-0) is +0", LINE_INFO());
+      Assert::IsFalse(std::signbit(w(zero)), L"-1*0 is -0, (-0)-(-0) is +0", LINE_INFO());
     }
   };
 

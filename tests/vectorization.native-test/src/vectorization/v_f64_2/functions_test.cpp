@@ -182,12 +182,14 @@ namespace vectorization::test
 
         TEST_METHOD(detectsNaN)
         {
-            const v_f64_2 a{NotANumber<Float_64>(), 1.0};
-            const v_f64_2 b{2.0, NotANumber<Float_64>()};
+            const auto a = opaque(v_f64_2{NotANumber<Float_64>(), 1.0});
+            const auto b = opaque(v_f64_2{2.0, NotANumber<Float_64>()});
             Assert::AreEqual(std::numeric_limits<UInt_64>::max(), x(isNaN(a)), L"isNaN X", LINE_INFO());
             Assert::AreEqual(UInt_64{0}, y(isNaN(a)), L"isNaN Y", LINE_INFO());
             Assert::IsTrue(allTrue(isNaN(a, b)), L"isNaN of either", LINE_INFO());
-            Assert::IsTrue(allFalse(isNaN(Zero<v_f64_2>(), One<v_f64_2>())), L"isNaN of neither", LINE_INFO());
+            Assert::IsTrue(
+                allFalse(isNaN(opaque(Zero<v_f64_2>()), opaque(One<v_f64_2>()))), L"isNaN of neither", LINE_INFO()
+            );
         }
 
         TEST_METHOD(testsTruthBySignBit)

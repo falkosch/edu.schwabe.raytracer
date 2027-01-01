@@ -228,22 +228,29 @@ namespace vectorization::test
         TEST_METHOD(computesIsNaN)
         {
             // No NaN values
-            const v_f32_4 normal{1.0f, 2.0f, 3.0f, 4.0f};
+            const auto normal = opaque(v_f32_4{1.0f, 2.0f, 3.0f, 4.0f});
             const auto noNaN = isNaN(normal);
-            Assert::IsFalse(allTrue(noNaN), L"isNaN should not flag normal values", LINE_INFO());
+            Assert::AreEqual(static_cast<v_f32_4::BoolType>(VectorBits::None), isNegative(noNaN),
+                             L"isNaN should not flag normal values",
+                             LINE_INFO());
 
             // All NaN values
-            const v_f32_4 allNaN{
+            const auto allNaN = opaque(v_f32_4{
                 NotANumber<Float_32>(), NotANumber<Float_32>(), NotANumber<Float_32>(), NotANumber<Float_32>()
-            };
+            });
             const auto allNaNResult = isNaN(allNaN);
-            Assert::IsTrue(allTrue(allNaNResult), L"isNaN should flag all NaN values", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<v_f32_4::BoolType>(VectorBits::X | VectorBits::Y | VectorBits::Z | VectorBits::W),
+                isNegative(allNaNResult), L"isNaN should flag all NaN values", LINE_INFO()
+            );
 
             // Mixed NaN: Y is NaN
-            const v_f32_4 mixed{1.0f, NotANumber<Float_32>(), 3.0f, 4.0f};
+            const auto mixed = opaque(v_f32_4{1.0f, NotANumber<Float_32>(), 3.0f, 4.0f});
             const auto mixedResult = isNaN(mixed);
-            // At least one NaN should be detected; not allTrue since only Y is NaN
-            Assert::IsFalse(allTrue(mixedResult), L"isNaN should not be allTrue for single NaN", LINE_INFO());
+            // Exactly the lane of the NaN
+            Assert::AreEqual(static_cast<v_f32_4::BoolType>(VectorBits::Y), isNegative(mixedResult),
+                             L"isNaN should flag exactly lane Y",
+                             LINE_INFO());
         }
 
         TEST_METHOD(computesSqrtReciprocalAndRsqrt)
@@ -459,11 +466,13 @@ namespace vectorization::test
 
         TEST_METHOD(computesIsNaNTwoArg)
         {
-            const v_f32_4 a{1.0f, NotANumber<Float_32>(), 3.0f, 4.0f};
-            const v_f32_4 b{NotANumber<Float_32>(), 2.0f, 3.0f, NotANumber<Float_32>()};
+            const auto a = opaque(v_f32_4{1.0f, NotANumber<Float_32>(), 3.0f, 4.0f});
+            const auto b = opaque(v_f32_4{NotANumber<Float_32>(), 2.0f, 3.0f, NotANumber<Float_32>()});
             const auto result = isNaN(a, b);
             // Should be true where EITHER a or b is NaN: X=true(b), Y=true(a), Z=false, W=true(b)
-            Assert::IsTrue(anyTrue(result), L"should detect NaN", LINE_INFO());
+            Assert::AreEqual(static_cast<v_f32_4::BoolType>(VectorBits::X | VectorBits::Y | VectorBits::W),
+                             isNegative(result), L"isNaN of either should flag exactly lanes X, Y and W",
+                             LINE_INFO());
         }
 
         TEST_METHOD(computesModulo)

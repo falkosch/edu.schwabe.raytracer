@@ -288,7 +288,9 @@ namespace vectorization::test
 
         TEST_METHOD(isNaNDetectsNaN)
         {
-            const v_f32_8 v(1.0f, std::numeric_limits<float>::quiet_NaN(), 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f);
+            const auto v = opaque(
+                v_f32_8(1.0f, std::numeric_limits<float>::quiet_NaN(), 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f)
+            );
             const auto r = isNaN(v);
             Assert::AreEqual(0, x1(r), L"x1 not NaN", LINE_INFO());
             Assert::AreNotEqual(0, x2(r), L"x2 is NaN", LINE_INFO());

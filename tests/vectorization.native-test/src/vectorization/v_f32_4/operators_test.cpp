@@ -16,12 +16,13 @@ namespace vectorization::test {
       };
     }
 
+    // The samples hold 0, -0, infinities and NaNs: opaque() keeps the compiler from folding the arithmetic on them
     static v_f32_4 sampleVector1() {
       const auto sampleComponents = sample1();
-      return v_f32_4(
+      return opaque(v_f32_4(
           sampleComponents.at(VectorIndices::X), sampleComponents.at(VectorIndices::Y),
           sampleComponents.at(VectorIndices::Z), sampleComponents.at(VectorIndices::W)
-      );
+      ));
     }
 
     static std::array<v_f32_4::ValueType, v_f32_4::SIZE> sample2() {
@@ -33,10 +34,10 @@ namespace vectorization::test {
 
     static v_f32_4 sampleVector2() {
       const auto sampleComponents = sample2();
-      return v_f32_4(
+      return opaque(v_f32_4(
           sampleComponents.at(VectorIndices::X), sampleComponents.at(VectorIndices::Y),
           sampleComponents.at(VectorIndices::Z), sampleComponents.at(VectorIndices::W)
-      );
+      ));
     }
 
     // "-"
