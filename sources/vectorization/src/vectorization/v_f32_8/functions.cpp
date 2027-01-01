@@ -63,12 +63,15 @@ namespace vectorization
     v_f32_8 minv(const v_f32_8& v) noexcept
     {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
-        const auto swapped = _mm256_castpd_ps(zwxy(_mm256_castps_pd(v.components)));
-        const auto minHalves = _mm256_min_ps(v.components, swapped);
-        const auto zw = _mm256_shuffle_ps(minHalves, minHalves, _MM_SHUFFLE(2, 3, 2, 3));
-        const auto minZW = _mm256_min_ps(minHalves, zw);
-        const auto y = _mm256_shuffle_ps(minZW, minZW, _MM_SHUFFLE(1, 1, 1, 1));
-        return _mm256_permute_ps(_mm256_min_ps(minZW, y), _MM_SHUFFLE(0, 0, 0, 0));
+        // One result in every lane, as at the SSE 4.2 level: reduced in each half on its own, from the halves swapped,
+        // the upper half took its operands the other way round, and differed for NaN and zeros of either sign
+        const auto minHalves = _mm_min_ps(_mm256_castps256_ps128(v.components), _mm256_extractf128_ps(v.components, 1));
+        const auto zw = _mm_shuffle_ps(minHalves, minHalves, _MM_SHUFFLE(2, 3, 2, 3));
+        const auto minZW = _mm_min_ps(minHalves, zw);
+        const auto y = _mm_shuffle_ps(minZW, minZW, _MM_SHUFFLE(1, 1, 1, 1));
+        const auto scalar = _mm_min_ps(minZW, y);
+        const auto result = _mm_shuffle_ps(scalar, scalar, 0);
+        return joinHalves(result, result);
 #else
         const auto minHalves = _mm_min_ps(v.components.lo, v.components.hi);
         const auto zw = _mm_shuffle_ps(minHalves, minHalves, _MM_SHUFFLE(2, 3, 2, 3));
@@ -88,12 +91,15 @@ namespace vectorization
     v_f32_8 maxv(const v_f32_8& v) noexcept
     {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
-        const auto swapped = _mm256_castpd_ps(zwxy(_mm256_castps_pd(v.components)));
-        const auto maxHalves = _mm256_max_ps(v.components, swapped);
-        const auto zw = _mm256_shuffle_ps(maxHalves, maxHalves, _MM_SHUFFLE(2, 3, 2, 3));
-        const auto maxZW = _mm256_max_ps(maxHalves, zw);
-        const auto y = _mm256_shuffle_ps(maxZW, maxZW, _MM_SHUFFLE(1, 1, 1, 1));
-        return _mm256_permute_ps(_mm256_max_ps(maxZW, y), _MM_SHUFFLE(0, 0, 0, 0));
+        // One result in every lane, as at the SSE 4.2 level: reduced in each half on its own, from the halves swapped,
+        // the upper half took its operands the other way round, and differed for NaN and zeros of either sign
+        const auto maxHalves = _mm_max_ps(_mm256_castps256_ps128(v.components), _mm256_extractf128_ps(v.components, 1));
+        const auto zw = _mm_shuffle_ps(maxHalves, maxHalves, _MM_SHUFFLE(2, 3, 2, 3));
+        const auto maxZW = _mm_max_ps(maxHalves, zw);
+        const auto y = _mm_shuffle_ps(maxZW, maxZW, _MM_SHUFFLE(1, 1, 1, 1));
+        const auto scalar = _mm_max_ps(maxZW, y);
+        const auto result = _mm_shuffle_ps(scalar, scalar, 0);
+        return joinHalves(result, result);
 #else
         const auto maxHalves = _mm_max_ps(v.components.lo, v.components.hi);
         const auto zw = _mm_shuffle_ps(maxHalves, maxHalves, _MM_SHUFFLE(2, 3, 2, 3));

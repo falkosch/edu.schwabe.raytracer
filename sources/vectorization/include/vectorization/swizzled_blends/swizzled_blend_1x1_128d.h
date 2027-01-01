@@ -8,8 +8,8 @@ namespace vectorization {
   // taken for blending after swizzling.
   template <ASizeT X, ASizeT Y>
   [[nodiscard]] PackedFloat2_128 swizzledBlend1x1(const PackedFloat2_128 &a, const PackedFloat2_128 &b) noexcept {
-    static_assert(X < VectorSizes::W, "Index is out of range");
-    static_assert(Y < VectorSizes::W, "Index is out of range");
+    static_assert(X < VectorSizes::Y, "Index is out of range");
+    static_assert(Y < VectorSizes::Y, "Index is out of range");
     const auto shuffleMask = ((X & 1) << 0) | ((Y & 1) << 1);
     return _mm_shuffle_pd(a, b, shuffleMask);
   }

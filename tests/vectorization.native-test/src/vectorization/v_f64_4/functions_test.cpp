@@ -1,5 +1,9 @@
 #include "vectorization_tests.h"
 
+#include "opaque.h"
+
+#include <bit>
+
 namespace vectorization::test
 {
     TEST_CLASS (v_f64_4_FunctionsTest)
@@ -152,6 +156,28 @@ namespace vectorization::test
             Assert::AreEqual(0.25, y(fr), 1e-10, L"fract Y mismatch", LINE_INFO());
             Assert::AreEqual(0.5, z(fr), 1e-10, L"fract Z mismatch", LINE_INFO());
             Assert::AreEqual(0.125, w(fr), 1e-10, L"fract W mismatch", LINE_INFO());
+        }
+
+        TEST_METHOD(minvAndMaxvHaveOneResultInAllLanes)
+        {
+            const auto nan = std::numeric_limits<double>::quiet_NaN();
+            const v_f64_4 samples[] = {
+                opaque(v_f64_4{nan, 5.0, 1.0, 5.0}), opaque(v_f64_4{1.0, nan, 5.0, 5.0}),
+                opaque(v_f64_4{-0.0, 5.0, 0.0, 5.0}), opaque(v_f64_4{0.0, -0.0, -5.0, -5.0})
+            };
+            for (const auto& sample : samples)
+            {
+                for (const auto& reduced : {minv(sample), maxv(sample)})
+                {
+                    for (auto lane = ASizeT{1}; lane < 4; ++lane)
+                    {
+                        Assert::IsTrue(
+                            std::bit_cast<UInt_64>(reduced[0]) == std::bit_cast<UInt_64>(reduced[lane]),
+                            L"every lane as the first", LINE_INFO()
+                        );
+                    }
+                }
+            }
         }
 
         TEST_METHOD(computesVectorReturnVariants)

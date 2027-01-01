@@ -53,14 +53,19 @@ namespace vectorization
     v_f64_4 minv(const v_f64_4& v) noexcept
     {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
-        const auto swapped = zwxy(v.components);
-        const auto minHalves = _mm256_min_pd(v.components, swapped);
-        const auto minFinal = _mm256_min_pd(minHalves, _mm256_permute_pd(minHalves, 0x05));
-        return minFinal;
+        // One result in every lane: lane by lane with the operands swapped, the lanes differed for NaN and zeros of
+        // either sign
+        const auto minHalves =
+            _mm_min_pd(_mm256_castpd256_pd128(v.components), _mm256_extractf128_pd(v.components, 1));
+        const auto swapped = _mm_shuffle_pd(minHalves, minHalves, 1);
+        const auto scalar = _mm_min_pd(minHalves, swapped);
+        const auto result = _mm_unpacklo_pd(scalar, scalar);
+        return joinHalves(result, result);
 #else
         const auto minHalves = _mm_min_pd(v.components.lo, v.components.hi);
         const auto swapped = _mm_shuffle_pd(minHalves, minHalves, 1);
-        const auto result = _mm_min_pd(minHalves, swapped);
+        const auto scalar = _mm_min_pd(minHalves, swapped);
+        const auto result = _mm_unpacklo_pd(scalar, scalar);
         return {{result, result}};
 #endif
     }
@@ -92,14 +97,19 @@ namespace vectorization
     v_f64_4 maxv(const v_f64_4& v) noexcept
     {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
-        const auto swapped = zwxy(v.components);
-        const auto maxHalves = _mm256_max_pd(v.components, swapped);
-        const auto maxFinal = _mm256_max_pd(maxHalves, _mm256_permute_pd(maxHalves, 0x05));
-        return maxFinal;
+        // One result in every lane: lane by lane with the operands swapped, the lanes differed for NaN and zeros of
+        // either sign
+        const auto maxHalves =
+            _mm_max_pd(_mm256_castpd256_pd128(v.components), _mm256_extractf128_pd(v.components, 1));
+        const auto swapped = _mm_shuffle_pd(maxHalves, maxHalves, 1);
+        const auto scalar = _mm_max_pd(maxHalves, swapped);
+        const auto result = _mm_unpacklo_pd(scalar, scalar);
+        return joinHalves(result, result);
 #else
         const auto maxHalves = _mm_max_pd(v.components.lo, v.components.hi);
         const auto swapped = _mm_shuffle_pd(maxHalves, maxHalves, 1);
-        const auto result = _mm_max_pd(maxHalves, swapped);
+        const auto scalar = _mm_max_pd(maxHalves, swapped);
+        const auto result = _mm_unpacklo_pd(scalar, scalar);
         return {{result, result}};
 #endif
     }

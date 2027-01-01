@@ -1,5 +1,7 @@
 #include "vectorization_tests.h"
 
+#include "opaque.h"
+
 namespace vectorization::test {
   TEST_CLASS(v_ui64_4_FunctionsTest) {
   public:
@@ -184,6 +186,12 @@ namespace vectorization::test {
       const v_ui64_4 a{10ULL, 20ULL, 30ULL, 40ULL};
       const v_ui64_4 b{1ULL, 2ULL, 3ULL, 4ULL};
       Assert::IsTrue(allTrue(v_ui64_4{9ULL, 22ULL, 27ULL, 44ULL} == addSubtract(a, b)), L"addSubtract mismatch", LINE_INFO());
+    }
+
+    TEST_METHOD(moduloByZeroLeavesTheDividendWithoutATrap) {
+      const auto a = opaque(v_ui64_4{7, 9, 0, 12});
+      const auto b = opaque(v_ui64_4{0, 4, 0, 5});
+      Assert::IsTrue(allTrue(v_ui64_4{7, 1, 0, 2} == modulo(a, b)), L"remainders", LINE_INFO());
     }
 
     TEST_METHOD(computesModulo) {

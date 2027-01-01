@@ -1,5 +1,7 @@
 #include "vectorization_tests.h"
 
+#include "opaque.h"
+
 namespace vectorization::test {
   TEST_CLASS(v_i64_4_FunctionsTest) {
   public:
@@ -151,6 +153,12 @@ namespace vectorization::test {
       const v_i64_4 a{7LL, -7LL, 7LL, -10000000007LL};
       const v_i64_4 b{3LL, 3LL, -3LL, 10000000000LL};
       Assert::IsTrue(allTrue(v_i64_4{1LL, -1LL, 1LL, -7LL} == modulo(a, b)), L"modulo mismatch", LINE_INFO());
+    }
+
+    TEST_METHOD(moduloByZeroLeavesTheDividendWithoutATrap) {
+      const auto a = opaque(v_i64_4{7, std::numeric_limits<Int_64>::min(), -9, 12});
+      const auto b = opaque(v_i64_4{0, -1, 0, 5});
+      Assert::IsTrue(allTrue(v_i64_4{7, 0, -9, 2} == modulo(a, b)), L"remainders", LINE_INFO());
     }
 
     TEST_METHOD(clampsValues) {

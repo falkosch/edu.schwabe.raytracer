@@ -257,7 +257,8 @@ and the AVX level's width): one `transpose` converts all their lanes; those with
       denormalized results). NaN stays NaN in both. The original library gave NaN for `log(0)` and 2.4e38 for the
       largest exponents.
     - `pow(v, exponent)` is `exp(exponent * log(v))` lane-wise: 0 to a positive power is 0, to the power 0 it is 1,
-      to a negative one infinite; a negative base gives NaN whatever the exponent (unlike `std::pow`). For a single
+      to a negative one infinite; a negative base gives NaN whatever the exponent (unlike `std::pow`), and so do 1 to
+      an infinite power (infinity times the logarithm 0) and NaN to the power 0, which are `std::pow`'s 1. For a single
       value the scalar `pow` is twice as fast: the vector one pays with three or more lanes in use.
     - `cbrt(v)` (`v_f32_4` and `v_f32_8`) is the cube root of either sign, within 2e-7 for 0 and from 1e-24 to 1e28: a
       third of the bits and two of Halley's steps, at half the cost of `pow(v, 1 / 3)`.
@@ -377,13 +378,16 @@ multiply-add family in `fma_functions_test.cpp`):
 
 Shared semantics:
 
-- `v` variants broadcast the result to all lanes (of a 3- or 2-component type: to its components).
+- `v` variants broadcast the result to all lanes (of a 3- or 2-component type: to its components): one reduction,
+  then a broadcast, so every lane holds the same bits, for NaN and zeros of either sign too (`minv` and `maxv` of
+  `v_f32_8` and `v_f64_4` reduced each lane with the operands in another order, and the lanes differed there).
 - Integer `length` and `distance` are Manhattan lengths; `distance` of the unsigned and of the 8- and 16-bit types
   subtracts the smaller from the larger component, so that the differences don't wrap around.
 - The integer multiply-add family, `dot` and `horizontalSum` wrap around on overflow.
 - Alternating operations subtract in even and add in odd lanes (`addSubtract`, `multiplyAddSub`); `multiplySubAdd`
   is the reverse.
-- Integer `modulo` truncates like `%` (result has the sign of `a`); float `modulo` floors (sign of `b`).
+- Integer `modulo` truncates like `%` (result has the sign of `a`) and is the type's `%`: the vectors' doesn't trap
+  either; float `modulo` floors (sign of `b`).
 - Integer `/` truncates towards zero, and no operand traps: a lane divided by 0 is 0 and its remainder the dividend,
   the lowest signed value divided by -1 is itself. 8-, 16- and 32-bit lanes divide as floats or doubles, 64-bit lanes
   one at a time (`divideLane`); the scalar `divide` and `modulo` trap as the scalar operators do.

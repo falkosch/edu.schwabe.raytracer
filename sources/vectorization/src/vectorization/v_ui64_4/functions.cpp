@@ -183,8 +183,8 @@ namespace vectorization {
   }
 
   v_ui64_4 modulo(const v_ui64_4 &a, const v_ui64_4 &b) noexcept {
-    // No SIMD integer division
-    return v_ui64_4(modulo(x(a), x(b)), modulo(y(a), y(b)), modulo(z(a), z(b)), modulo(w(a), w(b)));
+    // as the type's operator: a divisor of 0 leaves the dividend, and nothing traps
+    return a % b;
   }
 
   v_ui64_4 clamp(const v_ui64_4 &v, const v_ui64_4 &lower, const v_ui64_4 &upper) noexcept {

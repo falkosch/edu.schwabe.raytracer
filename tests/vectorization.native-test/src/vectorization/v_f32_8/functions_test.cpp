@@ -1,5 +1,9 @@
 #include "vectorization_tests.h"
 
+#include "opaque.h"
+
+#include <bit>
+
 namespace vectorization::test
 {
     TEST_CLASS (v_f32_8_FunctionsTest)
@@ -46,6 +50,31 @@ namespace vectorization::test
         {
             const v_f32_8 v(5.0f, 3.0f, 7.0f, 1.0f, 8.0f, 2.0f, 6.0f, 4.0f);
             Assert::AreEqual(8.0f, max(v), L"max of 8", LINE_INFO());
+        }
+
+        TEST_METHOD(minvAndMaxvHaveOneResultInAllLanes)
+        {
+            // reduced in each half on its own, the halves differed where a lane is no number or the zeros' signs differ
+            const auto nan = std::numeric_limits<float>::quiet_NaN();
+            const v_f32_8 samples[] = {
+                opaque(v_f32_8(nan, 5.0f, 5.0f, 5.0f, 1.0f, 5.0f, 5.0f, 5.0f)),
+                opaque(v_f32_8(1.0f, 5.0f, 5.0f, 5.0f, nan, 5.0f, 5.0f, 5.0f)),
+                opaque(v_f32_8(-0.0f, 5.0f, 5.0f, 5.0f, 0.0f, 5.0f, 5.0f, 5.0f)),
+                opaque(v_f32_8(0.0f, -5.0f, -5.0f, -5.0f, -0.0f, -5.0f, -5.0f, -5.0f))
+            };
+            for (const auto& sample : samples)
+            {
+                for (const auto& reduced : {minv(sample), maxv(sample)})
+                {
+                    for (auto lane = ASizeT{1}; lane < 8; ++lane)
+                    {
+                        Assert::IsTrue(
+                            std::bit_cast<UInt_32>(reduced[0]) == std::bit_cast<UInt_32>(reduced[lane]),
+                            L"every lane as the first", LINE_INFO()
+                        );
+                    }
+                }
+            }
         }
 
         TEST_METHOD(maxvBroadcastsMaximum)

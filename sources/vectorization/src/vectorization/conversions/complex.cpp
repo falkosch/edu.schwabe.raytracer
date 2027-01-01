@@ -468,9 +468,7 @@ namespace vectorization {
   template <>
   v_ui32_8 convert<v_ui32_8>(const v_f64_8 &v) noexcept {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
-    return _mm256_insertf128_si256(
-        _mm256_castsi128_si256(_mm256_cvtpd_epi32(v.components.lo)), _mm256_cvtpd_epi32(v.components.hi), 1
-    );
+    return joinHalves(_mm256_cvtpd_epi32(v.components.lo), _mm256_cvtpd_epi32(v.components.hi));
 #else
     const auto lower = lowerHalf(v);
     const auto upper = upperHalf(v);

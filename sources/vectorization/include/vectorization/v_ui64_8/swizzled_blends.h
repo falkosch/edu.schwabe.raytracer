@@ -13,4 +13,9 @@ namespace vectorization {
         swizzle<X, Y, Z, W>(a), swizzle<X, Y, Z, W>(b)
     );
   }
+
+  template <ASizeT X, ASizeT Y, ASizeT Z, ASizeT W>
+  v_ui64_8 swizzledBlendMasked(const v_ui64_8 &a, const v_ui64_8 &b, const v_ui64_8 &mask) noexcept {
+    return blendMasked(swizzle<X, Y, Z, W>(a), swizzle<X, Y, Z, W>(b), mask);
+  }
 }
