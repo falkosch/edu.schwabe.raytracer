@@ -53,6 +53,7 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <cstring>
 #include <condition_variable>
 #include <fstream>
 #include <functional>
@@ -4812,6 +4813,312 @@ namespace raytracer::test {
         Assert::IsTrue(plain > 0 && plain <= 4, name, LINE_INFO());
         Assert::AreEqual(plain, brightPixels(true), name, LINE_INFO());
       }
+    }
+
+    // The diameter in pixels of the blur that a lens of the blades gives the edge of a glowing panel, which covers
+    // the left half of the view: an image of 256 pixels over 20 degrees from (0, 0, 3.2), the lens focused at the
+    // focus distance, the panel at the depth. The blurred edge across the image is the share of the opening's area
+    // that lies on one side of a line (its shape as the points of a fine grid): the diameter that fits the image's
+    // columns best. expected: what the thin lens formula gives
+    static double blurOfAnEdge(
+        const UInt_32 blades, const double focusDistance, const double depth, const double fNumber, double &expected
+    ) {
+      constexpr auto Resolution = ASizeT{256};
+      constexpr auto FieldOfView = 20.0;
+      constexpr auto SensorWidth = 0.036;
+      Scene scene;
+      setUpEmpty(scene);
+      scene.getSceneObjects().push_back(panel(
+          Float3(static_cast<Float>(4), static_cast<Float>(8), static_cast<Float>(0.001)),
+          Float3(static_cast<Float>(-4), Zero<Float>(), static_cast<Float>(3.2 - depth - 0.001)), Zero<Float4>(),
+          zeroW(One<Float4>())
+      ));
+      scene.buildSceneGraph();
+      const auto zPlanes = Float2(static_cast<Float>(0.01), Two<Float>());
+      Camera camera{};
+      camera.setProjection(static_cast<Float>(FieldOfView), Two<Float2>(), zPlanes);
+      camera.translate(Float3(Zero<Float>(), Zero<Float>(), static_cast<Float>(-3.2)));
+
+      ImageObserver observer{};
+      RaytraceParameters parameters{};
+      parameters.visibilityCutoff = static_cast<Float>(1.0 / 512.0);
+      parameters.maxTraceDepth = 4;
+      parameters.sceneShader = &scene;
+      parameters.cullingOrientation = -1;
+      parameters.resolution = Size2(Resolution, Resolution);
+      parameters.perspectiveZPlanes = zPlanes;
+      parameters.perspectiveFOV = static_cast<Float>(FieldOfView);
+      parameters.samplingFactor = One<Float>();
+      parameters.superSamplingFactor = 3;
+      parameters.lens.fNumber = static_cast<Float>(fNumber);
+      parameters.lens.focusDistance = static_cast<Float>(focusDistance);
+      parameters.lens.sensorWidth = static_cast<Float>(SensorWidth);
+      parameters.lens.blades = blades;
+      parameters.observer = &observer;
+      parameters.camera = &camera;
+      Raytracer raytracer{};
+      {
+        std::unique_lock lock(observer.mutex);
+        raytracer.trigger(parameters);
+        observer.rendered.wait(lock, [&] { return observer.image != nullptr; });
+      }
+
+      // the thin lens formula: the sensor behind the lens where the image is as wide as it, the focal length that
+      // focuses the focus distance there, the opening by the f-number, and the circle of confusion on the sensor
+      const auto sensorDistance = 0.5 * SensorWidth / std::tan(0.5 * FieldOfView * 3.14159265358979 / 180.0);
+      const auto focalLength = sensorDistance * focusDistance / (sensorDistance + focusDistance);
+      const auto opening = focalLength / fNumber;
+      expected = opening * focalLength * std::abs(depth - focusDistance) / (depth * (focusDistance - focalLength))
+          / SensorWidth * static_cast<double>(Resolution);
+
+      // the columns' means
+      auto columns = std::vector<double>(Resolution);
+      for (auto row = Zero<ASizeT>(); row < Resolution; ++row) {
+        for (auto column = Zero<ASizeT>(); column < Resolution; ++column) {
+          columns[column] += static_cast<double>(y(Float4(observer.image->getData() + row * Resolution + column)))
+              / static_cast<double>(Resolution);
+        }
+      }
+      const auto bright = std::max(columns.front(), columns.back());
+      Assert::IsTrue(bright > 0.5, L"the panel shows", LINE_INFO());
+      Assert::IsTrue(std::min(columns.front(), columns.back()) < 1e-3, L"the other side is dark", LINE_INFO());
+
+      // the opening's points along x, sorted: the share left of a line is a count
+      const auto shape = shading::ApertureShape(blades);
+      constexpr auto Grid = 400;
+      auto along = std::vector<double>();
+      along.reserve(Grid * Grid);
+      for (auto i = 0; i < Grid; ++i) {
+        for (auto j = 0; j < Grid; ++j) {
+          along.push_back(static_cast<double>(x(shape.point(Float4(
+              (static_cast<Float>(i) + Half<Float>()) / static_cast<Float>(Grid),
+              (static_cast<Float>(j) + Half<Float>()) / static_cast<Float>(Grid), Zero<Float>(), Zero<Float>()
+          )))));
+        }
+      }
+      std::ranges::sort(along);
+      const auto shareLeftOf = [&](const double line) {
+        return static_cast<double>(std::ranges::lower_bound(along, line) - along.begin())
+            / static_cast<double>(along.size());
+      };
+      const auto errorOf = [&](const double diameter) {
+        auto error = 0.0;
+        for (auto column = Zero<ASizeT>(); column < Resolution; ++column) {
+          const auto offset = static_cast<double>(column) + 0.5 - 0.5 * static_cast<double>(Resolution);
+          const auto share = shareLeftOf(2.0 * offset / diameter);
+          const auto model = bright * (columns.front() > columns.back() ? 1.0 - share : share);
+          error += (columns[column] - model) * (columns[column] - model);
+        }
+        return error;
+      };
+      auto best = 1.0;
+      auto least = std::numeric_limits<double>::max();
+      for (auto diameter = 1.0; diameter < 200.0; diameter += 0.05) {
+        if (const auto error = errorOf(diameter); error < least) {
+          least = error;
+          best = diameter;
+        }
+      }
+      return best;
+    }
+
+    TEST_METHOD(aPointOutOfFocusBlursToTheThinLensFormulasDiameter) {
+      struct Case {
+        UInt_32 blades;
+        double focusDistance;
+        double depth;
+        double fNumber;
+      };
+      // behind the focus and before it, a round opening and the blades' polygons (an even number of them: the
+      // blur of what lies behind the focus is the opening upside down)
+      for (const auto &[blades, focusDistance, depth, fNumber] :
+           {Case{0u, 2.0, 4.0, 0.3}, Case{0u, 4.0, 2.0, 0.6}, Case{6u, 2.0, 4.0, 0.3}, Case{4u, 3.0, 5.0, 0.2},
+            Case{8u, 4.0, 2.5, 0.5}}) {
+        auto expected = 0.0;
+        const auto blur = blurOfAnEdge(blades, focusDistance, depth, fNumber, expected);
+        Logger::WriteMessage(
+            (L"blades " + std::to_wstring(blades) + L": blur " + std::to_wstring(blur) + L" pixels, the formula's "
+             + std::to_wstring(expected) + L"\n")
+                .c_str()
+        );
+        Assert::IsTrue(expected > 10.0, L"a blur of many pixels", LINE_INFO());
+        Assert::AreEqual(expected, blur, 0.02 * expected, L"within 2 %", LINE_INFO());
+      }
+    }
+
+    TEST_METHOD(aLensKeepsWhatIsInFocusSharp) {
+      // the panel's edge in the plane in focus: as sharp as the pinhole's
+      auto expected = 0.0;
+      Assert::IsTrue(blurOfAnEdge(0u, 2.0, 2.0, 0.3, expected) < 1.5, L"sharp", LINE_INFO());
+      Assert::AreEqual(0.0, expected, 1e-9, L"no blur by the formula", LINE_INFO());
+    }
+    // What a camera of 256 pixels over 20 degrees from (0, 0, 3.2) sees of a glowing panel over the left half of its
+    // view, 2 away (pass index 5), with the parameters as they are changed
+    struct PanelView {
+      static constexpr auto Resolution = ASizeT{256};
+      std::vector<Float4, AlignedAllocator<Float4>> pixels;
+      std::vector<UInt_32> passIndices;
+
+      template <typename Change> explicit PanelView(const Change &change) {
+        Scene scene;
+        setUpEmpty(scene);
+        scene.getSceneObjects().push_back(panel(
+            Float3(static_cast<Float>(4), static_cast<Float>(8), static_cast<Float>(0.001)),
+            Float3(static_cast<Float>(-4), Zero<Float>(), static_cast<Float>(3.2 - 2.0 - 0.001)), Zero<Float4>(),
+            zeroW(One<Float4>())
+        ));
+        scene.getSceneObjects().back()->setPassIndex(5);
+        scene.buildSceneGraph();
+        const auto zPlanes = Float2(static_cast<Float>(0.01), Two<Float>());
+        Camera camera{};
+        camera.setProjection(static_cast<Float>(20), Two<Float2>(), zPlanes);
+        camera.translate(Float3(Zero<Float>(), Zero<Float>(), static_cast<Float>(-3.2)));
+
+        ImageObserver observer{};
+        RaytraceParameters parameters{};
+        parameters.visibilityCutoff = static_cast<Float>(1.0 / 512.0);
+        parameters.maxTraceDepth = 4;
+        parameters.sceneShader = &scene;
+        parameters.cullingOrientation = -1;
+        parameters.resolution = Size2(Resolution, Resolution);
+        parameters.perspectiveZPlanes = zPlanes;
+        parameters.perspectiveFOV = static_cast<Float>(20);
+        parameters.samplingFactor = One<Float>();
+        parameters.observer = &observer;
+        parameters.camera = &camera;
+        change(parameters);
+        Raytracer raytracer{};
+        std::unique_lock lock(observer.mutex);
+        raytracer.trigger(parameters);
+        observer.rendered.wait(lock, [&] { return observer.image != nullptr; });
+        pixels.assign(observer.image->getData(), observer.image->getData() + Resolution * Resolution);
+        for (auto row = Zero<ASizeT>(); row < Resolution; ++row) {
+          for (auto column = Zero<ASizeT>(); column < Resolution; ++column) {
+            passIndices.push_back(observer.passIndexMap->at(column, row));
+          }
+        }
+      }
+
+      // The mean of a column's luminance, so many columns right of the panel's edge
+      [[nodiscard]] double beside(const int columns) const {
+        auto sum = 0.0;
+        const auto column = static_cast<ASizeT>(static_cast<int>(Resolution / 2) + columns);
+        for (auto row = Zero<ASizeT>(); row < Resolution; ++row) {
+          sum += static_cast<double>(y(pixels[row * Resolution + column]));
+        }
+        return sum / static_cast<double>(Resolution);
+      }
+
+      [[nodiscard]] double light() const {
+        auto sum = 0.0;
+        for (const auto &pixel : pixels) {
+          sum += static_cast<double>(y(pixel));
+        }
+        return sum;
+      }
+
+      // How far that column's pixels lie from its mean: its rows show the same, so its noise
+      [[nodiscard]] double noiseBeside(const int columns) const {
+        const auto mean = beside(columns);
+        auto sum = 0.0;
+        const auto column = static_cast<ASizeT>(static_cast<int>(Resolution / 2) + columns);
+        for (auto row = Zero<ASizeT>(); row < Resolution; ++row) {
+          const auto off = static_cast<double>(y(pixels[row * Resolution + column])) - mean;
+          sum += off * off;
+        }
+        return std::sqrt(sum / static_cast<double>(Resolution));
+      }
+    };
+
+    // A lens far open, focused 2 before the panel: the edge blurs over some 60 pixels
+    static void openLens(RaytraceParameters &parameters) {
+      parameters.lens.fNumber = static_cast<Float>(0.3);
+      parameters.lens.focusDistance = static_cast<Float>(4);
+      parameters.lens.sensorWidth = static_cast<Float>(0.036);
+      parameters.lens.blades = 6;
+    }
+
+    // Outlines and picking go by the pinhole's ray through each pixel's middle, whatever the lens blurs
+    TEST_METHOD(aLensLeavesThePassIndexMapThePinholes) {
+      const auto pinhole = PanelView([](RaytraceParameters &parameters) { parameters.superSamplingFactor = 3; });
+      for (const auto superSampling : {ASizeT{3}, ASizeT{0}}) {
+        const auto lens = PanelView([superSampling](RaytraceParameters &parameters) {
+          parameters.superSamplingFactor = superSampling;
+          parameters.dofPrimaryRays = 8;
+          openLens(parameters);
+        });
+        Assert::IsTrue(lens.beside(10) > 0.1 && lens.beside(-10) < 0.9, L"the edge is blurred", LINE_INFO());
+        Assert::IsTrue(lens.passIndices == pinhole.passIndices, L"the pinhole's objects", LINE_INFO());
+        Assert::AreEqual(UInt_32{5}, lens.passIndices[PanelView::Resolution * 100 + 100], L"the panel", LINE_INFO());
+        Assert::AreEqual(UInt_32{0}, lens.passIndices[PanelView::Resolution * 100 + 156], L"nothing", LINE_INFO());
+      }
+    }
+
+    // A preview takes as many primary rays as the setting allows, by the blur: none, and it is the pinhole's image
+    TEST_METHOD(withoutDofPrimaryRaysTheImageIsThePinholes) {
+      const auto pinhole = PanelView([](RaytraceParameters &) {});
+      const auto without = PanelView([](RaytraceParameters &parameters) {
+        parameters.dofPrimaryRays = 0;
+        openLens(parameters);
+      });
+      Assert::AreEqual(
+          0, std::memcmp(pinhole.pixels.data(), without.pixels.data(), pinhole.pixels.size() * sizeof(Float4)),
+          L"the same bytes", LINE_INFO()
+      );
+      const auto blurred = PanelView([](RaytraceParameters &parameters) {
+        parameters.dofPrimaryRays = 8;
+        openLens(parameters);
+      });
+      Assert::IsTrue(pinhole.beside(10) < 1e-3, L"the pinhole's edge is sharp", LINE_INFO());
+      // (30 pixels of blur to each side: a third of the way, about a sixth of the light)
+      Assert::AreEqual(0.17, blurred.beside(10), 0.1, L"the lens's is not", LINE_INFO());
+      Assert::AreEqual(pinhole.light(), blurred.light(), pinhole.light() * 0.02, L"the same light", LINE_INFO());
+    }
+
+    // The sub-samples are the anti-aliasing, the blur's primary rays a setting of their own, in a full render as in a
+    // preview: more of them take the blur's noise, none make the image the pinhole's
+    TEST_METHOD(aFullRendersBlurTakesItsPrimaryRaysToo) {
+      const auto rendered = [](const ASizeT dofPrimaryRays, const bool lens) {
+        return PanelView([dofPrimaryRays, lens](RaytraceParameters &parameters) {
+          parameters.superSamplingFactor = 2;
+          parameters.dofPrimaryRays = dofPrimaryRays;
+          if (lens) {
+            openLens(parameters);
+          }
+        });
+      };
+      const auto pinhole = rendered(1, false);
+      const auto without = rendered(0, true);
+      Assert::AreEqual(
+          0, std::memcmp(pinhole.pixels.data(), without.pixels.data(), pinhole.pixels.size() * sizeof(Float4)),
+          L"none: the pinhole's bytes", LINE_INFO()
+      );
+      const auto few = rendered(1, true);
+      const auto many = rendered(64, true);
+      Assert::AreEqual(few.light(), many.light(), few.light() * 0.02, L"the same light", LINE_INFO());
+      Assert::AreEqual(few.beside(10), many.beside(10), 0.03, L"the same blur", LINE_INFO());
+      Assert::IsTrue(few.noiseBeside(10) > 0.01, L"a round over the sub-samples leaves noise", LINE_INFO());
+      Assert::IsTrue(many.noiseBeside(10) < 0.7 * few.noiseBeside(10), L"more rays take it", LINE_INFO());
+    }
+
+    // The opening's edge bends the light: what is far brighter than the rest of the image spreads a little of it,
+    // and the image keeps its light
+    TEST_METHOD(theOpeningsEdgeSpreadsTheLightOfWhatIsBright) {
+      const auto stopped = [](const bool diffracts) {
+        return [diffracts](RaytraceParameters &parameters) {
+          parameters.superSamplingFactor = 3;
+          parameters.lens.fNumber = static_cast<Float>(8);
+          parameters.lens.focusDistance = static_cast<Float>(2);
+          parameters.lens.sensorWidth = static_cast<Float>(0.036);
+          parameters.lens.diffracts = diffracts;
+        };
+      };
+      const auto plain = PanelView(stopped(false));
+      const auto bent = PanelView(stopped(true));
+      Assert::IsTrue(plain.beside(2) < 1e-6, L"dark beside the panel", LINE_INFO());
+      Assert::IsTrue(bent.beside(2) > 1e-4 && bent.beside(2) < 1e-2, L"a little light there", LINE_INFO());
+      Assert::IsTrue(bent.beside(-2) < plain.beside(-2), L"taken from the panel", LINE_INFO());
+      Assert::AreEqual(plain.light(), bent.light(), plain.light() * 1e-3, L"the image's light", LINE_INFO());
     }
   };
 }

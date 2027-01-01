@@ -3839,12 +3839,14 @@ namespace raytracerui
                 ImGui::TableSetupColumn("value", ImGuiTableColumnFlags_WidthStretch);
 
                 notesRow(session, session.edit().description, "The scene's, shown as its name's tooltip");
-                const auto [sceneChanged, cameraChanged, sensorChanged, displayChanged] =
+                const auto [sceneChanged, cameraChanged, sensorChanged, displayChanged, lensChanged, pickFocus] =
                     drawEnvironment(session, view, reveal);
                 changes.scene |= sceneChanged;
                 changes.camera |= cameraChanged;
                 changes.sensor |= sensorChanged;
                 changes.display |= displayChanged;
+                changes.lens |= lensChanged;
+                changes.pickFocus |= pickFocus;
                 changes.scene |= drawLights(session, reveal);
                 changes.scene |= drawObjects(session, reveal);
                 ImGui::EndTable();
@@ -3946,6 +3948,99 @@ namespace raytracerui
         }
         ImGui::EndDisabled();
         return changed;
+    }
+
+    namespace
+    {
+        constexpr UInt_32 LeastBlades = 3;
+
+        // The camera's lens: whether it has one, and then what a photographer sets; what these come to as readouts.
+        // pickFocus: the button asked for the next click in the view
+        bool lensRows(CameraModel& camera, const Float unitsPerMeter, const SceneExplorer::View& view, bool& pickFocus)
+        {
+            auto has = camera.lens.has_value();
+            auto changed = row("Lens",
+                               "A lens with an opening in the pinhole's place: what isn't in focus blurs into discs "
+                               "of the opening's shape. Without one everything is sharp",
+                               [&] { return ImGui::Checkbox("##value", &has); });
+            if (changed)
+            {
+                camera.lens = has ? std::optional(LensModel()) : std::nullopt;
+            }
+            if (!camera.lens)
+            {
+                return changed;
+            }
+            auto& lens = *camera.lens;
+            changed |= dragRow("F-number", lens.fNumber, std::max(0.01f, static_cast<float>(lens.fNumber) * 0.01f),
+                               FLT_MIN, FLT_MAX, "f/%.3g",
+                               "The focal length per the opening's diameter: the smaller, the wider the opening and "
+                               "the stronger the blur", ImGuiSliderFlags_AlwaysClamp);
+            auto atLookAt = !lens.focusDistance;
+            if (row("Focus", "The plane in focus lies at the look-at point's distance, or at one of its own",
+                    [&] { return ImGui::Checkbox("At the look-at point##value", &atLookAt); }))
+            {
+                lens.focusDistance = atLookAt ? std::nullopt : std::optional(lookAtDistance(camera));
+                changed = true;
+            }
+            if (lens.focusDistance)
+            {
+                changed |= dragRow("Focus distance", *lens.focusDistance,
+                                   std::max(1e-4f, static_cast<float>(*lens.focusDistance) * 0.005f), FLT_MIN, FLT_MAX,
+                                   "%.4g", "How far from the camera the plane lies that is in focus, in the scene's "
+                                   "units", ImGuiSliderFlags_AlwaysClamp);
+            }
+            propertyRow("");
+            if (view.pickingFocus)
+            {
+                ImGui::TextDisabled("Click in the view ...");
+            }
+            else if (ImGui::Button("Focus on a click"))
+            {
+                pickFocus = true;
+            }
+            tooltip("The next click in the view sets the focus distance to what the image shows there");
+            changed |= dragRow("Sensor width", lens.sensorWidth, 0.1f, FLT_MIN, FLT_MAX, "%.4g mm",
+                               "The width of the sensor that takes the image's width (36 mm: a 35 mm film's frame). "
+                               "With the field of view it gives the focal length, and that with the f-number the "
+                               "opening: a larger sensor blurs more at the same f-number",
+                               ImGuiSliderFlags_AlwaysClamp);
+            auto bladed = lens.blades >= LeastBlades;
+            if (row("Blades", "The opening's blades: the corners of the discs that lights out of focus blur into. "
+                    "Without them it is round", [&] { return ImGui::Checkbox("##value", &bladed); }))
+            {
+                lens.blades = bladed ? UInt_32{6} : Zero<UInt_32>();
+                changed = true;
+            }
+            if (bladed)
+            {
+                auto blades = static_cast<int>(std::min<UInt_32>(lens.blades, std::numeric_limits<int>::max()));
+                if (countRow("Number", blades, static_cast<int>(LeastBlades), std::numeric_limits<int>::max(),
+                             "How many blades the opening has"))
+                {
+                    lens.blades = static_cast<UInt_32>(blades);
+                    changed = true;
+                }
+            }
+            changed |= row("Diffraction",
+                           "The opening's edge bends the light: rays around what is far brighter than the rest of the "
+                           "image, as many as the blades (twice as many for an odd number), or a round opening's "
+                           "glow. The smaller the opening, the stronger",
+                           [&] { return ImGui::Checkbox("##value", &lens.diffraction); });
+            if (const auto focal = focalLength(camera, unitsPerMeter, view.aspect); focal > Zero<Float>())
+            {
+                propertyRow("Focal length", "What the field of view, the sensor's width and the focus distance come "
+                            "to, and with the f-number the opening's diameter");
+                ImGui::TextUnformatted(
+                    std::format("{:.4g} mm, opening {:.4g} mm", focal, focal / lens.fNumber).c_str()
+                );
+            }
+            else
+            {
+                noteRow("No focus distance: the camera looks at its own position. It sees as a pinhole");
+            }
+            return changed;
+        }
     }
 
     SceneExplorer::Changes SceneExplorer::drawEnvironment(SceneSession& session, const View& view, const bool reveal)
@@ -4061,7 +4156,8 @@ namespace raytracerui
                     changes.display = true;
                 }
             }
-            if (changes.sensor || changes.display)
+            changes.lens = lensRows(camera, model.heat.unitsPerMeter, view, changes.pickFocus);
+            if (changes.sensor || changes.display || changes.lens)
             {
                 // (nothing to compile)
                 session.markEdited();
@@ -4316,14 +4412,15 @@ namespace raytracerui
         }, sensor == Sensor::Thermal, session.selection, shownSelection, reveal);
         auto heatChanged = sensor == Sensor::Thermal && drawHeat(model.heat, background);
         // (what of the scene is measured in metres: heat, the sky's air and waves)
-        if (sensor == Sensor::Thermal || (background.kind == BackgroundKind::Sky && background.air)
+        if (sensor == Sensor::Thermal || model.camera.lens || (background.kind == BackgroundKind::Sky && background.air)
             || std::ranges::any_of(model.objects, [](const auto& object) { return object.material.hasWaves(); }))
         {
             heatChanged |= dragRow(
                 "Units per metre", model.heat.unitsPerMeter,
                 std::max(1e-4f, static_cast<float>(model.heat.unitsPerMeter) * 0.01f), 1e-6f, FLT_MAX, "%.4g",
                 "How large the scene is: how much air and haze is in between, where the clouds' shadows fall, how "
-                "large a wind's waves on water are and how far heat gets in the objects", ImGuiSliderFlags_AlwaysClamp
+                "large a wind's waves on water are, how far heat gets in the objects and how wide the opening of the "
+                "camera's lens is", ImGuiSliderFlags_AlwaysClamp
             );
         }
         if (ambientChanged || backgroundChanged || fogChanged || heatChanged)

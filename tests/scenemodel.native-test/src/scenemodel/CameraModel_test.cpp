@@ -103,6 +103,29 @@ namespace scenemodel::test
             Assert::IsTrue(ranged != same, L"another end", LINE_INFO());
         }
 
+        TEST_METHOD(differsByItsLens)
+        {
+            auto lens = given();
+            lens.lens = LensModel{};
+            Assert::IsTrue(lens != given(), L"a lens", LINE_INFO());
+            auto same = lens;
+            Assert::IsTrue(lens == same, L"the same lens", LINE_INFO());
+            same.lens->fNumber = static_cast<Float>(8);
+            Assert::IsTrue(lens != same, L"f-number", LINE_INFO());
+            same = lens;
+            same.lens->focusDistance = static_cast<Float>(2);
+            Assert::IsTrue(lens != same, L"focus distance", LINE_INFO());
+            same = lens;
+            same.lens->sensorWidth = static_cast<Float>(24);
+            Assert::IsTrue(lens != same, L"sensor width", LINE_INFO());
+            same = lens;
+            same.lens->blades = 6;
+            Assert::IsTrue(lens != same, L"blades", LINE_INFO());
+            same = lens;
+            same.lens->diffraction = false;
+            Assert::IsTrue(lens != same, L"diffraction", LINE_INFO());
+        }
+
         TEST_METHOD(differsByFieldOfView)
         {
             {

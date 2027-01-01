@@ -57,6 +57,7 @@
 #include "scenemodel/camera_compilation.h"
 #include "scenemodel/color_conversion.h"
 #include "scenemodel/device_palette.h"
+#include "scenemodel/lens_compilation.h"
 #include "scenemodel/droplet_heat_share.h"
 #include "scenemodel/form_compilation.h"
 #include "scenemodel/lamp_heat.h"

@@ -87,6 +87,9 @@ namespace raytracerui
         static Int2 getXY(LPARAM lParam) noexcept;
 
     protected:
+        // the next click in the view sets the focus of the scene camera's lens (the explorer's Focus on a click)
+        bool focusPickPending{false};
+
         // the range of the tile size (RaytraceParameters::tileSize): G halves it, H doubles it, the Config panel's
         // slider spans it
         static constexpr ASizeT MIN_TILE_SIZE = 1;
@@ -118,6 +121,13 @@ namespace raytracerui
 
         // Shows the images as the device around that sensor has them, by the scene's light
         void applySceneDevice() noexcept;
+
+        // Sees the next renders through the scene model's lens, by the scene's size
+        void applySceneLens() noexcept;
+
+        // Focuses the scene camera's lens on what the last render shows at the window position, by its depth map,
+        // and renders the view again; nothing where the image shows the background
+        void focusAt(const Int2& position);
 
         // The apparent temperature (kelvins) of what the cursor points at in the last render, a thermal camera's; none
         // where the cursor isn't over the image

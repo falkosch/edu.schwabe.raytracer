@@ -182,6 +182,13 @@ namespace raytracerui
             parameters.perspectiveFOV, convert<Float2>(max(screenSize, One<Size2>())), parameters.perspectiveZPlanes
         );
         parameters.camera->setViewMatrix(scenemodel::compileCamera(camera));
+        applySceneLens();
+    }
+
+    void WindowsRaytracerUI::applySceneLens() noexcept
+    {
+        const auto& model = session->model();
+        parameters.lens = scenemodel::compileLens(model.camera, model.heat.unitsPerMeter);
     }
 
     void WindowsRaytracerUI::applySceneSensor() noexcept
@@ -202,11 +209,45 @@ namespace raytracerui
     void WindowsRaytracerUI::applySceneDevice() noexcept
     {
         const auto& model = session->model();
+        applySceneLens();
         setDeviceLook(
             scenemodel::compileDevice(
                 model.camera, scenemodel::SceneCompiler::whiteIlluminance(model.heat, model.background)
             )
         );
+    }
+
+    void WindowsRaytracerUI::focusAt(const Int2& position)
+    {
+        auto& camera = session->edit().camera;
+        if (!camera.lens || !renderedDepthMap)
+        {
+            return;
+        }
+        const auto window = convert<Float2>(position) + Half<Float2>();
+        const auto projection = screenProjection();
+        const auto resolution = renderedDepthMap->getResolution();
+        const auto pixel = projection.imagePixel(window, resolution);
+        if (!pixel)
+        {
+            return;
+        }
+        // the map holds the logarithm of how far the pinhole's ray through the pixel goes from the near plane
+        // (RaytraceParameters::rawMaps), for a ray that hits nothing that of the rays' reach: nothing to focus on
+        // (with a margin: the logarithm and back don't round to the reach itself)
+        const auto logDistance = x(renderedDepthMap->getData()[y(*pixel) * x(resolution) + x(*pixel)]);
+        if (!(logDistance < std::log(parameters.maxDistance) - One<Float>()))
+        {
+            return;
+        }
+        const auto distance = std::exp(logDistance);
+        const auto [eye, toNearPlane] = projection.rayThrough(window);
+        camera.lens->focusDistance =
+            projection.depth(eye + toNearPlane + normalize3(toNearPlane) * Float4(distance));
+        session->markEdited();
+        applySceneLens();
+        triggerCameraPreview();
+        InvalidateRect(hWnd, nullptr, FALSE);
     }
 
     std::optional<Float> WindowsRaytracerUI::temperatureAtCursor() const noexcept
@@ -393,7 +434,12 @@ namespace raytracerui
             {
                 // a click: selects what it picks in Object or Light mode, or nothing; Camera mode leaves the selection
                 leftClickPending = false;
-                if (interactionMode != InteractionMode::Camera)
+                if (focusPickPending)
+                {
+                    focusPickPending = false;
+                    focusAt(position);
+                }
+                else if (interactionMode != InteractionMode::Camera)
                 {
                     const auto window = convert<Float2>(position) + Half<Float2>();
                     session->selection = picker.pick(window, interactionMode, *session, screenProjection());

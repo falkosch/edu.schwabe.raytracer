@@ -8,6 +8,8 @@
 #include "raytracing/PassLoad.h"
 #include "raytracing/PixelFeatures.h"
 #include "raytracing/PixelRays.h"
+#include "raytracing/shading/lens/diffract_image.h"
+#include "raytracing/shading/lens/smooth_blurred_guides.h"
 #include "raytracing/RenderProgress.h"
 #include "raytracing/SubSampleSpread.h"
 #include "raytracing/even_pixel_contexts.h"
@@ -1241,6 +1243,28 @@ namespace raytracer
         // adaptive sampling judges a pixel by the spread of its sub-samples, which needs a few of them
         constexpr Size2::ValueType AdaptiveSubSamples = 4;
 
+        // Through a lens: the pixels of its blur's diameter per primary ray that a pixel takes where what it sees lies
+        // out of focus (RaytraceBaseParameters::dofPrimaryRays), in previews and full renders alike
+        constexpr auto BlurPerPrimaryRay = static_cast<Float>(2);
+
+        // The primary rays of a pixel whose blur is that wide: one per BlurPerPrimaryRay, at most `most`, in whole
+        // rounds over the pixel's sub-samples (each of which takes as many), and at least one round
+        [[nodiscard]] Size2::ValueType primaryRaysOfBlur(
+            const Float blurDiameter, const ASizeT most, const Size2::ValueType subSamples
+        ) noexcept
+        {
+            // (a blur that is no number takes one)
+            const auto rays = std::ceil(blurDiameter / BlurPerPrimaryRay);
+            const auto asked = rays > One<Float>()
+                                   ? static_cast<Size2::ValueType>(
+                                         min(rays, static_cast<Float>(max(most, One<ASizeT>())))
+                                     )
+                                   : One<Size2::ValueType>();
+            const auto rounds = (asked + subSamples - One<Size2::ValueType>()) / subSamples;
+            const auto mostRounds = static_cast<Size2::ValueType>(most) / subSamples;
+            return max(min(rounds, mostRounds), One<Size2::ValueType>()) * subSamples;
+        }
+
         // With lines in a few sub-samples (concentratesLines), the first round's error pairs a pixel's sub-samples with
         // those of the pixel this many columns on in its tile row (SubSampleSpread::pairedError): not a neighbour
         // (AdaptiveRounds takes the 3 x 3 around a pixel), so that a pixel's own samples don't decide its rounds
@@ -1357,6 +1381,8 @@ namespace raytracer
         HDRImage& guides;
         HDRImage& albedos;
         HDRImage& moments;
+        // per pixel the widest blur that the primary rays of a denoised preview saw (Raytracer::lensBlurs), or null
+        std::vector<Float>* lensBlurs{};
         // the pixels' spectra in their bins, where the parameters ask for them (RaytraceParameters::spectralOutput)
         SpectralImage* spectralImage;
         // the light the fog scatters towards the pixels' primary rays, filtered apart from the image; null without fog
@@ -1578,6 +1604,10 @@ namespace raytracer
         if (!frame.cancelled())
         {
             denoise(frame);
+        }
+        if (!frame.cancelled())
+        {
+            diffract(frame);
         }
         if (causticNets)
         {
@@ -1871,6 +1901,12 @@ namespace raytracer
     void Raytracer::tracePixels(Frame& frame)
     {
         const auto tilesCount = static_cast<ASizeT>(frame.tiles.count());
+        if (frame.rays.throughLens && frame.denoising)
+        {
+            const auto resolution = frame.guides.getResolution();
+            lensBlurs.resize(x(resolution) * y(resolution));
+            frame.lensBlurs = &lensBlurs;
+        }
         frame.progress.beginPass(RenderProgress::Pass::FirstRound, tilesCount);
         auto firstRoundLoad = PassLoad("first round", running.logPassLoad);
         auto adaptiveLoad = PassLoad("adaptive rounds", running.logPassLoad);
@@ -1935,6 +1971,27 @@ namespace raytracer
         }
     }
 
+    namespace
+    {
+        // What the pinhole sees through the middle of a pixel whose rays go through a lens: how far its hit is, and
+        // the hit's object in the pass index map (0: none). Outlines and picking stay the pinhole's, where every
+        // object has one place
+        [[nodiscard]] Float pinholeHit(const SceneShader& sceneShader, const RayCast& rayCast, UInt_32& passIndex)
+        {
+            SceneIntersection intersection;
+            const auto distance = sceneShader.findNearestIntersection(rayCast, nullptr, intersection);
+            if (outOfReach(rayCast, distance))
+            {
+                return rayCast.maxDistance;
+            }
+            // every object that is shaded is an ObjectShader (Raytracer::traceSurface)
+            assert(dynamic_cast<const ObjectShader*>(intersection.object));
+            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast)
+            passIndex = static_cast<const ObjectShader*>(intersection.object)->getPassIndex();
+            return distance;
+        }
+    }
+
     // The first round of a tile's pixels: each pixel's primary rays are generated where they are traced
     void Raytracer::traceFirstRound(
         Frame& frame, const Size2& tileStart, const Size2& tileExtent, RaytracerCache& cache
@@ -1946,6 +2003,10 @@ namespace raytracer
         const auto perSubSample = frame.perSubSample;
         const auto cullingMask = frame.viewMedium.cullingMask(configuration.cullingOrientation);
         const auto& resolution = configuration.image->getResolution();
+        const auto throughLens = rays.throughLens;
+        // the further rays of a blurred pixel count after those of the adaptive rounds (their seeds, strata and points
+        // of the lens)
+        const auto laterRays = subSamplesCount * static_cast<Size2::ValueType>(frame.adaptiveRounds);
         cache.statistics.primaryRays += x(tileExtent) * y(tileExtent) * subSamplesCount;
 
         // the luminances of a tile row's sub-samples, a pixel's in blocks of 8 lanes, for the paired errors (a tile
@@ -1993,29 +2054,69 @@ namespace raytracer
                 const auto context = pixelContext(pixel, perSubSample);
                 // the sub-samples of a pixel continue one sample sequence, the one of its first sub-sample
                 const auto strataSeed = primarySeed(imageIndex, Zero<ASizeT>(), configuration.seedOffset);
+                const auto pixelDepthMask = x_yzw(Infinity<Float4>(), NegativeInfinity<Float4>());
+                auto lensOrder = PixelRays::LensOrder();
+                auto raysOfPixel = subSamplesCount;
+                if (throughLens)
+                {
+                    // the pass index and the depth are the pinhole's
+                    lensOrder = rays.lensOrderOf(strataSeed);
+                    const auto pinhole = RayCast(
+                        rays.setupRayOfPixel(nearTL, farTL), cullingMask, Zero<Size2>(), configuration.maxDistance
+                    );
+                    cache.statistics.primaryRays += One<ASizeT>();
+                    const auto distance = pinholeHit(
+                        *configuration.sceneShader, pinhole, (*configuration.passIndexMap)[imageIndex]
+                    );
+                    store(
+                        rays.superSampledPixelDepth(PixelRays::samplePixelDepth(pixelDepthMask, Float4(distance))),
+                        configuration.depthMap->getData() + imageIndex
+                    );
+                    raysOfPixel = primaryRaysOfBlur(
+                        rays.blurDiameter(rays.viewDepth(pinhole.ray, distance)), configuration.dofPrimaryRays,
+                        subSamplesCount
+                    );
+                }
 
                 auto spread = SubSampleSpread();
+                // through a lens, a pixel's primary rays: as many as the most blurred of what they see asks for (a
+                // sharp pixel beside a blurred edge), in rounds over its sub-samples
+                auto blurredRays = raysOfPixel;
+                auto widestBlur = Zero<Float>();
                 // Timing for each pixel: its last sub-sample's
                 auto start = Zero<Int_64>();
-                for (auto s = Zero<Size2::ValueType>(); s < subSamplesCount; ++s)
+                for (auto s = Zero<Size2::ValueType>(); s < raysOfPixel; ++s)
                 {
                     // Read start-time
                     start = perPixelTiming();
 
-                    // interpolate the camera-point's top-left on the view-plane
+                    // interpolate the camera-point's top-left on the view-plane (a blurred pixel's further rounds
+                    // see its sub-samples again, at their wavelengths, through other points of the lens)
+                    const auto gridSample = s % subSamplesCount;
+                    const auto sample = s < subSamplesCount ? s : s + laterRays;
+                    const auto pinholeRay = rays.setupRayOfSampleInPixel(gridSample, nearTL, farTL);
                     const auto rayCast = RayCast(
-                        rays.setupRayOfSampleInPixel(s, nearTL, farTL), cullingMask, Zero<Size2>(),
-                        configuration.maxDistance
+                        throughLens ? rays.rayThroughLens(pinholeRay, lensOrder, sample) : pinholeRay, cullingMask,
+                        Zero<Size2>(), configuration.maxDistance
                     );
                     auto raytrace = Raytrace(
                         rayCast, nullptr, Zero<ASizeT>(), One<Float>(),
-                        &frame.spectralContexts[s * perSubSample + context],
-                        primarySeed(imageIndex, s, configuration.seedOffset)
+                        &frame.spectralContexts[gridSample * perSubSample + context],
+                        primarySeed(imageIndex, sample, configuration.seedOffset)
                     );
                     raytrace.strataSeed = strataSeed;
-                    raytrace.stratum = static_cast<UInt_32>(s);
-                    raytrace.cone = rays.coneOf(rayCast.ray);
+                    raytrace.stratum = static_cast<UInt_32>(sample);
+                    raytrace.cone = throughLens ? rays.lensConeOf(rayCast.ray) : rays.coneOf(rayCast.ray);
                     takeWidth(raytrace);
+                    if (raysOfPixel > subSamplesCount)
+                    {
+                        // a blurred pixel's primary rays share the pixel: each hit's budget of shadow, glossy and
+                        // diffuse rays is its share of the sub-samples', not a whole sub-sample's, with which 8
+                        // primary rays took a preview 7 times the pinhole's time (the Portrait scene's first round:
+                        // 25 s for 3.7)
+                        raytrace.visibilityIndex = static_cast<Float>(subSamplesCount)
+                            / static_cast<Float>(raysOfPixel);
+                    }
 
                     auto features = PixelFeatures();
                     if (frame.denoising)
@@ -2028,11 +2129,21 @@ namespace raytracer
                         fog = Frame::primaryFog(pixel);
                         raytrace.fog = &fog;
                     }
-                    if (raytrace.stratum == frame.passIndexSubSample)
+                    if (raytrace.stratum == frame.passIndexSubSample && !throughLens)
                     {
                         raytrace.passIndex = &(*configuration.passIndexMap)[imageIndex];
                     }
                     const auto hit = trace(raytrace, cache);
+                    if (throughLens)
+                    {
+                        const auto blur = rays.blurDiameter(rays.viewDepth(rayCast.ray, x(hit.depth)));
+                        // (one that is no number counts as none)
+                        widestBlur = blur > widestBlur ? blur : widestBlur;
+                        blurredRays = max(
+                            blurredRays, primaryRaysOfBlur(blur, configuration.dofPrimaryRays, subSamplesCount)
+                        );
+                        raysOfPixel = blurredRays;
+                    }
                     const auto& contextOfRay = *raytrace.spectralContext;
                     const auto light = primaryLight(frame.seen(hit, contextOfRay), contextOfRay);
                     if (frame.fogImage)
@@ -2051,10 +2162,12 @@ namespace raytracer
                     }
 
                     // Fill depth information and store it in depthMap
-                    const auto pixelDepthMask = x_yzw(Infinity<Float4>(), NegativeInfinity<Float4>());
-                    const auto depth =
-                        rays.superSampledPixelDepth(PixelRays::samplePixelDepth(pixelDepthMask, hit.depth));
-                    store(depth, configuration.depthMap->getData() + imageIndex);
+                    if (!throughLens)
+                    {
+                        const auto depth =
+                            rays.superSampledPixelDepth(PixelRays::samplePixelDepth(pixelDepthMask, hit.depth));
+                        store(depth, configuration.depthMap->getData() + imageIndex);
+                    }
 
                     if (frame.subSampleMoments)
                     {
@@ -2071,12 +2184,31 @@ namespace raytracer
                     }
                     if (paired)
                     {
-                        rowLuminances[column * blocks + s / 8][static_cast<ASizeT>(s % 8)] =
-                            SubSampleSpread::luminanceOf(displayRGB.value);
+                        // (the first round over the sub-samples: the partner's are at the same wavelengths)
+                        if (s < subSamplesCount)
+                        {
+                            rowLuminances[column * blocks + s / 8][static_cast<ASizeT>(s % 8)] =
+                                SubSampleSpread::luminanceOf(displayRGB.value);
+                        }
                     }
                     else if (frame.adaptiveRounds > Zero<ASizeT>())
                     {
                         spread.add(displayRGB.value);
+                    }
+                }
+                if (frame.lensBlurs)
+                {
+                    (*frame.lensBlurs)[imageIndex] = widestBlur;
+                }
+                if (raysOfPixel != subSamplesCount)
+                {
+                    // the mean of a blurred pixel's primary rays (each was added as a sub-sample's share)
+                    cache.statistics.primaryRays += raysOfPixel - subSamplesCount;
+                    const auto share = static_cast<Float>(subSamplesCount) / static_cast<Float>(raysOfPixel);
+                    store(Float4(outputPixel) * Float4(share), outputPixel);
+                    if (frame.spectralImage)
+                    {
+                        (*frame.spectralImage)[imageIndex] *= Float8(share);
                     }
                 }
                 if (frame.fogImage)
@@ -2157,6 +2289,8 @@ namespace raytracer
         const auto cullingMask = frame.viewMedium.cullingMask(configuration.cullingOrientation);
         const auto strataSeed = primarySeed(imageIndex, Zero<ASizeT>(), configuration.seedOffset);
         const auto context = pixelContext(pixel, perSubSample);
+        const auto throughLens = rays.throughLens;
+        const auto lensOrder = throughLens ? rays.lensOrderOf(strataSeed) : PixelRays::LensOrder();
 
         // the pixel holds the mean of the first round, and in denoised frames the fog's light besides
         const auto firstRound =
@@ -2174,9 +2308,10 @@ namespace raytracer
             for (auto s = Zero<Size2::ValueType>(); s < subSamplesCount; ++s)
             {
                 const auto subSample = round * subSamplesCount + s;
+                const auto pinholeRay = rays.setupRayOfSampleInPixel(s, shiftedNearTL, shiftedFarTL);
                 const auto rayCast = RayCast(
-                    rays.setupRayOfSampleInPixel(s, shiftedNearTL, shiftedFarTL), cullingMask, Zero<Size2>(),
-                    configuration.maxDistance
+                    throughLens ? rays.rayThroughLens(pinholeRay, lensOrder, subSample) : pinholeRay, cullingMask,
+                    Zero<Size2>(), configuration.maxDistance
                 );
                 auto raytrace = Raytrace(
                     rayCast, nullptr, Zero<ASizeT>(), One<Float>(),
@@ -2185,7 +2320,7 @@ namespace raytracer
                 );
                 raytrace.strataSeed = strataSeed;
                 raytrace.stratum = static_cast<UInt_32>(subSample);
-                raytrace.cone = rays.coneOf(rayCast.ray);
+                raytrace.cone = throughLens ? rays.lensConeOf(rayCast.ray) : rays.coneOf(rayCast.ray);
                 takeWidth(raytrace);
                 auto fog = PrimaryFog();
                 if (frame.fogImage)
@@ -2236,6 +2371,11 @@ namespace raytracer
         const auto denoisingLoad = PassLoad("denoising", running.logPassLoad);
         auto& guides = frame.guides;
         auto& albedos = frame.albedos;
+        // where a lens blurs, the guides of what the blur shows
+        if (frame.lensBlurs)
+        {
+            smoothBlurredGuides(guides, albedos, *frame.lensBlurs);
+        }
         // the guides' means over the hits; pixels without any keep depth 0
         const auto count = static_cast<int>(x(guides.getResolution()) * y(guides.getResolution()));
 #pragma omp parallel for
@@ -2261,6 +2401,27 @@ namespace raytracer
             frame.fogImage->addFiltered(*running.image, frame.spectralImage);
         }
         denoisingLoad.finish();
+    }
+
+    void Raytracer::diffract(Frame& frame)
+    {
+        const auto& lens = running.lens;
+        // (a sensor's image without its spectra has no wavelengths to spread by)
+        if (!lens.isOpen() || !lens.diffracts || (running.sensor && !frame.spectralImage))
+        {
+            return;
+        }
+        const auto diffractionLoad = PassLoad("diffraction", running.logPassLoad);
+        const auto columns = static_cast<ASizeT>(x(running.image->getResolution()));
+        const auto phase = lens.pixelPhase(PixelRays::sensorDistance(running.view, lens.sensorWidth), columns);
+        const auto result =
+            diffractImage(*running.image, frame.spectralImage, shading::ApertureShape(lens.blades), phase);
+        diffractionLoad.finish();
+        Log.info([result]
+        {
+            return "Diffraction: " + std::to_string(result.sources) + " pixels' light over "
+                + std::to_string(result.reach) + " pixels";
+        });
     }
 
     // The light along a ray and how far it goes: that of the surface it hits, or of the background

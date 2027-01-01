@@ -171,7 +171,9 @@ on what lies in it, one bounce of diffuse interreflection (cosine-weighted rays 
 interpolated from an irradiance cache), subsurface scattering by a reflectance profile (Christensen and Burley 2015,
 entry points by probe rays, King et al. 2013) or by a random walk through the object (light through thin parts; touching
 objects of one medium share their light), thin translucency (a diffuse transmission lobe: leaves, paper, lampshades),
-milk glass, many-light sampling at the hits of diffuse rays, adaptive sampling of noisy pixels, textures, environments,
+milk glass, a camera's lens (depth of field by primary rays through an opening of any number of blades, up to 32 per
+pixel where it blurs, in previews and full renders; the light that the opening's edge bends as a filter
+over the finished image, the rays around bright lights), many-light sampling at the hits of diffuse rays, adaptive sampling of noisy pixels, textures, environments,
 cutouts and normal maps filtered over each ray's footprint (mip levels, ray cones, up to 16 lookups along a long
 footprint), an edge-avoiding a-trous denoiser guided by
 normals, depths and albedos, fog (volumes of air that scatter the lights' light once: beams, halos and shadow shafts
@@ -224,7 +226,7 @@ halos and round image, a thermal camera's pixels and noise)
 ### scenemodel (`sources/scenemodel/`)
 
 The UX-centric scene model, separate from the raytracer's technical model: named lights and objects, the camera
-(position, look-at point, field of view), colours as picked in a colour space (sRGB, linear sRGB, XYZ, xyY, HSV,
+(position, look-at point, field of view, a lens by its f-number, focus, sensor and blades), colours as picked in a colour space (sRGB, linear sRGB, XYZ, xyY, HSV,
 blackbody, D65, A, a lamp, a narrow band, a measured or parametric spectrum or emission), Euler angles, brightness in
 units a user tunes. Scene files are JSON (`data/scenes/*.json`, `data/scenes/scene.schema.json`, read and written with
 Boost.JSON); `SceneCompiler` turns the model into the raytracer's `Scene` and keeps it in step with edits. UX data never
@@ -246,7 +248,8 @@ lights), Form Lights, Mesh Lights (fine meshes and a tube along a path as lights
 Projections, Spot Reflectors; photometric lights: Photometric, Luminaires (with a size); sky and air: Outdoors (a
 terrace with a sundial under a physical sky with its sun), Alien Sky (dusk with two suns, two moons, a ringed planet and
 the first stars, placed by their orbits, and clouds lit from below), Fog Shapes (fogs in the shape of CSG forms and a
-mesh); sensors: Night Yard (an image intensifier, an infrared illuminator), Infrared Garden (colour infrared), Thermal
+mesh); camera: Lens (depth of field and the rays around
+lamps), Portrait (a dragon's head before a bright room that a portrait lens blurs); sensors: Night Yard (an image intensifier, an infrared illuminator), Infrared Garden (colour infrared), Thermal
 Kitchen (heat). All but Procedural and Meshes (built in code) are scene files in `data/scenes`; none has an ambient
 light. Measurements name scenes as they were called then: Lighting is Light Colors now, Shading is Textures, Showcase is
 Studio, Lamps is Color Rendering, Clear Sky is part of Outdoors, and Procedural was a grid of 8000 spheres and boxes
@@ -452,6 +455,7 @@ the performance review below takes scenes of its own.
       `halloween-thermal.png` and `space-station-thermal.png` from a copy of the scene with `"temperatureRange"` in its
       camera, `[19, 30]` and `[19, 23]`: a few degrees don't fill the palette then
     - `<id>-night-vision.png`: `--sensor=intensifier-3`
+    - `portrait.png`: `--full-render-denoise=1` (a blur of 46 pixels is grainy at 3 x 3 samples)
 
   A scene that doesn't load leaves the last `ray-traced.png` in place: check the log for errors and the image's time.
   The README shows them in one layout: the two large ones over the full width, all others in HTML tables of three equal

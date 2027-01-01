@@ -573,6 +573,33 @@
               "description": "The temperature difference at 30 degrees Celsius that is as large as the thermal camera's noise, in thousandths of a degree"
             }
           }
+        },
+        "lens": {
+          "description": "The lens that the camera sees the scene through: what isn't in focus blurs into discs of its opening's shape. {} is an f/2.8 lens before a 35 mm film's frame, focused on the look-at point. Left out, a pinhole: everything is sharp",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "fNumber": {
+              "type": "number", "exclusiveMinimum": 0, "default": 2.8,
+              "description": "The focal length per the opening's diameter: the smaller, the wider the opening and the stronger the blur"
+            },
+            "focusDistance": {
+              "type": "number", "exclusiveMinimum": 0,
+              "description": "How far from the camera the plane lies that is in focus, in the scene's units. Left out, the look-at point's distance"
+            },
+            "sensorWidth": {
+              "type": "number", "exclusiveMinimum": 0, "default": 36,
+              "description": "The width in millimetres of the sensor that takes the image's width. With the field of view it gives the focal length, and that with the f-number the opening (heat.unitsPerMeter tells how large the scene is)"
+            },
+            "blades": {
+              "type": "integer", "minimum": 0, "not": {"enum": [1, 2]}, "default": 0,
+              "description": "The blades of the opening: the corners of the discs that lights out of focus blur into. 0: a circle"
+            },
+            "diffraction": {
+              "type": "boolean", "default": true,
+              "description": "Whether the opening's edge bends the light: rays around what is far brighter than the rest of the image, as many as the blades (twice as many for an odd number), or a round opening's glow; the smaller the opening, the stronger"
+            }
+          }
         }
       },
       "allOf": [

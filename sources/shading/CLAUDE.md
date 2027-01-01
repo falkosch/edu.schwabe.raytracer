@@ -117,3 +117,9 @@ The tests check the lobes through the interface (`lobe_checks.h`): the samples' 
 - `scrambled_sobol_point.h` -- `scrambledSobolPoint(seed, index)`: a point of Sobol's sequence in 8 dimensions, one per
   lane (Joe and Kuo's direction numbers), Owen scrambled by a hash: where a sample needs more than three variables
   that don't follow each other (the photons' starts)
+- `ApertureShape` -- the opening of a camera's lens: a circle of the radius 1, or from three blades on the regular
+  polygon with its corners on it. `point(xi)` maps two uniform numbers evenly onto it and without jumps (Shirley and
+  Chiu's concentric map for a radius and an angle; in a polygon the angle runs evenly along the outline, and the
+  point lies the radius's share of the way from the middle to the outline's point there: area-preserving, no
+  trigonometry per point). The primary rays' origins, and the shape whose far field raytracing's `DiffractionKernel`
+  takes

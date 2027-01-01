@@ -55,13 +55,17 @@ MessageLoopBasedUI (abstract, Windows message loop)
   or selected one with a line from its middle to the side it faces, the room's (`portalNormal`); nothing in Camera mode
 - `SceneExplorer` -- the F5 panel: one tree in a table of two columns (the labels in a resizable column fitted to the
   longest label at a material's depth, the values filling the rest). The scene's notes, environment (camera: position,
-  look-at point, field of view, *Use current view*, *Back to it*, the sensor with the wavelengths it sees and, for one
+  look-at point, field of view, *Use current view*, *Back to it*, its *Lens* (a tick; the f-number, the focus *At the
+  look-at point* or a *Focus distance*, *Focus on a click*: the next left click in the view, in any mode, sets the
+  distance to what the image shows there, by the render's depth map (`WindowsRaytracerUI::focusAt`), the sensor's width
+  in millimetres, *Blades* with their number, *Diffraction*, and the focal length and the opening that these come to as
+  a readout; an edit renders the view through it without moving the view, `Changes::lens`), the sensor with the wavelengths it sees and, for one
   of a single channel, its palette, *Automatic gain*, or a thermal camera's temperatures (*Automatic* or the coldest and
   the warmest), and for an image intensifier or a thermal camera *Device's look* with what its data sheet tells and, for
   a tube, *White at*, the illuminance that stands for white, by which it counts its photons; *Heat*, with a thermal
   camera alone: the air's and an open sky's temperature, the wind, *White at*, the air's daily range (under a physical
   sky), its humidity and the air's pressure (what has no effect without air is hidden); *Units per metre*, with a
-  thermal camera, a sky with air or waves on water;
+  thermal camera, a lens, a sky with air or waves on water;
   ambient light (its colour and brightness, or *From background*:
   the background's mean radiance times a share, with its brightness as a readout); background color and brightness (and
   *Environment light*: whether it lights as an image and a sky do), environment image (its rotation and brightness) or
@@ -194,6 +198,7 @@ MessageLoopBasedUI (abstract, Windows message loop)
 | `SUBSURFACE_SAMPLES`         | 32            | 32    |
 | `MANY_LIGHT_SAMPLES`         | 32            | 32    |
 | `FOG_SAMPLES`                | 8             | 8     |
+| `DOF_PRIMARY_RAYS`          | 32            | 32    |
 | `CAUSTIC_PHOTONS`            | 131072        | 131072 |
 | `GLOSSY_CLAMP`               | 4             | 4     |
 | `REGULARIZE_PATHS`           | on            | on    |
@@ -451,6 +456,22 @@ and glass under an image of a sky became today's Outdoors; Procedural was a grid
   layer) with a lamp at its centre; in the middle smoke in a hollow glass ball, in which the beam from above shows; a
   thin haze everywhere
 
+### Camera
+
+- `lens` (`scenes/lens.json`) -- a gold bunny on a mirroring table among fairy lights at night, 0.6 m before a 35 mm
+  camera with an f/4 lens of six blades that is focused on it, in metres: five lamps of 2 mm beside the bunny, in
+  focus, with the six rays that the blades' edges bend their light into (and the lanterns' small images in a chrome
+  ball), 22 lanterns of 5 cm 2 to 9 m behind it, blurred into discs of the opening's shape, the farther the brighter,
+  so that the discs are alike. Written by `tools/make_lens_scene.py`. 2.1 s as a preview, whose
+  discs are speckled: a ray finds a lantern by its share of the blur
+- `portrait` (`scenes/portrait.json`) -- a very shallow depth of field, as a portrait lens has it: a glazed dragon on
+  a table, 0.7 m before a 35 mm camera with about 75 mm at f/2.8 and seven blades, focused on its head; the head and
+  the neck fill the frame, the wings and the body leave it and blur. Behind it a bright living room, 2 to 5 m away,
+  as a blur of many things (up to 46 pixels wide in a preview): a shelf full of books, vases, bowls and figures with
+  a string of 12 small lamps (heptagons), an armchair, a side table, plants, pictures, a floor lamp; daylight from a
+  window at the left. 312 objects, 16 lights, in metres, written by `tools/make_portrait_scene.py`. 8.2 s as a
+  preview (4.8 s with `--dof-primary-rays=0`)
+
 ### Sensors
 
 Scenes that a device sees (`CameraModel::sensor`); the explorer's camera, or `--sensor=<name>`, switches it, back to the
@@ -546,6 +567,11 @@ option's value, 3 after an abort.
 - `--fog-samples=<n>` -- replace `FOG_SAMPLES`, the most samples of the lights' light that a scene's fog scatters
   towards a ray, a shadow ray each (0 for an estimate without shadows, the fastest: beams without shafts and gobos'
   patterns; a Config slider, *Fog Points*, only in scenes with fog)
+- `--dof-primary-rays=<n>` -- replace `DOF_PRIMARY_RAYS`, the most primary rays that a pixel takes where the scene
+  camera's lens blurs it, one per two pixels of the blur's diameter, in previews and full renders alike (0 for the
+  pinhole's image, sharp all over and the fastest; a Config slider, *DoF Primary Rays*, only with a lens). The
+  super-sampling is the anti-aliasing alone: a pixel takes a primary ray per sub-sample at least, and those of its
+  blur in whole rounds over its sub-samples (with 3 x 3 sub-samples and 32: 9, 18 or 27)
 - `--caustic-photons=<n>` -- replace `CAUSTIC_PHOTONS`, how many photons the lights send at glass and mirrors for the
   light that these throw on diffuse surfaces (a lens's focus, a mirror's patch, a prism's rainbow; 0 for none: glass
   shadows as if it didn't bend the light; a Config slider, *Caustic Photons*, in thousands, up to 4 million: with

@@ -5,6 +5,7 @@
 #include "scene/Camera.h"
 
 #include "RaytraceObserver.h"
+#include "ThinLens.h"
 
 #include <memory>
 
@@ -73,6 +74,9 @@ namespace raytracer {
     // wavelengths, and the image holds its signal in the display-linear colours it shows its channels in (one channel:
     // a grey). None by default: the observer
     std::shared_ptr<const spectral::SensorResponse> sensor;
+
+    // The lens the camera sees the scene through; none by default: a pinhole, everything sharp
+    ThinLens lens;
 
     RaytraceObserver *observer;
 

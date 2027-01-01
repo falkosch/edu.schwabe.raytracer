@@ -2,7 +2,9 @@
 
 #include <WindowsRaytracerUI.h>
 
+#include <cmath>
 #include <functional>
+#include <limits>
 #include <memory>
 
 namespace raytracerui::test
@@ -67,6 +69,18 @@ namespace raytracerui::test
             void setMode(const InteractionMode mode)
             {
                 interactionMode = mode;
+            }
+
+            // The depth map of the image shown, whose rays reach so far, and the explorer's "Focus on a click"
+            void showDepths(std::shared_ptr<const raytracer::HDRImage> map, const Float reach)
+            {
+                renderedDepthMap = std::move(map);
+                parameters.maxDistance = reach;
+            }
+
+            void awaitFocusClick()
+            {
+                focusPickPending = true;
             }
 
             [[nodiscard]] const SceneSelection& hoveredItem() const
@@ -295,6 +309,49 @@ namespace raytracerui::test
                 static_cast<Float>(1e-5), L"scaled from the press", LINE_INFO()
             );
             Assert::IsTrue(static_cast<bool>(fixture.pending), L"committed", LINE_INFO());
+        }
+
+        // After the explorer's "Focus on a click", the next left click sets the lens's focus distance to what the image
+        // shows there, by the render's depth map, and selects nothing; a click at the background leaves it
+        TEST_METHOD(aClickFocusesTheLensOnWhatItShows)
+        {
+            enterDataDirectory();
+            WindowFixture fixture;
+            fixture.ui->setMode(InteractionMode::Object);
+            fixture.session.edit().camera.lens = LensModel{};
+            // the left half's ray goes 2 on from the near plane (0.01 from the camera), the right half's hits nothing
+            constexpr auto Reach = std::numeric_limits<Float>::max();
+            auto depths = std::make_shared<raytracer::HDRImage>(Size2(2, 1));
+            depths->getData()[0] = Float4(static_cast<Float>(std::log(2.0)));
+            depths->getData()[1] = Float4(std::log(Reach));
+            fixture.ui->showDepths(depths, Reach);
+            const auto renders = fixture.ui->renders;
+
+            // (just left of the middle: along the view's axis)
+            fixture.ui->awaitFocusClick();
+            fixture.send(WM_LBUTTONDOWN, fixture.width / 2 - 1, fixture.middleY());
+            fixture.send(WM_LBUTTONUP, fixture.width / 2 - 1, fixture.middleY());
+            const auto& lens = fixture.session.model().camera.lens;
+            Assert::IsTrue(lens && lens->focusDistance, L"a focus distance", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(2.01), *lens->focusDistance, static_cast<Float>(1e-3), L"the depth there",
+                LINE_INFO()
+            );
+            Assert::IsTrue(fixture.session.selection == SceneSelection{}, L"the click selected nothing", LINE_INFO());
+            Assert::AreEqual(renders + 1, fixture.ui->renders, L"rendered through the lens", LINE_INFO());
+
+            fixture.ui->awaitFocusClick();
+            fixture.send(WM_LBUTTONDOWN, fixture.rightX(), fixture.middleY());
+            fixture.send(WM_LBUTTONUP, fixture.rightX(), fixture.middleY());
+            Assert::AreEqual(
+                static_cast<Float>(2.01), *lens->focusDistance, static_cast<Float>(1e-3), L"the background: as it was",
+                LINE_INFO()
+            );
+
+            // the click after it picks again
+            fixture.send(WM_LBUTTONDOWN, fixture.leftX(), fixture.middleY());
+            fixture.send(WM_LBUTTONUP, fixture.leftX(), fixture.middleY());
+            Assert::IsTrue(fixture.session.selection == Ball, L"selects the ball", LINE_INFO());
         }
 
         // Light mode's right-drag moves a directional light's anchor along z (its direction stays); without an anchor

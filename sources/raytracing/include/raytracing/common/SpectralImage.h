@@ -15,6 +15,7 @@ namespace raytracer
     namespace spectral
     {
         class SensorResponse;
+        struct SignalContext;
         struct WavelengthRange;
     }
 
@@ -52,6 +53,9 @@ namespace raytracer
 
         // The middle of bin k's wavelengths in nm
         [[nodiscard]] Float binCenter(ASizeT bin) const noexcept;
+
+        // What takes the bins to the image's colours: the sensor's, or the observer's of bins constant over their 50 nm
+        [[nodiscard]] spectral::SignalContext getSignal() const noexcept;
 
         // The bins' colours, sRGB-linear as the render's image: each bin constant over its 50 nm, as the spectral
         // OpenEXR layout converts a file (spectral::makeBinnedXYZContext), or as the sensor shows them. They differ

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "DeviceModel.h"
+#include "LensModel.h"
 
 #include <raytracing/shading/color/Palette.h>
 #include <raytracing/shading/spectral/Sensor.h>
@@ -15,7 +16,7 @@ namespace scenemodel
     // Where the scene is seen from: the camera's position, the point it looks at (the horizon level: the camera
     // doesn't roll) and its vertical field of view in degrees. Opening a scene, and resetting the camera, moves the
     // view there. The defaults are the start camera the scenes were composed for. And what sees it: the sensor in the
-    // place of the human eye, and how its image shows
+    // place of the human eye, how its image shows, and the lens before it
     struct CameraModel
     {
         Float3 position{Zero<Float>(), Zero<Float>(), static_cast<Float>(3.2)};
@@ -38,6 +39,9 @@ namespace scenemodel
         // The device around the sensor of an image intensifier or a thermal camera, whose noise, halos and resolution
         // the image shows; none: a perfect one
         std::optional<DeviceModel> device{};
+
+        // The lens that it sees the scene through; none: a pinhole, everything sharp
+        std::optional<LensModel> lens{};
 
         // Compares every member (Float3's == yields a mask per component, so it can't be defaulted)
         [[nodiscard]] bool operator==(const CameraModel& other) const noexcept;

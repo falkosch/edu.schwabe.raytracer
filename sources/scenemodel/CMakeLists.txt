@@ -33,6 +33,7 @@ set(SOURCES
         src/scenemodel/droplet_heat_share.cpp
         src/scenemodel/form_compilation.cpp
         src/scenemodel/device_compilation.cpp
+        src/scenemodel/lens_compilation.cpp
         src/scenemodel/lamp_heat.cpp
         src/scenemodel/landscape_compilation.cpp
         src/scenemodel/LandscapeTrees.cpp
@@ -100,6 +101,7 @@ set(HEADERS
         include/scenemodel/MaterialChannel.h
         include/scenemodel/BeyondVisibleModel.h
         include/scenemodel/DeviceModel.h
+        include/scenemodel/LensModel.h
         include/scenemodel/HeatModel.h
         include/scenemodel/LampHeat.h
         include/scenemodel/MaterialHeatModel.h
@@ -107,6 +109,7 @@ set(HEADERS
         include/scenemodel/celsius.h
         include/scenemodel/droplet_heat_share.h
         include/scenemodel/device_compilation.h
+        include/scenemodel/lens_compilation.h
         include/scenemodel/lamp_heat.h
         include/scenemodel/MaterialModel.h
         include/scenemodel/MaterialType.h

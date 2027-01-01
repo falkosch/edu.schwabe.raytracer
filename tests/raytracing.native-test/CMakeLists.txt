@@ -191,6 +191,9 @@ set(SOURCES
         src/raytracing/shading/device/SignalPlane_test.cpp
         src/raytracing/shading/device/device_image_test.cpp
         src/raytracing/shading/device/device_noise_test.cpp
+        src/raytracing/shading/lens/DiffractionKernel_test.cpp
+        src/raytracing/shading/lens/diffract_image_test.cpp
+        src/raytracing/shading/lens/smooth_blurred_guides_test.cpp
         src/raytracing/shading/heat/HeatConduction_test.cpp
         src/raytracing/shading/heat/HeatContext_test.cpp
         src/raytracing/shading/heat/HeatReflection_test.cpp

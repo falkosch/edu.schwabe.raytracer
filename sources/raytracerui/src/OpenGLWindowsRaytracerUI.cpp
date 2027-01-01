@@ -307,8 +307,11 @@ namespace raytracerui
                     scenemodel::celsiusOf(shownTemperatures->low), scenemodel::celsiusOf(shownTemperatures->high)
                 );
             }
-            const auto [sceneChanged, cameraChanged, sensorChanged, displayChanged] =
+            view.aspect = static_cast<Float>(x(screenSize)) / static_cast<Float>(max(y(screenSize), One<ASizeT>()));
+            view.pickingFocus = focusPickPending;
+            const auto [sceneChanged, cameraChanged, sensorChanged, displayChanged, lensChanged, pickFocus] =
                 explorer.draw(*session, showExplorer, view);
+            focusPickPending = focusPickPending || pickFocus;
             if (session->generation() != cameraGeneration)
             {
                 // another scene: rendered below, once its camera and sensor are set
@@ -329,6 +332,12 @@ namespace raytracerui
             if (session->generation() != cameraGeneration)
             {
                 // (below)
+            }
+            else if (lensChanged && !sceneChanged && !sensorChanged)
+            {
+                // the same scene through another lens
+                applySceneLens();
+                triggerCameraPreview();
             }
             else if (sceneChanged || sensorChanged)
             {
@@ -561,6 +570,20 @@ namespace raytracerui
                     if (ImGui::SliderInt("Fog Points", &fogSamples, 0, 64))
                     {
                         parameters.fogSamples = static_cast<ASizeT>(fogSamples);
+                        changed = true;
+                    }
+                }
+
+                // a lens: the most primary rays of a pixel that it blurs (previews and full renders; a full render's
+                // pixel takes its sub-samples at least), 0 for the pinhole's image
+                if (session->model().camera.lens)
+                {
+                    auto dofPrimaryRays = static_cast<int>(parameters.dofPrimaryRays);
+                    if (ImGui::SliderInt(
+                            "DoF Primary Rays", &dofPrimaryRays, 0, 64, dofPrimaryRays == 0 ? "%d (no blur)" : "%d"
+                        ))
+                    {
+                        parameters.dofPrimaryRays = static_cast<ASizeT>(std::max(dofPrimaryRays, 0));
                         changed = true;
                     }
                 }

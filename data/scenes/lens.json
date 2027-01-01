@@ -1,0 +1,510 @@
+{
+  "$schema": "scene.schema.json",
+  "name": "Lens",
+  "description": "A gold bunny among fairy lights at night, through an f/4 lens of six blades focused on it: the lamps beside it are sharp and have the six rays that the blades' edges bend their light into, the lanterns behind it blur into hexagons. In metres",
+  "camera": {
+    "position": [
+      0.02,
+      0.085,
+      0.6
+    ],
+    "lookAt": [
+      0,
+      0.055,
+      0
+    ],
+    "fieldOfView": 30,
+    "lens": {
+      "fNumber": 4,
+      "blades": 6
+    }
+  },
+  "background": {
+    "color": {
+      "linear-srgb": [
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "lights": [
+    {
+      "name": "lamp 1",
+      "type": "sphere",
+      "position": [
+        -0.105,
+        0.002,
+        0.03
+      ],
+      "radius": 0.001,
+      "color": {
+        "blackbody": 2700
+      },
+      "brightness": 0.003
+    },
+    {
+      "name": "lamp 2",
+      "type": "sphere",
+      "position": [
+        -0.06,
+        0.002,
+        0.075
+      ],
+      "radius": 0.001,
+      "color": {
+        "blackbody": 2700
+      },
+      "brightness": 0.003
+    },
+    {
+      "name": "lamp 3",
+      "type": "sphere",
+      "position": [
+        0.075,
+        0.002,
+        0.06
+      ],
+      "radius": 0.001,
+      "color": {
+        "blackbody": 2700
+      },
+      "brightness": 0.003
+    },
+    {
+      "name": "lamp 4",
+      "type": "sphere",
+      "position": [
+        0.12,
+        0.002,
+        0.0
+      ],
+      "radius": 0.001,
+      "color": {
+        "blackbody": 2700
+      },
+      "brightness": 0.003
+    },
+    {
+      "name": "lamp 5",
+      "type": "sphere",
+      "position": [
+        0.02,
+        0.002,
+        0.1
+      ],
+      "radius": 0.001,
+      "color": {
+        "blackbody": 2700
+      },
+      "brightness": 0.003
+    },
+    {
+      "name": "lantern 1",
+      "type": "sphere",
+      "position": [
+        0.0886,
+        1.0732,
+        -2.1439
+      ],
+      "radius": 0.025,
+      "color": {
+        "srgb": "#ff3a28"
+      },
+      "brightness": 0.01129
+    },
+    {
+      "name": "lantern 2",
+      "type": "sphere",
+      "position": [
+        0.5871,
+        0.1295,
+        -2.4619
+      ],
+      "radius": 0.025,
+      "color": {
+        "srgb": "#ffb020"
+      },
+      "brightness": 0.01406
+    },
+    {
+      "name": "lantern 3",
+      "type": "sphere",
+      "position": [
+        0.2384,
+        1.0569,
+        -2.7992
+      ],
+      "radius": 0.025,
+      "color": {
+        "blackbody": 2700
+      },
+      "brightness": 0.01733
+    },
+    {
+      "name": "lantern 4",
+      "type": "sphere",
+      "position": [
+        -0.715,
+        0.6514,
+        -3.0966
+      ],
+      "radius": 0.025,
+      "color": {
+        "srgb": "#3c78ff"
+      },
+      "brightness": 0.0205
+    },
+    {
+      "name": "lantern 5",
+      "type": "sphere",
+      "position": [
+        0.21,
+        0.4589,
+        -3.4746
+      ],
+      "radius": 0.025,
+      "color": {
+        "srgb": "#ff3a28"
+      },
+      "brightness": 0.0249
+    },
+    {
+      "name": "lantern 6",
+      "type": "sphere",
+      "position": [
+        0.2745,
+        0.1388,
+        -3.799
+      ],
+      "radius": 0.025,
+      "color": {
+        "blackbody": 2700
+      },
+      "brightness": 0.02903
+    },
+    {
+      "name": "lantern 7",
+      "type": "sphere",
+      "position": [
+        -1.1261,
+        0.0339,
+        -4.1737
+      ],
+      "radius": 0.025,
+      "color": {
+        "blackbody": 2700
+      },
+      "brightness": 0.03418
+    },
+    {
+      "name": "lantern 8",
+      "type": "sphere",
+      "position": [
+        0.7536,
+        0.424,
+        -4.4181
+      ],
+      "radius": 0.025,
+      "color": {
+        "srgb": "#34d058"
+      },
+      "brightness": 0.03777
+    },
+    {
+      "name": "lantern 9",
+      "type": "sphere",
+      "position": [
+        0.0559,
+        1.2182,
+        -4.8135
+      ],
+      "radius": 0.025,
+      "color": {
+        "srgb": "#ff3a28"
+      },
+      "brightness": 0.04396
+    },
+    {
+      "name": "lantern 10",
+      "type": "sphere",
+      "position": [
+        -1.2248,
+        1.271,
+        -4.8651
+      ],
+      "radius": 0.025,
+      "color": {
+        "srgb": "#ff3a28"
+      },
+      "brightness": 0.0448
+    },
+    {
+      "name": "lantern 11",
+      "type": "sphere",
+      "position": [
+        1.6326,
+        2.0493,
+        -5.4993
+      ],
+      "radius": 0.025,
+      "color": {
+        "srgb": "#3c78ff"
+      },
+      "brightness": 0.0558
+    },
+    {
+      "name": "lantern 12",
+      "type": "sphere",
+      "position": [
+        0.8611,
+        1.0008,
+        -5.5808
+      ],
+      "radius": 0.025,
+      "color": {
+        "blackbody": 2700
+      },
+      "brightness": 0.0573
+    },
+    {
+      "name": "lantern 13",
+      "type": "sphere",
+      "position": [
+        0.9261,
+        0.7249,
+        -5.8405
+      ],
+      "radius": 0.025,
+      "color": {
+        "srgb": "#ffb020"
+      },
+      "brightness": 0.06222
+    },
+    {
+      "name": "lantern 14",
+      "type": "sphere",
+      "position": [
+        -1.5974,
+        0.0265,
+        -6.2289
+      ],
+      "radius": 0.025,
+      "color": {
+        "srgb": "#3c78ff"
+      },
+      "brightness": 0.06995
+    },
+    {
+      "name": "lantern 15",
+      "type": "sphere",
+      "position": [
+        -1.1058,
+        2.6668,
+        -6.4547
+      ],
+      "radius": 0.025,
+      "color": {
+        "srgb": "#ff3a28"
+      },
+      "brightness": 0.07465
+    },
+    {
+      "name": "lantern 16",
+      "type": "sphere",
+      "position": [
+        0.8452,
+        0.9003,
+        -6.8922
+      ],
+      "radius": 0.025,
+      "color": {
+        "srgb": "#34d058"
+      },
+      "brightness": 0.0842
+    },
+    {
+      "name": "lantern 17",
+      "type": "sphere",
+      "position": [
+        1.1868,
+        0.4977,
+        -7.2912
+      ],
+      "radius": 0.025,
+      "color": {
+        "blackbody": 2700
+      },
+      "brightness": 0.09341
+    },
+    {
+      "name": "lantern 18",
+      "type": "sphere",
+      "position": [
+        -2.1229,
+        0.9397,
+        -7.5081
+      ],
+      "radius": 0.025,
+      "color": {
+        "blackbody": 2700
+      },
+      "brightness": 0.09861
+    },
+    {
+      "name": "lantern 19",
+      "type": "sphere",
+      "position": [
+        0.9357,
+        0.0241,
+        -7.7701
+      ],
+      "radius": 0.025,
+      "color": {
+        "srgb": "#ff3a28"
+      },
+      "brightness": 0.10509
+    },
+    {
+      "name": "lantern 20",
+      "type": "sphere",
+      "position": [
+        -1.5489,
+        1.628,
+        -8.2991
+      ],
+      "radius": 0.025,
+      "color": {
+        "srgb": "#ff3a28"
+      },
+      "brightness": 0.11879
+    },
+    {
+      "name": "lantern 21",
+      "type": "sphere",
+      "position": [
+        2.3914,
+        2.6812,
+        -8.5255
+      ],
+      "radius": 0.025,
+      "color": {
+        "srgb": "#ff3a28"
+      },
+      "brightness": 0.12491
+    },
+    {
+      "name": "lantern 22",
+      "type": "sphere",
+      "position": [
+        -1.9645,
+        1.1385,
+        -8.8866
+      ],
+      "radius": 0.025,
+      "color": {
+        "blackbody": 2700
+      },
+      "brightness": 0.13499
+    },
+    {
+      "name": "moon",
+      "description": "A dim cool light from above, so that the bunny has a shape",
+      "type": "sphere",
+      "position": [
+        -0.5,
+        0.9,
+        0.5
+      ],
+      "radius": 0.15,
+      "color": {
+        "blackbody": 7500
+      },
+      "brightness": 0.25
+    }
+  ],
+  "objects": [
+    {
+      "name": "table",
+      "description": "Dark lacquer that mirrors the lamps",
+      "form": "plane",
+      "placement": {
+        "rotation": [
+          -90,
+          0,
+          0
+        ]
+      },
+      "material": {
+        "type": "plastic",
+        "color": {
+          "linear-srgb": [
+            0.03,
+            0.03,
+            0.035
+          ]
+        },
+        "specular": 0.05,
+        "roughness": 0
+      }
+    },
+    {
+      "name": "bunny",
+      "description": "Gold, in focus",
+      "form": {
+        "type": "mesh",
+        "name": "bunny_high",
+        "fit": 0.12
+      },
+      "placement": {
+        "rotation": [
+          0,
+          25,
+          0
+        ],
+        "translation": [
+          0,
+          0,
+          0
+        ],
+        "anchor": "bottom"
+      },
+      "material": {
+        "type": "metal",
+        "color": {
+          "linear-srgb": [
+            1.0,
+            0.77,
+            0.34
+          ]
+        },
+        "roughness": 0.25
+      }
+    },
+    {
+      "name": "chrome ball",
+      "description": "Shows the lanterns small and sharp: each with its rays",
+      "form": "sphere",
+      "placement": {
+        "scale": 0.018,
+        "translation": [
+          0.085,
+          0,
+          0.11
+        ],
+        "anchor": "bottom"
+      },
+      "material": {
+        "type": "metal",
+        "color": {
+          "linear-srgb": [
+            0.95,
+            0.95,
+            0.95
+          ]
+        },
+        "roughness": 0
+      }
+    }
+  ]
+}

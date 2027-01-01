@@ -30,6 +30,9 @@ namespace raytracerui
             MFloat4x4 matrix;
             Float fieldOfView{};
             std::optional<Float2> temperatures{};
+            // the image's width per its height, and whether the window waits for the click that sets the lens's focus
+            Float aspect{One<Float>()};
+            bool pickingFocus{};
         };
 
         // What drawing the panel changed: the scene (committed: render it), the scene's camera (move the view to it),
@@ -40,6 +43,10 @@ namespace raytracerui
             bool camera{};
             bool sensor{};
             bool display{};
+            // the camera's lens (render the view through it), and whether the next click in the view is to set its
+            // focus
+            bool lens{};
+            bool pickFocus{};
         };
 
         // The window that owns the file dialogs

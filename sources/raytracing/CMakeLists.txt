@@ -272,6 +272,9 @@ set(SOURCES
         src/raytracing/shading/device/SignalPlane.cpp
         src/raytracing/shading/device/device_image.cpp
         src/raytracing/shading/device/device_noise.cpp
+        src/raytracing/shading/lens/DiffractionKernel.cpp
+        src/raytracing/shading/lens/diffract_image.cpp
+        src/raytracing/shading/lens/smooth_blurred_guides.cpp
         src/raytracing/shading/heat/CloudWarmth.cpp
         src/raytracing/shading/heat/Daylight.cpp
         src/raytracing/shading/heat/HeatConduction.cpp
@@ -379,6 +382,7 @@ set(HEADERS
         include/raytracing/RaytraceObserver.h
         include/raytracing/RaytraceOutput.h
         include/raytracing/RaytraceParameters.h
+        include/raytracing/ThinLens.h
         include/raytracing/Raytracer.h
         include/raytracing/RaytracerCache.h
         include/raytracing/RenderProgress.h
@@ -627,6 +631,10 @@ set(HEADERS
         include/raytracing/shading/device/RowFilter.h
         include/raytracing/shading/device/SignalPlane.h
         include/raytracing/shading/device/device_image.h
+        include/raytracing/shading/lens/DiffractionKernel.h
+        include/raytracing/shading/lens/DiffractionResult.h
+        include/raytracing/shading/lens/diffract_image.h
+        include/raytracing/shading/lens/smooth_blurred_guides.h
         include/raytracing/shading/device/device_noise.h
         include/raytracing/shading/heat/CloudCourse.h
         include/raytracing/shading/heat/CloudWarmth.h

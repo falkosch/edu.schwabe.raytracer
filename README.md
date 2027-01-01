@@ -143,8 +143,18 @@ the pixels are noisy).
       eroded hills, clouds lit from below, and standing stones in a lake that a breath of wind ripples; orbits,
       the day and the time put them all where they are
     </td>
-    <td width="33%" valign="top"></td>
-    <td width="33%" valign="top"></td>
+    <td width="33%" valign="top">
+      <img src="./docs/screenshots/lens.png" alt="Lens" width="100%"><br>
+      <b>Lens</b> (<code>lens</code>): a gold bunny among fairy lights through an f/4 lens of six blades: the
+      lanterns behind it blur into discs of the opening's shape, and the lamps in focus have the six rays that
+      the blades' edges bend their light into
+    </td>
+    <td width="33%" valign="top">
+      <img src="./docs/screenshots/portrait.png" alt="Portrait" width="100%"><br>
+      <b>Portrait</b> (<code>portrait</code>): a glazed dragon's head through a portrait lens at f/2.8; its
+      wings and body leave the frame, and the bright room behind it, a shelf of books and vases with a string of
+      lamps, an armchair and plants, is a blur
+    </td>
   </tr>
 </table>
 
@@ -240,6 +250,9 @@ Rendered as the gallery is, the thermal images denoised.
   irradiance cache (Ward et al. 1988, with a neighbour clamping after Křivánek et al. 2006), and many-light sampling at
   the bounce; caustics by photons (Jensen 1996): the focus under a glass ball, the patches that mirrors throw, a prism's
   rainbow
+* **A camera with a lens**: depth of field by rays through the opening (f-number, focus distance, sensor width and
+  blades; focus by a click on what should be sharp), and the light that the opening's edge bends: rays around bright
+  lights, as many as the blades or twice as many, as strong as the opening and the sensor make them
 * **Clean images fast**: adaptive sampling of noisy pixels, and an edge-avoiding à-trous denoiser (Dammertz et al.
   2010, with SVGF's edge-stopping weights) guided by normals, depths and albedos for the interactive previews
 
@@ -382,7 +395,7 @@ Most parameters are exposed in ImGui panels. Toggle them with the function keys:
   culling, KD-tree balancers, fast preview, display mode (image / timing map / depth map / spectral image), field of
   view, interaction mode, *Full Render*, *Save As* PNG, BMP, PFM, HDR and OpenEXR (a spectral one too)
 * **F4** — Log
-* **F5** — Scene explorer: the scene's camera, background, ambient light, fog, lights and objects, all edited live.
+* **F5** — Scene explorer: the scene's camera (with its lens), background, ambient light, fog, lights and objects, all edited live.
   Lights: position or direction, colour picked in sRGB, linear sRGB, XYZ, xyY, HSV, as a blackbody temperature, a CIE
   illuminant, a lamp, a narrow band or a measured spectrum, brightness, size, rotation, glowing faces, and what its type
   brings (a spot's lens and gobo, an image, an IES profile). Objects: form (mesh files of `data/meshes`), placement,
@@ -439,6 +452,7 @@ Half the noise takes about four times the rays, so raise the one setting that ma
 | Rough metal and plastic, frosted glass | *Glossy Rays* | `--glossy-samples=<n>` |
 | Light focused by glass, thrown by mirrors | *Caustic Photons* | `--caustic-photons=<n>` |
 | Beams and halos in fog | *Fog Points* | `--fog-samples=<n>` |
+| What a lens blurs | *DoF Primary Rays* | `--dof-primary-rays=<n>` |
 | Wax, skin, milk | *Subsurface Points* | `--subsurface-samples=<n>` |
 | Scenes with very many point lights | *Many-Light Picks* | `--many-light-samples=<n>` |
 | Heat between surfaces that mirror it (thermal camera) | *Heat Bounces* | `--heat-bounces=<n>` |
@@ -574,6 +588,10 @@ used.
 **Light transport**
 
 - Ray tracing after Whitted (1980), distribution ray tracing after Cook, Porter and Carpenter (1984)
+- Depth of field by rays through a lens's opening: Cook 1986, "Stochastic Sampling in Computer Graphics"; the light
+  that the opening's edge bends by its far field (Airy 1835, "On the Diffraction of an Object-glass with Circular
+  Aperture"), checked against the bent rays of Freniere, Gregory and Hassler 1999, "Edge diffraction in Monte Carlo
+  ray tracing"
 - Hero wavelengths: Wilkie, Nawaz, Droske, Weidlich and Hanika 2014, "Hero Wavelength Spectral Sampling"
 - Multiple importance sampling with the power heuristic, and what bent normals make of a photon: Veach 1997, "Robust
   Monte Carlo Methods for Light Transport Simulation"

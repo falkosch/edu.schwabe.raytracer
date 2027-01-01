@@ -20,7 +20,7 @@ Sky, five objects under an image of a sky and under a physical one, became one s
    a level has at least `LeastRecordChunks`, whatever the number of threads; with 16 always, a preview's coarsest level
    kept half of 32 threads waiting): a tile traces the same way whichever thread takes it, so the counters don't depend
    on the scheduling. `PixelRays` interpolates the pixels' and subsamples' primary rays on the camera's planes, where
-   they are traced. With `logPassLoad`, `PassLoad` logs how busy the threads were in each pass (a `Pass ...` line: the
+   they are traced, or through a lens (15). With `logPassLoad`, `PassLoad` logs how busy the threads were in each pass (a `Pass ...` line: the
    threads' busy times, the imbalance, the tail, the cores busy by CPU time). `RenderProgress`
    (`Raytracer::getProgress()`, one per run) tells a UI how far the run is while
    it runs: the pass, the share of its items done, and per tile how often it was rendered (counted after its pixels
@@ -876,6 +876,90 @@ Sky, five objects under an image of a sky and under a physical one, became one s
       One further bounce of heat adds 22 % (Thermal Kitchen), 31 % (Cornell box) and 37 % (Halloween) to a thermal
       preview's CPU time and 10 to 16 % to its noise before the denoiser, all of them 25, 87 and 110 % and no more
       noise; the plumes aren't measurable
+
+15. The camera's lens (`RaytraceParameters::lens`, a `ThinLens`; none, the default, is the pinhole, whose images and
+    times stay as they are: `PixelRays::throughLens` is one branch per pixel): depth of field by rays through the
+    opening, and the light that the opening's edge bends as a filter over the finished image
+    - `ThinLens`: the f-number, the focus distance, the sensor's width and the blades, in the scene's units. The sensor
+      lies where it takes the view's width (`PixelRays::sensorDistance`), so the focal length follows the focus (1 / f
+      = 1 / sensor + 1 / focus) and the image shows the same part of the scene wherever the focus lies
+    - Rays (Cook 1986, 5.2; `PixelRays::rayThroughLens`): the point of the plane in focus on the pinhole's ray, and a ray to
+      it from a point of the opening, moved on to the near plane, so that clipping and depths stay the pinhole's. The
+      opening's points are `shading::ApertureShape::point` of the pixel's R2 sequence with a seed of its own: without
+      jumps, so the points stay well spread over a polygon too. Each pixel takes the sub-samples' lens points in an
+      order of its own (`lensOrderOf`: a step coprime to their number and a start), so that a place in the pixel
+      doesn't always go with the same part of the lens
+    - What stays the pinhole's, by a probe ray through each pixel's middle (`pinholeHit`, nearest hit only, a primary
+      ray more per pixel): the pass index map and the depth map, so outlines, picking and the focus by a click; the
+      irradiance records, which lie where the pinhole looks and are found by the primary rays' hits as by any others.
+      Fog and clouds go along the primary rays: they blur as what lies behind them does
+    - Ray cones (`lensConeOf`): a primary ray's width is the pixel's plus the opening's per the root of the sub-samples,
+      narrowing to the pixel's at the focus, so textures out of focus are filtered and not noise
+    - A blurred pixel's primary rays (`dofPrimaryRays`, 1 in the library, the app's 32), in previews and full
+      renders by one rule; the sub-samples are the anti-aliasing alone. A pixel takes a primary ray per two pixels of
+      the blur's diameter at its pinhole hit (`blurDiameter`: the opening's radius times the columns per the tangent
+      of half the field, times |1 / focus - 1 / depth|), up to `dofPrimaryRays`, and as many as the most blurred
+      thing its own rays see ask for (a sharp pixel beside a blurred edge), each through another point of the lens.
+      The rays share the pixel (`Raytrace::visibilityIndex`: each its share of the sub-samples' budget), so their
+      hits' shadow, glossy and diffuse rays are a pixel's, not 8 pixels'. 0 is the pinhole's image, byte for byte,
+      the fastest. Previews (one sub-sample: all rays at the pixel's middle, with its one spectral context) with 32:
+      the Studio with its dragon in focus at f/2.8 1.0 s for the pinhole's 0.81 (24 s of CPU time for 19), the Lens
+      scene 2.1 s, the Portrait scene 8.2 s for 4.8, whose blur of 46 pixels takes 23 rays. Small bright things far
+      out of focus stay grainy discs: a ray finds them by their share of the blur's disc
+    - What was tried: a whole pixel's budget per ray (the Studio 1.47 s with 8 rays, the Portrait scene 29 s, its
+      first round 25 s for the pinhole's 3.7); a stop at two rays where all of a pixel's rays see the pinhole's
+      surface (the Lens scene 1.25 s for 2.1, but farther from the full renders: the root mean square of the 8-bit
+      values 6.6, 17.6 and 5.0 with it for 6.2, 15.7 and 4.1 without, Studio, Lens and Portrait; the Portrait scene
+      slower with it, 9.4 s, as the first two rays took half a pixel's budget each)
+    - The denoiser's guides where the lens blurs (`smoothBlurredGuides`, `Raytracer::lensBlurs`: per pixel the widest
+      blur its rays saw): a blurred pixel's guides are the few surfaces its primary rays met, as noisy as the image, so
+      the denoiser took each pixel for a surface of its own and left the blur's noise. Before the denoiser, a pixel
+      blurred by 2 pixels or more takes the guides' sums of the pixels within half its blur's radius (at most 8
+      pixels) that are at least half as blurred: what many primary rays would have given it. Previews against full
+      renders (the root mean square of the 8-bit values): the Studio through a lens 6.9 to 6.4 (6.6 with the shared
+      budget), the Lens scene 22.0 to 17.7; the denoising pass takes 42 to 51 ms for 42 to 46. A denoised full
+      render's guides are smoothed alike (the Portrait scene's screenshot: its blurred room comes out clean; the
+      discs of its small lamps stay grainy, as their luminance keeps them apart)
+    - With more sub-samples than one, a pixel takes a primary ray for each at least, and those of its blur in whole
+      rounds over them (3 x 3 sub-samples and 32: 9, 18 or 27; a round's rays see the sub-samples again, at their
+      wavelengths, through other points of the lens, and count after the adaptive rounds' in the pixel's sequences).
+      The adaptive rounds take a primary ray per sub-sample (`refinePixel`).
+      Full renders of 3 x 3 sub-samples on 6 cores with 32: the Lens scene 114 s for 103 (4.9 million primary rays),
+      the Portrait scene, denoised, 486 s for 404. The discs of small lamps far out of focus stay grainy with it.
+      With a primary ray per sub-sample alone (`dofPrimaryRays` 1, as full renders were), the Studio with its
+      dragon in focus at f/2.8, 3 x 3 sub-samples: 15.1 s for the pinhole's 13.4 (18 % more CPU time, 23 % more
+      primary rays: the adaptive rounds at the blurred edges), 3.6 of 255 between two seeds for 2.4. With the lens off
+      the check scenes take what they took (paired runs: 0.996, 0.994 and 1.001 of the CPU time, each within its
+      error of 0.01 to 0.02), byte for byte. A blur of 60 pixels
+      measures the thin lens formula's diameter within 0.6 % for a round opening and for 4, 6 and 8 blades, in the
+      opening's shape (`Raytracer_test`, by the blurred edge of a glowing panel)
+    - Diffraction (`ThinLens::diffracts`, `Raytracer::diffract`, `shading/lens/`): after the denoiser, before anything
+      is shown, `diffractImage` spreads the light of what is far brighter than the rest of the image by the opening's
+      far field, per bin of the image's spectra (`SpectralImage`; without them the image's X, Y and Z by their mean
+      wavelengths for white light: the same for white, a red band of 630 to 730 nm 13 % short; a sensor's image
+      without spectra stays). `DiffractionKernel` is the squared Fourier transform of the opening averaged over its
+      fringes, which are finer than a pixel: each edge sends a ray to both sides across itself that falls off by the
+      squared distance (six blades: six rays, as the rays of parallel edges fall on each other; seven: fourteen), a
+      round opening a glow by the cube (Airy's envelope). The share beyond r pixels is the perimeter per pi times the
+      area times the phase there, P / (pi A k r) with k = 2 pi times the opening's radius times the pixel's width per
+      the wavelength and the sensor's distance (`ThinLens::pixelPhase`; 143 for f/2.8 before a 35 mm frame of 512
+      pixels at 550 nm: 0.45 % of a point's light leaves its pixel): no knob, it is as strong as the opening, the
+      sensor and `unitsPerMeter` make it. From 2 to 100 pixels within 1 % of Airy's pattern (its exact encircled
+      light, in frames of whole pixels); Freniere's bent rays (1999: a normal deviation of arctan(1 / (2 d k)) by the
+      distance d from the edge) fall off alike and hold sqrt(pi / 2) times as much, a quarter more, as they have no
+      phases (`DiffractionKernel_test`)
+    - Only the light above a cap is spread (`diffractImage`: what a pixel has beyond 1/64 of the image's level per the
+      share that leaves a pixel; the level is the squared mean of the luminances' roots), the filter reaches as far as
+      that light can still show (1/256 of the level, at most across the image), and an image without bright parts
+      isn't touched. What it takes from a pixel it gives to others: the image keeps its light but for what leaves at
+      its edges (within 0.1 %, `diffract_image_test`). The sources' light is added row by row by the threads, each
+      source through the shortest of up to four filters (each reaching a quarter as far as the one before) that
+      reaches as far as its own light shows among pixels as bright: 14 to 28 ms for a preview of 512 x 512 (0.1 to
+      0.5 s of CPU time; the Lens scene, the Studio through a lens at f/2.8, f/8 and f/22, where nearly every pixel
+      is a source), 45 to 92 ms with one filter for all, the images within 1 of 255 of those (2 at f/22). A
+      `Pass diffraction` line with `--pass-load`, and a `Diffraction:` line with the sources and the farthest reach. Left out: the terms beside the rays (by the fourth power of
+      the distance), ghosts and flare
+    - Not for a sensor's device (`deviceImage`), which has a blur of its own
 
 ## Subsystems
 

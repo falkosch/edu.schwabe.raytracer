@@ -60,6 +60,13 @@ namespace raytracer {
     // of each light's light, without shadows, gobos' patterns or noise. Without fog it has no effect.
     ASizeT fogSamples;
 
+    // A lens (RaytraceParameters::lens): the most primary rays that a pixel takes where what it shows is out of focus,
+    // one per two pixels of its blur's diameter, in previews and full renders alike (too few leave a blurred
+    // background as noise, in the denoiser's guides too). The sub-samples (superSamplingFactor) are the anti-aliasing:
+    // a pixel takes one primary ray for each of them at least, and those of its blur in whole rounds over them, each
+    // ray through another point of the lens. 0 is the fastest: the image is the pinhole's, everything sharp.
+    ASizeT dofPrimaryRays;
+
     // Caustics (CausticMap): how many photons the scene's lights send at the objects that bend or mirror their light
     // (glass, smooth metals and coats), before the image is rendered. Where they land on a diffuse surface, their
     // density is the light that glass focuses and mirrors throw there: the shadow rays then take no light through

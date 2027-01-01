@@ -138,6 +138,10 @@ namespace raytracer
         // as its workspace is
         std::unique_ptr<HDRImage> frameImages[3];
 
+        // Per pixel the widest blur, in pixels, that the primary rays of a denoised frame saw (smoothBlurredGuides);
+        // kept alike, empty without a lens
+        std::vector<Float> lensBlurs;
+
         // The fog's light per pixel of the frames that are denoised, in scenes with fog; kept alike
         FogImage fogImage;
 
@@ -190,6 +194,9 @@ namespace raytracer
         static void refinePixel(Frame& frame, const Size2& pixel, ASizeT rounds, RaytracerCache& cache);
 
         void denoise(Frame& frame);
+
+        // The light that the lens's opening bends, over the finished image (diffractImage)
+        void diffract(Frame& frame);
 
         [[nodiscard]] static IlluminatedIntersection trace(const Raytrace& raytrace, RaytracerCache& cache);
 

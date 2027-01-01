@@ -1,5 +1,6 @@
 #pragma once
 
+#include "shading/ApertureShape.h"
 #include "shading/BurleyProfile.h"
 #include "shading/DwivediGuide.h"
 #include "shading/GGXReflectionLobe.h"

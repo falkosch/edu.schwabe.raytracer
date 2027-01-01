@@ -1152,6 +1152,38 @@ namespace scenemodel::test
             Assert::IsTrue(writeSceneJson(SceneModel{}).find("camera") == std::string::npos, L"left out", LINE_INFO());
         }
 
+        // No lens: a pinhole. One with its defaults, and one with all it has, written as read
+        TEST_METHOD(camerasHaveALens)
+        {
+            Assert::IsFalse(readOk("{}").camera.lens.has_value(), L"a pinhole", LINE_INFO());
+            const auto plain = readOk(R"({"camera": {"lens": {}}})");
+            Assert::IsTrue(plain.camera.lens == LensModel{}, L"the defaults", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(2.8), plain.camera.lens->fNumber, L"f/2.8", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(36), plain.camera.lens->sensorWidth, L"36 mm", LINE_INFO());
+            Assert::IsFalse(plain.camera.lens->focusDistance.has_value(), L"at the look-at point", LINE_INFO());
+            Assert::IsTrue(readOk(writeSceneJson(plain)).camera == plain.camera, L"kept, though empty", LINE_INFO());
+
+            const auto set = readOk(
+                R"({"camera": {"lens": {"fNumber": 1.4, "focusDistance": 3.5, "sensorWidth": 24, "blades": 7, "diffraction": false}}})"
+            );
+            const auto& lens = *set.camera.lens;
+            Assert::AreEqual(static_cast<Float>(1.4), lens.fNumber, L"f-number", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(3.5), *lens.focusDistance, L"focus", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(24), lens.sensorWidth, L"sensor", LINE_INFO());
+            Assert::AreEqual(UInt_32{7}, lens.blades, L"blades", LINE_INFO());
+            Assert::IsFalse(lens.diffraction, L"no diffraction", LINE_INFO());
+            Assert::IsTrue(plain.camera.lens->diffraction, L"diffraction", LINE_INFO());
+            Assert::IsTrue(readOk(writeSceneJson(set)).camera == set.camera, L"written as read", LINE_INFO());
+
+            assertError(R"({"camera": {"lens": {"fNumber": 0}}})", "camera.lens.fNumber: expected a number above 0");
+            assertError(R"({"camera": {"lens": {"focusDistance": -1}}})",
+                        "camera.lens.focusDistance: expected a number above 0");
+            assertError(R"({"camera": {"lens": {"blades": 2}}})",
+                        "camera.lens.blades: expected 0 (a round opening) or a whole number of at least 3 blades");
+            assertError(R"({"camera": {"lens": {"diffraction": 1}}})", "camera.lens.diffraction: expected true or false");
+            assertError(R"({"camera": {"lens": {"aperture": 2}}})", "camera.lens: unknown key 'aperture'");
+        }
+
         // Every sensor by its name; without one the human eye, in the device's palette and without gain
         TEST_METHOD(camerasNameTheirSensor)
         {

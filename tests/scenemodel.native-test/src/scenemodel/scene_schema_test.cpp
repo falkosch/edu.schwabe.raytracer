@@ -312,6 +312,11 @@ namespace scenemodel::test
             scene.camera.automaticGain = true;
             scene.camera.temperatureRange = Float2(static_cast<Float>(-10), static_cast<Float>(40));
             scene.camera.device = DeviceModel{.pixels = static_cast<Float>(160), .noise = static_cast<Float>(80)};
+            scene.camera.lens = LensModel{.fNumber = static_cast<Float>(1.4),
+                                          .focusDistance = static_cast<Float>(3.5),
+                                          .sensorWidth = static_cast<Float>(24),
+                                          .blades = 7,
+                                          .diffraction = false};
             scene.heat.air = static_cast<Float>(-5);
             scene.heat.sky = static_cast<Float>(-60);
             painted.beyondVisible.nearInfrared = static_cast<Float>(0.6);
@@ -508,6 +513,12 @@ namespace scenemodel::test
                     R"({"camera": {"fieldOfView": 180}})",
                     R"({"camera": {"target": [0, 0, 0]}})",
                     R"({"camera": {"sensor": "film"}})",
+                    R"({"camera": {"lens": {"fNumber": 0}}})",
+                    R"({"camera": {"lens": {"focusDistance": -1}}})",
+                    R"({"camera": {"lens": {"blades": 2}}})",
+                    R"({"camera": {"lens": {"blades": 5.5}}})",
+                    R"({"camera": {"lens": {"aperture": 2}}})",
+                    R"({"camera": {"lens": {"diffraction": 1}}})",
                     R"({"camera": {"palette": "grey"}})",
                     R"({"camera": {"temperatureRange": [20]}})",
                     R"({"camera": {"device": {}}})",

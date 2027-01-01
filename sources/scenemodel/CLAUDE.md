@@ -114,7 +114,12 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   resolution, halo, exposure time and round window, a thermal camera's pixels and noise; `device_compilation.h`
   (`compileDevice`) turns it into the raytracer's `DeviceLook`, a tube's photons by the light there is
   (`SceneCompiler::whiteIlluminance`) through a goggle's objective (`photocathodeIlluminance`). The UI hands these over
-  too
+  too. Its `lens` (`LensModel`, none: a pinhole) as a photographer sets it: the f-number (2.8), the focus distance in
+  the scene's units (none: the look-at point's), the sensor's width in millimetres (36), the blades (0: round) and
+  whether its edge diffracts (yes). `lens_compilation.h` turns it into the raytracer's `ThinLens` by the scene's
+  `heat.unitsPerMeter` (`compileLens`; no lens where it has nothing to focus on) and tells the focal length in
+  millimetres that the field of view, the sensor and the focus come to (`focalLength`, the explorer's readout): the
+  causes are the model's, the focal length and the opening follow. JSON: `camera.lens`, `{}` for the defaults
 - `BeyondVisibleModel` (`MaterialModel::beyondVisible`) -- what the sensors see of a material's colour where a picked
   one tells nothing: a level in the near infrared (from 750 nm on) and one in the ultraviolet (below 380 nm), or a
   measured spectrum on the sides that it reaches (the `usgs-*`, `nist-*` and `water-1m` files of `data/spectra` go on to

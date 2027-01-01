@@ -62,11 +62,15 @@ namespace raytracer
         return range.first + (static_cast<Float>(bin) + Half<Float>()) * range.step();
     }
 
+    spectral::SignalContext SpectralImage::getSignal() const noexcept
+    {
+        return sensor ? sensor->binnedSignal() : spectral::SignalContext::ofObserver(spectral::makeBinnedXYZContext());
+    }
+
     std::unique_ptr<HDRImage> SpectralImage::colours() const
     {
         auto image = std::make_unique<HDRImage>(resolution);
-        const auto signal = sensor ? sensor->binnedSignal()
-                                   : spectral::SignalContext::ofObserver(spectral::makeBinnedXYZContext());
+        const auto signal = getSignal();
         const auto count = static_cast<int>(data.size());
 #pragma omp parallel for
         for (int i = 0; i < count; ++i)

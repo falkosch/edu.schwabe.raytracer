@@ -32,6 +32,7 @@ namespace raytracer {
       this->subsurfaceSamples = parameters.subsurfaceSamples;
       this->dispersionRays = parameters.dispersionRays;
       this->fogSamples = parameters.fogSamples;
+      this->dofPrimaryRays = parameters.dofPrimaryRays;
       this->causticPhotons = parameters.causticPhotons;
       this->manyLightSamples = parameters.manyLightSamples;
       this->heatBounces = parameters.heatBounces;
@@ -58,6 +59,7 @@ namespace raytracer {
       this->spectralOutput = parameters.spectralOutput;
       this->rawMaps = parameters.rawMaps;
       this->sensor = parameters.sensor;
+      this->lens = parameters.lens;
       this->observer = parameters.observer;
       this->camera = parameters.camera;
       if (parameters.camera) {

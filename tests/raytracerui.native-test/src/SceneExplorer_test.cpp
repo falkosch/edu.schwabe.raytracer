@@ -163,6 +163,8 @@ namespace raytracerui::test
                 changes.camera |= drawn.camera;
                 changes.sensor |= drawn.sensor;
                 changes.display |= drawn.display;
+                changes.lens |= drawn.lens;
+                changes.pickFocus |= drawn.pickFocus;
             }
         };
 
@@ -327,6 +329,77 @@ namespace raytracerui::test
             frames.draw(explorer, session);
             Assert::IsFalse(session.isDirty(), L"the edits discarded", LINE_INFO());
             Assert::IsTrue(session.model() == original, L"the Cornell box as it was", LINE_INFO());
+        }
+
+        // A lens in the pinhole's place: its rows show with it, its edits compile nothing, and the button asks for a
+        // click in the view
+        TEST_METHOD(givesTheCameraALens)
+        {
+            enterDataDirectory();
+            ImGuiFrames frames;
+            SceneExplorer explorer{nullptr};
+            CountedSession counted;
+            auto& session = counted.session;
+            session.open(sceneCatalog()[0], 0, true);
+            PanelDriver driver{explorer, session};
+
+            const auto failure = driver.run("lens", [&](ImGuiTestContext* ctx)
+            {
+                ctx->SetRef("Scene (F5)");
+                const auto& camera = session.model().camera;
+                IM_CHECK(!camera.lens.has_value());
+                const auto node = ctx->ItemInfo("**/Camera").ID;
+                IM_CHECK(node != 0);
+                const auto fNumber = ctx->GetID("F-number/##value", node);
+                IM_CHECK(!ctx->ItemExists(fNumber));
+                ctx->ItemClick(ctx->GetID("Lens/##value", node));
+                IM_CHECK(camera.lens.has_value());
+                IM_CHECK(driver.changes.lens && !driver.changes.scene && !driver.changes.camera);
+                IM_CHECK(session.isDirty());
+
+                ctx->ItemInputValue(fNumber, 1.4f);
+                IM_CHECK(camera.lens->fNumber == static_cast<Float>(1.4f));
+                ctx->ItemInputValue(fNumber, -2.f);
+                IM_CHECK(camera.lens->fNumber > Zero<Float>());
+
+                // the focus: at the look-at point, or a distance that starts there
+                const auto distance = ctx->GetID("Focus distance/##value", node);
+                IM_CHECK(!ctx->ItemExists(distance));
+                ctx->ItemClick(ctx->GetID("Focus/At the look-at point##value", node));
+                IM_CHECK(camera.lens->focusDistance.has_value());
+                IM_CHECK(*camera.lens->focusDistance == scenemodel::lookAtDistance(camera));
+                ctx->ItemInputValue(distance, 2.5f);
+                IM_CHECK(*camera.lens->focusDistance == static_cast<Float>(2.5));
+
+                // blades: none, or at least three
+                const auto number = ctx->GetID("Number/##value", node);
+                IM_CHECK(!ctx->ItemExists(number));
+                ctx->ItemClick(ctx->GetID("Blades/##value", node));
+                IM_CHECK(camera.lens->blades == UInt_32{6});
+                ctx->ItemInputValue(number, 1);
+                IM_CHECK(camera.lens->blades == UInt_32{3});
+                ctx->ItemInputValue(number, 7);
+                IM_CHECK(camera.lens->blades == UInt_32{7});
+
+                ctx->ItemInputValue(ctx->GetID("Sensor width/##value", node), 24.f);
+                IM_CHECK(camera.lens->sensorWidth == static_cast<Float>(24));
+
+                ctx->ItemClick(ctx->GetID("Diffraction/##value", node));
+                IM_CHECK(!camera.lens->diffraction);
+
+                ctx->ItemClick("**/Focus on a click");
+                IM_CHECK(driver.changes.pickFocus);
+                IM_CHECK(counted.handOvers == ASizeT{0}); // nothing to compile
+
+                // the view gives the camera its place alone
+                ctx->ItemClick("**/Use current view");
+                IM_CHECK(camera.lens.has_value() && camera.lens->blades == UInt_32{7});
+
+                ctx->ItemClick(ctx->GetID("Lens/##value", node));
+                IM_CHECK(!camera.lens.has_value());
+                IM_CHECK(!ctx->ItemExists(fNumber));
+            });
+            Assert::IsTrue(failure.empty(), failure.c_str(), LINE_INFO());
         }
 
         // What sees the scene: another sensor compiles nothing, and its palette shows only for a device of one signal

@@ -2884,13 +2884,38 @@ namespace scenemodel
                 return device;
             }
 
+            [[nodiscard]] LensModel lens(const json::value& value)
+            {
+                LensModel lens;
+                if (const auto* found = object(value))
+                {
+                    keys(*found, {"fNumber", "focusDistance", "sensorWidth", "blades", "diffraction"});
+                    field(*found, "diffraction", [&](const auto& v) { lens.diffraction = boolean(v); });
+                    field(*found, "fNumber", [&](const auto& v) { lens.fNumber = positive(v); });
+                    field(*found, "focusDistance", [&](const auto& v) { lens.focusDistance = positive(v); });
+                    field(*found, "sensorWidth", [&](const auto& v) { lens.sensorWidth = positive(v); });
+                    field(*found, "blades", [&](const auto& v)
+                    {
+                        const auto* const blades = v.if_int64();
+                        if (!blades || *blades < 0 || *blades == 1 || *blades == 2
+                            || *blades > std::numeric_limits<UInt_32>::max())
+                        {
+                            fail("expected 0 (a round opening) or a whole number of at least 3 blades");
+                            return;
+                        }
+                        lens.blades = static_cast<UInt_32>(*blades);
+                    });
+                }
+                return lens;
+            }
+
             [[nodiscard]] CameraModel camera(const json::value& value)
             {
                 CameraModel camera;
                 if (const auto* found = object(value))
                 {
                     keys(*found, {"position", "lookAt", "fieldOfView", "sensor", "palette", "automaticGain",
-                                  "temperatureRange", "device"});
+                                  "temperatureRange", "device", "lens"});
                     field(*found, "position", [&](const auto& v) { camera.position = vector3(v, false); });
                     field(*found, "lookAt", [&](const auto& v) { camera.lookAt = vector3(v, false); });
                     field(*found, "fieldOfView", [&](const auto& v)
@@ -2914,6 +2939,7 @@ namespace scenemodel
                         camera.temperatureRange = range;
                     });
                     field(*found, "device", [&](const auto& v) { camera.device = device(v, camera.sensor); });
+                    field(*found, "lens", [&](const auto& v) { camera.lens = lens(v); });
                 }
                 return camera;
             }
@@ -4562,6 +4588,33 @@ namespace scenemodel
             return object;
         }
 
+        [[nodiscard]] json::value lens(const LensModel& lens)
+        {
+            json::object object;
+            const LensModel defaults;
+            if (lens.fNumber != defaults.fNumber)
+            {
+                object["fNumber"] = number(lens.fNumber);
+            }
+            if (lens.focusDistance)
+            {
+                object["focusDistance"] = number(*lens.focusDistance);
+            }
+            if (lens.sensorWidth != defaults.sensorWidth)
+            {
+                object["sensorWidth"] = number(lens.sensorWidth);
+            }
+            if (lens.blades != defaults.blades)
+            {
+                object["blades"] = lens.blades;
+            }
+            if (lens.diffraction != defaults.diffraction)
+            {
+                object["diffraction"] = lens.diffraction;
+            }
+            return object;
+        }
+
         [[nodiscard]] json::value camera(const CameraModel& camera)
         {
             json::object object;
@@ -4590,6 +4643,10 @@ namespace scenemodel
             if (camera.device && hasDevice(camera.sensor))
             {
                 object["device"] = device(*camera.device, camera.sensor);
+            }
+            if (camera.lens)
+            {
+                object["lens"] = lens(*camera.lens);
             }
             return object;
         }

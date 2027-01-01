@@ -1,6 +1,7 @@
 project(shading LANGUAGES CXX VERSION 1.0.0)
 
 set(SOURCES
+        src/shading/ApertureShape.cpp
         src/shading/BurleyProfile.cpp
         src/shading/DwivediGuide.cpp
         src/shading/GGXReflectionLobe.cpp
@@ -25,6 +26,7 @@ set(SOURCES
 
 set(HEADERS
         include/shading.h
+        include/shading/ApertureShape.h
         include/shading/BurleyProfile.h
         include/shading/DwivediGuide.h
         include/shading/GGXReflectionLobe.h
