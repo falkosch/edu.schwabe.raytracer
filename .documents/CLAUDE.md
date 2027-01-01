@@ -116,3 +116,15 @@ the same question.
   distribution simulation", Solar Energy 211, 167-182. Nothing for us
 - `kersevan-2019-molflow-synrad`: Kersevan, Ady, "Recent developments of Monte-Carlo codes Molflow+ and Synrad+",
   https://doi.org/10.18429/JACoW-IPAC2019-TUPMP037. Gas in vacuum chambers. Nothing for us
+
+## subsurface-scattering
+
+- `christensen-2015-reflectance-profiles-normalized-diffusion`: Christensen, Burley, "Approximate Reflectance Profiles
+  for Efficient Subsurface Scattering", Pixar Technical Memo 15-04,
+  https://www.seanet.com/~myandper/abstract/memo1504.htm. The profile of `shading::BurleyProfile` and its three fits of
+  the scale s(A). Notes beside it, what it settles for the code in the folder's `CLAUDE.md`. Item
+  `DONE/rendering-subsurface-profile-source`
+- No file, a web page: Golubev, "Sampling Burley's Normalized Diffusion Profiles", 2019,
+  https://zero-radiance.github.io/post/sampling-diffusion/. The closed inverse of the profile's cdf, which the memo says
+  doesn't exist, and the density without further exponentials. The same root as `BurleyProfile::sampleRadii(widths,
+  xi)` takes (the folder's `CLAUDE.md` shows why). Item `DONE/rendering-subsurface-profile-source`
