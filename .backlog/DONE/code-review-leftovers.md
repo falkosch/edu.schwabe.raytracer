@@ -1,4 +1,7 @@
-# Open points of the code review of 2026-12-29
+# Open points of the code review of 2026-12-29 (done parts)
+
+Carved out of `.backlog/code-review-leftovers.md`. A few findings of the second reading that cost nothing today stay
+open there.
 
 ## Motivation
 
@@ -6,7 +9,7 @@ A review of the whole project on 2026-12-29 had 84 findings. All were checked ag
 keeps what is left: findings that cost little or that no scene shows, one decision about the UI, and what the fixes'
 verification didn't reach. The ids are the review's, the line numbers those after the fixes.
 
-## Scope (still open)
+## Scope
 
 ### 1. Unsaved edits are dropped without asking (U11, a decision)
 
@@ -73,3 +76,100 @@ model without a word.
 - `sources/raytracing/src/raytracing/Raytracer.cpp`, `shading/caustics/`, `geometry/forms/csg/`
 - `sources/scenemodel/src/scenemodel/scene_json.cpp`
 - `sources/vectorization/src/vectorization/v_i64_*/operators.cpp`
+
+## Resolution
+
+### 1. Unsaved edits (U11)
+
+Decided: they ask first. `DiscardPrompt` is a modal *Unsaved edits* with *Discard edits* and *Cancel* that keeps what
+was asked for until it is answered: the explorer's Open, the Config panel's scene list and `WM_CLOSE`
+(`WindowsRaytracerUI::confirmClose`). Reload stays as it is, it says what it does; `--exit-after-render` never asks.
+
+### 2. Defects
+
+- **F2**: a photon knows the glass it is in (`CausticPhotonTracer`'s `Flight::medium`). Inside, rays meet back faces
+  alone, and only the back face of the object it entered takes it outside. Behind a clear ball in a dark one: 0.018 of
+  the light, as the product of the absorptions says, for 0.080 before (`glassAroundGlassAbsorbsBehindTheInnerOneToo`).
+  No stack: the camera's and the shadow rays have the same one-medium model, with more to it than absorption
+  (`.backlog/rendering-nested-glass.md`).
+- **SM7**: the reader takes two operands or none, the schema too (`aCsgFormWithoutOperandsReadsBackAsWritten`).
+- **V6**: 64-bit lanes divide by `divideLane`: a divisor of 0 gives 0, the lowest value by -1 itself, `%` is
+  `a - a / b * b`, as the narrower lanes (`dividesByZeroWithoutATrap` for the six types).
+
+### 3. Performance
+
+- **R7**, measured first (`--pass-load` logs `Frame set-up`): 2.1 to 2.7 ms of the check scenes' previews, 17 ms of
+  Halloween's, 65 ms of Procedural's. The contexts don't depend on each other, so the threads build them
+  (`createSpectralContexts`): 1.7 to 1.9 ms, 8.1 ms and 13.2 ms, the images byte for byte. Keeping them between frames
+  where only the view changed would save the rest; not built, and not looked into: what of a context depends on the
+  frame would have to be split from the lights' set-up first.
+- **G7**: not built. Only a CSG hit whose material takes a footprint pays the second search, of that object alone;
+  keeping the bound would enlarge every ray's hit record.
+- **F3**: not built. `learn` is a few linear passes of nanoseconds per pair, and the guess before it runs on all
+  threads; a scene of thousands of glass objects under hundreds of lights would first need the lights culled per
+  caster.
+- **M4**: `loadGltfImage` keeps the file it read last (by name, size and time) until the build ends
+  (`releaseGltfImageFile` in `Resources::finishBuild`).
+- **R6**: three stamps per surface (the middle one shared), and the nested traces' ticks come off `shadingTicks`.
+- **B4**: `timeStamp()` (`lfence`, `rdtsc`, `lfence`) in the benchmarks' timed loops.
+
+### 4. Verification
+
+- The vectorization tests at the AVX and the SSE 4.2 level (throwaway build directories, `/arch:AVX` and
+  `/arch:SSE4.2` patched into their `build.ninja`): 3834 and 3601 tests pass (the AVX2 level: 3834).
+- U2: the guard is a type of its own, `PaintGate`, with tests of a paint within a paint. U9:
+  `theFirstRenderStartsWithStartNotWithTheConstructor`.
+
+### 5. The second reading
+
+Six readers took what the review had left out. Fixed:
+
+- vectorization: `swizzledBlend2x2` of any four indices blended by the wrong lanes' flags and didn't compile (no test
+  had it); `packedConstant` of 8- and 16-bit lanes with a flag per lane in 256 bits set 32-bit lanes (no constant
+  function asks for it); the scalar integer `blendMasked` blended bit by bit, not by the highest bit. The range of the
+  32-bit `sin` and `cos` (below 2^31 pi / 4) is documented.
+- raytracing: `goursatFacets` left gaps: the octants' fans met the axes only where the meridians were a multiple of 3
+  (`formFacets` asks for 4 to 48), and an open surface's outer and inner sheet ended in different points where a
+  hole's rim crosses an octant's side. Now a meridian per axis and per crossing, rim points that are one point, and
+  the winding by the fan's order (`theyLeaveNoGaps`: every edge run along once each way, five counts, seven
+  hollownesses). The median balancer took the element after the median (two tests relied on it). A flame's plume was
+  cut off at a twentieth of its axis's excess: the reach grows with the plume's width. `Mesh::getCoveredFacets` checks
+  its material's bound.
+- scenemodel: a filament's default efficacy was lumens per radiated watt, taken as per watt of the lamp: it radiated
+  19 % less than Planck's law gives for its light. Thermal previews of the Thermal Kitchen and Halloween look the same.
+- raytracerui: a typed value (Ctrl + click) went past its row's bounds in 30 rows, and the reader refused the saved
+  scene: `dragRow` and `sliderRow` clamp by default, angles have no bounds (`keepsTypedValuesWithinTheirBounds`). The
+  tree's kind, picked again, replaced the tree.
+- tests: exact masks for `isNaN`, the signs of `multiplyAdd`'s zeros, `opaque()` for special values in 12 files,
+  running maxima that a NaN passed in 4 tests, an assertion behind an `if`.
+
+Read and found clean: the constants, the swizzle, blend and swizzled-blend templates of every type and the basic tier
+under them, `v_f64_8`, `v_f64_4/functions.cpp`, the third-party `exp`, `log`, `cos` and `sincos`, `acos`, `tan`,
+`bitcount`; `form_facets.cpp`, `lathe_facets.cpp`, `csg_facets.cpp`, the round forms' and prisms' wrappers and their
+geometries' `crossings`, the voxelization traverser, the plane balancers, `HeatReflection.cpp`, `load_jpeg.cpp`;
+`mesh_materials.cpp`, `spot_angles.cpp`, `sun_position.cpp`, `metal_spectra.cpp`, `substance_properties.cpp`, the
+model headers; `SceneExplorer.cpp`, `color_picker.cpp`, the city's builders. `packedConstant`'s machine code for the
+new case: shifts in registers, no load.
+
+Checks: all six test DLLs in the `release`, `high-precision` and `clang-release` presets; the Cornell box, Light
+Colors and Studio byte for byte as before with the same counters; Form Lights differs in 68 pixels by more than 10 of
+255 (the Goursat light's facets).
+
+## Commits
+
+- `4fcc41dc` fix(vectorization): 64-bit integer divisions don't trap
+- `a6a5fc37` fix(vectorization): swizzledBlend2x2 of any indices, narrow packed constants, scalar blendMasked by the
+  highest bit
+- `929d1e5f` test(vectorization): exact masks and signs, special values through opaque()
+- `252a8b05` fix(raytracing): a photon in glass within glass stays in the outer glass
+- `1f2997ca` fix(raytracing): Goursat's facets leave no gaps
+- `bbd09fd0` fix(raytracing): a hot plume fades out before it is cut off
+- `a0f24770` fix(raytracing): the median balancer splits at the median
+- `3377b54f` perf(raytracing): a glTF file's images from one read of the file
+- `def2eede` perf(raytracing): a frame's spectral contexts built by the threads, a time stamp less per surface
+- `7f283e97` test(raytracing): maxima that a NaN passed, an assertion behind an if
+- `64e2d4a5` fix(scenemodel): a CSG form without operands reads back
+- `20569625` fix(scenemodel): a filament's efficacy per watt of its power
+- `8b029cdd` feat(raytracerui): unsaved edits ask before they are dropped, typed values stay within their bounds
+- `c838a197` fix(benchmarks): serialized time stamps
+- `30693888` docs: the code review's fixes
