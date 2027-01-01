@@ -88,7 +88,16 @@ namespace primitives
             Nudge + blend<false, false, true, true>(yyyy(direction), blend<false, false, false, true>(a, q));
         const auto crossings = numerators / divisors ^ SignBit;
         const auto swapped = yxwz(crossings);
-        const auto bounds = blend<false, true, false, true>(min(crossings, swapped), max(crossings, swapped));
+        auto bounds = blend<false, true, false, true>(min(crossings, swapped), max(crossings, swapped));
+
+        // A ray along the caps' planes is between them all the way or nowhere, one in a cap's plane too (as the
+        // capped cone's)
+        if (isNegative(abs(yyyy(direction)) <= Nudge) != 0)
+        {
+            const auto everywhere = blend<false, true, false, false>(NegativeInfinity<Float4>(), Infinity<Float4>());
+            const auto caps = blendMasked(everywhere ^ SignBit, everywhere, abs(yyyy(origin)) <= One<Float4>());
+            bounds = blend<false, false, true, true>(caps, bounds);
+        }
         const auto side = zwzw(bounds);
         auto span = blend<false, true, false, false>(max(bounds, side), min(bounds, side));
         if (!(x(span) <= y(span)))

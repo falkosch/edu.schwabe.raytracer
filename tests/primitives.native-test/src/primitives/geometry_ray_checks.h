@@ -20,6 +20,12 @@ namespace primitives::test {
   // A point (w 1)
   Float4 at(double x, double y, double z);
 
+  // A ray and its reverse from the same origin are inside the geometry along the same part of their line, or both
+  // nowhere (`spanOf`: the entry in x, the exit in y, none where x > y)
+  void assertSameSpanBothWays(
+      const GeometryProbe::Span &spanOf, const Float4 &origin, const Float4 &direction, const wchar_t *message
+  );
+
   // A distance at a known point, within the rounding of distances of the size 1
   void assertDistance(Float expected, Float actual, const wchar_t *message);
 

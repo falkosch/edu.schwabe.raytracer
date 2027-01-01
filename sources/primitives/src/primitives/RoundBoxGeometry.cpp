@@ -74,8 +74,21 @@ namespace primitives
         const auto reach = abs(perDirection);
         const auto middles = origin * perDirection ^ SignBit;
         const auto outer = reach * box.halfExtents;
-        const auto outerEntry = max3v(middles - outer);
-        const auto outerExit = min3v(middles + outer);
+        auto entries = middles - outer;
+        auto exits = middles + outer;
+
+        // A ray along a slab is between its planes all the way or nowhere, one in a face's plane too: by the clamped
+        // reciprocal it entered or left there at its closest approach, and its reverse had the other half. Rare, so a
+        // branch.
+        const auto along = reach >= FarAway;
+        if ((isNegative(along) & 7) != 0)
+        {
+            const auto between = abs(origin) <= box.halfExtents;
+            entries = blendMasked(entries, blendMasked(Infinity<Float4>(), NegativeInfinity<Float4>(), between), along);
+            exits = blendMasked(exits, blendMasked(NegativeInfinity<Float4>(), Infinity<Float4>(), between), along);
+        }
+        const auto outerEntry = max3v(entries);
+        const auto outerExit = min3v(exits);
         if (!(x(outerEntry) <= x(outerExit)))
         {
             return miss();

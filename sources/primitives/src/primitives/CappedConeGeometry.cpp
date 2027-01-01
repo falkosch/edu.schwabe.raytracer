@@ -81,7 +81,16 @@ namespace primitives
 
         // Between the planes is only the nappe of positive radii. A ray steeper than the side (a < 0) is inside it from
         // its second crossing on where it runs along the nappe as that widens, or up to its first one.
-        const auto caps = blend<false, true, false, false>(nearer, farther);
+        auto caps = blend<false, true, false, false>(nearer, farther);
+
+        // A ray along the caps' planes is between them all the way or nowhere, one in a cap's plane too: by the nudged
+        // division it entered or left there at its closest approach, and its reverse had the other half. Rare, so a
+        // branch.
+        if (isNegative(abs(yyyy(direction)) <= Nudge) != 0)
+        {
+            const auto everywhere = blend<false, true, false, false>(NegativeInfinity<Float4>(), Infinity<Float4>());
+            caps = blendMasked(everywhere ^ SignBit, everywhere, abs(yyyy(origin)) <= One<Float4>());
+        }
         auto side = zwzw(blend<false, false, false, true>(nearer, farther));
         if (steep)
         {

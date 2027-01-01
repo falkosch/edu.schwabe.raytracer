@@ -50,6 +50,29 @@ namespace primitives::test {
       assertUnitGradient(probe.distance, at(2, -3, 0.2), L"beyond the bottom's rim");
     }
 
+    TEST_METHOD(aRayInACapsPlaneCrossesItsWholeChord) {
+      // by the nudged division it left at its closest approach to the axis, and its reverse entered there
+      const CappedConeGeometry cylinder(One<Float>(), One<Float>());
+      const auto spanOf = [&](const Ray &ray) { return crossings(ray, cylinder).span; };
+      const auto halfChord = static_cast<Float>(std::sqrt(0.96));
+      for (const auto height : {One<Float>(), NegativeOne<Float>()}) {
+        const auto origin = Float4(static_cast<Float>(-3), height, static_cast<Float>(0.2), One<Float>());
+        const auto span = spanOf(Ray(origin, OneX<Float4>()));
+        Assert::AreEqual(static_cast<Float>(3) - halfChord, x(span), static_cast<Float>(1e-4), L"its entry");
+        Assert::AreEqual(static_cast<Float>(3) + halfChord, y(span), static_cast<Float>(1e-4), L"its exit");
+        assertSameSpanBothWays(spanOf, origin, OneX<Float4>(), L"in a cap's plane");
+        assertSameSpanBothWays(spanOf, origin, normalize3(Float4(One<Float>(), Zero<Float>(), Half<Float>(), Zero<Float>())), L"askew in a cap's plane");
+      }
+      const auto above = spanOf(Ray(at(-3, 1.001, 0.2), OneX<Float4>()));
+      Assert::IsFalse(x(above) <= y(above), L"above the top");
+      const auto within = spanOf(Ray(at(-3, 0.5, 0.2), OneX<Float4>()));
+      Assert::AreEqual(static_cast<Float>(3) - halfChord, x(within), static_cast<Float>(1e-4), L"between the caps");
+      const CappedConeGeometry cone(One<Float>(), Half<Float>());
+      assertSameSpanBothWays(
+          [&](const Ray &ray) { return crossings(ray, cone).span; }, at(-3, 1, 0.1), OneX<Float4>(), L"a cone's top"
+      );
+    }
+
     TEST_METHOD(matchesItsSignedDistance) {
       const Float2 shapes[] = {
           One<Float2>(), Float2(One<Float>(), Half<Float>()), OneX<Float2>(),

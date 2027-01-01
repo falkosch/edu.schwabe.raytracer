@@ -107,8 +107,18 @@ namespace primitives
             );
             const auto toLowest = (solid.lowest - heights) * perFacing;
             const auto toHighest = (solid.highest - heights) * perFacing;
-            const auto entries = min(toLowest, toHighest);
-            const auto exits = max(toLowest, toHighest);
+            auto entries = min(toLowest, toHighest);
+            auto exits = max(toLowest, toHighest);
+
+            // A ray along a slab is between its planes all the way or nowhere, one in a face's plane too: by the clamped
+            // reciprocal it entered or left there at its origin, and its reverse had the other half
+            const auto along = abs(perFacing) >= Float4(SlabSolidGeometry::FarAway);
+            if (isNegative(along) != 0)
+            {
+                const auto between = (heights >= solid.lowest) & (heights <= solid.highest);
+                entries = blendMasked(entries, blendMasked(Infinity<Float4>(), NegativeInfinity<Float4>(), between), along);
+                exits = blendMasked(exits, blendMasked(NegativeInfinity<Float4>(), Infinity<Float4>(), between), along);
+            }
             const auto entry = max(entries);
             const auto exit = min(exits);
             if (entry > exit || exit < Zero<Float>())

@@ -48,6 +48,22 @@ namespace primitives::test {
       assertUnitGradient(probe.distance, at(-2, 3, 1.5), L"beyond a corner");
     }
 
+    TEST_METHOD(aRayInAFacesPlaneIsInsideTheSameBothWays) {
+      const RoundBoxGeometry box(One<Float3>(), static_cast<Float>(0.25));
+      const auto spanOf = [&](const Ray &ray) { return crossings(ray, box); };
+      for (const auto height : {1.0, -1.0, 0.75, -0.75, 0.5}) {
+        assertSameSpanBothWays(spanOf, at(-3, height, 0.2), OneX<Float4>(), L"along two slabs");
+        assertSameSpanBothWays(
+            spanOf, at(-3, height, 0.2), normalize3(Float4(One<Float>(), Zero<Float>(), Half<Float>(), Zero<Float>())),
+            L"along one slab"
+        );
+      }
+      // in the plane of the core's top (a graze of the box's own top hits or misses by its rounding, both ways alike)
+      const auto span = spanOf(Ray(at(-3, 0.75, 0.2), OneX<Float4>()));
+      Assert::AreEqual(static_cast<Float>(2), x(span), static_cast<Float>(1e-3), L"the whole chord's start");
+      Assert::AreEqual(static_cast<Float>(4), y(span), static_cast<Float>(1e-3), L"the whole chord's end");
+    }
+
     TEST_METHOD(matchesItsSignedDistance) {
       const Float4 shapes[] = {
           Float4(One<Float>(), One<Float>(), One<Float>(), static_cast<Float>(0.25)),

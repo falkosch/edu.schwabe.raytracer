@@ -216,6 +216,28 @@ namespace primitives::test {
       assertDistancesMatch(octahedron(), octahedronDistance, L"octahedron");
     }
 
+    TEST_METHOD(aRayInAFacesPlaneIsInsideTheSameBothWays) {
+      // from the foot of each slab's upper face, along it: by the clamped reciprocal it left the solid where it starts
+      for (const auto &solid : {hexagonalPrism(), octahedron()}) {
+        const auto spanOf = [&](const Ray &ray) { return crossings(ray, solid).span; };
+        for (auto slab = Zero<ASizeT>(); slab < 3; ++slab) {
+          const Float4 normal(
+              solid.laneNormals.row0[slab], solid.laneNormals.row1[slab], solid.laneNormals.row2[slab], Zero<Float>()
+          );
+          const auto foot = oneW(normal * Float4(solid.highest[slab]));
+          const auto aside = vectorization::abs(y(normal)) < Half<Float>() ? OneY<Float4>() : OneX<Float4>();
+          const auto along = normalize3(cross3(normal, aside));
+          assertSameSpanBothWays(spanOf, foot, along, L"in a face's plane");
+          // a graze: it hits or misses by the rounding of the foot's height, but never half of the face
+          const auto span = spanOf(Ray(foot, along));
+          Assert::IsTrue(
+              x(span) > y(span) || (x(span) < Zero<Float>() && y(span) > Zero<Float>()), L"across the face or past it",
+              LINE_INFO()
+          );
+        }
+      }
+    }
+
     TEST_METHOD(matchesItsSignedDistance) {
       for (const auto &solid : {hexagonalPrism(), octahedron(), wedge(), triangularPrism()}) {
         assertMatchesSignedDistance(probeOf(solid));

@@ -21,6 +21,19 @@ namespace primitives::test {
     return Float4(static_cast<Float>(x), static_cast<Float>(y), static_cast<Float>(z), One<Float>());
   }
 
+  void assertSameSpanBothWays(
+      const GeometryProbe::Span &spanOf, const Float4 &origin, const Float4 &direction, const wchar_t *message
+  ) {
+    const auto forth = spanOf(Ray(origin, direction));
+    const auto back = spanOf(Ray(origin, Zero<Float4>() - direction));
+    const auto tolerance = static_cast<Float>(1e-4);
+    Assert::AreEqual(x(forth) <= y(forth), x(back) <= y(back), message);
+    if (x(forth) <= y(forth)) {
+      Assert::AreEqual(x(forth), -y(back), tolerance, message);
+      Assert::AreEqual(y(forth), -x(back), tolerance, message);
+    }
+  }
+
   void assertDistance(const Float expected, const Float actual, const wchar_t *message) {
     Assert::AreEqual(
         expected, actual, static_cast<Float>(16) * std::numeric_limits<Float>::epsilon(), message, LINE_INFO()

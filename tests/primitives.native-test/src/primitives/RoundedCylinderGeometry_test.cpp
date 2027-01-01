@@ -37,6 +37,19 @@ namespace primitives::test {
       assertUnitGradient(probe.distance, at(2, -3, 0.2), L"beyond the rim");
     }
 
+    TEST_METHOD(aRayInACapsPlaneIsInsideTheSameBothWays) {
+      const RoundedCylinderGeometry cylinder(One<Float>(), static_cast<Float>(0.25));
+      const auto spanOf = [&](const Ray &ray) { return crossings(ray, cylinder); };
+      for (const auto height : {1.0, -1.0, 0.75, -0.75, 0.5}) {
+        assertSameSpanBothWays(spanOf, at(-3, height, 0.2), OneX<Float4>(), L"along the caps");
+      }
+      // (a graze over the flat top touches the rims' rounding without entering: a hit or none, by the rounding)
+      // between the caps, through the rounding: the sharp cylinder's chord less what the rims take
+      const auto span = spanOf(Ray(at(-3, 0.5, 0), OneX<Float4>()));
+      Assert::AreEqual(Two<Float>(), x(span), static_cast<Float>(1e-3), L"from the side");
+      Assert::AreEqual(static_cast<Float>(4), y(span), static_cast<Float>(1e-3), L"to the side");
+    }
+
     TEST_METHOD(matchesItsSignedDistance) {
       const Float2 shapes[] = {
           Float2(One<Float>(), static_cast<Float>(0.25)),

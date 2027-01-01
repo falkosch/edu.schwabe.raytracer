@@ -48,6 +48,12 @@ The slab tests take each slab's near and far plane by the sign of the direction 
 `max` so that a NaN is dropped: a ray in the plane of a box's face (0 * infinity) meets the box. Keep the order;
 `KDTreeWideNode.cpp` (raytracing) does the same per lane.
 
+The solids' spans do the same for a ray along a pair of planes, one in a cap's or a face's plane too: it is between
+the planes everywhere or nowhere (`CappedConeGeometry`, `RoundedCylinderGeometry`, `RoundBoxGeometry`,
+`SlabSolidGeometry`: the pair's lanes are set to -infinity and infinity, or the other way round, in a branch that
+other rays skip). By a nudged or clamped reciprocal such a ray entered or left at its closest approach: half of its
+chord, and its reverse the other half. `assertSameSpanBothWays` (the tests' `geometry_ray_checks.h`) checks it.
+
 Triangle intersection returns `Float4{u, v, distance}` (barycentric coordinates).
 
 `intersectionsHavel(block, ray, maxDistance, candidates, cullBack, cullFront)` runs `nearestIntersectionHavel`'s steps
