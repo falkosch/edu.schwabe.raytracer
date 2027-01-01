@@ -105,6 +105,15 @@ namespace vectorization::test {
       });
     }
 
+
+    // a lane divided by 0 is 0 and its remainder the dividend: nothing traps
+    TEST_METHOD(dividesByZeroWithoutATrap) {
+      const auto a = opaque(v_ui64_3{7ULL, 0ULL, 9ULL});
+      const auto b = opaque(v_ui64_3{0ULL, 3ULL, 0ULL});
+      Assert::IsTrue(allTrue(v_ui64_3{0ULL, 0ULL, 0ULL} == (a / b)), L"quotients", LINE_INFO());
+      Assert::IsTrue(allTrue(v_ui64_3{7ULL, 0ULL, 9ULL} == (a % b)), L"remainders", LINE_INFO());
+    }
+
     TEST_METHOD(dividesThreeLanes) {
       // the divisors' fourth lane is 0: it isn't divided
       const auto a = withW(10, 21, 100, 7);

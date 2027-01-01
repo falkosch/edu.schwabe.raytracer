@@ -1,5 +1,6 @@
 #include "vectorization/v_ui64_2.h"
 
+#include "vectorization/functions/divide_lane.h"
 #include "vectorization/functions/bitwise.h"
 #include "vectorization/functions/shift.h"
 #include "vectorization/v_i64_2/type.h"
@@ -28,11 +29,11 @@ namespace vectorization {
   }
 
   v_ui64_2 operator/(const v_ui64_2 &a, const v_ui64_2 &b) noexcept {
-    return v_ui64_2(x(a) / x(b), y(a) / y(b));
+    return v_ui64_2(divideLane(x(a), x(b)), divideLane(y(a), y(b)));
   }
 
   v_ui64_2 operator%(const v_ui64_2 &a, const v_ui64_2 &b) noexcept {
-    return v_ui64_2(x(a) % x(b), y(a) % y(b));
+    return a - a / b * b;
   }
 
   v_ui64_2 operator&(const v_ui64_2 &a, const v_ui64_2 &b) noexcept {

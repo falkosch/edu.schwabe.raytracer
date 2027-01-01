@@ -1,5 +1,6 @@
 #include "vectorization_tests.h"
 
+#include <limits>
 namespace vectorization::test {
   TEST_CLASS(v_i64_4_OperatorsTest) {
   public:
@@ -225,6 +226,15 @@ namespace vectorization::test {
       const v_i64_4 b{2, 5, 10, 8};
       const v_i64_4 expected{5, 4, 3, 5};
       Assert::IsTrue(allTrue(expected == (a / b)), L"'/' op value mismatch", LINE_INFO());
+    }
+
+
+    // a lane divided by 0 is 0 and its remainder the dividend, the lowest value divided by -1 is itself: nothing traps
+    TEST_METHOD(dividesByZeroWithoutATrap) {
+      const auto a = opaque(v_i64_4{7, std::numeric_limits<Int_64>::min(), -9, 12});
+      const auto b = opaque(v_i64_4{0, -1, 0, 5});
+      Assert::IsTrue(allTrue(v_i64_4{0, std::numeric_limits<Int_64>::min(), 0, 2} == (a / b)), L"quotients", LINE_INFO());
+      Assert::IsTrue(allTrue(v_i64_4{7, 0, -9, 2} == (a % b)), L"remainders", LINE_INFO());
     }
 
     TEST_METHOD(testModuloVectorOperator) {

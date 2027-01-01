@@ -43,6 +43,15 @@ namespace vectorization::test {
       Assert::IsTrue(allTrue(expected == (a / b)), L"'/' op value mismatch", LINE_INFO());
     }
 
+
+    // a lane divided by 0 is 0 and its remainder the dividend: nothing traps
+    TEST_METHOD(dividesByZeroWithoutATrap) {
+      const auto a = opaque(v_ui64_2{7ULL, 0ULL});
+      const auto b = opaque(v_ui64_2{0ULL, 3ULL});
+      Assert::IsTrue(allTrue(v_ui64_2{0ULL, 0ULL} == (a / b)), L"quotients", LINE_INFO());
+      Assert::IsTrue(allTrue(v_ui64_2{7ULL, 0ULL} == (a % b)), L"remainders", LINE_INFO());
+    }
+
     TEST_METHOD(testModuloVectorOperator) {
       const v_ui64_2 a{UInt_64{10}, UInt_64{21}};
       const v_ui64_2 b{UInt_64{3}, UInt_64{5}};

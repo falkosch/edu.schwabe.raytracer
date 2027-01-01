@@ -1,5 +1,6 @@
 #include "vectorization/v_i64_4/operators.h"
 
+#include "vectorization/functions/divide_lane.h"
 #include "vectorization/v_i64_4/accessors.h"
 #include "vectorization/v_i64_4/constants.h"
 #include "vectorization/functions/bitwise.h"
@@ -239,11 +240,11 @@ namespace vectorization {
   }
 
   v_i64_4 operator/(const v_i64_4 &a, const v_i64_4 &b) noexcept {
-    return v_i64_4(x(a) / x(b), y(a) / y(b), z(a) / z(b), w(a) / w(b));
+    return v_i64_4(divideLane(x(a), x(b)), divideLane(y(a), y(b)), divideLane(z(a), z(b)), divideLane(w(a), w(b)));
   }
 
   v_i64_4 operator%(const v_i64_4 &a, const v_i64_4 &b) noexcept {
-    return v_i64_4(x(a) % x(b), y(a) % y(b), z(a) % z(b), w(a) % w(b));
+    return a - a / b * b;
   }
 
   v_i64_4 &operator/=(v_i64_4 &a, const v_i64_4 &b) noexcept {

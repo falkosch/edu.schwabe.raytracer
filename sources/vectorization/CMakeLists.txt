@@ -79,6 +79,7 @@ set(SOURCES
         src/vectorization/functions/copysign.cpp
         src/vectorization/functions/cos.cpp
         src/vectorization/functions/divide.cpp
+        src/vectorization/functions/divide_lane.cpp
         src/vectorization/functions/exp.cpp
         src/vectorization/functions/floor.cpp
         src/vectorization/functions/gather.cpp
@@ -595,6 +596,7 @@ set(HEADERS
         include/vectorization/functions/copysign.h
         include/vectorization/functions/cos.h
         include/vectorization/functions/divide.h
+        include/vectorization/functions/divide_lane.h
         include/vectorization/functions/exp.h
         include/vectorization/functions/floor.h
         include/vectorization/functions/gather.h
