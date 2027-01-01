@@ -191,7 +191,8 @@ counterpart's API, so that code written against the aliases compiles in both pre
 - The constant functions make their vectors with `packedConstant<PackedType, Value, lanes...>()`
   (`constants/packed_constant.h`), new ones too: by instructions in registers, not by loads from memory. The compilers
   evaluate intrinsics of constants and turn the instructions into loads; the header says what keeps them from it. Check
-  the machine code after changing it.
+  the machine code after changing it. Lanes of 8 or 16 bits in 256 bits with a flag per lane are two 128-bit halves
+  joined (the 256-bit shifts that set 32-bit lanes can't tell them apart).
 - Lanes cross the halves of an 8-lane vector through `lowerHalf(v)`, `upperHalf(v)` and the constructor
   `(lower, upper)` (`v_f32_8`, `v_f64_8` and the 256-bit integer types have them): swizzle and blend the halves, then
   join them.
@@ -249,6 +250,8 @@ and the AVX level's width): one `transpose` converts all their lanes; those with
 - `3rdparty/avx_mathfun.h` — AVX float32 transcendentals (8-lane variants)
 - On top of them in the mid-tier (`functions_trigonometry.h` of `v_f32_3`, `v_f32_4`, `v_f32_8`; written with the
   types' own operations, so they have no code per intrinsics level):
+    - `sin`, `cos` and `sincos` of `v_f32_4` and `v_f32_8` reduce their argument through a 32-bit integer: right up to
+      2^31 pi / 4 = 1.69e9, beyond that no number to rely on (the 64-bit ones take any).
     - `log` gives negative infinity for 0, infinity for infinity and NaN below 0 (denormalized numbers count as the
       smallest normal one); `exp` is infinite from 88.38 on, a little before the scalar one, and 0 below -87.68 (no
       denormalized results). NaN stays NaN in both. The original library gave NaN for `log(0)` and 2.4e38 for the
@@ -381,9 +384,9 @@ Shared semantics:
 - Alternating operations subtract in even and add in odd lanes (`addSubtract`, `multiplyAddSub`); `multiplySubAdd`
   is the reverse.
 - Integer `modulo` truncates like `%` (result has the sign of `a`); float `modulo` floors (sign of `b`).
-- Integer `/` truncates towards zero. 8-, 16- and 32-bit lanes divide as floats or doubles: a lane divided by 0 is 0
-  and its remainder the dividend, nothing traps. 64-bit lanes are divided one at a time and trap at a divisor of 0, as
-  the scalar operator does.
+- Integer `/` truncates towards zero, and no operand traps: a lane divided by 0 is 0 and its remainder the dividend,
+  the lowest signed value divided by -1 is itself. 8-, 16- and 32-bit lanes divide as floats or doubles, 64-bit lanes
+  one at a time (`divideLane`); the scalar `divide` and `modulo` trap as the scalar operators do.
 - `convert` of a float to an integer type rounds to the nearest, ties to even, scalar and vector, signed and unsigned.
 - `argmin`/`argmax` return the highest index among equal extrema.
 - `isNegative` returns one bit per lane (three or two bits for a 3- or 2-component type).
@@ -391,7 +394,10 @@ Shared semantics:
   types.
 - `select` by a vector mask, integer or float, takes a lane that is 0 (or -0) as false and any other as true;
   `blendMasked` goes by the lanes' highest bit, also of integers (the basic tier's `blendMasked16`, `blendMasked32` and
-  `blendMasked64`; its `blendMasked` goes byte by byte). Comparison masks mean the same to both.
+  `blendMasked64`; its `blendMasked` goes byte by byte; the scalars' by the highest bit of the whole mask, integers
+  too, which were blended bit by bit). Comparison masks mean the same to both.
+- `swizzledBlend2x2` of any four indices takes the first two from the first vector and the others from the second
+  (its general case blended by the wrong lanes' flags and didn't compile; the named ones were right).
 - `sign` of a NaN is 1 with its sign, at any width.
 - `refract` takes the ratio for entering in the first and for leaving in the second component of `eta`.
 - Integer types call intrinsics in the mid-tier: `__m128i`/`__m256i` carry no element type for basic-tier overloads.

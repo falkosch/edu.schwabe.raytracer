@@ -143,10 +143,18 @@ MessageLoopBasedUI (abstract, Windows message loop)
   it; a selection made by *Add light*, *Add object* (in the middle of the view, at the camera's look-at distance),
   *Duplicate* or *Delete* opens its node and scrolls there. The closed nodes of a list draw through `ImGuiListClipper`
   (the Procedural scene's 629 lights and 10000 objects stay fast), the open ones in full. Open, Reload (discards edits),
-  Save, Save As. Each object keeps its own open tree nodes; the channels open where the material overrides one. Notes
+  Save, Save As. Open, the Config panel's scene list and closing the window ask before they drop unsaved edits
+  (`DiscardPrompt`: a modal *Unsaved edits* with *Discard edits* and *Cancel*, which keeps what was asked for until it
+  is answered; `WindowsRaytracerUI::confirmClose` for `WM_CLOSE`; not with `--exit-after-render`, and not Reload, which
+  says what it does). A typed value (Ctrl + click) stays within its row's bounds (`dragRow` and `sliderRow` clamp by
+  default): the bounds are the value's domain, which the reader of scene files checks, so a row without a domain takes
+  `-FLT_MAX` and `FLT_MAX` (angles), and one whose slider shows less than the domain clamps by itself (the field of
+  view). Each object keeps its own open tree nodes; the channels open where the material overrides one. Notes
   are word-wrapped boxes as high as their text (up to eight lines); typing marks the scene edited without rendering it.
   Drawing alone never edits the model (the tests check it; Dear ImGui Test Engine drives its buttons, combos, drags,
   sliders, checkboxes and text fields there)
+- `PaintGate` -- one frame of the window at a time: a paint that a frame's own panel causes (a file dialog runs the
+  window's messages) is refused, and the window painted again after the frame (`OpenGLWindowsRaytracerUI::repaint`)
 - `property_row.h` -- the table's rows (`propertyRow`: the label, then the value's column), combos as wide as their
   longest entry (`comboWidth`), buttons and checkboxes that wrap where the column ends (`sameLineIfFits`)
 - `colorRows` (`color_picker.h`) -- a color in the space it was picked in, as rows: the space's combo with the swatch

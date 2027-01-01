@@ -140,7 +140,7 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   what glows its `efficacy`). A physical sky's light warms by its last 24 hours: the compiler gives the raytracer its
   `SkyCourse`
 - Lamps (`lamp_heat.h`): `LightModel::efficacy` in lumens per watt, none: that of a lamp of the light's colour
-  (`lampEfficacy`: a blackbody's by Planck's law, 2856 K about 15; gas discharges and LEDs by the share of their power
+  (`lampEfficacy`: a blackbody's by Planck's law for the 81 % of its power that a filament radiates, 2856 K about 14; gas discharges and LEDs by the share of their power
   that leaves as light, a white LED about 100). What isn't light (`lampHeat`) warms the lamp's glowing object
   (`lampPower`, over its whole surface or the spot's hull, `hullArea`), a filament's four fifths leave as infrared
   (`LightInfo::infrared`), which warms what the light falls on: a candle of 0.3 lm/W lights little and heats much.
@@ -276,7 +276,9 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   smoothing angle in degrees; its default is a vase. A CSG form has an operation (union, intersection, difference: the
   raytracer's `CSGOperation`) and two `FormOperandModel`s, a solid (not a disc; a mesh where it is closed) with its
   `PlacementModel` in the CSG form's space, CSG forms among them up to `CSGNode::MaxDepth` deep (`csgDepth`); its
-  default is a death star. It compiles to a `CSGNode` (none where an operand isn't a solid). An operand (a layer's too)
+  default is a death star. It compiles to a `CSGNode` (none where an operand isn't a solid). One without operands, as
+  the explorer has it while its operands are picked, is written and read as that (`"operands": []`; two or none) and
+  compiles to nothing. An operand (a layer's too)
   may have a `MaterialModel` of its own, for its surface where its form's operands don't have one; without it, it has
   the material around it (the outer operand's, the object's). `compileForm` numbers these materials from 1 in the order
   of `operandMaterials` (an operand before its form's operands, a layer's copies alike) and gives the numbers to the

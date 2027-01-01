@@ -49,7 +49,9 @@ Sky, five objects under an image of a sky and under a physical one, became one s
    image know nothing of it). Per frame, the
    raytracer builds one `SpectralContext` per subsample and pixel context (wavelengths, upsampling, the observer's or a
    sensor's weights (`signal`, see 14),
-   ambient and light spectra), and every `Raytrace` points to the context of its subsample and pixel. Each wavelength
+   ambient and light spectra; `createSpectralContexts`, the contexts by the threads, each on its own: one after the
+   other they were most of a frame's set-up, 65 ms of the Procedural scene's 628 lights for 13 and 17 ms of
+   Halloween's for 8, 2 to 3 ms of the check scenes' for 1.7 to 1.9; `--pass-load` logs it as `Frame set-up`), and every `Raytrace` points to the context of its subsample and pixel. Each wavelength
    stands for a tent two of the frame's strata (its subsamples' and pixel contexts') wide to either side, at most
    `DELTA_LAMBDA` (`SpectralContext::bandwidth`, its half-width: a full render's 11.1 nm, a preview's 12.5): a lamp's
    spectrum is its mean weighted by the tent (`CumulativeSpectrum::meanAt`), so a line between the sampled
@@ -691,7 +693,11 @@ Sky, five objects under an image of a sky and under a physical one, became one s
       microfacets, dispersion by splitting the wavelengths into groups where they spread by more than a quarter of a
       degree (up to `dispersionRays`; they never join again, as the rays' groups), Beer-Lambert's absorption on every
       way inside, the fog's part outside, Veach's correction for smoothed normals (1997, 5.3), roulette below a tenth of
-      the photon's flux
+      the photon's flux. A photon knows the glass it is in (`Flight::medium`): inside, rays meet back faces alone, its
+      own exit or that of something within it, and only at its own is it outside again (glass within glass: by any
+      back face it went on through the outer glass as through air, without its absorption, 0.08 of the light behind a
+      ball in dark glass for 0.018). One medium at a time, as the camera's and the shadow rays have it:
+      `.backlog/rendering-nested-glass.md`
     - Reading (`CausticPhotonTree`, `lightAt`): each photon spreads its flux over a disc (the kernel 1 - r^2), so a
       point's light is a sum over the discs that hold it. A disc holds K = 0.1 N^(2/3) of the N photons that landed, at
       least 24 and at most 128, and grows to four times as many as long as they lie evenly: a focus stays sharp, even
@@ -824,7 +830,9 @@ Sky, five objects under an image of a sky and under a physical one, became one s
       `SceneCompiler::setPlumes`): above each source a plume by Heskestad's fits, the excess on its axis
       9.1 (T / (g cp^2 rho^2))^(1/3) Q^(2/3) z^(-5/3) and the speed 3.4 (g / (cp rho T))^(1/3) Q^(1/3) z^(-1/3) above a
       virtual origin, a normal distribution to the sides (half at 0.12 z), at most the source's excess; 8 plumes per
-      block in lanes, a branch for the hits outside all of them. A hit in one (`warmByAir`, with an any-hit ray to the
+      block in lanes, a branch for the hits outside all of them: those farther from the axis than half the height above
+      the origin times sqrt(1 + excess / air), as a warm plume is wider (a flame's ended at a twentieth of its axis's
+      excess, a step, by the cold one's reach), below an origin above its source as wide as just above it. A hit in one (`warmByAir`, with an any-hit ray to the
       plume's source: a shelf shields what is above it) has warmer air that moves: more convection, and the excess as
       power in its balance. Only in still air, and not for surfaces held at a temperature. The camera doesn't see the
       air itself
@@ -1188,7 +1196,9 @@ Sky, five objects under an image of a sky and under a physical one, became one s
   extent (Texture filtering above). `Resources::getMesh` loads them for an OBJ file (`loadCodedImage` with its
   alpha: PNG or JPEG files of `textures/`; an opacity of `-imfchan` all is the image's alpha where that isn't 1
   everywhere, else its luminance; one that cuts nothing out sets no mask). The parsers share
-  `nextLine`, `takeNumber`, `takeWord` and `restOfLine`. `loadFromGltfFile` loads a glTF 2.0 file (`loadGltf`,
+  `nextLine`, `takeNumber`, `takeWord` and `restOfLine`. A glTF file's images (`loadGltfImage`) come from one read of
+  the file, kept until the build ends (`releaseGltfImageFile`, by the file's name, size and time): read and parsed per
+  image, a model of 20 images was parsed 21 times. `loadFromGltfFile` loads a glTF 2.0 file (`loadGltf`,
   `meshes/gltf/`, into a `GltfModel`: an `ObjModel` with tangents and materials, so both kinds of file take one way from
   there, `setUpModel`): JSON (Boost.JSON) or a binary `.glb`, told by its content, buffers inside, beside it or in data
   URIs; the scene's meshes placed by their nodes' transforms, triangles, strips and fans, positions, normals, tangents

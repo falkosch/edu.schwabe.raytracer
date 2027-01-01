@@ -277,7 +277,8 @@ counts its changes, so the Log panel takes a new snapshot only when there is one
 
 ### benchmarks (`sources/benchmarks/`)
 
-RDTSC-based intersection micro-benchmarks. Pins to single core, measures cycles/intersection for AABB, Sphere,
+RDTSC-based intersection micro-benchmarks (`timeStamp()`: the counter between two `lfence`, so that no instruction of
+the measured code runs before or after its stamp). Pins to single core, measures cycles/intersection for AABB, Sphere,
 Plane, and Mesh facet intersections across 4 ray directions, and for the curved forms over 256 rays through their
 bounds in all directions (what the forms' `getIndividualIntersectionCosts()` come from).
 
