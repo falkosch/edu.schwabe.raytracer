@@ -1068,6 +1068,21 @@ namespace scenemodel::test
                         "lights[0].color.spectrum: spectra/no-such-spectrum.csv: not found");
         }
 
+        // A CSG form that code built without operands is written with none and reads back so: no form, but a file
+        TEST_METHOD(aCsgFormWithoutOperandsReadsBackAsWritten)
+        {
+            auto scene = SceneModel{};
+            auto& object = scene.objects.emplace_back();
+            object.name = "empty";
+            object.form = FormModel::of(FormKind::CSG);
+            object.form.operands.clear();
+            const auto text = writeSceneJson(scene);
+            Assert::IsTrue(text.find("\"operands\": []") != std::string::npos, L"written without any", LINE_INFO());
+            const auto read = readOk(text);
+            Assert::IsTrue(read == scene, L"the same model", LINE_INFO());
+            Assert::IsTrue(compileForm(read.objects[0].form) == nullptr, L"no form", LINE_INFO());
+        }
+
         TEST_METHOD(csgFormsNestAtMostAsDeepAsTheRaytracerTakesThem)
         {
             // the default CSG form as the second operand of the default CSG form, and so on

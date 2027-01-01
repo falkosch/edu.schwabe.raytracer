@@ -1532,7 +1532,7 @@
           "properties": {
             "type": {"const": "csg"},
             "operation": {"enum": ["union", "intersection", "difference"], "default": "difference"},
-            "operands": {"type": "array", "items": {"$ref": "#/$defs/operand"}, "minItems": 2, "maxItems": 2}
+            "operands": {"type": "array", "items": {"$ref": "#/$defs/operand"}, "anyOf": [{"maxItems": 0}, {"minItems": 2, "maxItems": 2}]}
           }
         },
         {

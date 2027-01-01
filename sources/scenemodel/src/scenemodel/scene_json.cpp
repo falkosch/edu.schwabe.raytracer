@@ -1931,9 +1931,10 @@ namespace scenemodel
                 {
                     return operands;
                 }
-                if (found->size() != Two<ASizeT>())
+                // (none: a form that a model built in code has not filled yet, which is written so and compiles to none)
+                if (!found->empty() && found->size() != Two<ASizeT>())
                 {
-                    fail("expected two operands (the first the one a difference keeps)");
+                    fail("expected two operands (the first the one a difference keeps), or none");
                     return operands;
                 }
                 elements(*found, [&](const auto& element)
