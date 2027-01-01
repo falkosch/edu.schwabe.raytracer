@@ -18,6 +18,9 @@ namespace vectorization {
   // Within 2e-7 of the exact angle.
   v_f32_8 atan2(const v_f32_8 &x, const v_f32_8 &y) noexcept;
 
+  // sin, cos and sincos hold for angles of a magnitude below 2^31 pi / 4 (1.69e9): beyond it the conversion of
+  // the angle's octant to 32 bits overflows, and the result is no sine or cosine (infinity, NaN). The 64-bit vectors
+  // take any finite angle.
   v_f32_8 sin(const v_f32_8 &v) noexcept;
 
   v_f32_8 cos(const v_f32_8 &v) noexcept;

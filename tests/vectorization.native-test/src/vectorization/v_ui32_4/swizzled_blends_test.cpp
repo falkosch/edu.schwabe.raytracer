@@ -106,6 +106,16 @@ namespace vectorization::test {
       Assert::IsTrue(allTrue(expected == actual), L"swizzle blend value mismatch", LINE_INFO());
     }
 
+    // indices without a specialization of their own
+    TEST_METHOD(swizzledBlend2x2OfAnyIndices) {
+      const v_ui32_4 a{1, 2, 3, 4};
+      const v_ui32_4 b{5, 6, 7, 8};
+      const v_ui32_4 expected{4, 1, 6, 7};
+      const auto actual =
+          swizzledBlend2x2<VectorIndices::W, VectorIndices::X, VectorIndices::Y, VectorIndices::Z>(a, b);
+      Assert::IsTrue(allTrue(expected == actual), L"2x2 of any indices mismatch", LINE_INFO());
+    }
+
     TEST_METHOD(swizzledBlend2x2XY) {
       const v_ui32_4 a{1u, 2u, 3u, 4u};
       const v_ui32_4 b{5u, 6u, 7u, 8u};

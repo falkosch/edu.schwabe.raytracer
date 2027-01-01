@@ -3,6 +3,8 @@
 #include "vectorization/architecture.h"
 
 namespace vectorization {
+  // onBitSet where the mask's highest bit is set, else onBitNotSet: as a lane of the vectors' blendMasked, also for
+  // integers (a comparison's mask, all bits or none, means the same)
   [[nodiscard]] bool blendMasked(bool onBitNotSet, bool onBitSet, bool mask) noexcept;
 
   [[nodiscard]] Int_8 blendMasked(Int_8 onBitNotSet, Int_8 onBitSet, Int_8 mask) noexcept;

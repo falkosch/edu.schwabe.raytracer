@@ -34,6 +34,7 @@ set(SOURCES
         src/vectorization/blends/blend_masked_256i_test.cpp
         src/vectorization/blends/blend_masked_256s_test.cpp
         src/vectorization/blends/blend_masked_scalar_test.cpp
+        src/vectorization/constants/packed_constant_test.cpp
         src/vectorization/constants/masks/mask_all_test.cpp
         src/vectorization/constants/masks/mask_none_test.cpp
         src/vectorization/constants/masks/mask_w_test.cpp

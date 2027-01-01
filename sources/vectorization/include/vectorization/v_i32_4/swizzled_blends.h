@@ -63,7 +63,7 @@ namespace vectorization {
   // two components of this vector and the last two components of the
   // other vector are taken for blending after swizzling.
   v_i32_4 swizzledBlend2x2(const v_i32_4 &a, const v_i32_4 &b) noexcept {
-    return swizzledBlend2x2<X, Y, Z, W, false, false, true, true>(a, b);
+    return swizzledBlend<X, Y, Z, W, false, false, true, true>(a, b);
   }
 
   template <>

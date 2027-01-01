@@ -242,6 +242,11 @@ namespace vectorization {
       constexpr int LaneCount = 256 / Width<decltype(Bits)>;
       if constexpr (LaneMask == laneMaskOf<LaneCount>()) {
         return makeInAllLanes256<Bits>();
+      } else if constexpr (Width<decltype(Bits)> < 32) {
+        // (the blend below takes whole 32-bit words: lanes of 8 and 16 bits by their halves' byte shifts)
+        constexpr int HalfLaneCount = LaneCount / 2;
+        constexpr auto HalfMask = laneMaskOf<HalfLaneCount>();
+        return joinHalves(make128<Bits, LaneMask & HalfMask>(), make128<Bits, (LaneMask >> HalfLaneCount)>());
       } else {
         return _mm256_blend_epi32(
             _mm256_setzero_si256(), makeInAllLanes256<Bits>(), (selectedWordsOf<Width<decltype(Bits)>, LaneMask>())
