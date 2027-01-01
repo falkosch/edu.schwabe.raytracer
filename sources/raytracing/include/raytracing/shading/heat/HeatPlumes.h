@@ -46,7 +46,8 @@ namespace raytracer
 
     private:
         // 8 plumes: their axes (x, z), virtual origins and tops (y), in the scene's units; the excess and the speed
-        // on the axis a metre above the origin, and the most excess
+        // on the axis a metre above the origin, the most excess, and how far from the axis a plume has anything,
+        // per height above the origin
         struct Block
         {
             Float8 x{Zero<Float8>()};
@@ -56,11 +57,14 @@ namespace raytracer
             Float8 warmth{Zero<Float8>()};
             Float8 speed{Zero<Float8>()};
             Float8 most{Zero<Float8>()};
+            Float8 reach{Zero<Float8>()};
         };
 
         std::vector<Block, AlignedAllocator<Block>> blocks;
         std::vector<Float4, AlignedAllocator<Float4>> sources;
         Float metersPerUnit;
+        // the least height above an origin, where the fits end, in the scene's units
+        Float leastHeight;
         Float reciprocalAir;
     };
 }

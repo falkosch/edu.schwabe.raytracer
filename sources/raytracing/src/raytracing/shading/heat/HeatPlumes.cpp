@@ -22,15 +22,18 @@ namespace raytracer
         constexpr auto OriginExponent = static_cast<Float>(0.4);
         constexpr auto Kilowatt = static_cast<Float>(1000);
 
-        // The least height above the origin (m), where the fits end, and the heights per distance from the axis within
-        // which a plume has anything: there the profile is below 1e-4
+        // The least height above the origin (m), where the fits end, and the distance from the axis per height within
+        // which a plume of the air's own temperature has anything: there the profile is below 1e-4 (2^(-(0.5 / 0.12)^2)
+        // = 6e-6). A warmer one is wider by sqrt(1 + excess / air), and so is its reach, by its most excess: by the
+        // same reach a flame's plume of 900 K ended at 0.05 of its axis, a step of 45 K
         constexpr auto LeastHeight = static_cast<Float>(0.02);
         constexpr auto ReachPerHeight = static_cast<Float>(0.5);
         constexpr auto Ln2 = static_cast<Float>(0.6931471805599453);
     }
 
     HeatPlumes::HeatPlumes(const std::span<const HeatPlume> plumes, const Float air, const Float unitsPerMeter)
-        : metersPerUnit(One<Float>() / unitsPerMeter), reciprocalAir(One<Float>() / air)
+        : metersPerUnit(One<Float>() / unitsPerMeter), leastHeight(LeastHeight * unitsPerMeter),
+          reciprocalAir(One<Float>() / air)
     {
         const auto density = DensityKelvins / air;
         const auto excessOfWatt =
@@ -58,6 +61,12 @@ namespace raytracer
             block.warmth[lane] = excessOfWatt * root * root;
             block.speed[lane] = speedOfWatt * root;
             block.most[lane] = plume.excess;
+            // (the warmest its axis gets: the source's excess, or the fit's at the least height)
+            const auto warmest = min(
+                plume.excess,
+                excessOfWatt * root * root * std::pow(LeastHeight, static_cast<Float>(-5.0 / 3.0))
+            );
+            block.reach[lane] = ReachPerHeight * std::sqrt(One<Float>() + warmest / air);
             sources.push_back(plume.source);
         }
     }
@@ -84,7 +93,9 @@ namespace raytracer
         const auto acrossX = Float8(x(point)) - block.x;
         const auto acrossZ = Float8(z(point)) - block.z;
         const auto distanceSquared = acrossX * acrossX + acrossZ * acrossZ;
-        const auto reach = height * Float8(ReachPerHeight);
+        // (by the height that the profile below takes: below the least one, and under a point's origin, which lies
+        // above it, the plume is as wide as there, not a cone turned over that ends in the origin)
+        const auto reach = max(height, Float8(leastHeight)) * block.reach;
         const auto within = (Float8(y(point)) > block.top) & (distanceSquared < reach * reach);
         // (a branch: most points are in no plume, and the rest takes two logarithms' worth of exponentials)
         if (!anyTrue(within))

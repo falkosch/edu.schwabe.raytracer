@@ -65,7 +65,9 @@ namespace raytracer::test
                 Half<Float>() * axis, excessAt(plumes, Float4(halfWidth, One<Float>(), Zero<Float>(), One<Float>())),
                 static_cast<Float>(0.02) * axis, L"half", LINE_INFO()
             );
-            Assert::AreEqual(Zero<Float>(), excessAt(plumes, at(0.6, 1)), L"none far beside it", LINE_INFO());
+            // (five half widths out: a millionth of a kelvin at most, and beyond a flame's reach none)
+            Assert::IsTrue(excessAt(plumes, at(0.6, 1)) < static_cast<Float>(1e-6), L"hardly any beside it", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), excessAt(plumes, at(1.2, 1)), L"none far beside it", LINE_INFO());
             Assert::AreEqual(Zero<Float>(), excessAt(plumes, at(0, -0.5)), L"none below it", LINE_INFO());
             Assert::AreEqual(Zero<Float>(), excessAt(plumes, at(0.3, 0)), L"none beside it", LINE_INFO());
         }
@@ -89,6 +91,39 @@ namespace raytracer::test
                 static_cast<Float>(1.5), excessAt(plumes, at(0.25, 0.05)), static_cast<Float>(0.15), L"to its sides",
                 LINE_INFO()
             );
+        }
+
+        TEST_METHOD(aHotPlumeFadesOutBeforeItEnds)
+        {
+            // a flame's plume is wider than one of the air's temperature: where it is cut off it has faded too
+            auto flame = candle();
+            flame.excess = static_cast<Float>(900);
+            const std::array sources{flame};
+            const HeatPlumes plumes(sources, Air, One<Float>());
+            for (const auto height : {0.03, 0.05, 0.1, 0.3})
+            {
+                const auto axis = excessAt(plumes, at(0, height));
+                auto last = axis;
+                auto largestStep = Zero<Float>();
+                for (auto step = 1; step <= 4000; ++step)
+                {
+                    const auto excess = excessAt(plumes, at(height * step / 2000.0, height));
+                    largestStep = max(largestStep, last - excess);
+                    last = excess;
+                }
+                Assert::AreEqual(Zero<Float>(), last, L"none far from the axis", LINE_INFO());
+                Assert::IsTrue(largestStep < static_cast<Float>(0.005) * axis, L"no step at its end", LINE_INFO());
+            }
+        }
+
+        TEST_METHOD(aPointsPlumeHasAWidthBelowItsOrigin)
+        {
+            // a candle's virtual origin lies 0.023 m above it: beside the axis there and below there is warm air too
+            const std::array sources{candle()};
+            const HeatPlumes plumes(sources, Air, One<Float>());
+            Assert::IsTrue(excessAt(plumes, at(0.005, 0.024)) > One<Float>(), L"just above the origin", LINE_INFO());
+            Assert::IsTrue(excessAt(plumes, at(0.005, 0.01)) > One<Float>(), L"below it", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), excessAt(plumes, at(0.005, -0.01)), L"none below the source", LINE_INFO());
         }
 
         TEST_METHOD(theScenesUnitsCount)
