@@ -51,7 +51,11 @@ Sky, five objects under an image of a sky and under a physical one, became one s
    sensor's weights (`signal`, see 14),
    ambient and light spectra; `createSpectralContexts`, the contexts by the threads, each on its own: one after the
    other they were most of a frame's set-up, 65 ms of the Procedural scene's 628 lights for 13 and 17 ms of
-   Halloween's for 8, 2 to 3 ms of the check scenes' for 1.7 to 1.9; `--pass-load` logs it as `Frame set-up`), and every `Raytrace` points to the context of its subsample and pixel. Each wavelength
+   Halloween's for 8, 2 to 3 ms of the check scenes' for 1.7 to 1.9; `--pass-load` logs it as `Frame set-up`; a frame that keeps the irradiance records keeps the contexts too,
+   `Raytracer::keptContexts`, `Frame::contextsOf`: they depend on the scene, the sensor, the numbers of sub-samples and
+   rounds and the fog's samples, not on the view, so a camera move's set-up is 0.01 to 0.02 ms, and any request without
+   `keepIrradianceRecords`, work on the scene or a render stopped before its contexts were built starts them anew,
+   `contextsOutdated`), and every `Raytrace` points to the context of its subsample and pixel. Each wavelength
    stands for a tent two of the frame's strata (its subsamples' and pixel contexts') wide to either side, at most
    `DELTA_LAMBDA` (`SpectralContext::bandwidth`, its half-width: a full render's 11.1 nm, a preview's 12.5): a lamp's
    spectrum is its mean weighted by the tent (`CumulativeSpectrum::meanAt`), so a line between the sampled
@@ -1061,7 +1065,8 @@ Sky, five objects under an image of a sky and under a physical one, became one s
   inside them (`findSpans` into a `SpanList`: up to 16 `Span`s on the stack, each bound a `SpanBound` with its distance,
   the surface (a face or plane index), the path of operand bits down to the form and whether it is flipped; a full list
   keeps how far it is known, `knownUntil`). Convex forms add their one span by `addConvexSpan`, the forms a ray crosses
-  twice their lanes of crossings by `addTubeSpans`, the plane the half-space behind it (a span from or to infinity); a
+  twice their lanes of crossings by `addTubeSpans` (an entry and an exit at one distance are none: two spans that
+  touch are one, a graze is nothing), the plane the half-space behind it (a span from or to infinity); a
   span that began before the ray starts from negative infinity, the ray's own surface left out by self-occlusion
   (`originIds.y` is the hit's leaf form, `FacetIntersection::node`). `mergeSpans` combines two lists by the operation
   (a subtracted operand's entries are exits and flipped), only spans that end ahead; the node's hit is the first bound
@@ -1098,7 +1103,10 @@ Sky, five objects under an image of a sky and under a physical one, became one s
   rounding, about eps times the lengths of the origin and the way to the point times the plane's norm (1e-3 for a cube
   10^4 away): lanes inside by more count, those within it decide by the watertight test (Woop et al. 2013, scalar: about
   1 in 100 lanes), so that a ray through an edge crosses once. Crossings at one distance count as one by their net way
-  (none for a graze); the ray starts inside where it leaves the mesh ahead more often than it enters it (the winding
+  (none for a graze) where they lie on an edge (`Crossing::onEdge`: the watertight test's edge function exactly 0, the
+  two facets of one surface), each for itself otherwise (two shells whose faces coincide are entered twice: counted
+  as one, the ray was outside between them). A facet that lies in several leaves (a tree whose planes split the
+  facets) counts once, also where the list is full and leaves it out (a table of 256 facets); the ray starts inside where it leaves the mesh ahead more often than it enters it (the winding
   number, not clamped: meshes that pass through themselves count as one solid, a fold that turns the surface inside out
   as none). Costs (`mesh_benchmarks.cpp`): 2.2 to 2.4 times a nearest hit for coherent rays, 1.3 to 1.6 times for
   incoherent ones. CSG forms borrow meshes (the resources hold them, other objects and operands share them): a hit on
@@ -1118,7 +1126,8 @@ Sky, five objects under an image of a sky and under a physical one, became one s
   held the frontier back until the ray had passed them all: 50000 cycles per ray into a box without 10^5 spheres, now
   2500). Events at one distance (within `sameCrossing`) count together (touching and coincident surfaces are no
   surface), an operand the ray
-  starts in counts as entered (its span from negative infinity), a full buffer drops its farthest events and looks again
+  starts in counts as entered (its span from negative infinity: such events are taken at once, whatever the frontier,
+  which is no number beside them, and together), a full buffer drops its farthest events and looks again
   from just before them (`beforeCrossing(knownUntil)`). The operand within a layer is an index in the low bits of
   `SpanBound::operands` (`bit_width(n - 1)` of them), its form's bits above it: nodes and layers nest within each other
   as far as `SpanBound::OperandBits` (32) go (`Form::getOperandBits`). Its bounds are its positives'. Costs:
