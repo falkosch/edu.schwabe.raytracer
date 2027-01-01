@@ -416,6 +416,13 @@ namespace raytracer
         {
             flight.entryNormal = hit.smoothedNormal;
             flight.absorptionLengths = surface.transmittance.data;
+            flight.medium = hit.object;
+        }
+        // (front faces are culled inside, so what it leaves is the object it entered or one within that)
+        const auto staysInside = !leaving || (flight.medium && hit.object != flight.medium);
+        if (!staysInside)
+        {
+            flight.medium = nullptr;
         }
         flight.cast = met;
         flight.dispersed = flight.dispersed || flight.lanes != refracting;
@@ -424,7 +431,7 @@ namespace raytracer
         const auto passOn = [&](Flight& part, const Float4& refracted)
         {
             part.flux *= spectral::SpectralVector(shadingCorrection(direction, refracted, normal, geometricNormal));
-            turn(part, hit, refracted, !leaving);
+            turn(part, hit, refracted, staysInside);
         };
 
         if (rough)

@@ -4,6 +4,7 @@
 #include <raytracing/common/RefractionIndices.h>
 #include <raytracing/common/StatisticsCookie.h>
 #include <raytracing/geometry/forms/Box.h>
+#include <raytracing/geometry/forms/Sphere.h>
 #include <raytracing/geometry/forms/TriangularPrism.h>
 #include <raytracing/scene/Scene.h>
 #include <raytracing/shading/LightInfo.h>
@@ -193,6 +194,67 @@ namespace raytracer::test
                 Assert::AreEqual(0.0, across / sum, 0.03, L"from both halves", LINE_INFO());
                 Assert::AreEqual(1.0 / 3.0, squares / sum, 0.03, L"evenly", LINE_INFO());
             }
+        }
+
+        // A ball of clear glass in a block of tinted air (an index of 1, so the block bends nothing), in a sun's light
+        // along +z, before a screen: all the light that the ball throws on the screen
+        [[nodiscard]] static double lightThroughBallIn(const Float blockAbsorptionLength)
+        {
+            auto scene = Scene();
+            auto ball = object(
+                std::make_unique<Sphere>(), Zero<Float4>(), zeroW(Float4(static_cast<Float>(1e6))),
+                static_cast<Float>(1.5)
+            );
+            ball->scale(Float3(static_cast<Float>(0.3)));
+            scene.getSceneObjects().push_back(std::move(ball));
+            scene.getSceneObjects().push_back(object(
+                std::make_unique<Box>(), Zero<Float4>(), zeroW(Float4(blockAbsorptionLength)), RefractionIndices::Vacuum
+            ));
+            auto screen = whiteBox();
+            screen->scale(Float3(static_cast<Float>(4), static_cast<Float>(4), static_cast<Float>(0.01)));
+            screen->translate(Float3(Zero<Float>(), Zero<Float>(), ScreenZ + static_cast<Float>(0.01)));
+            scene.getSceneObjects().push_back(std::move(screen));
+            scene.buildSceneGraph();
+            auto light = std::make_unique<LightInfo>();
+            light->direction = -OneZ<Float4>();
+            light->emittance = One<RGBS>();
+            light->setAngularRadius(static_cast<Float>(0.002));
+            scene.getLights().push_back(std::move(light));
+            const auto caustics = trace(scene, 65536);
+            if (!caustics.map)
+            {
+                return 0.0;
+            }
+            auto sum = 0.0;
+            constexpr auto Steps = 80;
+            for (auto row = 0; row < Steps; ++row)
+            {
+                for (auto column = 0; column < Steps; ++column)
+                {
+                    const auto point = Float4(
+                        static_cast<Float>(4.0 * (column + 0.5) / Steps - 2.0),
+                        static_cast<Float>(4.0 * (row + 0.5) / Steps - 2.0), ScreenZ, One<Float>()
+                    );
+                    for (const auto& context : caustics.contexts)
+                    {
+                        sum += static_cast<double>(horizontalSum(
+                            caustics.map->lightAt(context, point, -OneZ<Float4>(), false).irradiance.data
+                        ));
+                    }
+                }
+            }
+            return sum;
+        }
+
+        TEST_METHOD(glassAroundGlassAbsorbsBehindTheInnerOneToo)
+        {
+            // The block reaches from z = -1 to 1, the ball to 0.3: the light is 2 deep in the block, a little more or
+            // less by the angle at which it leaves the ball, and with an absorption length of 0.5 exp(-4) = 0.018 of it
+            // is left. (A photon that counted as outside once it left the ball lost only what 1.3 take: 0.074)
+            const auto clear = lightThroughBallIn(static_cast<Float>(1e6));
+            const auto tinted = lightThroughBallIn(Half<Float>());
+            Assert::IsTrue(clear > 0.0, L"the ball throws light on the screen", LINE_INFO());
+            Assert::AreEqual(0.018, tinted / clear, 0.008, L"what the block leaves", LINE_INFO());
         }
 
         TEST_METHOD(aSceneWithoutGlassAndMirrorsHasNone)

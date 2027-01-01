@@ -47,6 +47,9 @@ namespace raytracer
             Float started;
             // what the material it is inside of absorbs
             spectral::SpectralVector absorptionLengths;
+            // the object it is inside of (null outside): where it leaves another one in there, a glass ball in water,
+            // it stays inside this one, which goes on absorbing, up to this one's own surface
+            const ObjectGeometry* medium;
             // the outer normal where it entered the object it is inside of, or reflected there
             Float4 entryNormal;
             UInt_32 lanes;
