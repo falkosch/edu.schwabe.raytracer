@@ -562,6 +562,9 @@ namespace raytracer::test
                     Assert::IsTrue(facet.material <= model.materials.size(), L"there", LINE_INFO());
                 }
                 std::vector<unsigned char> bytes;
+                // (the file of the round before is kept while its size and time are the same: written within a tick
+                // of the clock they may be)
+                releaseGltfImageFile();
                 static_cast<void>(loadGltfImage(file.str(), 0, {}, bytes, error));
             };
             for (std::size_t length = 0; length < whole.size(); length += 7)
@@ -624,6 +627,31 @@ namespace raytracer::test
             Assert::AreEqual(std::string("none"), read(5), L"no such image", LINE_INFO());
             std::filesystem::remove(folder / "fallback.png");
             std::filesystem::remove(folder);
+        }
+
+        TEST_METHOD(readsAChangedFilesImagesAnew)
+        {
+            // the file is kept between its images: not one that was written again since
+            const TempFile file{".gltf"};
+            const auto read = [&]
+            {
+                std::vector<unsigned char> bytes;
+                std::string error;
+                Assert::IsTrue(loadGltfImage(file.str(), 0, {}, bytes, error), L"loads", LINE_INFO());
+                return std::string(bytes.begin(), bytes.end());
+            };
+            const auto withImage = [](const std::string& base64)
+            {
+                return R"({"asset": {"version": "2.0"}, "images": [{"uri": "data:image/png;base64,)" + base64 + R"("}]})";
+            };
+            writeBinary(file.str(), withImage("AQID"));
+            Assert::AreEqual(std::string("\1\2\3"), read(), L"the first", LINE_INFO());
+            Assert::AreEqual(std::string("\1\2\3"), read(), L"again, from the kept file", LINE_INFO());
+            writeBinary(file.str(), withImage("BAUGBwgJ"));
+            Assert::AreEqual(std::string("\4\5\6\7\10\11"), read(), L"the new one", LINE_INFO());
+            releaseGltfImageFile();
+            Assert::AreEqual(std::string("\4\5\6\7\10\11"), read(), L"after a release", LINE_INFO());
+            releaseGltfImageFile();
         }
     };
 }

@@ -271,6 +271,7 @@ namespace raytracer
 
     void Resources::finishBuild()
     {
+        releaseGltfImageFile();
         // fetched by this scene or the one before it
         const auto unused = [this](const auto& entry)
         {

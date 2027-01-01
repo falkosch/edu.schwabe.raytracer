@@ -2189,7 +2189,8 @@ namespace raytracer
 
     std::vector<Facet> Mesh::getCoveredFacets(const UInt_32 material) const
     {
-        if (cutouts.empty() || !cutouts[material])
+        // (a material beyond the mesh's own has no cutout)
+        if (!getCutout(material))
         {
             std::vector<Facet> named;
             for (auto index = Zero<ASizeT>(); index < facetIndices.size(); ++index)

@@ -3,10 +3,61 @@
 #include "GltfFile.h"
 
 #include <exception>
+#include <filesystem>
+#include <mutex>
+#include <optional>
 
 namespace raytracer
 {
     using namespace vectorization;
+
+    namespace
+    {
+        // The file asked for last, as it was then
+        struct KeptFile
+        {
+            std::string name;
+            std::uintmax_t size{};
+            std::filesystem::file_time_type time;
+            std::optional<GltfFile> file;
+        };
+
+        std::mutex keptMutex;
+        // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
+        KeptFile kept;
+
+        // The kept file if it is this one and as it was, else this one opened; nullptr, with the reason, where it
+        // doesn't open. Under keptMutex
+        [[nodiscard]] GltfFile* keptFile(const std::string& filename, std::string& error)
+        {
+            std::error_code failure;
+            const auto size = std::filesystem::file_size(filename, failure);
+            const auto time = failure ? std::filesystem::file_time_type{}
+                                      : std::filesystem::last_write_time(filename, failure);
+            if (!failure && kept.file && kept.name == filename && kept.size == size && kept.time == time)
+            {
+                return &*kept.file;
+            }
+            kept = KeptFile{};
+            auto opened = GltfFile::open(filename, error);
+            if (!opened || failure)
+            {
+                if (opened)
+                {
+                    error = "it doesn't open";
+                }
+                return nullptr;
+            }
+            kept = KeptFile{filename, size, time, std::move(opened)};
+            return &*kept.file;
+        }
+    }
+
+    void releaseGltfImageFile()
+    {
+        const std::scoped_lock lock{keptMutex};
+        kept = KeptFile{};
+    }
 
     bool loadGltfImage(
         const std::string& filename, const ASizeT image, const std::string& imageFolder,
@@ -16,7 +67,8 @@ namespace raytracer
         bytes.clear();
         try
         {
-            auto gltf = GltfFile::open(filename, error);
+            const std::scoped_lock lock{keptMutex};
+            auto* const gltf = keptFile(filename, error);
             if (!gltf)
             {
                 return false;
