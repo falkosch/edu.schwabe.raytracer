@@ -23,6 +23,26 @@ the memo's text on 2027-01-02 (`.backlog/DONE/rendering-subsurface-profile-sourc
       `exp2(log2(g) / 3)`
     - what it doesn't have: the scale s(A) (the width is its input), several colour channels or wavelengths at once,
       timings against Newton steps or tables, anything on single scattering
+- Not a file here, code: Cycles' `bssrdf.h`,
+  https://github.com/blender/blender/blob/main/intern/cycles/kernel/closure/bssrdf.h (section "Christensen-Burley
+  BSSRDF"; read again on 2027-01-02). The reference implementation the profile was first built after, and where its
+  constants come from:
+    - `bssrdf_burley_fitting`: equation 6, as here
+    - `BURLEY_TRUNCATE` 16 and `BURLEY_TRUNCATE_CDF` 0.9963790093708328: `BurleyProfile::Truncation` and
+      `TruncatedShare`. Cycles calls the 16 "a bit arbitrary"
+    - `bssrdf_burley_inverse_cdf`: the closed inverse 2 sinh(asinh(2 (1 - xi)) / 3), as `sampleRadii(widths, xi)`
+    - a difference to keep in mind when taking values from Blender: `bssrdf_burley_compatible_mfp` multiplies the
+      radius by 0.25 / pi first, to look like Cycles' older cubic and Gaussian profiles. Here the subsurface channel is
+      the memo's mean free path as it is, so a Blender radius gives a profile 4 pi times as wide here
+    - Cycles picks one colour channel's radius per sample; here the radii are the quantiles of the wavelengths' mean
+      profile (below)
+    - it falls back to plain diffusion after a diffuse bounce (the disk sampling is noisy), as
+      `Raytracer::traceSubsurface` does at the hits of diffuse rays
+    - nothing in it on single scattering: it has no such term either
+- The authors' SIGGRAPH 2015 talk (linked from the memo's page as "sig15talk"), which
+  `DONE/rendering-subsurface-scattering.md` names as checked when the profile was built. Not read again in the check
+  against the memo; the memo has all of it
+- The memo's page answers automated fetches with a bot check: open it in a browser
 - The memo's page names the same inverse in two updates (September 2018, a reader's form with
   h(u) = (9 - 16 u + 8 u^2 + 4 (1 - u) sqrt(5 - 8 u + 4 u^2))^(1/3); December 2019, Golubev's simpler one)
 
