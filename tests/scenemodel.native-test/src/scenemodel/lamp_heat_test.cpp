@@ -23,14 +23,15 @@ namespace scenemodel::test
                            (message + (L": " + std::to_wstring(value))).c_str(), LINE_INFO());
         }
 
-        // The lumens per watt of lamps as they are sold: a filament's by Planck's law (17 at 2856 K, 0.3 to 1 at a
-        // candle's 1900 K), fluorescent tubes 60 to 100, LEDs 80 to 150
+        // The lumens per watt of lamps as they are sold: a filament's by Planck's law for the 81 % of its power that
+        // it radiates (14 at 2856 K, 0.3 to 1 at a candle's 1900 K), fluorescent tubes 60 to 100, LEDs 80 to 150
         TEST_METHOD(lampsHaveTheEfficacyOfTheirKind)
         {
             using raytracer::spectral::Lamp;
             assertBetween(13, 19, lampEfficacy(Color::illuminant(ColorSpace::IlluminantA)), L"a light bulb");
             assertBetween(0.2, 1.5, lampEfficacy(blackbody(1900)), L"a flame's colour");
-            assertBetween(80, 100, lampEfficacy(blackbody(6500)), L"as hot as the sun");
+            // (95 lm per radiated watt, of which a filament's power has 81 %)
+            assertBetween(70, 85, lampEfficacy(blackbody(6500)), L"as hot as the sun");
             assertBetween(50, 100, lampEfficacy(Color::ofLamp(Lamp::F11)), L"a fluorescent tube");
             assertBetween(80, 150, lampEfficacy(Color::ofLamp(Lamp::LED_B3)), L"an LED");
             assertBetween(130, 200, lampEfficacy(Color::ofLamp(Lamp::Sodium)), L"low pressure sodium");

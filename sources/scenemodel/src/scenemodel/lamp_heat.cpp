@@ -108,7 +108,11 @@ namespace scenemodel
         {
             return Zero<Float>();
         }
-        return (kelvin ? raytracer::spectral::blackbodyShare(*kelvin, raytracer::radiometer()->getRange())
+        // (a filament's light per watt it radiates in all, of which its power has a share: lampHeat takes the
+        // efficacy per watt of the lamp's power, and by the radiated watt's it radiated 19 % less than Planck's law
+        // gives for its light)
+        return (kelvin ? FilamentRadiates
+                           * raytracer::spectral::blackbodyShare(*kelvin, raytracer::radiometer()->getRange())
                        : lightShare(color)) / watts;
     }
 
