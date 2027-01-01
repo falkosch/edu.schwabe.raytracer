@@ -23,6 +23,7 @@ namespace raytracerui
             SceneEntry{"Materials", "textures", "Textures", "scenes/textures.json", nullptr},
             SceneEntry{"Materials", "scattering", "Scattering", "scenes/scattering.json", nullptr},
             SceneEntry{"Materials", "dispersion", "Dispersion", "scenes/dispersion.json", nullptr},
+            SceneEntry{"Materials", "thin-films", "Thin Films", "scenes/thin-films.json", nullptr},
             SceneEntry{"Light Color", "light-colors", "Light Colors", "scenes/light-colors.json", nullptr},
             SceneEntry{"Light Color", "color-rendering", "Color Rendering", "scenes/color-rendering.json", nullptr},
             SceneEntry{"Light Sources", "light-shapes", "Light Shapes", "scenes/light-shapes.json", nullptr},

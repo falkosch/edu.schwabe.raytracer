@@ -9,23 +9,29 @@ wavelengths, GGX microfacet materials, light through glass, thin films, wax and 
 diffuse interreflection and a denoiser, and shows the image in an interactive Windows UI (Win32 + OpenGL + Dear ImGui).
 Private hobby and learning project, licensed under Creative Commons CC-BY-NC-SA.
 
-<img src="./docs/screenshots/space-station.png" alt="Space Station" width="100%">
-
-**Space Station** (`space-station`): a corridor above the Earth's night side, with nobody in it. The low sun falls hard
-through the window, whose glass has a film against reflections; outside, the station's wing, the cities' lights and the
-planet's air, a shell of blue fog. Three skylights and a window in the other wall look out on the stars, a galaxy's band
-that a seed generates. Most of the lamps are off, a red beacon in a mirrored hull and an alarm lamp light
-the haze at the far end, a screen lights the wall with its image, and beside an open panel a wrench and drops of water
-drift. Behind its hatches lie a control room, whose wall display shows from here, a laboratory and a storage room.
-Rendered at 1024 x 1024 with 3 x 3 samples per pixel, more where the pixels are noisy.
-
-<img src="./docs/screenshots/halloween.png" alt="Halloween" width="100%">
-
-**Halloween** (`halloween`): the Cornell box at night. A china bunny sits on a thin pedestal, bound in polished chains
-with a padlock and a ball, its shadow on a tombstone. Its light comes from narrow spots, a neon sign, candles, a
-lantern, a jack-o'-lantern lit from inside and a glowing brew; a projector paints the moon and the shadow of a bat on
-the wall. The beams show in a thin haze, mist lies over the floor and steam rises from the cauldron. Rendered at 1024 x
-1024 with 3 x 3 samples per pixel, more where the pixels are noisy.
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="./docs/screenshots/space-station.png" alt="Space Station" width="100%"><br>
+      <b>Space Station</b> (<code>space-station</code>): a corridor above the Earth's night side, with nobody in it.
+      The low sun falls hard through the window, whose glass has a film against reflections; outside, the station's
+      wing, the cities' lights and the planet's air, a shell of blue fog. Three skylights and a window in the other
+      wall look out on the stars, a galaxy's band that a seed generates. Most of the lamps are off, a red beacon in a
+      mirrored hull and an alarm lamp light the haze at the far end, a screen lights the wall with its image, and
+      beside an open panel a wrench and drops of water drift. Behind its hatches lie a control room, whose wall display
+      shows from here, a laboratory and a storage room. Rendered at 1024 x 1024 with 3 x 3 samples per pixel, more
+      where the pixels are noisy.
+    </td>
+    <td width="50%" valign="top">
+      <img src="./docs/screenshots/halloween.png" alt="Halloween" width="100%"><br>
+      <b>Halloween</b> (<code>halloween</code>): the Cornell box at night. A china bunny sits on a thin pedestal,
+      bound in polished chains with a padlock and a ball, its shadow on a tombstone. Its light comes from narrow spots,
+      a neon sign, candles, a lantern, a jack-o'-lantern lit from inside and a glowing brew; a projector paints the
+      moon and the shadow of a bat on the wall. The beams show in a thin haze, mist lies over the floor and steam rises
+      from the cauldron. Rendered at 1024 x 1024 with 3 x 3 samples per pixel, more where the pixels are noisy.
+    </td>
+  </tr>
+</table>
 
 <table>
   <tr>
@@ -92,9 +98,27 @@ the pixels are noisy).
     </td>
     <td width="33%" valign="top">
       <img src="./docs/screenshots/dispersion.png" alt="Dispersion" width="100%"><br>
-      <b>Dispersion</b> (<code>dispersion</code>): white light taken apart: a slit through prisms of flint and
-      crown glass, the spectra of a filament, a white LED, mercury and neon in a spectroscope, thin films on a
-      soap bubble and on a puddle, and a diamond, a ball and a column of glass before small lights
+      <b>Dispersion</b> (<code>dispersion</code>): white light taken apart: spots' beams through prisms of flint
+      and crown glass, their spectra on screens, the floor and the walls, and a diamond, a ball and a column of
+      glass under spots of their own, whose sparks of single colours land on the walls and the ceiling
+    </td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top">
+      <img src="./docs/screenshots/thin-films.png" alt="Thin Films" width="100%"><br>
+      <b>Thin Films</b> (<code>thin-films</code>): colours by interference: a cloud of 170 soap bubbles that
+      swirls up against the light of a low sun, their skins even, drained or stirred, over five ponds with oil on them
+    </td>
+    <td width="33%" valign="top">
+      <img src="./docs/screenshots/scattering.png" alt="Scattering" width="100%"><br>
+      <b>Scattering</b> (<code>scattering</code>): light through objects, a lamp behind the row: jade by a
+      reflectance profile and by a random walk, slabs of wax, milk glass and a paper screen with a shadow from behind
+    </td>
+    <td width="33%" valign="top">
+      <img src="./docs/screenshots/color-rendering.png" alt="Color Rendering" width="100%"><br>
+      <b>Color Rendering</b> (<code>color-rendering</code>): the same measured colour patches under twelve lamps:
+      whites of 4000 K with different spectra, sodium, mercury, neon, a green LED and laser, mixed LEDs, tungsten
+      through a blue gel
     </td>
   </tr>
   <tr>

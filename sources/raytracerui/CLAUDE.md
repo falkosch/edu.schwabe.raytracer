@@ -338,15 +338,28 @@ and glass under an image of a sky became today's Outdoors; Procedural was a grid
   profile and by a random walk, a thin wax slab half before the jade ball, whose shadow shows in it, two touching jade
   pieces (one scattering group) and, between them and the lamp, a wax slab three times as thick, milk glass and a paper
   screen with a sphere's shadow from behind (thin translucency)
-- `dispersion` (`scenes/dispersion.json`) -- white light taken apart by glass and by thin films. At the left two prisms at
-  their least deviation before the same white slit, dense flint (SF11) over crown glass (N-BK7): a wide rainbow and a
-  narrow one. At the right a prism of SF11 as a spectroscope before four slits one above the other: a glowing filament
-  (a band), a white LED (a band with a gap), mercury and neon (lines). The slits are emissive bars beside the view. In
-  the middle a soap bubble (a sphere of the ior 1 under a film of water, thinner at its top: `soap_film.png`) and a dark
-  puddle under a film of oil (`oil_film.png`); in front a diamond, a ball and a crystal column of flint before small
-  lights. No light source but glowing objects: two windows out of view, one above the back that the puddle mirrors, one
-  above the camera for the bubble. The puddle's water absorbs what enters it: a ray inside glass or water meets back
-  faces only, so it wouldn't find the floor there. No caustics: photons go out from lights, not from glowing objects
+- `dispersion` (`scenes/dispersion.json`) -- white light taken apart by glass, in a dim room 4.6 wide (walls, a satin
+  floor, two weak softboxes at the side walls beside the camera), seen from its front end, so that the side walls and
+  the ceiling are in the frame: they catch the coloured light that the cut stones and the prisms' faces scatter. Three
+  prisms on tilted plates, each in the beam of a spot at the ceiling above the camera (a point emitter behind a slit
+  along the prism's edge): dense flint (SF11) and a large one of SF11 throw wide spectra on white screens behind them,
+  crown glass (N-BK7) a narrow one on the floor; by photons. Each is turned so that its spot's beam passes at the least
+  deviation. Nothing glows but the lights: no slits to look at through the prisms (the lamps' spectra, a filament's, an
+  LED's, mercury's and neon's, were such strips). Dense flint
+  leaves little choice: a beam steeper than about 30 degrees is reflected totally inside it, so the spots hang at the
+  front wall, and the prisms lean by 18 to 26 degrees. The slits of light are 0.13 wide at the prisms: a narrower one
+  gets no photons, as the photons' first guess samples the light at points of the prism's box. In front a diamond, a
+  ball and a crystal column of flint under spots of their own
+- `thin-films` (`scenes/thin-films.json`, written by `tools/make_thin_films_scene.py`) -- interference, on open ground
+  (a landscape) under a physical sky, against the light: the sun is low behind the ridge at the back, so the bubbles
+  stand before its shaded slope and the ponds mirror the bright sky above it (before a sunlit slope the bubbles, which
+  reflect a tenth of the sky, hardly show; ponds that mirror a hill are black). 170 soap bubbles (spheres of the ior 1
+  under a film, radii 0.03 to 0.45) along a way from the front left away from the camera, round to the right and back
+  towards it, rising: their films even, drained to the bottom (`soap_film.png`), stirred (a solid noise) or both (their
+  product), 250 to 1800 nm of soap water or a mixture of a higher index. Five ponds, hollows of the landscape
+  (clearings by outlines) with a slab of dark water in each that reaches under the ground around it, with oil of
+  another index, thickness and pattern on each (solid noise in the film channel; one with streaks, one on rippled
+  water). No light but the sky's
 
 ### Light Color
 

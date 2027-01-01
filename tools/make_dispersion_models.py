@@ -1,6 +1,7 @@
-# Writes what the Dispersion scene needs: the thickness of its films as images (data/textures: soap_film.png, a bubble's
-# skin that drains from its top, and oil_film.png, a patch of oil that thins out to its edge) and its cut stones as flat
-# facets (data/meshes: diamond.obj, a round brilliant, and crystal.obj, a six-sided column with a point). No libraries.
+# Writes what the Dispersion and Thin Films scenes need: the thickness of the films as images (data/textures:
+# soap_film.png, a bubble's skin that drains from its top, and oil_film.png, a patch of oil that thins out to its edge)
+# and the cut stones as flat facets (data/meshes: diamond.obj, a round brilliant, and crystal.obj, a six-sided column
+# with a point). No libraries.
 #
 #   python tools/make_dispersion_models.py data
 import math, random, struct, sys, zlib

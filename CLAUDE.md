@@ -242,8 +242,9 @@ through its window, a generated galaxy in its skylights, red
 beacons in a haze, a control room, a laboratory and a storage room behind its hatches), Interior (a dark living room
 with a glass front to a forest that a seed generates, with trees that a storm felled, lit by the sky through the glass,
 a fire and lamps) and Halloween (with fog); geometry: Forms, Meshes, Procedural (a city at night that a seed generates,
-10000 objects and 628 point lights in a haze); materials: Materials & Noise, Textures, Scattering, Dispersion (prisms, a
-spectroscope, cut stones, and thin films: a soap bubble, oil on a puddle); light color: Light Colors, Color Rendering
+10000 objects and 628 point lights in a haze); materials: Materials & Noise, Textures, Scattering, Dispersion (a dim
+room: prisms in spots' beams that throw their spectra on screens, the floor and the walls, cut stones), Thin Films
+(a cloud of soap bubbles over ponds with oil on them, under a sky); light color: Light Colors, Color Rendering
 (lamps over measured colour patches: metamerism); light sources: Light Shapes, Light Textures (images and honeycombs on
 lights), Form Lights, Mesh Lights (fine meshes and a tube along a path as lights), Neon; spots: Spots, Spot Optics, Spot
 Projections, Spot Reflectors; photometric lights: Photometric, Luminaires (with a size); sky and air: Outdoors (a
@@ -459,8 +460,8 @@ the performance review below takes scenes of its own.
     - `portrait.png`: `--full-render-denoise=1` (a blur of 46 pixels is grainy at 3 x 3 samples)
 
   A scene that doesn't load leaves the last `ray-traced.png` in place: check the log for errors and the image's time.
-  The README shows them in one layout: the two large ones over the full width, all others in HTML tables of three equal
-  columns, each image as wide as its column with its caption below. A new one goes into that grid, not into a Markdown
+  The README shows them in one layout: the two large ones side by side in a table row of two equal columns, all others
+  in HTML tables of three equal columns, each image as wide as its column with its caption below. A new one goes into that grid, not into a Markdown
   table, whose first row is centered and the others not.
 - Noise, also only when asked: render the same image with `--seed=0` and `--seed=1` (other sample patterns) and
   compare them, previews with `--denoise=0` to see their noise; a full render with `--super-sampling=7
@@ -553,7 +554,8 @@ and its materials' images in `textures/` (colour, roughness, metalness, normal m
 `meshes/` with its images inside or beside it (`tools/make_interior_models.py` writes the Interior scene's furniture and
 the Sensors scenes' plants from Poly
 Haven's CC0 assets, in Blender; the README credits them; `tools/make_dispersion_models.py` the Dispersion
-scene's cut stones and its films' thickness as images (`soap_film.png`, `oil_film.png`);
+scene's cut stones and a film's thickness as images (`soap_film.png`, `oil_film.png`);
+`tools/make_thin_films_scene.py` the Thin Films scene;
 `tools/make_city_textures.py` the lit windows and the walls of the Procedural scene's city (`city_windows.png`,
 `city_facade.png`);
 `tools/make_station_models.py` the Space Station scene's meshes (`station_*.obj`) with the rooms' images, by
