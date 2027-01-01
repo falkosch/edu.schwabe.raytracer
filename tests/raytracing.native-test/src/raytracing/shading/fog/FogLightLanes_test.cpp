@@ -124,6 +124,7 @@ namespace raytracer::test
                 std::mt19937 random{29};
                 std::uniform_real_distribution place{-4.0, 4.0};
                 auto worst = 0.0;
+                auto allNumbers = true;
                 auto rays = 0;
                 for (auto index = 0; index < 60; ++index)
                 {
@@ -151,8 +152,12 @@ namespace raytracer::test
                             lanes.estimates(first, ray, fog, way, segments, albedos)[light - first]
                         );
                     }
-                    worst = std::max(worst, std::abs(estimated / expected - 1.0));
+                    // a NaN never raises the maximum
+                    const auto error = std::abs(estimated / expected - 1.0);
+                    allNumbers = allNumbers && error == error;
+                    worst = std::max(worst, error);
                 }
+                Assert::IsTrue(allNumbers, L"an estimate that is no number", LINE_INFO());
                 Assert::IsTrue(rays > 40 && worst < 0.25, std::to_wstring(worst).c_str(), LINE_INFO());
             }
         }

@@ -566,6 +566,7 @@ namespace raytracer::test
             {
                 const Setting setting({light}, fogs);
                 auto most = 0.0;
+                auto allNumbers = true;
                 auto lit = 0;
                 for (const auto& ray : someRays(200, 2.5))
                 {
@@ -577,10 +578,13 @@ namespace raytracer::test
                     ++lit;
                     for (const auto pixel : setting.pixels(ray, 8, 8, 64))
                     {
+                        // a NaN never raises the maximum
+                        allNumbers = allNumbers && pixel == pixel;
                         most = std::max(most, pixel / expected);
                     }
                 }
                 Assert::IsTrue(lit > 20, std::to_wstring(lit).c_str(), LINE_INFO());
+                Assert::IsTrue(allNumbers, L"a pixel that is no number", LINE_INFO());
                 return most;
             };
             const auto one = worst({ellipsoid});

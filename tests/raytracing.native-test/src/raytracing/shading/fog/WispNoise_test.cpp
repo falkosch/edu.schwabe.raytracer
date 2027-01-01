@@ -44,13 +44,17 @@ namespace raytracer::test
                 const auto direction = Float3x8(convert<Float3>(ray.direction));
                 auto before = noise.at(multiplyAdd(direction, Float8(static_cast<Float>(-20)), origin));
                 auto largest = Zero<Float>();
+                // a NaN never raises the maximum
+                auto allNumbers = allTrue(before == before);
                 for (auto index = 1; index <= 4000; ++index)
                 {
                     const auto distance = static_cast<Float>(-20) + static_cast<Float>(index) * step;
                     const auto value = noise.at(multiplyAdd(direction, Float8(distance), origin));
+                    allNumbers = allNumbers && allTrue(value == value);
                     largest = std::max(largest, max(abs(value - before)));
                     before = value;
                 }
+                Assert::IsTrue(allNumbers, L"a value that is no number", LINE_INFO());
                 Assert::IsTrue(largest < static_cast<Float>(0.08), std::to_wstring(largest).c_str(), LINE_INFO());
                 Assert::IsTrue(largest > static_cast<Float>(0.005), L"it varies", LINE_INFO());
             }

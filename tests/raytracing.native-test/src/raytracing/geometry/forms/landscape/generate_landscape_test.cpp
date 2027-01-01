@@ -124,10 +124,15 @@ namespace raytracer::test
             parameters.erosion = static_cast<Float>(1e-4);
             const auto touched = generateGround(parameters);
             auto most = Zero<Float>();
+            auto allNumbers = true;
             forEachPoint(relief, [&](ASizeT, ASizeT, const ASizeT at)
             {
-                most = max(most, std::abs(relief.getHeights()[at] - touched.getHeights()[at]));
+                // a NaN never raises the maximum
+                const auto change = std::abs(relief.getHeights()[at] - touched.getHeights()[at]);
+                allNumbers = allNumbers && change == change;
+                most = max(most, change);
             });
+            Assert::IsTrue(allNumbers, L"a height that is no number", LINE_INFO());
             Assert::IsTrue(most < static_cast<Float>(0.02) * parameters.height, L"hardly any", LINE_INFO());
         }
 

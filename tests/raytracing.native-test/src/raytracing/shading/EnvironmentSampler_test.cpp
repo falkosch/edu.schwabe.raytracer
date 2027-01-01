@@ -250,13 +250,12 @@ namespace raytracer::test {
           }
           return light;
         });
-        if (sampler.hasPeaks()) {
-          Float8 xiX, xiY, densities;
-          sequencePoints2D(sequenceOffset2D(3u), 0, xiX, xiY);
-          const auto toRest = sampler.sampleRest(xiX, xiY, densities);
-          Assert::IsTrue(allTrue(densities > Zero<Float8>()), L"cells that shine", LINE_INFO());
-          Assert::IsTrue(allTrue(sampler.density(toRest) > Zero<Float8>()), L"where they lie", LINE_INFO());
-        }
+        // with peaks apart the rest is the cells beside them, without them all cells: its samples shine either way
+        Float8 xiX, xiY, densities;
+        sequencePoints2D(sequenceOffset2D(3u), 0, xiX, xiY);
+        const auto toRest = sampler.sampleRest(xiX, xiY, densities);
+        Assert::IsTrue(allTrue(densities > Zero<Float8>()), L"cells that shine", LINE_INFO());
+        Assert::IsTrue(allTrue(sampler.density(toRest) > Zero<Float8>()), L"where they lie", LINE_INFO());
       }
     }
 
