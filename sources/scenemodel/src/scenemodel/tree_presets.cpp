@@ -1,6 +1,8 @@
 #include "scenemodel/tree_presets.h"
 #include "../stdafx.h"
 
+#include "scenemodel/spectrum_file.h"
+
 namespace scenemodel
 {
     using raytracer::BranchArrangement;
@@ -23,13 +25,54 @@ namespace scenemodel
             return material;
         }
 
-        [[nodiscard]] MeshMaterialModel leavesOf(const Color& color, const Float_64 translucency)
+        // A leaf's sheen: its surface's reflectance along the normal and the gloss's roughness
+        constexpr auto LeafSheen = static_cast<Float>(0.04);
+        constexpr auto LeafRoughness = static_cast<Float>(0.3);
+
+        // Leaves of a measured kind (data/spectra/<kind>-reflectance.csv and -transmittance.csv: what a single leaf
+        // sends back and lets through, by the wavelength); where the files aren't there (no data directory), of the
+        // colour with the translucency's share of it passing. Glossy ones have a sheen over what they reflect below
+        // their surface (<kind>-body.csv: the whole reflectance under a sheen would count the surface twice); the
+        // sheen's rays cost a crown's preview a fifth more CPU time, so needles and blades of grass, thousands small
+        // in an image, have none
+        [[nodiscard]] MeshMaterialModel leavesOf(
+            const std::string& kind, const Color& color, const Float_64 translucency, const bool glossy = true
+        )
         {
             MaterialModel material;
             material.type = MaterialType::Translucent;
             material.color = color;
             material.translucency = static_cast<Float>(translucency);
+            const auto reflected = loadSpectrumFile(kind + (glossy ? "-body" : "-reflectance"));
+            const auto transmitted = loadSpectrumFile(kind + "-transmittance");
+            if (reflected && transmitted)
+            {
+                material.color = Color::ofSpectrum(*reflected);
+                material.transmitted = Color::ofSpectrum(*transmitted);
+            }
+            if (glossy)
+            {
+                material.sheen = LeafSheen;
+                material.roughness = LeafRoughness;
+            }
             return {TreeModel::LeavesMaterial, material};
+        }
+
+        // The withered leaves of a tree that dried out or died, measured ones too; none without the files (the mesh's
+        // own then)
+        [[nodiscard]] std::optional<MeshMaterialModel> witheredLeaves()
+        {
+            const auto reflected = loadSpectrumFile("leaf-dry-reflectance");
+            const auto transmitted = loadSpectrumFile("leaf-dry-transmittance");
+            if (!reflected || !transmitted)
+            {
+                return std::nullopt;
+            }
+            MaterialModel material;
+            material.type = MaterialType::Translucent;
+            material.color = Color::ofSpectrum(*reflected);
+            material.transmitted = Color::ofSpectrum(*transmitted);
+            return MeshMaterialModel{TreeModel::DeadLeavesMaterial, material};
         }
 
         [[nodiscard]] Color colorOf(const Float_64 red, const Float_64 green, const Float_64 blue) noexcept
@@ -228,8 +271,32 @@ namespace scenemodel
             plant.form.tree = std::move(tree);
             plant.material = std::move(bark);
             plant.meshMaterials = {std::move(leaves)};
+            if (auto withered = witheredLeaves(); withered)
+            {
+                plant.meshMaterials.push_back(std::move(*withered));
+            }
             return plant;
         }
+    }
+
+    TreeModel treePresetForm(const TreePreset preset)
+    {
+        switch (preset)
+        {
+        case TreePreset::Broadleaf:
+            return {};
+        case TreePreset::Conifer:
+            return conifer();
+        case TreePreset::Birch:
+            return birch();
+        case TreePreset::Bush:
+            return bush();
+        case TreePreset::Fern:
+            return fern();
+        case TreePreset::Grass:
+            return grass();
+        }
+        return {};
     }
 
     PlantModel treePreset(const TreePreset preset)
@@ -239,12 +306,12 @@ namespace scenemodel
         case TreePreset::Broadleaf:
             return plantOf(
                 TreeModel(), bark(colorOf(0.13, 0.095, 0.065), 0.06, 0.5, 0.03),
-                leavesOf(colorOf(0.12, 0.24, 0.045), 0.45)
+                leavesOf("leaf-broadleaf", colorOf(0.12, 0.24, 0.045), 0.45)
             );
         case TreePreset::Conifer:
             return plantOf(
                 conifer(), bark(colorOf(0.12, 0.075, 0.05), 0.05, 0.15, 0.02),
-                leavesOf(colorOf(0.05, 0.115, 0.045), 0.2)
+                leavesOf("leaf-needle", colorOf(0.05, 0.115, 0.045), 0.2, false)
             );
         case TreePreset::Birch:
             {
@@ -258,23 +325,24 @@ namespace scenemodel
                 dark.place = bands;
                 trunk.channelOverride(MaterialChannel::Diffusion) =
                     ChannelModel::layered({ChannelModel::constant(trunk.color), std::move(dark)});
-                return plantOf(birch(), std::move(trunk), leavesOf(colorOf(0.19, 0.31, 0.06), 0.5));
+                return plantOf(birch(), std::move(trunk), leavesOf("leaf-light", colorOf(0.19, 0.31, 0.06), 0.5));
             }
         case TreePreset::Bush:
             return plantOf(
-                bush(), bark(colorOf(0.14, 0.1, 0.07), 0.01, 0.06, 0.003), leavesOf(colorOf(0.1, 0.2, 0.05), 0.4)
+                bush(), bark(colorOf(0.14, 0.1, 0.07), 0.01, 0.06, 0.003),
+                leavesOf("leaf-broadleaf", colorOf(0.1, 0.2, 0.05), 0.4)
             );
         case TreePreset::Fern:
             {
                 MaterialModel stalks;
                 stalks.color = colorOf(0.16, 0.2, 0.06);
-                return plantOf(fern(), std::move(stalks), leavesOf(colorOf(0.13, 0.28, 0.05), 0.5));
+                return plantOf(fern(), std::move(stalks), leavesOf("leaf-light", colorOf(0.13, 0.28, 0.05), 0.5));
             }
         case TreePreset::Grass:
             {
                 MaterialModel stalks;
                 stalks.color = colorOf(0.12, 0.2, 0.05);
-                return plantOf(grass(), std::move(stalks), leavesOf(colorOf(0.13, 0.24, 0.05), 0.5));
+                return plantOf(grass(), std::move(stalks), leavesOf("leaf-grass", colorOf(0.13, 0.24, 0.05), 0.5, false));
             }
         }
         return {};

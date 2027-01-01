@@ -127,7 +127,7 @@ the pixels are noisy).
       <img src="./docs/screenshots/outdoors.png" alt="Outdoors" width="100%"><br>
       <b>Outdoors</b> (<code>outdoors</code>): a terrace above the sea late on a September afternoon, lit by a
       physical sky and its sun alone; the time, the day and the place set the sun, and the sundial tells the
-      hour
+      hour; the young tree's leaves reflect and let through what measured leaves do, with a sheen
     </td>
     <td width="33%" valign="top">
       <img src="./docs/screenshots/fog-shapes.png" alt="Fog Shapes" width="100%"><br>
@@ -227,6 +227,7 @@ Rendered as the gallery is, the thermal images denoised.
   sides reflect
 * **Scattering**: light through marble, jade, wax, skin and milk by a reflectance profile (Christensen and Burley 2015)
   or by a random walk through the object, milk glass, and thin leaves and paper that let light through
+  (a leaf by what a single one reflects and what it lets through, per wavelength, with a waxy sheen where wanted)
 * **Lights**: point, sphere and box lights (soft shadows; exact form factors), directional lights, and any other form as
   a light: rings, capsules, cones, round boxes, meshes (fine ones by a light tree over their facets, Conty Estevez and
   Kulla 2018), tubes along a path (neon signs); images on box, disc, tube and form lights and honeycomb grids on box,
@@ -551,7 +552,10 @@ The reflectances beyond the visible (`data/spectra/usgs-*.csv`) are from the [US
 7](https://doi.org/10.3133/ds1035) (Kokaly et al. 2017, public domain), skin's (`nist-skin*.csv`) from NIST's [Reference
 Data Set of Human Skin Reflectance](https://doi.org/10.18434/M38597) (Cooksey, Allen and Tsai 2017), water's
 transmittance (`water-1m.csv`) from Segelstein's index (1981) as [refractiveindex.info](https://refractiveindex.info)
-has it (CC0). The sun, the sky and the moonlight beyond the visible follow the reference spectra of ASTM G173-03
+has it (CC0). What single leaves reflect and let through (`leaf-*.csv`) is computed with the leaf model PROSPECT-D
+(Féret, Gitelson, Noble and Jacquemoud 2017) and the coefficients of the R package
+[prospect](https://github.com/jbferet/prospect/tree/v1.7.0) 1.7.0 (MIT, © Jean-Baptiste Féret; the brown pigments by
+Frédéric Baret). The sun, the sky and the moonlight beyond the visible follow the reference spectra of ASTM G173-03
 (SMARTS, Gueymard 2004), the Moon's reflectance Kieffer and Stone (2005), the dark sky Patat (2003).
 `built_in_sensor.cpp` names the data sheets of the sensors' responses.
 

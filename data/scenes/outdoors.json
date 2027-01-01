@@ -13140,6 +13140,136 @@
       }
     },
     {
+      "name": "tree's pot",
+      "form": {
+        "type": "lathe",
+        "profile": [
+          [
+            0,
+            -1
+          ],
+          [
+            0.66,
+            -1
+          ],
+          [
+            0.9,
+            0.68
+          ],
+          [
+            1,
+            0.68
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            0.86,
+            1
+          ],
+          [
+            0.84,
+            0.7
+          ],
+          [
+            0,
+            0.7
+          ]
+        ]
+      },
+      "placement": {
+        "scale": [
+          0.32,
+          0.26,
+          0.32
+        ],
+        "translation": [
+          1.95,
+          0.26,
+          -1.1
+        ]
+      },
+      "material": {
+        "type": "matte",
+        "color": {
+          "linear-srgb": [
+            0.42,
+            0.16,
+            0.08
+          ]
+        },
+        "heat": {
+          "substance": "ceramic",
+          "thickness": 15
+        }
+      }
+    },
+    {
+      "name": "young tree",
+      "description": "Against the sun its leaves are yellow-green by the light they let through, with the sun dark green with a white sheen",
+      "form": {
+        "type": "tree",
+        "seed": 4,
+        "trunkRadius": 0.12,
+        "leaves": {
+          "size": 0.3
+        }
+      },
+      "placement": {
+        "scale": 0.26,
+        "translation": [
+          1.95,
+          0.36,
+          -1.1
+        ],
+        "anchor": "bottom"
+      },
+      "material": {
+        "type": "matte",
+        "color": {
+          "linear-srgb": [
+            0.13,
+            0.095,
+            0.065
+          ]
+        },
+        "bumpHeight": 0.02,
+        "channels": {
+          "bump": {
+            "solidNoise": {
+              "size": [
+                0.05,
+                0.3,
+                0.05
+              ],
+              "shape": "ridged",
+              "tubeRadius": 0.12
+            }
+          }
+        },
+        "heat": {
+          "substance": "wood"
+        }
+      },
+      "materials": {
+        "leaves": {
+          "type": "translucent",
+          "color": {
+            "spectrum": "leaf-broadleaf-body"
+          },
+          "transmitted": {
+            "spectrum": "leaf-broadleaf-transmittance"
+          },
+          "sheen": 0.04,
+          "roughness": 0.3,
+          "heat": {
+            "substance": "leaf"
+          }
+        }
+      }
+    },
+    {
       "name": "amphora",
       "description": "Glazed: the sky and the sun in its glaze",
       "form": {

@@ -86,9 +86,11 @@ def lawn(x0, x1, z0, z1, keep=lambda x, z: True):
         for k in range(round(2 * (z1 - z0))):
             x, z = x0 + i / 2 + 0.25, z0 + k / 2 + 0.25
             if not keep(x, z): continue
-            tone = random.uniform(0.85, 1.15)
+            random.uniform(0.85, 1.15)   # (the tufts had tones of their own: the draw keeps the others' numbers)
+            # a blade's two sides from one source: what a single leaf of grass reflects and what it lets through, to the
+            # eye and to the sensors alike (data/spectra/leaf-grass-*.csv, PROSPECT-D by make_leaf_spectra.py)
             add("grass %d %d" % (i, k), {"type": "mesh", "name": "grass_patch.obj", "fit": GRASS},
-                {"type": "translucent", "color": lin(0.036 * tone, 0.062 * tone, 0.016 * tone), "translucency": 0.4, "beyondVisible": {"spectrum": "usgs-lawn-grass"}, **made("leaf")},
+                {"type": "translucent", "color": measured("leaf-grass-reflectance"), "transmitted": measured("leaf-grass-transmittance"), **made("leaf")},
                 (x, 0, z), rotation=(0, random.randrange(4) * 90, 0), anchor="bottom")
 def fence(name, x0, x1, z, height, material):
     count = round((x1 - x0) / 0.16)

@@ -183,6 +183,43 @@ namespace scenemodel::test
                 Zero<Float>(), value(material.effectiveChannel(MaterialChannel::Subsurface)), L"thin: no scattering",
                 LINE_INFO()
             );
+
+            // a gloss on it: plastic's lobe of the sheen and the roughness
+            material.sheen = static_cast<Float>(0.04);
+            material.roughness = static_cast<Float>(0.4);
+            Assert::IsTrue(material.glossy(), L"glossy", LINE_INFO());
+            Assert::AreEqual(
+                One<Float>(), value(material.effectiveChannel(MaterialChannel::Reflectance)), L"the gloss's lobe",
+                LINE_INFO()
+            );
+            Assert::AreEqual(
+                static_cast<Float>(0.04), value(material.effectiveChannel(MaterialChannel::Specular)), L"its F0",
+                LINE_INFO()
+            );
+            Assert::AreEqual(
+                static_cast<Float>(0.4), value(material.effectiveChannel(MaterialChannel::Roughness)),
+                L"its roughness", LINE_INFO()
+            );
+            Assert::AreEqual(static_cast<Float>(0.04), material.heatProperties().specular, L"for heat too", LINE_INFO());
+
+            // a colour for either side: their sum sent on, the transmitted one's share of it to the far side
+            material.color = Color::linearSRGB(static_cast<Float>(0.1), static_cast<Float>(0.2), Zero<Float>());
+            material.transmitted = Color::linearSRGB(static_cast<Float>(0.3), static_cast<Float>(0.2), Zero<Float>());
+            Assert::IsTrue(material.twoSided(), L"two-sided", LINE_INFO());
+            const auto sum = material.effectiveChannel(MaterialChannel::Diffusion).color.values;
+            const auto share = material.effectiveChannel(MaterialChannel::Translucency).color.values;
+            Assert::AreEqual(static_cast<Float>(0.4), x(sum), static_cast<Float>(1e-6), L"red sum", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.4), y(sum), static_cast<Float>(1e-6), L"green sum", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), z(sum), L"no blue", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.75), x(share), static_cast<Float>(1e-6), L"red share", LINE_INFO());
+            Assert::AreEqual(Half<Float>(), y(share), static_cast<Float>(1e-6), L"green share", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), z(share), L"none of nothing", LINE_INFO());
+            material.type = MaterialType::Matte;
+            Assert::IsFalse(material.twoSided() || material.glossy(), L"a translucent one's alone", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(0.1), value(material.effectiveChannel(MaterialChannel::Diffusion)),
+                L"matte: the colour", LINE_INFO()
+            );
             Assert::IsFalse(material.scatters(), L"thin", LINE_INFO());
         }
 
@@ -404,6 +441,22 @@ namespace scenemodel::test
             changed.translucency += One<Float>();
             Assert::IsFalse(changed == given(), L"changed.translucency += One<Float>();", LINE_INFO());
             Assert::IsTrue(changed != given(), L"changed.translucency += One<Float>();", LINE_INFO());
+        }
+
+        TEST_METHOD(differsByTransmittedColour)
+        {
+            auto changed = given();
+            changed.transmitted = Color::grey(Half<Float>());
+            Assert::IsFalse(changed == given(), L"changed.transmitted", LINE_INFO());
+            Assert::IsTrue(changed != given(), L"changed.transmitted", LINE_INFO());
+        }
+
+        TEST_METHOD(differsBySheen)
+        {
+            auto changed = given();
+            changed.sheen += One<Float>();
+            Assert::IsFalse(changed == given(), L"changed.sheen += One<Float>();", LINE_INFO());
+            Assert::IsTrue(changed != given(), L"changed.sheen += One<Float>();", LINE_INFO());
         }
 
         TEST_METHOD(differsByFilm)

@@ -101,6 +101,12 @@ namespace raytracer
             ChannelSpectrum specularSpectrum;
             ChannelSpectrum emittanceSpectrum;
             ChannelSpectrum translucencySpectrum;
+            // A thin surface with a measured spectrum for either side (a leaf's reflectance and transmittance): the
+            // colour spectrum of all that it sends on, the diffusion's, of which the translucency's spectrum, then what
+            // it lets through, is a part: the translucency is their ratio at the context's wavelengths, each the mean
+            // over its tent (a table of the share would be the mean of a ratio: 11 % off for a leaf's transmittance
+            // at 690 nm, where both rise steeply). None: the translucency's spectrum is the share itself
+            UInt_32 translucencyWhole{ChannelSpectrum::None};
             // A measured absorption colour: what white light has left after the reference distance in the
             // transmittance's w, which gives the lengths per wavelength (SpectralContext::absorptionLengthsOf); and a
             // measured scattering tint, which the distance in the subsurface channel's w scales to the mean free

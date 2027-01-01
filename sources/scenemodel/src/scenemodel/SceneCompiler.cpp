@@ -24,6 +24,7 @@
 #include "scenemodel/star_orientation.h"
 #include "scenemodel/tree_compilation.h"
 #include "scenemodel/tree_damage.h"
+#include "scenemodel/two_sided_colors.h"
 
 #include <raytracing/common/noise/PerlinNoiseGenerator.h>
 #include <raytracing/geometry/forms/CappedCone.h>
@@ -1062,6 +1063,7 @@ namespace scenemodel
         // the materials that had their indices are gone
         spectra.clear();
         freeSpectra.clear();
+        brightTwoSided.clear();
         objectSpectra.clear();
         ambientSpectra.clear();
         backgroundSpectra.clear();
@@ -2409,6 +2411,25 @@ namespace scenemodel
             material.effectiveChannel(MaterialChannel::Diffusion), inner, SpectrumUse::Reflectance,
             &compiled.diffusionSpectrum
         );
+        // a thin surface's two colours together are all it sends on: no more than arrives
+        if (material.twoSided())
+        {
+            constexpr auto Tolerance = static_cast<Float>(1e-3);
+            const auto pair = std::pair(material.color, *material.transmitted);
+            if (const auto most = twoSidedColors(pair.first, pair.second).most;
+                most > One<Float>() + Tolerance && std::ranges::find(brightTwoSided, pair) == brightTwoSided.end())
+            {
+                brightTwoSided.push_back(pair);
+                Log.warn([most]
+                {
+                    return std::format(
+                        "A translucent material's colour and transmitted colour add up to {:.3f} (at most 1: it can't "
+                        "send on more light than arrives); kept at 1",
+                        most
+                    );
+                });
+            }
+        }
         compiled.reflectance = compileChannel(
             material.effectiveChannel(MaterialChannel::Reflectance), inner, SpectrumUse::Reflectance,
             &compiled.reflectanceSpectrum
@@ -2474,7 +2495,19 @@ namespace scenemodel
         compiled.subsurfaceAnisotropy =
             std::clamp(material.anisotropy, -MaterialModel::MaxAnisotropy, MaterialModel::MaxAnisotropy);
         // nor do they let diffuse light through to their other side
-        if (material.type == MaterialType::Translucent || material.channelOverride(MaterialChannel::Translucency))
+        // a leaf's measured sides: the raytracer takes the far side's share from what passes and the diffusion's
+        // spectrum, all that is sent on (the share as a table of its own would be averaged apart from the sum); the
+        // share's colour for what takes RGB
+        const auto measuredSides = material.twoSided() && !material.channelOverride(MaterialChannel::Diffusion)
+            && !material.channelOverride(MaterialChannel::Translucency) && compiled.diffusionSpectrum.alone;
+        if (measuredSides)
+        {
+            const auto sides = twoSidedColors(material.color, *material.transmitted);
+            compiled.translucency = std::make_unique<Resources::ConstMaterialShader>(constantValue(sides.translucency));
+            compiled.translucencySpectrum = {colorSpectrumIndex(*sides.transmitted, false), true};
+            compiled.translucencyWhole = compiled.diffusionSpectrum.index;
+        }
+        else if (material.type == MaterialType::Translucent || material.channelOverride(MaterialChannel::Translucency))
         {
             compiled.translucency = compileChannel(
                 material.effectiveChannel(MaterialChannel::Translucency), inner, SpectrumUse::Reflectance,

@@ -125,6 +125,18 @@ def pot(name, x, z, radius, high):
 pot("large pot", -1.75, -2.2, 0.36, 0.6)
 model("money tree", "pachira_aquatica_01", (-1.75, 0.5, -2.2), 40, 1.0)
 model("potted plant", "potted_plant_02", (-0.75, 0, -2.5), 200, 0.95)
+# a young tree that a seed grows, its leaves measured ones (data/spectra/leaf-*.csv by make_leaf_spectra.py): what they
+# reflect below their surface, what they let through, and a sheen, the surface
+pot("tree's pot", 1.95, -1.1, 0.32, 0.52)
+add("young tree", {"type": "tree", "seed": 4, "trunkRadius": 0.12, "leaves": {"size": 0.3}},
+    {**matte((0.13, 0.095, 0.065)), "bumpHeight": 0.02, "channels": {"bump": {"solidNoise": {"size": [0.05, 0.3, 0.05], "shape": "ridged",
+                                                                                            "tubeRadius": 0.12}}},
+     "heat": {"substance": "wood"}},
+    (1.95, 0.36, -1.1), 0.26, anchor="bottom",
+    materials={"leaves": {"type": "translucent", "color": {"spectrum": "leaf-broadleaf-body"},
+                          "transmitted": {"spectrum": "leaf-broadleaf-transmittance"}, "sheen": 0.04, "roughness": 0.3,
+                          "heat": {"substance": "leaf"}}},
+    description="Against the sun its leaves are yellow-green by the light they let through, with the sun dark green with a white sheen")
 add("amphora", {"type": "lathe", "smoothing": 60, "profile": [[0, -1], [0.38, -1], [0.44, -0.94], [0.36, -0.88], [0.6, -0.6], [0.9, -0.15], [1, 0.2], [0.93, 0.45], [0.66, 0.66],
                                                [0.42, 0.76], [0.38, 0.88], [0.56, 1], [0.48, 1], [0.32, 0.88], [0.32, 0.7], [0, 0.7]]},
     of("ceramic", plastic((0.05, 0.14, 0.24), 0.12)), (1.9, 0.48, -2.2), (0.3, 0.48, 0.3), description="Glazed: the sky and the sun in its glaze")

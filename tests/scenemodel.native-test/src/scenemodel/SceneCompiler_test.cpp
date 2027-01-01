@@ -2102,6 +2102,81 @@ namespace scenemodel::test
             Assert::IsNull(compiled.getMetalnessShader(), L"no plastic", LINE_INFO());
         }
 
+        TEST_METHOD(aLeafGivesBackWhatItReflectsAndLetsThroughWhatItTransmits)
+        {
+            // each measured leaf: lit from one side, its near side sends back R of the light and its far side T
+            // (applyBRDF: the diffusion times 1 less the translucency, and times the translucency), within a thousandth
+            // of each (the share is taken from the two spectra's means: ObjectShader::Material's translucencyWhole) at
+            // the 8 wavelengths of the eye's context and of a silicon camera's, which reach into the near infrared
+            const auto spectra = (std::filesystem::path{SCENES_DIRECTORY}.parent_path() / "spectra").string();
+            for (const auto* const kind : {"leaf-broadleaf", "leaf-light", "leaf-needle", "leaf-grass", "leaf-dry"})
+            {
+                const auto reflected = loadSpectrumFile(std::string(kind) + "-reflectance", spectra);
+                const auto transmitted = loadSpectrumFile(std::string(kind) + "-transmittance", spectra);
+                Assert::IsTrue(reflected.has_value() && transmitted.has_value(), L"the files", LINE_INFO());
+                auto scene = makeScene();
+                raytracer::Resources resources;
+                SceneCompiler compiler{scene, resources};
+                SceneModel model;
+                ObjectModel leaf;
+                leaf.form.kind = FormKind::Disc;
+                leaf.material.type = MaterialType::Translucent;
+                leaf.material.color = Color::ofSpectrum(*reflected);
+                leaf.material.transmitted = Color::ofSpectrum(*transmitted);
+                model.objects.push_back(leaf);
+                // (matte surfaces of either spectrum: what each context makes of it)
+                ObjectModel mirror;
+                mirror.form.kind = FormKind::Disc;
+                mirror.material.color = Color::ofSpectrum(*reflected);
+                model.objects.push_back(mirror);
+                mirror.material.color = Color::ofSpectrum(*transmitted);
+                model.objects.push_back(mirror);
+                compiler.apply(model);
+                Assert::AreEqual(ASizeT{4}, scene.getColorSpectra().size(), L"the sum and what passes", LINE_INFO());
+
+                constexpr auto Bandwidth = static_cast<Float>(12.5);
+                const auto silicon = raytracer::spectral::builtInSensor(raytracer::spectral::Sensor::Silicon);
+                const raytracer::SpectralContext eye{
+                    static_cast<Float>(437), raytracer::RGBS{}, scene.getLights(), Bandwidth, scene.getColorSpectra()
+                };
+                const raytracer::SpectralContext camera{
+                    static_cast<Float>(737), raytracer::RGBS{}, scene.getLights(), Bandwidth, scene.getColorSpectra(),
+                    {}, silicon.get()
+                };
+                auto hit = raytracer::SceneIntersection();
+                const auto& compiled = *scene.getSceneObjects()[0];
+                hit.object = &compiled;
+                for (const auto* const context : {&eye, &camera})
+                {
+                    const auto surface = compiled.shade(hit, *context);
+                    const auto facet = raytracer::FacetIntersection();
+                    const auto back = scene.getSceneObjects()[1]->diffusionAt(facet, *context).data;
+                    const auto through = scene.getSceneObjects()[2]->diffusionAt(facet, *context).data;
+                    for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane)
+                    {
+                        const auto sent = surface.diffusion.data[lane];
+                        const auto share = surface.translucency.data[lane];
+                        const auto tolerance = [](const Float value)
+                        {
+                            return static_cast<Float>(0.001) * value + static_cast<Float>(1e-5);
+                        };
+                        Assert::AreEqual(
+                            back[lane], sent * (One<Float>() - share), tolerance(back[lane]), L"the near side",
+                            LINE_INFO()
+                        );
+                        Assert::AreEqual(through[lane], sent * share, tolerance(through[lane]), L"the far side",
+                                         LINE_INFO());
+                        Assert::IsTrue(sent < One<Float>(), L"less than all the light", LINE_INFO());
+                    }
+                }
+                // (the eye's last wavelength and the camera's lie beyond the red edge: a leaf sends on most of it)
+                Assert::IsTrue(
+                    compiled.shade(hit, camera).diffusion.data[2] > static_cast<Float>(0.6), L"bright beyond the red",
+                    LINE_INFO()
+                );
+            }
+        }
+
         TEST_METHOD(translucentMaterialsCompileTheirTranslucency)
         {
             auto scene = makeScene();

@@ -1726,7 +1726,7 @@
       }
     },
     "material": {
-      "description": "The type sets the channels from the parameters that apply to it; channels can override them. matte: diffuse colour. plastic: diffuse colour under a clear coat of the specular F0 and the roughness, with a metalness above 0 that share of it a metal of the colour. metal: the colour as F0. dielectric: refracting by the ior, absorbing to the absorption's colour over its distance. subsurface: translucent, the light that enters leaves around where it entered, spread by the scattering lengths, in the colour, under plastic's clear coat. emissive: glowing in the colour. translucent: thin, as leaves, paper and lampshades: the diffuse colour, the translucency's share of its diffuse light passing to the other side. A dielectric with a cloudiness above 0 is milk glass: the colour diffuses that share of what the surface lets pass, spread by the scattering lengths.",
+      "description": "The type sets the channels from the parameters that apply to it; channels can override them. matte: diffuse colour. plastic: diffuse colour under a clear coat of the specular F0 and the roughness, with a metalness above 0 that share of it a metal of the colour. metal: the colour as F0. dielectric: refracting by the ior, absorbing to the absorption's colour over its distance. subsurface: translucent, the light that enters leaves around where it entered, spread by the scattering lengths, in the colour, under plastic's clear coat. emissive: glowing in the colour. translucent: thin, as leaves, paper and lampshades: the diffuse colour, the translucency's share of its diffuse light passing to the other side, or a transmitted colour beside the colour it reflects; a sheen above 0 is a gloss of the roughness on it. A dielectric with a cloudiness above 0 is milk glass: the colour diffuses that share of what the surface lets pass, spread by the scattering lengths.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -1838,6 +1838,14 @@
         "translucency": {
           "description": "Translucent: the share of the diffuse light that passes to the surface's other side",
           "type": "number", "minimum": 0, "maximum": 1, "default": 0.5
+        },
+        "transmitted": {
+          "description": "Translucent: what passes to the surface's other side as a colour of its own, in place of the translucency; the colour is then what the surface reflects (a leaf: both measured, data/spectra/leaf-*). Their sum stays within 1 at every wavelength",
+          "$ref": "#/$defs/color"
+        },
+        "sheen": {
+          "description": "Translucent: the specular F0 of a gloss on both sides, of the roughness (a leaf's wax: 0.04 at a roughness of 0.4); 0: none",
+          "type": "number", "minimum": 0, "maximum": 1, "default": 0
         },
         "method": {
           "description": "How the scattering lengths spread the light: by a reflectance profile along the surface (little noise, as if the object were flat and thick), or by a random walk through the object (any shape, light through thin parts, more noise)",

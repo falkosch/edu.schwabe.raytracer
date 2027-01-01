@@ -4,6 +4,7 @@
 #include "scenemodel/color_conversion.h"
 #include "scenemodel/metal_spectra.h"
 #include "scenemodel/substance_properties.h"
+#include "scenemodel/two_sided_colors.h"
 
 #include <algorithm>
 
@@ -20,18 +21,20 @@ namespace scenemodel
         {
             // the bindings name every member: a new one doesn't compile until it is compared here
             const auto& [color, type, specular, roughness, ior, absorptionColor, absorptionDistance,
-                         scatteringDistance, scatteringTint, translucency, subsurfaceMethod, anisotropy, cloudiness,
-                         brightness, metal, glass, abbeNumber, filmThickness, filmIor, metalness,
-                         beyondVisible, heat, bumpHeight, channels] = a;
+                         scatteringDistance, scatteringTint, translucency, transmitted, sheen, subsurfaceMethod,
+                         anisotropy, cloudiness, brightness, metal, glass, abbeNumber, filmThickness, filmIor,
+                         metalness, beyondVisible, heat, bumpHeight, channels] = a;
             const auto& [otherColor, otherType, otherSpecular, otherRoughness, otherIor, otherAbsorptionColor,
                          otherAbsorptionDistance, otherScatteringDistance, otherScatteringTint, otherTranslucency,
-                         otherSubsurfaceMethod, otherAnisotropy, otherCloudiness, otherBrightness, otherMetal,
-                         otherGlass, otherAbbeNumber, otherFilmThickness, otherFilmIor, otherMetalness,
+                         otherTransmitted, otherSheen, otherSubsurfaceMethod, otherAnisotropy, otherCloudiness,
+                         otherBrightness, otherMetal, otherGlass, otherAbbeNumber, otherFilmThickness, otherFilmIor,
+                         otherMetalness,
                          otherBeyondVisible, otherHeat, otherBumpHeight, otherChannels] = b;
             return type == otherType && color == otherColor && specular == otherSpecular
                 && roughness == otherRoughness && ior == otherIor && absorptionColor == otherAbsorptionColor
                 && absorptionDistance == otherAbsorptionDistance && scatteringDistance == otherScatteringDistance
                 && scatteringTint == otherScatteringTint && translucency == otherTranslucency
+                && transmitted == otherTransmitted && sheen == otherSheen
                 && subsurfaceMethod == otherSubsurfaceMethod && anisotropy == otherAnisotropy
                 && cloudiness == otherCloudiness && brightness == otherBrightness && metal == otherMetal
                 && glass == otherGlass && abbeNumber == otherAbbeNumber && filmThickness == otherFilmThickness
@@ -71,13 +74,19 @@ namespace scenemodel
                 }
                 return ChannelModel::constant(Color{ColorSpace::LinearSRGB, toLinearSRGB(color) * Float3(cloudiness)});
             }
+            if (twoSided())
+            {
+                // all that it sends on, to either side
+                return ChannelModel::constant(twoSidedColors(color, *transmitted).diffusion);
+            }
             return type == MaterialType::Matte || type == MaterialType::Plastic || type == MaterialType::Subsurface
                        || type == MaterialType::Translucent
                        ? colored
                        : grey(Zero<Float>());
 
         case MaterialChannel::Reflectance:
-            return type == MaterialType::Matte || type == MaterialType::Emissive || type == MaterialType::Translucent
+            return type == MaterialType::Matte || type == MaterialType::Emissive
+                       || (type == MaterialType::Translucent && !glossy())
                        ? grey(Zero<Float>())
                        : grey(One<Float>());
 
@@ -86,6 +95,7 @@ namespace scenemodel
             {
             case MaterialType::Plastic:
             case MaterialType::Subsurface: return grey(specular);
+            case MaterialType::Translucent: return grey(max(sheen, Zero<Float>()));
             case MaterialType::Metal:
                 return metal ? ChannelModel::constant(Color::ofSpectrum(metalReflectance(*metal))) : colored;
             case MaterialType::Dielectric:
@@ -95,7 +105,8 @@ namespace scenemodel
             }
 
         case MaterialChannel::Roughness:
-            return type == MaterialType::Matte || type == MaterialType::Emissive || type == MaterialType::Translucent
+            return type == MaterialType::Matte || type == MaterialType::Emissive
+                       || (type == MaterialType::Translucent && !glossy())
                        ? grey(One<Float>())
                        : grey(roughness);
 
@@ -113,6 +124,10 @@ namespace scenemodel
                        : grey(Zero<Float>());
 
         case MaterialChannel::Translucency:
+            if (twoSided())
+            {
+                return ChannelModel::constant(twoSidedColors(color, *transmitted).translucency);
+            }
             return type == MaterialType::Translucent ? grey(translucency) : grey(Zero<Float>());
 
         case MaterialChannel::Film: return filmed() ? grey(One<Float>()) : grey(Zero<Float>());
@@ -123,6 +138,16 @@ namespace scenemodel
         case MaterialChannel::Bump: return ChannelModel::solidNoiseOf({});
         }
         return grey(Zero<Float>());
+    }
+
+    bool MaterialModel::twoSided() const noexcept
+    {
+        return type == MaterialType::Translucent && transmitted.has_value();
+    }
+
+    bool MaterialModel::glossy() const noexcept
+    {
+        return type == MaterialType::Translucent && sheen > Zero<Float>();
     }
 
     std::optional<raytracer::spectral::Metal> MaterialModel::measuredMetal() const
@@ -234,6 +259,7 @@ namespace scenemodel
         case MaterialType::Dielectric: properties.specular = One<Float>(); break;
         case MaterialType::Plastic:
         case MaterialType::Subsurface: properties.specular = specular; break;
+        case MaterialType::Translucent: properties.specular = max(sheen, Zero<Float>()); break;
         default: break;
         }
         // (a substance or an emissivity of its own makes diamond opaque: a coated one)

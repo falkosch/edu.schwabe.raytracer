@@ -3988,6 +3988,47 @@ namespace raytracer::test {
       Assert::AreEqual(Zero<Float>(), y(render(static_cast<Float>(0.4), 0)), L"no rays, no sky", LINE_INFO());
     }
 
+    TEST_METHOD(aGlossyTranslucentPlateIsNoBrighterThanItsWhiteSurrounding) {
+      // a leaf with a sheen under an even white sky: what its gloss mirrors, its near side reflects and its far side
+      // lets through is at most the sky, as the base is coupled to the gloss on both sides; and with a base that
+      // takes up nothing it is all of it
+      const auto render = [](const Float diffusion, const Float share, const Float roughness) {
+        const auto halfDepth = static_cast<Float>(0.02);
+        auto plate = panel(
+            Float3(Two<Float>(), Two<Float>(), halfDepth),
+            Float3(Zero<Float>(), Zero<Float>(), -One<Float>() - halfDepth),
+            Float4(diffusion, diffusion, diffusion, Zero<Float>())
+        );
+        const auto sheen = static_cast<Float>(0.04);
+        plate->setTranslucencyShader(
+            std::make_unique<Resources::ConstMaterialShader>(Float4(share, share, share, Zero<Float>()))
+        );
+        plate->setReflectanceShader(std::make_unique<Resources::ConstMaterialShader>(zeroW(One<Float4>())));
+        plate->setSpecularShader(
+            std::make_unique<Resources::ConstMaterialShader>(Float4(sheen, sheen, sheen, Zero<Float>()))
+        );
+        plate->setRoughnessShader(
+            std::make_unique<Resources::ConstMaterialShader>(Float4(roughness, roughness, roughness, Zero<Float>()))
+        );
+        Scene scene{};
+        setUpEmpty(scene, One<RGBS>());
+        scene.getSceneObjects().push_back(std::move(plate));
+        RaytraceParameters parameters{};
+        parameters.diffuseSamples = 256;
+        parameters.glossySamples = 64;
+        return renderWallCenter(scene, parameters, 3);
+      };
+      for (const auto roughness : floatArray({0.1, 0.4, 0.8})) {
+        for (const auto share : floatArray({0, 0.5, 0.9})) {
+          const auto white = render(One<Float>(), share, roughness);
+          Assert::AreEqual(One<Float>(), y(white), static_cast<Float>(0.02), L"all of the sky", LINE_INFO());
+          const auto leaf = render(static_cast<Float>(0.9), share, roughness);
+          Assert::IsTrue(y(leaf) < y(white), L"less than the sky", LINE_INFO());
+          Assert::IsTrue(y(leaf) > static_cast<Float>(0.85), L"most of it", LINE_INFO());
+        }
+      }
+    }
+
     TEST_METHOD(aSurfaceWithoutThicknessIsTranslucentToo) {
       // a disc has no far surface: its own back takes the light
       const auto render = [](const bool fromBehind, const Float share) {

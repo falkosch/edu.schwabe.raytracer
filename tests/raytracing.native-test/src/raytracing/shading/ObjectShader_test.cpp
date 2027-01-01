@@ -85,6 +85,44 @@ namespace raytracer::test {
       Assert::IsTrue(object.mayTransmit(), L"a shader that varies", LINE_INFO());
     }
 
+    // A thin surface with a measured spectrum for either side: the translucency is what passes per all that it sends
+    // on, each the context's mean, so the near side has the rest of the whole's mean exactly
+    TEST_METHOD(aMeasuredTranslucencyIsItsShareOfTheWhole) {
+      const auto passed = std::make_shared<const spectral::CumulativeSpectrum>(spectral::CumulativeSpectrum::measured(
+          static_cast<Float>(400), static_cast<Float>(100), floatArray({0.01, 0.15, 0.01, 0.5})));
+      const auto whole = std::make_shared<const spectral::CumulativeSpectrum>(spectral::CumulativeSpectrum::measured(
+          static_cast<Float>(400), static_cast<Float>(100), floatArray({0.06, 0.3, 0.05, 0.95})));
+      constexpr auto Bandwidth = static_cast<Float>(12.5);
+      const std::vector<std::unique_ptr<LightInfo>> lights;
+      const SpectralContext context{static_cast<Float>(437), RGBS{}, lights, Bandwidth, {passed, whole}};
+
+      ObjectShader::Material material;
+      material.diffusion = std::make_unique<ConstMaterialShader>(zeroW(Half<Float4>()));
+      material.diffusionSpectrum = {1, true};
+      material.reflectance = std::make_unique<ConstMaterialShader>(Zero<Float4>());
+      material.specular = std::make_unique<ConstMaterialShader>(Zero<Float4>());
+      material.roughness = std::make_unique<ConstMaterialShader>(One<Float4>());
+      material.transmittance = std::make_unique<ConstMaterialShader>(Zero<Float4>());
+      material.refractionEta = std::make_unique<ConstMaterialShader>(One<Float4>());
+      material.emittance = std::make_unique<ConstMaterialShader>(Zero<Float4>());
+      material.translucency = std::make_unique<ConstMaterialShader>(zeroW(Half<Float4>()));
+      material.translucencySpectrum = {0, true};
+      material.translucencyWhole = 1;
+      SceneObject object{"test"};
+      object.setMaterial(std::move(material));
+      auto hit = SceneIntersection();
+      hit.object = &object;
+
+      const auto surface = object.shade(hit, context);
+      const auto through = passed->meanAt(context.wavelengths, Bandwidth);
+      const auto all = whole->meanAt(context.wavelengths, Bandwidth);
+      assertSpectraNear(all, surface.diffusion.data, L"all that it sends on");
+      assertSpectraNear(through, surface.diffusion.data * surface.translucency.data, L"the far side");
+      assertSpectraNear(
+          all - through, surface.diffusion.data * (One<Float8>() - surface.translucency.data), L"the near side"
+      );
+    }
+
     // A channel's measured spectrum: alone, the context's means of it; in a product, the shader's RGB upsampled times
     // it, the spectrum's colour multiplying the diffusion's RGB (the albedo the denoiser takes); none, the RGB alone
     TEST_METHOD(aChannelsMeasuredSpectrumShadesIt) {

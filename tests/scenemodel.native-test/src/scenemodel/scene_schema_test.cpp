@@ -282,6 +282,13 @@ namespace scenemodel::test
             translucent.type = MaterialType::Translucent;
             translucent.translucency = static_cast<Float>(0.7);
             translucent.channelOverride(MaterialChannel::Translucency) = noise;
+            translucent.sheen = static_cast<Float>(0.04);
+            // (one more object: the references above end here)
+            auto leaf = scene.objects[2];
+            leaf.material.type = MaterialType::Translucent;
+            leaf.material.transmitted =
+                Color::linearSRGB(static_cast<Float>(0.1), static_cast<Float>(0.3), Zero<Float>());
+            scene.objects.push_back(leaf);
             auto& jade = scene.objects[5].material;
             jade.type = MaterialType::Subsurface;
             jade.subsurfaceMethod = ScatteringMethod::RandomWalk;
@@ -814,6 +821,8 @@ namespace scenemodel::test
                     R"({"objects": [{"form": "sphere", "material": {"channels": {"roughness": {"noise": "perlin", "channel": "red"}}}}]})",
                     R"({"objects": [{"form": "disc", "material": {"type": "translucent", "translucency": 1.5}}]})",
                     R"({"objects": [{"form": "disc", "material": {"type": "translucent", "translucency": "half"}}]})",
+                    R"({"objects": [{"form": "disc", "material": {"type": "translucent", "sheen": 1.5}}]})",
+                    R"({"objects": [{"form": "disc", "material": {"type": "translucent", "transmitted": 7}}]})",
                     R"({"objects": [{"form": "sphere", "material": {"type": "plastic", "metalness": -0.5}}]})",
                     R"({"objects": [{"form": "sphere", "material": {"type": "plastic", "metalness": "half"}}]})",
                     R"({"objects": [{"form": "sphere", "material": {"type": "subsurface", "method": "walk"}}]})",

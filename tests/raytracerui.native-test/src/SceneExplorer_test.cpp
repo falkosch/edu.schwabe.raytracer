@@ -1607,9 +1607,25 @@ namespace raytracerui::test
                 ctx->ItemInputValue(form("Leaves/Count/##value"), 12);
                 (ctx->Yield)(2);
                 ctx->ItemClick(ctx->GetID("Leaves' material", node));
+                // measured leaves: a colour for what passes in place of the share, which shows again without it
+                IM_CHECK(object().meshMaterials[0].material.twoSided());
+                IM_CHECK(!shows("Leaves' material/Translucency/##value"));
+                // a bush's leaves shine; without the sheen its roughness has nothing to set
+                IM_CHECK(shows("Leaves' material/Roughness/##value"));
+                ctx->ItemInputValue(ctx->GetID("Leaves' material/Sheen/##value", node), 0.f);
+                IM_CHECK(object().meshMaterials[0].material.sheen == Zero<Float>());
+                IM_CHECK(!shows("Leaves' material/Roughness/##value"));
+                ctx->ItemInputValue(ctx->GetID("Leaves' material/Sheen/##value", node), 0.04f);
+                IM_CHECK(object().meshMaterials[0].material.sheen == static_cast<Float>(0.04f));
+                IM_CHECK(shows("Leaves' material/Roughness/##value"));
+                ctx->ItemClick(ctx->GetID("Leaves' material/Transmitted colour/##value", node));
+                IM_CHECK(!object().meshMaterials[0].material.twoSided());
                 ctx->ItemInputValue(ctx->GetID("Leaves' material/Translucency/##value", node), 0.25f);
-                IM_CHECK(object().meshMaterials.size() == 1);
+                IM_CHECK(object().meshMaterials.size() == bush.meshMaterials.size());
                 IM_CHECK(object().meshMaterials[0].material.translucency == static_cast<Float>(0.25));
+                ctx->ItemClick(ctx->GetID("Leaves' material/Transmitted colour/##value", node));
+                IM_CHECK(object().meshMaterials[0].material.twoSided());
+                IM_CHECK(!shows("Leaves' material/Translucency/##value"));
 
                 // what it went through: a storm's rows only with a wind, how fast it rots only where something does
                 ctx->ItemClick(form("Condition"));

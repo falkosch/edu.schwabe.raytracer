@@ -115,7 +115,8 @@ MessageLoopBasedUI (abstract, Windows message loop)
   leaves' material beside its own ("Leaves' material": the tree's until it is edited; those of withered leaves, broken
   wood, the roots' earth and the fungi where it has them), faces and bounds from `SceneCompiler::objectInfos`),
   placement, material
-  (type, parameters: an emissive one's brightness, a translucent one's translucency, a dielectric's dispersion (none, by
+  (type, parameters: an emissive one's brightness, a translucent one's translucency, or with *Transmitted colour* a colour of its own for what passes in the
+  slider's place, and its *Sheen* with a *Roughness* once it has one, a dielectric's dispersion (none, by
   its Abbe number or a named glass: the glass's index and Abbe number as readouts in place of the index's and the Abbe
   number's drags; with an Abbe number, each of the two drags bounded by the other where Cauchy's law keeps every visible
   index above 0, typed values clamped too), its film's thickness in nanometres and, with one, the film's index and
@@ -411,10 +412,11 @@ and glass under an image of a sky became today's Outdoors; Procedural was a grid
 - `outdoors` (`scenes/outdoors.json`) -- a terrace above the sea under a physical sky (Hosek and Wilkie, spectral) and
   its sun, a directional light of the sun's size and spectrum: nothing else lights it. A September afternoon at 43
   degrees north (day 255, 16:36, brightness 3), the view to the north-west, the sun low on the left: the balustrade's
-  long shadows over the slabs, a gold and a glass ball, a glazed amphora, plants. Its background's time, day and
+  long shadows over the slabs, a gold and a glass ball, a glazed amphora, plants, and a young tree in a pot on the
+  right that a seed grows, with measured leaves and their sheen (`leaf-broadleaf-body`, `-transmittance`). Its background's time, day and
   latitude are the scene's controls: a sundial tells the sky's hour (its gnomon parallel to the planet's axis, its lines
   drawn for 43 degrees; the shadow's edge lies on the hour's line but for the equation of time), at 18:06 the light is
-  red. 212 objects, written by `tools/make_outdoors_scene.py`; 0.9 s as a preview. It took the place of two scenes of
+  red. 214 objects, written by `tools/make_outdoors_scene.py`; 1.4 s as a preview (1.0 s without the tree). It took the place of two scenes of
   the same five objects, one under this sky (Clear Sky), one under an image of it (`textures/sunny_sky.hdr`, which tests
   still use)
 - `alien-sky` (`scenes/alien-sky.json`) -- everything a sky can show in one view: dusk on the moon of a ringed gas

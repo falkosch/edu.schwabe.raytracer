@@ -2499,7 +2499,7 @@ namespace raytracerui
         {
             for (const auto& [preset, name] : TreePresets)
             {
-                auto plain = treePreset(preset).form.tree;
+                auto plain = treePresetForm(preset);
                 plain.seed = tree.seed;
                 plain.condition = tree.condition;
                 if (plain == tree)
@@ -5554,11 +5554,44 @@ namespace raytracerui
 
         if (material.type == MaterialType::Translucent)
         {
-            if (sliderRow("Translucency", material.translucency, 0.f, 1.f, "%.3f",
-                          "The share of the diffuse light that passes to the surface's other side: 0 for matte"))
+            auto twoSided = material.transmitted.has_value();
+            if (row("Transmitted colour",
+                    "A colour of its own for what passes to the surface's other side; the colour is then what it "
+                    "reflects. A leaf against the light is yellow-green, from above dark green (measured leaves: the "
+                    "leaf spectra, one for each). Both together can't be more than all the light",
+                    [&] { return ImGui::Checkbox("##value", &twoSided); }))
+            {
+                // (starts as what the translucency lets through of the colour: the same look)
+                material.transmitted =
+                    twoSided ? std::optional(Color{
+                                   ColorSpace::LinearSRGB,
+                                   toLinearSRGB(material.color) * Float3(material.translucency)
+                               })
+                             : std::nullopt;
+                changed = true;
+            }
+            if (material.transmitted)
+            {
+                changed |= colorRows("Transmitted", *material.transmitted, false);
+            }
+            // (a transmitted colour takes its place)
+            else if (sliderRow("Translucency", material.translucency, 0.f, 1.f, "%.3f",
+                               "The share of the diffuse light that passes to the surface's other side: 0 for matte"))
             {
                 material.translucency = std::clamp(material.translucency, Zero<Float>(), One<Float>());
                 changed = true;
+            }
+            if (sliderRow("Sheen", material.sheen, 0.f, 1.f, "%.3f",
+                          "A gloss on both sides, as a leaf's wax: its reflectance along the normal (F0; 0.04 for a "
+                          "leaf), 0 for none"))
+            {
+                material.sheen = std::clamp(material.sheen, Zero<Float>(), One<Float>());
+                changed = true;
+            }
+            if (material.glossy())
+            {
+                changed |= sliderRow("Roughness", material.roughness, 0.f, 1.f, "%.3f",
+                                     "The gloss's GGX alpha: 0 for a mirror, 0.3 to 0.5 for leaves");
             }
         }
         if (material.type == MaterialType::Dielectric)

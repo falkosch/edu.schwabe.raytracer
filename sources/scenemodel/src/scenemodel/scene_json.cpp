@@ -1192,8 +1192,9 @@ namespace scenemodel
                 }
                 keys(
                     *found, {"type", "color", "metal", "specular", "roughness", "metalness", "ior", "glass",
-                             "abbeNumber", "film", "absorption", "scattering", "translucency", "method", "anisotropy",
-                             "cloudiness", "brightness", "beyondVisible", "heat", "bumpHeight", "channels"}
+                             "abbeNumber", "film", "absorption", "scattering", "translucency", "transmitted", "sheen",
+                             "method", "anisotropy", "cloudiness", "brightness", "beyondVisible", "heat",
+                             "bumpHeight", "channels"}
                 );
                 field(*found, "type", [&](const auto& v) { material.type = enumeration(v, MaterialTypes); });
                 if (material.type == MaterialType::Dielectric)
@@ -1273,6 +1274,8 @@ namespace scenemodel
                 {
                     material.translucency = within(v, Zero<Float>(), One<Float>());
                 });
+                field(*found, "transmitted", [&](const auto& v) { material.transmitted = color(v); });
+                field(*found, "sheen", [&](const auto& v) { material.sheen = within(v, Zero<Float>(), One<Float>()); });
                 field(*found, "method", [&](const auto& v)
                 {
                     material.subsurfaceMethod = enumeration(v, ScatteringMethods);
@@ -3526,8 +3529,13 @@ namespace scenemodel
             {
                 object["specular"] = number(material.specular);
             }
+            if (material.glossy())
+            {
+                object["sheen"] = number(material.sheen);
+            }
             if (material.type == MaterialType::Plastic || material.type == MaterialType::Metal
-                || material.type == MaterialType::Dielectric || material.type == MaterialType::Subsurface)
+                || material.type == MaterialType::Dielectric || material.type == MaterialType::Subsurface
+                || material.glossy())
             {
                 object["roughness"] = number(material.roughness);
             }
@@ -3589,7 +3597,12 @@ namespace scenemodel
                     object["anisotropy"] = number(material.anisotropy);
                 }
             }
-            if (material.type == MaterialType::Translucent)
+            // (a transmitted colour takes the translucency's place)
+            if (material.twoSided())
+            {
+                object["transmitted"] = color(*material.transmitted);
+            }
+            else if (material.type == MaterialType::Translucent)
             {
                 object["translucency"] = number(material.translucency);
             }

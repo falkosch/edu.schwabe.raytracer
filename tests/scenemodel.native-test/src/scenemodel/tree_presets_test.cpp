@@ -1,5 +1,7 @@
 #include "scenemodel_tests.h"
 
+#include <filesystem>
+
 #include <raytracing/geometry/forms/tree/grow_tree.h>
 #include <scenemodel/tree_compilation.h>
 
@@ -13,6 +15,32 @@ namespace scenemodel::test
         {
             Assert::IsTrue(treePreset(TreePreset::Broadleaf).form == FormModel::of(FormKind::Tree), L"it", LINE_INFO());
             Assert::AreEqual(ASizeT{2}, TreeModel{}.branches.size(), L"limbs and twigs", LINE_INFO());
+        }
+
+        TEST_METHOD(theLeavesAreMeasuredWhereTheDataIs)
+        {
+            // (the tests start outside the data directory: a picked colour and its share)
+            const auto picked = treePreset(TreePreset::Conifer).meshMaterials.at(0).material;
+            Assert::IsFalse(picked.twoSided(), L"without the files", LINE_INFO());
+            const auto previous = std::filesystem::current_path();
+            std::filesystem::current_path(std::filesystem::path{SCENES_DIRECTORY}.parent_path());
+            for (const auto preset : {TreePreset::Broadleaf, TreePreset::Conifer, TreePreset::Birch, TreePreset::Bush,
+                                      TreePreset::Fern, TreePreset::Grass})
+            {
+                const auto leaves = treePreset(preset).meshMaterials.at(0).material;
+                Assert::IsTrue(leaves.twoSided(), L"what passes", LINE_INFO());
+                // broad leaves shine, over what they reflect below their surface
+                const auto broad = preset != TreePreset::Conifer && preset != TreePreset::Grass;
+                Assert::AreEqual(broad, leaves.glossy(), L"a sheen", LINE_INFO());
+                Assert::AreEqual(
+                    broad, leaves.color.spectrum->file.ends_with("-body"), L"without the surface's own", LINE_INFO()
+                );
+                Assert::IsTrue(treePreset(preset) == treePreset(preset), L"the same each time", LINE_INFO());
+                Assert::IsTrue(treePreset(preset).form.tree == treePresetForm(preset), L"its form", LINE_INFO());
+                Assert::IsTrue(leaves.color.space == ColorSpace::Spectrum, L"what it reflects", LINE_INFO());
+                Assert::IsTrue(leaves.transmitted->space == ColorSpace::Spectrum, L"measured too", LINE_INFO());
+            }
+            std::filesystem::current_path(previous);
         }
 
         TEST_METHOD(eachKindGrowsWhole)

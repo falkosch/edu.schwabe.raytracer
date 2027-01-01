@@ -114,15 +114,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03560047946440223,
-            0.0613119368553594,
-            0.015822435317512103
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -157,15 +152,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.033485051753343834,
-            0.05766870024186994,
-            0.01488224522370837
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -200,15 +190,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.039958867979852486,
-            0.06881805040974595,
-            0.017759496879934437
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -243,15 +228,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.0342539155261967,
-            0.058992854517338766,
-            0.015223962456087424
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -286,15 +266,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.04030161807634493,
-            0.06940834224259404,
-            0.0179118302561533
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -329,15 +304,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03420745929469258,
-            0.05891284656308167,
-            0.015203315242085593
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -372,15 +342,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.038464476142029545,
-            0.06624437557793979,
-            0.01709532272979091
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -415,15 +380,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03819758823677246,
-            0.06578473529666369,
-            0.016976705883009986
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -458,15 +418,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.040873728923728356,
-            0.07039364425753217,
-            0.01816610174387927
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -501,15 +456,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03229729734524355,
-            0.055623123205697234,
-            0.014354354375663804
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -544,15 +494,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.031154407462464517,
-            0.05365481285202223,
-            0.013846403316650898
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -587,15 +532,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.036067705758025,
-            0.06211660436104306,
-            0.016030091448011114
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -630,15 +570,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03896146224614352,
-            0.0671002960905805,
-            0.017316205442730454
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -673,15 +608,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03912762534065416,
-            0.06738646586445994,
-            0.017390055706957404
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -716,15 +646,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.040524718591159005,
-            0.06979257090699606,
-            0.018010986040515115
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -759,15 +684,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.037881748813558005,
-            0.06524078962334989,
-            0.01683633280602578
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -802,15 +722,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.04020742140224049,
-            0.06924611463719196,
-            0.017869965067662443
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -845,15 +760,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.04044289621611545,
-            0.06965165459442106,
-            0.017974620540495756
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -888,15 +798,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03363679168291334,
-            0.057930030120572976,
-            0.01494968519240593
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -931,15 +836,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03275441878777033,
-            0.05641038791227112,
-            0.014557519461231258
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -974,15 +874,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.04009723043472191,
-            0.06905634130424329,
-            0.017820991304320848
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -1017,15 +912,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.04027477724620116,
-            0.06936211636845756,
-            0.01789990099831163
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -1060,15 +950,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03210274244437827,
-            0.055288056431984804,
-            0.014267885530834787
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -1103,15 +988,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03518703379892798,
-            0.06059989154259819,
-            0.015638681688412436
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -1146,15 +1026,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.041011335650428624,
-            0.07063063362018263,
-            0.01822726028907939
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -1189,15 +1064,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.031909310360663544,
-            0.05495492339892055,
-            0.014181915715850466
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -1232,15 +1102,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.0402692772537747,
-            0.06935264415927865,
-            0.017897456557233203
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -1275,15 +1140,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03416634034282808,
-            0.05884203059042615,
-            0.015185040152368039
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -1318,15 +1178,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.032038380654376065,
-            0.05517721112698101,
-            0.01423928029083381
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -1361,15 +1216,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.036008676604302486,
-            0.06201494304074317,
-            0.01600385626857888
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -1404,15 +1254,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.036405946534469755,
-            0.06269913014269791,
-            0.01618042068198656
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -1447,15 +1292,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.0351371601875369,
-            0.06051399810075801,
-            0.015616515638905292
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -1490,15 +1330,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03267537652327231,
-            0.05627425956785787,
-            0.014522389565898805
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -1533,15 +1368,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.038169154726429594,
-            0.0657357664732954,
-            0.016964068767302044
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -1576,15 +1406,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03246359608284329,
-            0.05590952658711901,
-            0.014428264925708131
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -1619,15 +1444,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.031185070596009046,
-            0.053707621582015586,
-            0.013860031376004021
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -1662,15 +1482,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.038647617203725525,
-            0.06655978518419398,
-            0.017176718757211346
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -1705,15 +1520,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.031910424746435344,
-            0.05495684261886088,
-            0.01418241099841571
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -1748,15 +1558,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.04086996609409402,
-            0.07038716382871749,
-            0.0181644293751529
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -1791,15 +1596,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03234678896516693,
-            0.05570835877334304,
-            0.014376350651185301
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -1834,15 +1634,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03854875369632412,
-            0.06638952025478043,
-            0.0171327794205885
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -1877,15 +1672,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03996760602704986,
-            0.0688330992688081,
-            0.017763380456466606
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -1920,15 +1710,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03993158944787422,
-            0.06877107071578338,
-            0.017747373087944097
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -1963,15 +1748,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03547404004535325,
-            0.06109418007810837,
-            0.015766240020157
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -2006,15 +1786,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03274673951156119,
-            0.056397162492133175,
-            0.014554106449582754
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -2049,15 +1824,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.034692597781369044,
-            0.059748362845691134,
-            0.015418932347275132
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -2092,15 +1862,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03060664131851928,
-            0.05271143782633877,
-            0.013602951697119682
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -2135,15 +1900,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03290501378770488,
-            0.056669745967713965,
-            0.01462445057231328
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -2178,15 +1938,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03351208304395424,
-            0.057715254131254536,
-            0.01489425913064633
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -2221,15 +1976,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.033917258098711885,
-            0.058413055614448255,
-            0.01507433693276084
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -2264,15 +2014,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03171314990810339,
-            0.05461709150840028,
-            0.014094733292490395
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -2307,15 +2052,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03087422376959714,
-            0.05317227426986174,
-            0.013721877230932062
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -2350,15 +2090,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03597117049200571,
-            0.06195034918067651,
-            0.015987186885335875
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -2393,15 +2128,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.036713085791217244,
-            0.06322809219598526,
-            0.016316927018318775
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -2436,15 +2166,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03519007581917056,
-            0.06060513057746041,
-            0.01564003369740914
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -2479,15 +2204,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.031634370085686495,
-            0.05448141514757119,
-            0.014059720038082889
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -2522,15 +2242,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.036106673923343935,
-            0.062183716201314555,
-            0.016047410632597306
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -2565,15 +2280,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03210266605324341,
-            0.055287924869474765,
-            0.014267851579219296
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -2608,15 +2318,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03244744535595604,
-            0.05588171144636875,
-            0.014421086824869355
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -2651,15 +2356,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.030917242540012598,
-            0.053246362152243924,
-            0.013740996684450044
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -2694,15 +2394,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.0334399761425138,
-            0.05759107002321822,
-            0.014862211618895024
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -2737,15 +2432,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.041250593859693645,
-            0.07104268942502795,
-            0.018333597270974954
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -2780,15 +2470,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.030728247145766947,
-            0.05292087008437641,
-            0.013656998731451979
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -2823,15 +2508,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03546472856888845,
-            0.061078143646419,
-            0.015762101586172646
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -2866,15 +2546,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03377778003666345,
-            0.05817284339647595,
-            0.015012346682961536
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -2909,15 +2584,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.04103747956026948,
-            0.07067565924268633,
-            0.018238879804564213
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -2952,15 +2622,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03367811206220806,
-            0.05800119299602499,
-            0.014968049805425805
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -2995,15 +2660,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03666886720507925,
-            0.06315193796430316,
-            0.016297274313368557
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -3038,15 +2698,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.04098713368874157,
-            0.07058895246394382,
-            0.018216503861662924
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -3081,15 +2736,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03811667225415747,
-            0.0656453799932712,
-            0.016940743224069986
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -3124,15 +2774,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03513521470483485,
-            0.06051064754721558,
-            0.015615650979926602
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -3167,15 +2812,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.038201513994252645,
-            0.06579149632343512,
-            0.01697845066411229
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -3210,15 +2850,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03695227251635124,
-            0.06364002488927159,
-            0.016423232229489444
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -3253,15 +2888,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.0377624339500594,
-            0.06503530291399119,
-            0.016783303977804177
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -3296,15 +2926,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03893441100754375,
-            0.06705370784632536,
-            0.017304182670019447
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -3339,15 +2964,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03436780608498786,
-            0.059188999368590206,
-            0.015274580482216827
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -3382,15 +3002,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03358999436580722,
-            0.05784943474111245,
-            0.014928886384803212
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -3425,15 +3040,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03247194983827204,
-            0.0559239136103574,
-            0.014431977705898685
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -3468,15 +3078,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.032352028379035065,
-            0.05571738220833817,
-            0.014378679279571142
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -3511,15 +3116,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03987838009104545,
-            0.06867943237902271,
-            0.01772372448490909
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -3554,15 +3154,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.032499185874426864,
-            0.055970820117068484,
-            0.014444082610856385
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -3597,15 +3192,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03698845060795433,
-            0.06370233160258801,
-            0.01643931138131304
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -3640,15 +3230,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03149852284095389,
-            0.05424745600386504,
-            0.013999343484868398
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -3683,15 +3268,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03700366166101039,
-            0.06372852841618458,
-            0.016446071849337954
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -3726,15 +3306,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03638264190494342,
-            0.06265899439184701,
-            0.016170063068863743
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -3769,15 +3344,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.036874981533930165,
-            0.06350691264176862,
-            0.01638888068174674
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -3812,15 +3382,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.036479020158459406,
-            0.06282497916179121,
-            0.016212897848204184
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -3855,15 +3420,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.04007617524670327,
-            0.06902007959154452,
-            0.017811633442979233
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -3898,15 +3458,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03129464951924393,
-            0.0538963408386979,
-            0.013908733119663973
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -3941,15 +3496,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03838330295595892,
-            0.06610457731304036,
-            0.017059245758203966
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -3984,15 +3534,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.031675881808659594,
-            0.054552907559358196,
-            0.0140781696927376
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -4027,15 +3572,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.035498142739033886,
-            0.06113569027278059,
-            0.015776952328459506
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -4070,15 +3610,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.040200082761623145,
-            0.06923347586723987,
-            0.017866703449610288
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -4113,15 +3648,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.037930963865753356,
-            0.06532554887990857,
-            0.016858206162557048
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -4156,15 +3686,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03462994162910675,
-            0.05964045502790607,
-            0.01539108516849189
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -4199,15 +3724,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03309593708522087,
-            0.05699855831343595,
-            0.014709305371209278
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -4242,15 +3762,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.04005917341579155,
-            0.0689907986605299,
-            0.017804077073685136
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -4285,15 +3800,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03732245716785758,
-            0.06427756512242139,
-            0.016587758741270036
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -4328,15 +3838,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03722335872729595,
-            0.06410689558589858,
-            0.016543714989909312
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -4371,15 +3876,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03499210593667932,
-            0.06026418244650328,
-            0.015552047082968588
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -4414,15 +3914,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03147196486921737,
-            0.05420171727476325,
-            0.013987539941874386
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -4457,15 +3952,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03716765246785162,
-            0.06401095702796668,
-            0.0165189566523785
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -4500,15 +3990,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.0315116595946302,
-            0.05427008041297423,
-            0.014005182042057866
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -4543,15 +4028,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03443177761693058,
-            0.05929917256249156,
-            0.015303012274191369
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -4586,15 +4066,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.0365077838911425,
-            0.06287451670141209,
-            0.01622568172939667
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -4629,15 +4104,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03088049388824612,
-            0.05318307280753499,
-            0.01372466395033161
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -4672,15 +4142,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03420535691465201,
-            0.05890922579745624,
-            0.01520238085095645
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -4715,15 +4180,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.030692561112415584,
-            0.05285941080471573,
-            0.013641138272184706
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -4758,15 +4218,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03697464851740495,
-            0.06367856133553075,
-            0.016433177118846648
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -4801,15 +4256,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.041252199995256436,
-            0.07104545554738609,
-            0.01833431110900286
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -4844,15 +4294,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.031747341263599974,
-            0.0546759766206444,
-            0.014109929450488877
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -4887,15 +4332,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03784935800208313,
-            0.06518500544803206,
-            0.016821936889814728
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -4930,15 +4370,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03902383345810676,
-            0.06720771317785054,
-            0.017343925981380785
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -4973,15 +4408,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.04106178596011152,
-            0.07071752026463651,
-            0.018249682648938458
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -5016,15 +4446,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03179454858429351,
-            0.05475727811739438,
-            0.014130910481908227
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -5059,15 +4484,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03140604221322993,
-            0.05408818381167377,
-            0.013958240983657747
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -5102,15 +4522,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03462222128152174,
-            0.05962715887373189,
-            0.015387653902898552
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -5145,15 +4560,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.035649100243797804,
-            0.06139567264209623,
-            0.015844044552799027
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -5188,15 +4598,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03459047426166187,
-            0.05957248345063989,
-            0.015373544116294165
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -5231,15 +4636,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03315045416101137,
-            0.057092448832852916,
-            0.014733535182671722
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -5274,15 +4674,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03884424138361612,
-            0.06689841571622777,
-            0.01726410728160717
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -5317,15 +4712,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.030767195909797863,
-            0.05298794851131855,
-            0.013674309293243496
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -5360,15 +4750,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.04079414093342541,
-            0.07025657605201044,
-            0.018130729303744632
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -5403,15 +4788,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.0409755768829222,
-            0.0705690490761438,
-            0.018211367503520978
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -5446,15 +4826,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03122427542290228,
-            0.05377514100610948,
-            0.013877455743512124
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -5489,15 +4864,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.0357362417727538,
-            0.061545749719742665,
-            0.015882774121223915
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -5532,15 +4902,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03713673395699516,
-            0.06395770848149167,
-            0.01650521509199785
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -5575,15 +4940,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03750058434183135,
-            0.06458433969982066,
-            0.01666692637414727
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -5618,15 +4978,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.032028084090662046,
-            0.05515947815614019,
-            0.014234704040294244
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -5661,15 +5016,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03924301610005047,
-            0.06758519439453135,
-            0.01744134048891132
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -5704,15 +5054,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03909191813022847,
-            0.06732497011317125,
-            0.0173741858356571
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -5747,15 +5092,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.040651353246557234,
-            0.07001066392462635,
-            0.018067268109580994
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -5790,15 +5130,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.041049414724698405,
-            0.0706962142480917,
-            0.018244184322088183
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -5833,15 +5168,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03091824645870124,
-            0.05324809112331881,
-            0.013741442870533886
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -5876,15 +5206,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03326957790925382,
-            0.05729760639927047,
-            0.014786479070779476
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -5919,15 +5244,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.035910414854322475,
-            0.06184571447133316,
-            0.015960184379698882
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -5962,15 +5282,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.04011293370307031,
-            0.06908338582195442,
-            0.017827970534697916
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -6005,15 +5320,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.035244907270792644,
-            0.060699562521920665,
-            0.015664403231463397
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -6048,15 +5358,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.033584995541345974,
-            0.057840825654540295,
-            0.014926664685042659
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -6091,15 +5396,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.035639391262777625,
-            0.061378951619228135,
-            0.01583972945012339
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -6134,15 +5434,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03535127910791521,
-            0.06088275846363176,
-            0.015711679603517874
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -6177,15 +5472,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03415834033745073,
-            0.058828252803387375,
-            0.015181484594422548
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -6220,15 +5510,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.034110259784696374,
-            0.05874544740697709,
-            0.015160115459865056
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -6263,15 +5548,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03402915497030259,
-            0.058605766893298904,
-            0.015124068875690039
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -6306,15 +5586,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03263647080570344,
-            0.05620725527648927,
-            0.0145050981358682
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -6349,15 +5624,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03771463619532971,
-            0.06495298455862339,
-            0.01676206053125765
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -6392,15 +5662,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.04079218842054909,
-            0.07025321339094566,
-            0.018129861520244043
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -6435,15 +5700,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.034248742226727594,
-            0.05898394494603086,
-            0.015221663211878933
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -6478,15 +5738,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.04099307117574513,
-            0.07059917813600551,
-            0.018219142744775617
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -6521,15 +5776,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03288132004981995,
-            0.056628940085801036,
-            0.014613920022142204
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -6564,15 +5814,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03141932872985686,
-            0.0541110661458646,
-            0.013964146102158606
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -6607,15 +5852,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03568244849186661,
-            0.0614531057359925,
-            0.01585886599638516
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -6650,15 +5890,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03885064837487458,
-            0.06690944997895067,
-            0.01726695483327759
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -6693,15 +5928,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.035602949787249545,
-            0.06131619130026311,
-            0.01582353323877758
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -6736,15 +5966,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03367430816226306,
-            0.057994641835008603,
-            0.014966359183228027
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -6779,15 +6004,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03137139024150663,
-            0.054028505415928095,
-            0.013942840107336282
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -6822,15 +6042,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.041218917330702175,
-            0.07098813540287598,
-            0.018319518813645415
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -6865,15 +6080,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.031053816576213443,
-            0.053481572992367596,
-            0.013801696256094865
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -6908,15 +6118,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03414843628826458,
-            0.058811195829789005,
-            0.01517708279478426
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -6951,15 +6156,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03610383462682308,
-            0.06217882630175086,
-            0.01604614872303248
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -6994,15 +6194,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.03761118939719616,
-            0.06477482618406005,
-            0.01671608417653163
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -7037,15 +6232,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.034805716869198665,
-            0.059943179052508816,
-            0.01546920749742163
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -7080,15 +6270,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.036094221632587076,
-            0.06216227058945552,
-            0.016041876281149812
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"
@@ -7123,15 +6308,10 @@
       "material": {
         "type": "translucent",
         "color": {
-          "linear-srgb": [
-            0.034477130685964544,
-            0.05937728062582783,
-            0.015323169193762021
-          ]
+          "spectrum": "leaf-grass-reflectance"
         },
-        "translucency": 0.4,
-        "beyondVisible": {
-          "spectrum": "usgs-lawn-grass"
+        "transmitted": {
+          "spectrum": "leaf-grass-transmittance"
         },
         "heat": {
           "substance": "leaf"

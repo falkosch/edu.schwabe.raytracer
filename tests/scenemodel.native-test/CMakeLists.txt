@@ -57,6 +57,7 @@ set(SOURCES
         src/scenemodel/tree_damage_test.cpp
         src/scenemodel/tree_presets_test.cpp
         src/scenemodel/true_anomaly_test.cpp
+        src/scenemodel/two_sided_colors_test.cpp
         src/test_module.cpp
 )
 

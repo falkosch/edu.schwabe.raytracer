@@ -47,6 +47,7 @@ set(SOURCES
         src/scenemodel/tree_compilation.cpp
         src/scenemodel/tree_damage.cpp
         src/scenemodel/tree_presets.cpp
+        src/scenemodel/two_sided_colors.cpp
         src/scenemodel/light_compilation.cpp
         src/scenemodel/orientation_of.cpp
         src/scenemodel/pass_index.cpp

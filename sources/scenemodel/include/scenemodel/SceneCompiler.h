@@ -175,6 +175,9 @@ namespace scenemodel
         std::vector<CompiledSpectrum> spectra;
         // The indices of the scene's colour spectra that no table holds, taken before new ones are added
         std::vector<UInt_32> freeSpectra;
+        // the pairs of a reflected and a transmitted colour that send on more than all the light, warned of once per
+        // rebuild (a wood's trees share their leaves' material)
+        std::vector<std::pair<Color, Color>> brightTwoSided;
         // By the model's objects: the indices their materials' channels hold, one per channel
         std::vector<std::vector<UInt_32>> objectSpectra;
         // The index the ambient light's and the background's measured colours hold, none for others

@@ -536,7 +536,11 @@ USGS Spectral Library 7 to 1100 nm (`data/spectra/usgs-*.csv`, DOI 10.3133/ds103
 NIST's reference data (`nist-skin*.csv`, DOI 10.18434/M38597), the light that a metre of water lets through
 (`water-1m.csv`, Segelstein 1981 by refractiveindex.info, CC0) and the Moon's and the
 dark sky's light (`data/emissions/moonlight.csv`, `night-sky.csv`), all by `tools/make_measured_spectra.py` from files
-it names; `tools/make_sensor_scenes.py` (needs Pillow) writes the Sensors scenes, their tufts of grass
+it names; what single leaves reflect and let through, 400 to 1100 nm (`data/spectra/leaf-*-reflectance.csv`,
+`-transmittance.csv` and `-body.csv`, the reflectance below the surface, for a leaf with a sheen: a fresh and a light broadleaf, a needle, a blade of grass, a dry leaf; the leaf model PROSPECT-D,
+Féret et al. 2017, by `tools/make_leaf_spectra.py` with the coefficients of the R package prospect 1.7.0, MIT, whose
+file it takes as its argument and which isn't in the repository; each file's header names them), which the plant
+presets, the Interior's forest and the Sensors scenes' grass take; `tools/make_sensor_scenes.py` (needs Pillow) writes the Sensors scenes, their tufts of grass
 (`grass_patch.obj`) and heat patterns (`floor_heating.png`, `handprint.png`). A model is an OBJ file with its MTL file
 beside it in `meshes/`
 and its materials' images in `textures/` (colour, roughness, metalness, normal map, opacity), or a glTF file in
@@ -554,6 +558,11 @@ its scene file; the three need numpy and Pillow;
 `tools/make_texture_cards.py` the leaf cards with the potted
 plant's images and the relief slab with its generated normal map). The UI executable must be run from or with access to the
 `data/` directory.
+
+## Research documents
+
+Papers and patents for research lie in `.documents/<topic>/`, listed in `.documents/CLAUDE.md`: look there before
+designing something on their topics. NEVER commit an original PDF; knowledge from them goes into Markdown files.
 
 ## Naming Conventions
 

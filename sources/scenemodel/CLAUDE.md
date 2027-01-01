@@ -325,7 +325,12 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   raytracer's `TreeParameters` of it. It stands by its foot whatever its anchor. The object's material is its bark, the
   leaves' one of its mesh's, `TreeModel::LeavesMaterial` ("leaves"), which `ObjectModel::meshMaterials` replaces as a
   file's. `treePreset` (`tree_presets.h`) gives the form, bark and leaves of a broadleaf (the model's defaults), a
-  conifer, a birch, a bush, a fern and grass: where to start from, not in the file. Bark is a solid noise in the
+  conifer, a birch, a bush, a fern and grass: where to start from, not in the file. Their leaves are measured ones,
+  read from the working directory (`data/spectra/leaf-*-reflectance.csv` and `-transmittance.csv`: broadleaf, light,
+  needle, grass, and dry for the withered leaves), or of a picked colour where the files aren't there (the tests);
+  broad leaves (broadleaf, birch, bush, fern) with a sheen of 0.04 at a roughness of 0.3 over `leaf-*-body.csv`,
+  needles and grass without (the sheen's rays cost a crown's preview a fifth more CPU time);
+  `treePresetForm` gives the tree alone and reads no file (which preset a tree is, asked every frame). Bark is a solid noise in the
   object's space, or, with a `SolidNoiseModel::tubeRadius` (the branch's radius on which its sizes hold), wound around
   the trunk and each branch, which its grooves then follow (the presets' and the Interior's barks). A tree has no
   inside: no CSG operand
@@ -389,7 +394,18 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   compiler maps it to the raytracer's `SubsurfaceMethod`) and `anisotropy` (the walk's Henyey-Greenstein g, within
   `MaxAnisotropy` = 1, the function's own range) tell how. Translucent is matte with `translucency`, the share of the
   diffuse light that passes to a thin surface's other side (the translucency channel, a grey; null in the raytracer for
-  the other types unless overridden). Emissive glows in its color times `brightness` (0 or more; the compiler scales an
+  the other types unless overridden). With a `transmitted` colour in the share's place it has two sides
+  (`twoSided()`): the colour is what it reflects, `transmitted` what it lets through, as a leaf's two are measured
+  (`two_sided_colors.h`, `TwoSidedColors`: the diffusion is their sum, the translucency what passes per that sum, per
+  linear sRGB channel or, with a measured spectrum among them, per nanometre; together at most 1, with a warning in
+  the log once per pair, `SceneCompiler::brightTwoSided`). For two measured sides the compiler gives the raytracer
+  what passes and the sum as colour spectra (`ObjectShader::Material::translucencyWhole`), which takes the share from
+  their means at a hit's wavelengths: a table of the share would be averaged apart from the sum, 11 % off for a
+  leaf's transmittance on its red edge. A `sheen` (0 by default: none) is a gloss on both sides, a leaf's wax: the
+  specular channel's F0 with the reflectance 1 and the material's `roughness` (`glossy()`); the raytracer couples the
+  diffuse base to it and lets the far side's light in by its Fresnel transmittance, as for any lobe. A measured
+  leaf's colour under a sheen is its reflectance below the surface (`leaf-*-body.csv`): its whole reflectance holds
+  the surface's 0.04 already, and the leaf pales where it is dark (blue, red). Emissive glows in its color times `brightness` (0 or more; the compiler scales an
   overridden emittance channel too). A metal may be a measured one (`metal`: copper, gold, aluminium, iron or silver) in
   place of its colour: its specular channel is the metal's F0 as a measured spectrum (`metal_spectra.h`:
   `metalReflectance`, the exact equations of its index every 5 nm, built once per metal), and the compiler gives its
@@ -479,7 +495,8 @@ format, its values 0 or more, `SpectrumQuantity::Power`) or `{"emission": {"star
 either may be parametric, `{"bands": [{"peak": nm, "width": nm, "height": 1}], "edges": [{"wavelength": nm, "width": nm,
 "below": 0, "above": 1}]}` (the defaults written as here: left out; `{}` is 1 everywhere). A light's `"gel"` is a colour
 (any light's; a spot's was there before). A material's `"metal"` (metal: `"copper"`, `"gold"`, `"aluminium"`, `"iron"`,
-`"silver"`; written for a metal), `"translucency"` (translucent), `"cloudiness"` (dielectric; its `"color"` and
+`"silver"`; written for a metal), `"translucency"` (translucent; or `"transmitted"`, a colour, in its place, then not written), `"sheen"`
+(translucent, 0 to 1, written above 0, and the `"roughness"` with it), `"cloudiness"` (dielectric; its `"color"` and
 `"scattering"` are written only above 0), `"brightness"` (emissive, written where it isn't 1), `"glass"` (dielectric:
 `"bk7"`, `"f2"`, `"sf11"`, `"water"`, `"diamond"`; its `"ior"` is the glass's index where the key is missing, and
 written only where it differs) and `"abbeNumber"` (dielectric, above 0 and, without a glass, above the least its ior

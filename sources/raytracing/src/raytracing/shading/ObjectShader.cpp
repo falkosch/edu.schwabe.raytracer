@@ -721,6 +721,16 @@ namespace raytracer
             surface.translucency = channelReflectance(
                 *at.translucency, at.translucencySpectrum, at.prepared.translucency, intersection, spectralContext
             );
+            // what a leaf lets through per all that it sends on, each measured (a branch: few materials have both)
+            if (at.translucencyWhole != ChannelSpectrum::None)
+            {
+                surface.translucency = spectral::Spectrum{
+                    surface.translucency.data
+                    / max(
+                        spectralContext.colorSpectrum(at.translucencyWhole).data, Epsilon<spectral::SpectralVector>()
+                    )
+                };
+            }
         }
         if (at.edgeSpectrum != ChannelSpectrum::None)
         {

@@ -145,10 +145,14 @@ lights.append({"name": "wall wash", "description": "A strip along the top of the
                "position": [2.65, H - 0.05, -2.62], "rotation": [0, 0, 90], "radius": 0.008, "length": 2.6, "color": {"blackbody": 3000}, "brightness": 1.6})
 
 # --- outside: a forest that a seed generates, on a landscape that keeps the room's place level, 0.6 under its floor
-def kind(name, form, bark, bump, leaves, translucency, density, spacing, size, variants=3, **limits):
+# (the leaves are measured ones: what a single leaf reflects and what it lets through, data/spectra/leaf-*.csv by
+# make_leaf_spectra.py; broad leaves with a sheen over what they reflect below their surface, leaf-*-body.csv)
+def kind(name, form, bark, bump, leaves, density, spacing, size, variants=3, sheen=False, **limits):
+    glossy = {"sheen": 0.04, "roughness": 0.3} if sheen else {}
     return {"name": name, "form": {"type": "tree", **form},
             "material": {**matte(bark), "bumpHeight": bump[0], "channels": {"bump": {"solidNoise": {"size": bump[1], "shape": "ridged"}}}},
-            "materials": {"leaves": {"type": "translucent", "color": lin(*leaves), "translucency": translucency}},
+            "materials": {"leaves": {"type": "translucent", "color": {"spectrum": leaves + ("-body" if sheen else "-reflectance")},
+                                     "transmitted": {"spectrum": leaves + "-transmittance"}, **glossy}},
             "variants": variants, "density": density, "spacing": spacing, "size": size, **limits}
 def conifer(height, bare, length):
     # whorls of boughs with flat sprays of twigs
@@ -158,23 +162,23 @@ def conifer(height, bare, length):
                          {"count": 26, "arrangement": "flat", "bare": 0.1, "length": 0.42, "lengthVariation": 0.1, "angle": 55, "tipAngle": 45,
                           "angleVariation": 8, "bend": -0.1, "wobble": 10}],
             "leaves": {"shape": "needle", "count": 90, "bare": 0, "size": 0.1, "width": 0.16, "bend": 0, "facing": 0}}
-needles, brown = (0.05, 0.115, 0.045), (0.12, 0.075, 0.05)
+needles, brown = "leaf-needle", (0.12, 0.075, 0.05)
 plants = [
-    kind("pines", conifer(15, 0.6, 0.12), (0.11, 0.085, 0.065), (0.02, [0.06, 0.2, 0.06]), (0.06, 0.12, 0.05), 0.2, 0.06, 1.8, [0.75, 1.2]),
-    kind("firs", conifer(12, 0.1, 0.19), brown, (0.02, [0.05, 0.15, 0.05]), needles, 0.2, 0.015, 2, [0.7, 1.3]),
-    kind("young firs", conifer(12, 0.04, 0.27), brown, (0.02, [0.05, 0.15, 0.05]), needles, 0.2, 0.05, 1.2, [0.12, 0.4], 2),
+    kind("pines", conifer(15, 0.6, 0.12), (0.11, 0.085, 0.065), (0.02, [0.06, 0.2, 0.06]), "leaf-needle", 0.06, 1.8, [0.75, 1.2]),
+    kind("firs", conifer(12, 0.1, 0.19), brown, (0.02, [0.05, 0.15, 0.05]), needles, 0.015, 2, [0.7, 1.3]),
+    kind("young firs", conifer(12, 0.04, 0.27), brown, (0.02, [0.05, 0.15, 0.05]), needles, 0.05, 1.2, [0.12, 0.4], 2),
     kind("shrubs", {"height": 1.6, "trunkRadius": 0.018, "stems": 14, "lean": 28, "leanVariation": 20, "forks": 0, "bend": 0.2, "wobble": 35,
                     "crown": "hemisphere", "branches": [{"count": 16, "bare": 0.15, "length": 0.35, "lengthVariation": 0.25, "tipAngle": 35,
                                                          "angleVariation": 15, "bend": 0.2, "wobble": 30}],
                     "leaves": {"count": 26, "bare": 0, "size": 0.07, "bend": 0}},
-         (0.14, 0.1, 0.07), (0.003, [0.01, 0.06, 0.01]), (0.1, 0.2, 0.05), 0.4, 0.08, 1.2, [0.6, 1.1]),
+         (0.14, 0.1, 0.07), (0.003, [0.01, 0.06, 0.01]), "leaf-broadleaf", 0.08, 1.2, [0.6, 1.1], sheen=True),
     kind("ferns", {"height": 0.9, "trunkRadius": 0.004, "flare": 1, "stems": 14, "lean": 38, "leanVariation": 12, "forks": 0, "bend": -0.45,
                    "wobble": 8, "crown": "flame",
                    "branches": [{"count": 56, "perWhorl": 2, "arrangement": "flat", "bare": 0.15, "length": 0.2, "lengthVariation": 0.05,
                                  "angle": 75, "angleVariation": 3, "bend": -0.05}],
                    "leaves": {"count": 16, "arrangement": "flat", "bare": 0, "size": 0.022, "width": 0.5, "angle": 65, "angleVariation": 5,
                               "bend": 0, "facing": 0}, "detail": 8},
-         (0.1, 0.13, 0.04), (0, 0.1), (0.13, 0.27, 0.05), 0.45, 0.9, 0.6, [0.7, 1.4]),
+         (0.1, 0.13, 0.04), (0, 0.1), "leaf-light", 0.9, 0.6, [0.7, 1.4], sheen=True),
 ]
 # what the pines and the firs went through; the storm that went over all of them left trunks, stumps, root plates and pits
 for tree, dead, condition in ((plants[0], 0.1, {"shade": 0.62, "drought": 0.1, "yearsToRot": 60, "strength": 46}),

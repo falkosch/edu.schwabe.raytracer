@@ -338,7 +338,14 @@ Sky, five objects under an image of a sky and under a physical one, became one s
    ray along the normal leaves it; its lights as a hit seen along its normal, and where the hit gathers indirect
    light, diffuse rays into the far hemisphere (`gatherIrradiance`, which takes any `Lobe`; records where they cover
    the point). `applyBRDF` takes the translucency's share of that irradiance (`LightShading::translucent`) in place
-   of the near side's. No scattering distance: for leaves, paper and lampshades, not for thick objects.
+   of the near side's. No scattering distance: for leaves, paper and lampshades, not for thick objects. A surface
+   with a measured spectrum for either side (a leaf's reflectance and transmittance) has the colour spectrum of all
+   that it sends on as its diffusion, and its translucency's spectrum is what passes: `ObjectShader::shade` divides
+   that by the whole (`ObjectShader::Material::translucencyWhole`, a branch for such materials alone), both the
+   means over the context's tents, so each side has exactly its measured share. A gloss over such a surface is the
+   specular channel's, as on any surface: the diffuse base of both sides is coupled to it, and the far side's lights
+   enter by what the lobe leaves (`entryIrradiance`). A white translucent plate with a gloss in a white surrounding
+   is as bright as it (`Raytracer_test`, within 2 % at three roughnesses and shares).
    Milk glass is a transmissive surface with a diffusion and mean free paths: the diffusion takes its share of what
    the specular lobe lets pass and spreads it (profile or walk), the refraction the rest.
    Dispersion (`ObjectShader::Material::dispersion`, `spectral::Dispersion`): a dielectric's index per wavelength,

@@ -30,7 +30,10 @@ namespace scenemodel
     //   Subsurface: plastic's channels, subsurface `scatteringLengths()` (mean free paths per channel, in scene units)
     //   Emissive:   emittance color, roughness 1; the compiler scales the emittance (an override's too) by
     //               `brightness`
-    //   Translucent: diffusion color, roughness 1, translucency `translucency` (grey)
+    //   Translucent: diffusion color, roughness 1, translucency `translucency` (grey); with a `transmitted` colour
+    //               the diffusion is the sum of both colours and the translucency the transmitted one's share of it,
+    //               per wavelength (twoSidedColors); with a `sheen` above 0 also reflectance 1, specular F0 `sheen`
+    //               (grey) and the roughness
     //   Dielectric with a `filmThickness` above 0: film 1, which the compiler (an override's too) scales by it
     // and zero elsewhere. The refraction indices go from vacuum into the ior (1: vacuum, opaque materials ignore it);
     // a dielectric's at the d line (587.6 nm), around which a named `glass` or an `abbeNumber` disperses it.
@@ -51,6 +54,13 @@ namespace scenemodel
         Color scatteringTint{};
         // Translucent: the share of the diffuse light that passes to the other side, 0 to 1
         Float translucency{Half<Float>()};
+        // Translucent: what it lets through to its other side as a colour of its own, beside the colour, which is then
+        // what it reflects: a leaf against the light is yellow-green, from above dark green. Their sum stays within 1
+        // at every wavelength (the compiler warns of more). None: the translucency's grey share of the colour
+        std::optional<Color> transmitted;
+        // Translucent: the specular F0 of a gloss on both of its sides (a leaf's wax: 0.03 to 0.04, an index of 1.4 to
+        // 1.5), of the roughness (leaves 0.3 to 0.5); 0: none
+        Float sheen{Zero<Float>()};
         // How the scattering lengths spread the light, and a random walk's Henyey-Greenstein g (forwards above 0,
         // backwards below), within MaxAnisotropy: at 1 the light only goes on, at -1 only back
         ScatteringMethod subsurfaceMethod{ScatteringMethod::Profile};
@@ -121,6 +131,12 @@ namespace scenemodel
 
         // Whether a thin film covers it: a Dielectric with a film thickness above 0
         [[nodiscard]] bool filmed() const noexcept;
+
+        // Whether it is a thin surface with a colour for either side: a Translucent one with a transmitted colour
+        [[nodiscard]] bool twoSided() const noexcept;
+
+        // Whether a gloss lies on it: a Translucent one with a sheen above 0
+        [[nodiscard]] bool glossy() const noexcept;
 
         // Whether it has bumps: a bump height, and a bump channel that isn't one value everywhere; or waves
         [[nodiscard]] bool bumpy() const noexcept;

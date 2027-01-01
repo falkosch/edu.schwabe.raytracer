@@ -1563,6 +1563,29 @@ namespace scenemodel::test
             Assert::AreEqual(text, writeSceneJson(readOk(text)), L"written the same again", LINE_INFO());
         }
 
+        TEST_METHOD(translucentMaterialsKeepTheirTransmittedColourAndSheen)
+        {
+            const auto scene = readOk(
+                R"({"objects": [{"form": "disc", "material": {"type": "translucent", "color": {"srgb": "#204010"},
+                "transmitted": {"spectrum": {"start": 400, "step": 100, "values": [0.1, 0.3, 0.2]}}, "sheen": 0.04,
+                "roughness": 0.4}}]})"
+            );
+            const auto& material = scene.objects[0].material;
+            Assert::IsTrue(material.twoSided(), L"two-sided", LINE_INFO());
+            Assert::IsTrue(material.transmitted->space == ColorSpace::Spectrum, L"a spectrum", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.04), material.sheen, L"sheen", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.4), material.roughness, L"roughness", LINE_INFO());
+            const auto text = writeSceneJson(scene);
+            Assert::IsTrue(text.find("\"transmitted\"") != std::string::npos, L"written", LINE_INFO());
+            Assert::IsTrue(text.find("\"sheen\": 0.04") != std::string::npos, L"sheen written", LINE_INFO());
+            Assert::IsTrue(text.find("\"roughness\": 0.4") != std::string::npos, L"roughness written", LINE_INFO());
+            Assert::IsTrue(text.find("\"translucency\"") == std::string::npos, L"no share beside it", LINE_INFO());
+            Assert::IsTrue(readOk(text) == scene, L"read back", LINE_INFO());
+            Assert::AreEqual(text, writeSceneJson(readOk(text)), L"written the same again", LINE_INFO());
+            assertError(R"({"objects": [{"form": "disc", "material": {"type": "translucent", "sheen": 1.5}}]})",
+                        "objects[0].material.sheen: expected a number from 0 to 1");
+        }
+
         TEST_METHOD(dielectricsKeepTheirFilm)
         {
             const auto scene = readOk(
